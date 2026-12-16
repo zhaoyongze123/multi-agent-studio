@@ -1,0 +1,56 @@
+#!/usr/bin/env node
+import fs from 'node:fs';
+import path from 'node:path';
+import process from 'node:process';
+
+const root = path.resolve(import.meta.dirname, '..');
+const required = [
+  'AGENTS.md', 'apps/frontend/AGENTS.md', 'apps/backend/AGENTS.md',
+  'packages/AGENTS.md', 'apps/agent-test-service/AGENTS.md', '.github/CODEOWNERS',
+  'docs/design-system/README.md', 'docs/design-system/product-design-contract.md',
+  'docs/design-system/interaction-design.md', 'docs/design-system/page-patterns.md',
+  'docs/design-system/component-contracts.md', 'docs/design-system/ui-design-spec.md',
+  'docs/design-system/motion-system.md', 'docs/design-system/acceptance-matrix.md',
+  'docs/design-system/domain-patterns/README.md',
+  'docs/design-system/domain-patterns/graph-editor.md',
+  'docs/design-system/domain-patterns/variable-and-instruction.md',
+  'docs/design-system/domain-patterns/runtime-visualization.md',
+  'docs/design-system/domain-patterns/artifact-and-human.md',
+  'docs/architecture/backend-architecture.md',
+  'docs/contracts/execution-reliability.md',
+  'docs/standards/testing-standards.md', 'docs/standards/security-standards.md',
+  'docs/standards/governance-matrix.md', 'docs/adr/0003-layered-governance.md',
+];
+const errors = [];
+for (const file of required) {
+  const absolute = path.join(root, file);
+  if (!fs.existsSync(absolute) || !fs.statSync(absolute).isFile()) {
+    errors.push('Missing governance file: ' + file);
+    continue;
+  }
+  const content = fs.readFileSync(absolute, 'utf8');
+  if (!content.trim()) errors.push('Empty governance file: ' + file);
+  if (!file.endsWith('.md')) continue;
+  for (const match of content.matchAll(/\]\(([^)\s]+)\)/g)) {
+    const href = match[1];
+    if (/^(https?:|mailto:|#)/.test(href)) continue;
+    if (href.startsWith('file:')) {
+      errors.push(file + ': non-portable link ' + href);
+      continue;
+    }
+    const target = path.resolve(path.dirname(absolute), href.split('#')[0]);
+    if (!target.startsWith(root + path.sep) || !fs.existsSync(target)) {
+      errors.push(file + ': invalid link ' + href);
+    }
+  }
+}
+const rootRules = fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8');
+for (const ref of ['docs/design-system/README.md', 'docs/architecture/backend-architecture.md',
+  'docs/contracts/execution-reliability.md', 'docs/standards/governance-matrix.md']) {
+  if (!rootRules.includes(ref)) errors.push('Root rules must index ' + ref);
+}
+if (errors.length) {
+  console.error(errors.join('\n'));
+  process.exit(1);
+}
+console.log('[lint:governance] ' + required.length + ' required files and their relative links verified.');

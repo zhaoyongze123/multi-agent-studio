@@ -1,17 +1,26 @@
 ## 关联 Issue
 Closes #
 
-## 变更摘要
-- 
+## 用户目标 / 技术范围
+- 业务结果、涉及的模块、明确不做的内容：
+- 复用检查（现有项目 / 已有依赖 / OA / 开源），新增依赖与 ADR：
 
-## 自动化门禁与实测证据
-- [ ] `pnpm check:all`（`typecheck` + `lint` + `lint:arch` + `lint:design` + `build` + `test`）
-- [ ] `pnpm test:integration`（真实 PostgreSQL + DBOS + A2A 集成测试）
-- [ ] `pnpm test:e2e`（如涉及前端交互变更，需附 Playwright 实测）
+## 契约与治理
+- [ ] 阅读根/局部 AGENTS.md、对应 L1–L6 或后端/领域契约
+- [ ] 未硬编码客户业务到通用页面/引擎；未重复造轮子
+- [ ] 未放宽门禁、扩大豁免或跳过失败测试
+- [ ] 未伪造 Workbench 接口、生产授权或运行状态
+- [ ] 未提交凭证、敏感数据及运行产物
 
-## 工程红线自检
-- [ ] 未在 `packages/*` 引入 Node/DOM/框架依赖
-- [ ] 未在 `apps/backend/src/runtime/` 硬编码客户业务流程或测试 Agent
-- [ ] 未在生产代码中直接导入 `apps/agent-test-service`
-- [ ] 未编造未在 `@basilos-ai/workbench-sdk` 证实的平台接口
-- [ ] 未提交 `.env`、密钥或临时运行产物
+## 实际验收证据
+| 检查 | 命令/环境/结果/链接 |
+|---|---|
+| 干净构建及静态门禁 | |
+| 单元与 PG/DBOS/A2A 集成 | |
+| 浏览器 E2E/截图（若涉及 UI/API） | |
+| 业务正反例、并发/恢复/权限（按风险） | |
+| 独立审查（未完成则明确） | |
+
+## 已知限制与发布风险
+- 明确未运行/未通过测试、测试服务与真实 Workbench 的区别：
+- 数据库迁移、回滚、安全与部署影响：

@@ -8,7 +8,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | 语言与运行 | TypeScript `^5.9.3` / React `^19.1.0` | 全站前端与组件开发 | 已锁定接入 | 禁止 JS 无类型业务代码 |
 | 构建工具 | Vite `^6.3.0` | 开发服务与生产构建 | 已锁定接入 | 禁止切换 Webpack/Parcel |
-| 样式与组件 | Tailwind CSS `^4.1.0` + `shadcn/ui` + Radix UI + Lucide React `^0.511.0` + Motion `^12.9.2` | 语义化 Design Token 与基础/复合组件 | 已锁定接入 | **禁止引入 Ant Design、Semi Design、MUI** |
+| 样式与组件 | Tailwind CSS `^4.1.0` + `shadcn/ui` + Radix UI + Lucide React `^0.511.0` + Motion `^12.9.2` | 语义化 Design Token 与基础/复合组件 | Tailwind/Lucide/Motion 已有依赖；shadcn/ui、Radix 组件体系待接入 | **禁止引入 Ant Design、Semi Design、MUI** |
 | 画布与布局 | `@xyflow/react@^13.1.0` + `elkjs@^0.12.2` | 四模式共享画布与复杂 DAG/回边自动布局 | 已锁定接入 | **禁止引入 FlowGram 或自研 SVG 画布替代** |
 | 指令编辑器 | CodeMirror 6（`@codemirror/view@^6.36.5` / `state` / `autocomplete`） | 任务指令与 `{{` 变量自动补全 | 已锁定接入 | 禁止引入 Monaco/Quill 做简单指令框 |
 | 状态管理 | Zustand `^5.1.0` + TanStack Query `^5.76.0` | 运行态/画布态 vs 服务端缓存 | 已锁定接入 | 禁止将高频 SSE 流直接塞入 React Flow 顶层 state |
@@ -29,4 +29,7 @@
 
 - **Monorepo**：`pnpm@11.1.2` Workspaces（`packages/*` 纯 ESM 同构）。
 - **代码与质量**：ESLint `^10.16.0`（`no-explicit-any: error`）+ Prettier `^3.5.3` + TypeScript `strict: true` + `noUncheckedIndexedAccess: true`。
-- **测试与容器**：Vitest `^3.2.0` + Playwright `^1.65.2` + Testcontainers（纳入基线）+ Docker Compose + GitHub Actions。
+- **测试与容器**：Vitest `^3.2.0` + Playwright `^1.66.0` + Testcontainers（纳入基线）+ Docker Compose + GitHub Actions。
+
+- React Router、Sonner、Storybook：纳入正式产品基线，待实际接入；不因列入规范而视为已实现。Dependency Cruiser、Knip、Gitleaks、Semgrep、Testcontainers：按治理覆盖矩阵评估并落实，避免重复检查。
+- 版本范围仅表示 manifest，精确版本以 pnpm-lock.yaml 为准。技术复用核查维护状态、安全、许可证及兼容性，不为新功能重复引入同类技术。

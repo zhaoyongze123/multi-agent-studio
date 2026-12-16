@@ -10,6 +10,14 @@
 5. **项目红线**：`docs/standards/project-redlines.md`
 6. **决策记录与运维**：`docs/adr/0001-tech-stack.md`、`docs/adr/0002-reuse-and-governance.md`、`docs/operations/dev-and-deployment.md`
 
+## 多层治理与作用域（强制）
+- 前端：先读 [六层设计系统 L1–L6](docs/design-system/README.md)、[验收矩阵](docs/design-system/acceptance-matrix.md) 与对应 [领域专项](docs/design-system/domain-patterns/README.md)。
+- 后端：[职责与依赖](docs/architecture/backend-architecture.md)、[执行可靠性](docs/contracts/execution-reliability.md)、[安全与生产就绪](docs/standards/security-standards.md)。
+- 全仓：[测试规范](docs/standards/testing-standards.md)、[治理覆盖矩阵](docs/standards/governance-matrix.md)、[ADR 0003](docs/adr/0003-layered-governance.md)。
+- 局部规则：[frontend](apps/frontend/AGENTS.md)、[backend](apps/backend/AGENTS.md)、[packages](packages/AGENTS.md)、[test agent](apps/agent-test-service/AGENTS.md)。进入目录先读对应规则，局部规则不能放宽全局红线。
+- 非琐碎变更：Issue 明确用户目标/验收/失败边界 → 检查现有/成熟能力 → L6–L1 设计或后端契约 → 实现 → 自动化与真实操作 → PR 证据及独立审查。Issue/PR 是唯一任务/验收记录；单人开发不得冒充独立审批。
+- 安全与业务正确性优先，当前代码不是规范权威；规则冲突应修订权威文件和 ADR，不静默绕过。
+ 
 ## 2. 技术基线速查（严禁擅自引入重叠技术）
 - **前端**：React 19 + Vite 6 + TypeScript + Tailwind CSS 4 + `shadcn/ui` (Radix UI) + Lucide React + Motion + `@xyflow/react@13` + `elkjs` + CodeMirror 6 + Zustand 5 + TanStack Query/Table + React Hook Form + Zod。**禁止 Ant Design / Semi Design / FlowGram**。
 - **后端**：Node.js 24+ + NestJS 11 (Express) + PostgreSQL + Drizzle ORM/Kit + DBOS Transact 5.8 + `@bpmn-io/feelin` + Ajv + Zod + CASL + `@a2a-js/sdk@1.3` + `@basilos-ai/workbench-sdk` + Pino + OpenTelemetry。**禁止 SQLite / MongoDB / Redis（非必要）/ Webpack 打包后端**。
@@ -21,11 +29,11 @@
 3. 参考项目（`oa-approval`、`workbench-sdk`）是否已有成熟工程模式；
 4. 主流开源生态是否有兼容且维护良好的方案（重大新增依赖须记录 ADR）。
 
-## 4. 模块边界与项目红线（由 `pnpm lint:arch` / `pnpm lint:design` 自动强制）
+## 4. 模块边界与项目红线（部分由静态门禁强制，见治理覆盖矩阵）
 1. `packages/*` 保持纯 ESM 同构，严禁 `node:*`、DOM 或框架依赖。
 2. `apps/backend/src/runtime/` 保持通用 DSL 解释器，严禁硬编码客户批次号或测试 Agent ID。
 3. `apps/agent-test-service` 与生产代码彻底隔离，严禁在 `apps/backend` 或 `apps/frontend` 中直接导入。
-4. DBOS 严禁使用 bundler 打包；所有外部 I/O 封装在 `DBOS.runStep`/`DBOS.reserveStep` 并带 `idempotencyKey`。
+4. DBOS 严禁使用 bundler 打包；所有外部 I/O 封装在 `DBOS.runStep`/`DBOS.reserveStep` ；副作用操作的幂等 key 跨同一逻辑操作重放稳定，参见执行可靠性契约。
 5. 业务返工（`node_executions`）与技术重试（`node_attempts`）分表隔离；`SessionManagerService` 强制加锁隔离。
 6. 前端运行态由后端 SSE（`execution_events` 单调 `seq`）驱动，严禁 `setTimeout` 伪造；历史回放零外部调用。
 7. 严禁编造未在 `@basilos-ai/workbench-sdk` 证实的 Workbench 接口。
@@ -37,7 +45,7 @@
 
 ## 6. 强制质量门禁（严禁降低规则或跳过测试）
 ```bash
-pnpm check:all         # typecheck + lint + lint:arch + lint:design + build + test
+pnpm check:all         # build → typecheck → lint/arch/design/governance → test
 pnpm test:integration  # 真实 PostgreSQL + DBOS + A2A 端到端集成测试
 pnpm test:e2e          # Playwright 真实浏览器验收（需 pnpm env:start 运行中）
 ```
