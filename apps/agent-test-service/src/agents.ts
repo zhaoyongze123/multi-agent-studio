@@ -1,0 +1,462 @@
+import crypto from 'node:crypto';
+import {
+  Role,
+  TaskState,
+  type AgentCard,
+  type Message,
+  type Part,
+} from '@a2a-js/sdk';
+import {
+  AgentEvent,
+  type AgentExecutor,
+  type ExecutionEventBus,
+  type RequestContext,
+} from '@a2a-js/sdk/server';
+import type { OutboundBatchState } from './mock-systems.js';
+
+export interface TestAgentProfile {
+  id: string;
+  name: string;
+  description: string;
+  skills: string[];
+}
+
+export const TEST_AGENT_PROFILES: TestAgentProfile[] = [
+  {
+    id: 'data-calculation-agent',
+    name: '数据计算 Agent',
+    description: '从出库业务系统获取最新批次明细，执行实发/开票汇总、金额与差异率计算',
+    skills: ['出库取数', '差异率核算', '计算明细生成'],
+  },
+  {
+    id: 'maintenance-agent',
+    name: '维护核验 Agent',
+    description: '独立核验计算结果与业务规则，发现异常时触发出库台账维护并给出返工反馈',
+    skills: ['业务规则核验', '台账维护同步', '返工意见生成'],
+  },
+  {
+    id: 'approval-agent',
+    name: '发起审批 Agent',
+    description: '基于核验通过的批次数据以幂等方式向审批系统发起正式审批单',
+    skills: ['幂等发起审批', '审批单归档'],
+  },
+];
+
+export function buildAgentCard(profile: TestAgentProfile, baseUrl: string): AgentCard {
+  const agentBase = `${baseUrl}/agents/${profile.id}`;
+  return {
+    name: profile.name,
+    description: profile.description,
+    version: '1.0.0',
+    supportedInterfaces: [
+      {
+        url: agentBase,
+        protocolBinding: 'JSONRPC',
+        tenant: '',
+        protocolVersion: '1.0',
+      },
+    ],
+    provider: {
+      organization: 'Multi-Agent Studio Test Service',
+      url: baseUrl,
+    },
+    capabilities: {
+      streaming: true,
+      pushNotifications: false,
+      extendedAgentCard: false,
+      extensions: [],
+    },
+    securitySchemes: {},
+    securityRequirements: [],
+    defaultInputModes: ['text/plain', 'application/json'],
+    defaultOutputModes: ['text/plain', 'application/json'],
+    skills: profile.skills.map((s, idx) => ({
+      id: `${profile.id}-skill-${idx + 1}`,
+      name: s,
+      description: s,
+      tags: ['outbound-demo', profile.id],
+      examples: [],
+      inputModes: ['text/plain', 'application/json'],
+      outputModes: ['application/json'],
+      securityRequirements: [],
+    })),
+    signatures: [],
+  };
+}
+
+function extractStructuredInput(msg: Message): Record<string, unknown> {
+  for (const part of msg.parts ?? []) {
+    if (
+      part.content?.$case === 'data' &&
+      part.content.value &&
+      typeof part.content.value === 'object' &&
+      !Array.isArray(part.content.value)
+    ) {
+      return part.content.value as Record<string, unknown>;
+    }
+  }
+  return {};
+}
+
+function makeAgentMessage(contextId: string, taskId: string, parts: Part[]): Message {
+  return {
+    messageId: crypto.randomUUID(),
+    contextId,
+    taskId,
+    role: Role.ROLE_AGENT,
+    parts,
+    metadata: undefined,
+    extensions: [],
+    referenceTaskIds: [],
+  };
+}
+
+const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export class CustomerBusinessAgentExecutor implements AgentExecutor {
+  private readonly idempotencyCache = new Map<
+    string,
+    { output: Record<string, unknown>; artifact?: { name: string; content: string; version: number } }
+  >();
+
+  constructor(
+    private readonly agentId: string,
+    private readonly baseUrl: string,
+  ) {}
+
+  async execute(requestContext: RequestContext, eventBus: ExecutionEventBus): Promise<void> {
+    const { taskId, contextId, userMessage } = requestContext;
+    const now = () => new Date().toISOString();
+
+    eventBus.publish(
+      AgentEvent.task({
+        id: taskId,
+        contextId,
+        status: {
+          state: TaskState.TASK_STATE_SUBMITTED,
+          message: undefined,
+          timestamp: now(),
+        },
+        artifacts: [],
+        history: [userMessage],
+        metadata: undefined,
+      }),
+    );
+
+    const metadata = (userMessage.metadata ?? {}) as Record<string, unknown>;
+    const idempotencyKey =
+      typeof metadata.idempotencyKey === 'string' ? metadata.idempotencyKey : crypto.randomUUID();
+    const runId = typeof metadata.runId === 'string' ? metadata.runId : 'default';
+    const attempt = typeof metadata.attempt === 'number' ? metadata.attempt : 1;
+    const delayMs =
+      typeof metadata.delayMs === 'number'
+        ? metadata.delayMs
+        : Number(process.env.TEST_AGENT_DELAY_MS ?? 60);
+
+    if (metadata.forceError === true) {
+      eventBus.publish(
+        AgentEvent.statusUpdate({
+          taskId,
+          contextId,
+          status: {
+            state: TaskState.TASK_STATE_FAILED,
+            message: makeAgentMessage(contextId, taskId, [
+              {
+                content: { $case: 'text', value: `[${this.agentId}] 模拟异常失败` },
+                filename: '',
+                mediaType: 'text/plain',
+                metadata: undefined,
+              },
+            ]),
+            timestamp: now(),
+          },
+          metadata: undefined,
+        }),
+      );
+      eventBus.finished();
+      return;
+    }
+
+    const inputs = extractStructuredInput(userMessage);
+
+    let computed = this.idempotencyCache.get(idempotencyKey);
+    if (!computed) {
+      eventBus.publish(
+        AgentEvent.statusUpdate({
+          taskId,
+          contextId,
+          status: {
+            state: TaskState.TASK_STATE_WORKING,
+            message: makeAgentMessage(contextId, taskId, [
+              {
+                content: {
+                  $case: 'text',
+                  value: `[${this.agentId}] 第 ${attempt} 轮执行开始 (context=${contextId.slice(0, 14)})...\n`,
+                },
+                filename: '',
+                mediaType: 'text/plain',
+                metadata: undefined,
+              },
+            ]),
+            timestamp: now(),
+          },
+          metadata: undefined,
+        }),
+      );
+
+      await delay(delayMs);
+
+      computed = await this.runBusinessLogic({
+        runId,
+        attempt,
+        idempotencyKey,
+        inputs,
+        forceFail: metadata.forceFail === true,
+      });
+      this.idempotencyCache.set(idempotencyKey, computed);
+    }
+
+    if (computed.artifact) {
+      eventBus.publish(
+        AgentEvent.artifactUpdate({
+          taskId,
+          contextId,
+          artifact: {
+            artifactId: crypto.randomUUID(),
+            name: computed.artifact.name,
+            description: `Generated by ${this.agentId} (rev/v${computed.artifact.version})`,
+            parts: [
+              {
+                content: { $case: 'text', value: computed.artifact.content },
+                filename: computed.artifact.name,
+                mediaType: 'text/markdown',
+                metadata: undefined,
+              },
+            ],
+            metadata: { version: computed.artifact.version, mimeType: 'text/markdown' },
+            extensions: [],
+          },
+          append: false,
+          lastChunk: true,
+          metadata: undefined,
+        }),
+      );
+    }
+
+    await delay(Math.min(delayMs, 40));
+
+    eventBus.publish(
+      AgentEvent.statusUpdate({
+        taskId,
+        contextId,
+        status: {
+          state: TaskState.TASK_STATE_COMPLETED,
+          message: makeAgentMessage(contextId, taskId, [
+            {
+              content: { $case: 'data', value: computed.output },
+              filename: '',
+              mediaType: 'application/json',
+              metadata: undefined,
+            },
+            {
+              content: { $case: 'text', value: JSON.stringify(computed.output) },
+              filename: '',
+              mediaType: 'text/plain',
+              metadata: undefined,
+            },
+          ]),
+          timestamp: now(),
+        },
+        metadata: undefined,
+      }),
+    );
+
+    eventBus.finished();
+  }
+
+  async cancelTask(taskId: string, eventBus: ExecutionEventBus): Promise<void> {
+    eventBus.publish(
+      AgentEvent.statusUpdate({
+        taskId,
+        contextId: taskId,
+        status: {
+          state: TaskState.TASK_STATE_CANCELED,
+          message: undefined,
+          timestamp: new Date().toISOString(),
+        },
+        metadata: undefined,
+      }),
+    );
+    eventBus.finished();
+  }
+
+  private async runBusinessLogic(params: {
+    runId: string;
+    attempt: number;
+    idempotencyKey: string;
+    inputs: Record<string, unknown>;
+    forceFail: boolean;
+  }): Promise<{
+    output: Record<string, unknown>;
+    artifact?: { name: string; content: string; version: number };
+  }> {
+    const batchId = String(params.inputs.batchId ?? 'BATCH-2026-001');
+
+    if (this.agentId === 'data-calculation-agent') {
+      const resp = await fetch(
+        `${this.baseUrl}/mock-systems/outbound/batches/${encodeURIComponent(batchId)}?runId=${encodeURIComponent(params.runId)}`,
+      );
+      if (!resp.ok) throw new Error(`Mock outbound system error: HTTP ${resp.status}`);
+      const batch = (await resp.json()) as OutboundBatchState;
+
+      let totalShippedQty = 0;
+      let totalBilledQty = 0;
+      let totalAmount = 0;
+      const abnormalItems: Array<{ sku: string; shippedQty: number; billedQty: number; diff: number }> = [];
+
+      for (const item of batch.items) {
+        totalShippedQty += item.shippedQty;
+        totalBilledQty += item.billedQty;
+        totalAmount += item.shippedQty * item.unitPrice;
+        if (item.shippedQty !== item.billedQty) {
+          abnormalItems.push({
+            sku: item.sku,
+            shippedQty: item.shippedQty,
+            billedQty: item.billedQty,
+            diff: item.shippedQty - item.billedQty,
+          });
+        }
+      }
+
+      const discrepancyRate =
+        totalShippedQty > 0
+          ? Number((Math.abs(totalShippedQty - totalBilledQty) / totalShippedQty).toFixed(4))
+          : 0;
+
+      const summary = `批次 ${batchId} (数据版本 v${batch.dataRevision})：实发 ${totalShippedQty}，开票 ${totalBilledQty}，差异率 ${(discrepancyRate * 100).toFixed(2)}%，异常行 ${abnormalItems.length} 条。`;
+
+      const lines = batch.items
+        .map(
+          (i) =>
+            `| ${i.sku} | ${i.name} | ${i.shippedQty} | ${i.billedQty} | ¥${i.unitPrice} |`,
+        )
+        .join('\n');
+
+      return {
+        output: {
+          batchId,
+          dataRevision: batch.dataRevision,
+          totalShippedQty,
+          totalBilledQty,
+          totalAmount,
+          discrepancyRate,
+          abnormalItems,
+          summary,
+        },
+        artifact: {
+          name: `calc-report-v${batch.dataRevision}.md`,
+          content: `# 出库数据核算报告 (v${batch.dataRevision})\n\n- 批次号: ${batchId}\n- 差异率: ${(discrepancyRate * 100).toFixed(2)}%\n- 摘要: ${summary}\n\n| SKU | 名称 | 实发 | 开票 | 单价 |\n| --- | --- | ---: | ---: | ---: |\n${lines}`,
+          version: batch.dataRevision,
+        },
+      };
+    }
+
+    if (this.agentId === 'maintenance-agent') {
+      const calcOutput = (params.inputs.calcOutput ?? {}) as Record<string, unknown>;
+      const discrepancyRate = Number(calcOutput.discrepancyRate ?? 1);
+      const abnormalItems = Array.isArray(calcOutput.abnormalItems) ? calcOutput.abnormalItems : [];
+      const dataRevision = Number(calcOutput.dataRevision ?? 1);
+
+      const passed = !params.forceFail && discrepancyRate <= 0.02 && abnormalItems.length === 0;
+
+      if (!passed) {
+        // Trigger outbound ledger maintenance sync so next calc round fetches updated data
+        await fetch(
+          `${this.baseUrl}/mock-systems/outbound/batches/${encodeURIComponent(batchId)}/sync`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ runId: params.runId, reason: 'maintenance-reconcile' }),
+          },
+        );
+
+        const issues = abnormalItems.map((item) => {
+          const rec = item as Record<string, unknown>;
+          return `${String(rec.sku)}: 实发 ${String(rec.shippedQty)} ≠ 开票 ${String(rec.billedQty)}`;
+        });
+        const feedback = `核验不通过（差异率 ${(discrepancyRate * 100).toFixed(2)}% > 2%）：发现 ${issues.join('；')}。已触发出库台账同步，请重新获取最新数据并再次计算。`;
+
+        return {
+          output: {
+            passed: false,
+            feedback,
+            issues,
+            dataRevision,
+          },
+          artifact: {
+            name: `maintain-check-v${dataRevision}.md`,
+            content: `# 维护核验结果 (v${dataRevision})\n\n- 结论: **不通过**\n- 反馈: ${feedback}`,
+            version: dataRevision,
+          },
+        };
+      }
+
+      const feedback = `核验通过（数据版本 v${dataRevision}）：差异率 ${(discrepancyRate * 100).toFixed(2)}% 符合阈值，无异常明细行。`;
+      return {
+        output: {
+          passed: true,
+          feedback,
+          issues: [],
+          dataRevision,
+        },
+        artifact: {
+          name: `maintain-check-v${dataRevision}.md`,
+          content: `# 维护核验结果 (v${dataRevision})\n\n- 结论: **通过**\n- 反馈: ${feedback}`,
+          version: dataRevision,
+        },
+      };
+    }
+
+    if (this.agentId === 'approval-agent') {
+      const calcOutput = (params.inputs.calcOutput ?? {}) as Record<string, unknown>;
+      const dataRevision = Number(calcOutput.dataRevision ?? 1);
+      const applicant = String(params.inputs.applicant ?? '业务专员');
+      const summary = `出库批次 ${batchId}（v${dataRevision}）核算与维护核验已通过，差异率 ${Number(calcOutput.discrepancyRate ?? 0) * 100}%。`;
+
+      const resp = await fetch(`${this.baseUrl}/mock-systems/approvals`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          idempotencyKey: params.idempotencyKey,
+          batchId,
+          runId: params.runId,
+          applicant,
+          dataRevision,
+          summary,
+        }),
+      });
+      if (!resp.ok) throw new Error(`Mock approval system error: HTTP ${resp.status}`);
+      const approval = (await resp.json()) as {
+        approvalId: string;
+        status: string;
+        idempotentReused: boolean;
+      };
+
+      return {
+        output: {
+          approvalId: approval.approvalId,
+          status: approval.status,
+          idempotentReused: approval.idempotentReused,
+          summary,
+        },
+        artifact: {
+          name: `approval-slip-${approval.approvalId}.md`,
+          content: `# 审批发起回执\n\n- 审批单号: ${approval.approvalId}\n- 状态: ${approval.status}\n- 幂等复用: ${approval.idempotentReused}\n- 摘要: ${summary}`,
+          version: 1,
+        },
+      };
+    }
+
+    return { output: { ok: true } };
+  }
+}

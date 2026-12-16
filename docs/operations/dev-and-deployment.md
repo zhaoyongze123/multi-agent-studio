@@ -1,0 +1,23 @@
+# 开发、演示环境与部署运维规范
+
+## 1. 固定本地开发与演示环境
+
+| 服务 | 固定地址 | 端口 | 说明 |
+| :--- | :--- | :--- | :--- |
+| 前端工作台 | `http://127.0.0.1:5175` | `5175` | Vite `--strictPort` 固定端口 |
+| 后端服务 | `http://127.0.0.1:3100` | `3100` | NestJS + DBOS |
+| A2A 测试服务 | `http://127.0.0.1:4100` | `4100` | 仅用于本地测试与演示 |
+| PostgreSQL | `127.0.0.1:5432` | `5432` | 本地 PG16 / 生产 PG17 |
+
+常用管理命令（由 [demo-env.mjs](file:///Users/mac/项目/意谱科技/workbench-app-source/multi-agent-studio/scripts/demo-env.mjs) 提供）：
+- `pnpm env:init` / `pnpm env:start` / `pnpm env:stop` / `pnpm env:restart` / `pnpm env:health` / `pnpm env:logs`
+
+## 2. 数据库初始化与备份
+
+- 业务库 `multi_agent_studio` 与 DBOS 系统库 `multi_agent_studio_dbos` 共用 PostgreSQL 实例但逻辑隔离。
+- 升级或迁移前必须对 PostgreSQL 执行一致性逻辑备份（`pg_dump`），禁止直接拷贝运行中的数据目录。
+
+## 3. 容器化部署基线
+
+- 使用根目录 [docker-compose.yml](file:///Users/mac/项目/意谱科技/workbench-app-source/multi-agent-studio/docker-compose.yml) 启动 `postgres:17-alpine` 与 `backend` 容器；生产环境严禁启用 `agent-test-service`（`--profile app` 仅按需开启）。
+- 健康检查：`GET /api/health` 校验数据库连通性并返回 `{ ok: true, db: 'connected' }`。

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+build/
+coverage/
+.env
+.env.local
+*.tsbuildinfo
+.DS_Store
+.runtime/
+test-results/
+playwright-report/
+tests/e2e/screenshots/

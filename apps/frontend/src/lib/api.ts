@@ -1,0 +1,85 @@
+import type { ExecutionEvent, HumanTaskDto, RunSnapshot } from '@studio/contracts';
+import type { WorkflowDSL } from '@studio/workflow-dsl';
+
+export interface WorkflowRecord {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  status: string;
+  draftDsl: WorkflowDSL;
+  publishedVersionId: string | null;
+}
+
+export interface RunRecord {
+  id: string;
+  workflowId: string;
+  workflowVersionId: string;
+  status: string;
+  latestSeq: number;
+  startedAt: string;
+  finishedAt?: string;
+}
+
+export interface AgentItem {
+  agentId: string;
+  name: string;
+  description: string;
+  source: string;
+  capabilities: string[];
+  streaming?: boolean;
+}
+
+export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, {
+    ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(init?.headers ?? {}),
+    },
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`HTTP ${res.status}: ${text}`);
+  }
+  return (await res.json()) as T;
+}
+
+export const studioApi = {
+  listWorkflows: () => fetchJson<{ workflows: WorkflowRecord[] }>('/api/workflows'),
+  saveWorkflow: (id: string, dsl: WorkflowDSL) =>
+    fetchJson<{ ok: boolean }>(`/api/workflows/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify({ dsl }),
+    }),
+  publishWorkflow: (id: string) =>
+    fetchJson<{ versionId: string; versionNumber: number }>(`/api/workflows/${id}/publish`, {
+      method: 'POST',
+    }),
+  validateWorkflow: (id: string, dsl: WorkflowDSL) =>
+    fetchJson<{ valid: boolean; issues: Array<{ severity: string; code: string; nodeId?: string; message: string }> }>(
+      `/api/workflows/${id}/validate`,
+      { method: 'POST', body: JSON.stringify({ dsl }) },
+    ),
+  listAgents: () => fetchJson<{ agents: AgentItem[]; source: string }>('/api/agents'),
+  startRun: (workflowId: string, input: Record<string, unknown>) =>
+    fetchJson<{ runId: string; workflowVersionId: string }>(`/api/workflows/${workflowId}/runs`, {
+      method: 'POST',
+      body: JSON.stringify({ input }),
+    }),
+  listRuns: () => fetchJson<{ runs: RunRecord[] }>('/api/runs'),
+  getRunSnapshot: (runId: string) =>
+    fetchJson<{
+      run: RunRecord;
+      dsl: WorkflowDSL;
+      snapshot: RunSnapshot;
+    }>(`/api/runs/${runId}/snapshot`),
+  getRunEvents: (runId: string, afterSeq = 0) =>
+    fetchJson<{ events: ExecutionEvent[] }>(`/api/runs/${runId}/events/history?afterSeq=${afterSeq}`),
+  listHumanTasks: () => fetchJson<{ tasks: HumanTaskDto[] }>('/api/human-tasks'),
+  resolveHumanTask: (taskId: string, response: Record<string, unknown>) =>
+    fetchJson<{ ok: boolean }>(`/api/human-tasks/${taskId}/resolve`, {
+      method: 'POST',
+      body: JSON.stringify({ response }),
+    }),
+};

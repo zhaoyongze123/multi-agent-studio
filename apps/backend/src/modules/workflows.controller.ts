@@ -1,0 +1,192 @@
+import crypto from 'node:crypto';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Inject,
+  NotFoundException,
+  OnModuleInit,
+  Param,
+  Post,
+  Put,
+} from '@nestjs/common';
+import { desc, eq } from 'drizzle-orm';
+import {
+  OUTBOUND_CALC_WORKFLOW_PRESET,
+  WorkflowDSLSchema,
+  validateWorkflow,
+} from '@studio/workflow-dsl';
+import type { StudioDb } from '../db/client.js';
+import { workflows, workflowVersions } from '../db/schema.js';
+import { STUDIO_DB } from './studio.tokens.js';
+
+@Controller('api/workflows')
+export class WorkflowsController implements OnModuleInit {
+  constructor(@Inject(STUDIO_DB) private readonly db: StudioDb) {}
+
+  async onModuleInit(): Promise<void> {
+    await this.seedPresetIfEmpty();
+  }
+
+  private async seedPresetIfEmpty(): Promise<void> {
+    // Clean up legacy PoC preset if it exists from initial Phase 0 test
+    await this.db
+      .delete(workflows)
+      .where(eq(workflows.id, 'wf_dev_qa_acceptance'))
+      .catch(() => undefined);
+
+    const [existing] = await this.db
+      .select()
+      .from(workflows)
+      .where(eq(workflows.id, OUTBOUND_CALC_WORKFLOW_PRESET.workflowId))
+      .limit(1);
+
+    if (existing) return;
+
+    const versionId = 'ver_outbound_calc_v1';
+    await this.db
+      .insert(workflows)
+      .values({
+        id: OUTBOUND_CALC_WORKFLOW_PRESET.workflowId,
+        name: OUTBOUND_CALC_WORKFLOW_PRESET.meta.name,
+        description: OUTBOUND_CALC_WORKFLOW_PRESET.meta.description ?? '',
+        category: OUTBOUND_CALC_WORKFLOW_PRESET.meta.category ?? '出库核算',
+        status: 'published',
+        draftDsl: OUTBOUND_CALC_WORKFLOW_PRESET,
+        publishedVersionId: versionId,
+      })
+      .onConflictDoNothing();
+
+    await this.db
+      .insert(workflowVersions)
+      .values({
+        id: versionId,
+        workflowId: OUTBOUND_CALC_WORKFLOW_PRESET.workflowId,
+        versionNumber: 1,
+        dslJson: OUTBOUND_CALC_WORKFLOW_PRESET,
+        publishedBy: 'system',
+      })
+      .onConflictDoNothing();
+  }
+
+  @Get()
+  async list() {
+    const rows = await this.db.select().from(workflows).orderBy(desc(workflows.updatedAt));
+    return { workflows: rows };
+  }
+
+  @Get(':id')
+  async getOne(@Param('id') id: string) {
+    const [row] = await this.db.select().from(workflows).where(eq(workflows.id, id)).limit(1);
+    if (!row) throw new NotFoundException(`Workflow ${id} not found`);
+    const versions = await this.db
+      .select()
+      .from(workflowVersions)
+      .where(eq(workflowVersions.workflowId, id))
+      .orderBy(desc(workflowVersions.versionNumber));
+    return { workflow: row, versions };
+  }
+
+  @Post()
+  async create(@Body() body: { dsl: unknown }) {
+    const parsed = WorkflowDSLSchema.safeParse(body.dsl);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.flatten());
+    }
+    const dsl = parsed.data;
+    await this.db.insert(workflows).values({
+      id: dsl.workflowId,
+      name: dsl.meta.name,
+      description: dsl.meta.description ?? '',
+      category: dsl.meta.category ?? '通用',
+      status: 'draft',
+      draftDsl: dsl,
+    });
+    return { workflowId: dsl.workflowId };
+  }
+
+  @Put(':id')
+  async update(@Param('id') id: string, @Body() body: { dsl: unknown }) {
+    const parsed = WorkflowDSLSchema.safeParse(body.dsl);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.flatten());
+    }
+    const dsl = parsed.data;
+    const [existing] = await this.db.select().from(workflows).where(eq(workflows.id, id)).limit(1);
+    if (!existing) throw new NotFoundException(`Workflow ${id} not found`);
+
+    await this.db
+      .update(workflows)
+      .set({
+        name: dsl.meta.name,
+        description: dsl.meta.description ?? '',
+        category: dsl.meta.category ?? '通用',
+        draftDsl: dsl,
+        updatedAt: new Date(),
+      })
+      .where(eq(workflows.id, id));
+
+    const validation = validateWorkflow(dsl);
+    return { ok: true, validation };
+  }
+
+  @Post(':id/validate')
+  async validate(@Body() body: { dsl: unknown }) {
+    const parsed = WorkflowDSLSchema.safeParse(body.dsl);
+    if (!parsed.success) {
+      return {
+        valid: false,
+        issues: parsed.error.issues.map((i) => ({
+          severity: 'error' as const,
+          code: 'SCHEMA_ERROR',
+          message: `${i.path.join('.')}: ${i.message}`,
+        })),
+      };
+    }
+    return validateWorkflow(parsed.data);
+  }
+
+  @Post(':id/publish')
+  async publish(@Param('id') id: string) {
+    const [wf] = await this.db.select().from(workflows).where(eq(workflows.id, id)).limit(1);
+    if (!wf) throw new NotFoundException(`Workflow ${id} not found`);
+
+    const parsed = WorkflowDSLSchema.safeParse(wf.draftDsl);
+    if (!parsed.success) {
+      throw new BadRequestException('Draft DSL is invalid');
+    }
+    const validation = validateWorkflow(parsed.data);
+    if (!validation.valid) {
+      throw new BadRequestException({ message: 'Workflow validation failed', issues: validation.issues });
+    }
+
+    const existingVersions = await this.db
+      .select()
+      .from(workflowVersions)
+      .where(eq(workflowVersions.workflowId, id))
+      .orderBy(desc(workflowVersions.versionNumber));
+
+    const nextVersionNumber = (existingVersions[0]?.versionNumber ?? 0) + 1;
+    const versionId = `ver_${crypto.randomUUID().slice(0, 12)}`;
+
+    await this.db.insert(workflowVersions).values({
+      id: versionId,
+      workflowId: id,
+      versionNumber: nextVersionNumber,
+      dslJson: parsed.data,
+      publishedBy: 'studio-user',
+    });
+
+    await this.db
+      .update(workflows)
+      .set({
+        status: 'published',
+        publishedVersionId: versionId,
+        updatedAt: new Date(),
+      })
+      .where(eq(workflows.id, id));
+
+    return { versionId, versionNumber: nextVersionNumber };
+  }
+}

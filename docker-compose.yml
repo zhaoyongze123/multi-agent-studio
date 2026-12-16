@@ -1,0 +1,46 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: mas-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: multi_agent_studio
+    ports:
+      - '5432:5432'
+    volumes:
+      - mas_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  agent-test-service:
+    build:
+      context: .
+      dockerfile: apps/agent-test-service/Dockerfile
+    ports:
+      - '4100:4100'
+    environment:
+      PORT: 4100
+    profiles: ['app']
+
+  backend:
+    build:
+      context: .
+      dockerfile: apps/backend/Dockerfile
+    ports:
+      - '3100:3100'
+    environment:
+      PORT: 3100
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/multi_agent_studio
+      DBOS_SYSTEM_DATABASE_URL: postgres://postgres:postgres@postgres:5432/multi_agent_studio_dbos
+      A2A_TEST_SERVICE_URL: http://agent-test-service:4100
+    depends_on:
+      postgres:
+        condition: service_healthy
+    profiles: ['app']
+
+volumes:
+  mas_pg_data:

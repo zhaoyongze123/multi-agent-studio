@@ -1,0 +1,42 @@
+{
+  "name": "multi-agent-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.1.2",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "typecheck": "pnpm -r --if-present typecheck",
+    "lint": "eslint .",
+    "lint:arch": "node scripts/check-arch-boundaries.mjs",
+    "lint:design": "node apps/frontend/scripts/check-design-system.mjs",
+    "format:check": "prettier --check \"apps/**/*.{ts,tsx}\" \"packages/**/*.ts\"",
+    "build": "pnpm --filter \"./packages/*\" build && pnpm --filter \"./apps/*\" build",
+    "test": "vitest run packages/",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "check:all": "pnpm typecheck && pnpm lint && pnpm lint:arch && pnpm lint:design && pnpm build && pnpm test",
+    "dev:test-agent": "pnpm --filter @studio/agent-test-service dev",
+    "dev:backend": "pnpm --filter @studio/backend dev",
+    "dev:frontend": "pnpm --filter @studio/frontend dev",
+    "env:init": "node scripts/demo-env.mjs init",
+    "env:start": "node scripts/demo-env.mjs start",
+    "env:stop": "node scripts/demo-env.mjs stop",
+    "env:restart": "node scripts/demo-env.mjs restart",
+    "env:health": "node scripts/demo-env.mjs health",
+    "env:logs": "node scripts/demo-env.mjs logs",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^24.0.0",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.5.3",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.30.0",
+    "vitest": "^3.2.0"
+  }
+}

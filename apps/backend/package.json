@@ -1,0 +1,39 @@
+{
+  "name": "@studio/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "dev": "tsx watch src/main.ts",
+    "start": "node dist/main.js",
+    "db:generate": "drizzle-kit generate"
+  },
+  "dependencies": {
+    "@a2a-js/sdk": "^1.3.0",
+    "@dbos-inc/dbos-sdk": "^5.8.0",
+    "@nestjs/common": "^11.1.0",
+    "@nestjs/core": "^11.1.0",
+    "@nestjs/platform-express": "^11.1.0",
+    "@studio/agent-protocol": "workspace:*",
+    "@studio/contracts": "workspace:*",
+    "@studio/expression-engine": "workspace:*",
+    "@studio/variable-engine": "workspace:*",
+    "@studio/workflow-dsl": "workspace:*",
+    "ajv": "^8.17.1",
+    "drizzle-orm": "^0.45.4",
+    "express": "^5.1.0",
+    "pg": "^8.14.1",
+    "pino": "^9.6.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "zod": "3.25.76"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.1",
+    "@types/pg": "^8.11.11",
+    "drizzle-kit": "^0.31.1",
+    "tsx": "^4.19.3"
+  }
+}
