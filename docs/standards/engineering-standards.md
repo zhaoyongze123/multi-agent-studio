@@ -35,3 +35,8 @@
 - **测试金字塔**：`packages/*` 单元契约测试（Vitest）→ 真实 PostgreSQL + DBOS + A2A 集成测试（`pnpm test:integration`）→ Playwright 真实浏览器 E2E（`pnpm test:e2e`，含截图验收）。
 - **禁止虚假全绿**：不允许通过降低 ESLint/TS 规则、删除断言或 `skip` 失败用例来通过门禁。
 - **Code Review 必查项**：模块边界、幂等键覆盖、Session 并发锁、错误处理与日志字段、是否违反项目红线。
+
+## 6. 分层治理与验收权威
+- 前端六层规则见 [design-system](../design-system/README.md)；后端职责见 [backend-architecture](../architecture/backend-architecture.md)；执行语义见 [execution-reliability](../contracts/execution-reliability.md)。
+- [testing-standards](testing-standards.md)、[security-standards](security-standards.md)、[governance-matrix](governance-matrix.md) 定义门禁、真实覆盖与限制。不得把规范中的要求当作现有实现。
+- 正式迁移为生产唯一 schema 变更路径；bootstrap 仅限隔离开发初始化。生产禁止自动清理演示记录。

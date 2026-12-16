@@ -50,3 +50,38 @@ jobs:
           DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/multi_agent_studio
           DBOS_SYSTEM_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/multi_agent_studio_dbos
         run: pnpm test:integration
+
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run browser E2E against isolated demo databases
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/multi_agent_studio_e2e
+          DBOS_SYSTEM_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/multi_agent_studio_e2e_dbos
+          A2A_TEST_SERVICE_URL: http://127.0.0.1:4100
+          A2A_TEST_SERVICE_PORT: 4100
+          PORT: 3100
+          FRONTEND_PORT: 5175
+        run: |
+          psql -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE multi_agent_studio_e2e;"
+          psql -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE multi_agent_studio_e2e_dbos;"
+          trap 'pnpm env:stop' EXIT
+          pnpm env:start
+          pnpm env:health
+          pnpm test:e2e
+
+      - name: Upload synthetic browser test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-evidence
+          path: |
+            tests/e2e/screenshots/
+            test-results/
+            playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7

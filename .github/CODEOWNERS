@@ -1,0 +1,14 @@
+# Governance ownership. Required review depends on repository rules, not this file alone.
+/AGENTS.md @zhaoyongze123
+**/AGENTS.md @zhaoyongze123
+/docs/ @zhaoyongze123
+/.github/ @zhaoyongze123
+/scripts/ @zhaoyongze123
+/apps/frontend/scripts/ @zhaoyongze123
+/package.json @zhaoyongze123
+/**/package.json @zhaoyongze123
+/pnpm-lock.yaml @zhaoyongze123
+/pnpm-workspace.yaml @zhaoyongze123
+/*config* @zhaoyongze123
+/**/tsconfig.json @zhaoyongze123
+/tests/ @zhaoyongze123

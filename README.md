@@ -25,3 +25,6 @@ pnpm test
 # 4. 运行端到端集成测试（需 PostgreSQL 就绪）
 pnpm test:integration
 ```
+
+## 工程治理（开发前必读）
+[AGENTS.md](AGENTS.md) · [六层设计系统](docs/design-system/README.md) · [后端架构](docs/architecture/backend-architecture.md) · [执行契约](docs/contracts/execution-reliability.md) · [治理覆盖矩阵](docs/standards/governance-matrix.md)。当前仍是工程化 PoC，Workbench 真实平台与生产权限未验收。固定演示环境见 [开发部署](docs/operations/dev-and-deployment.md)。
