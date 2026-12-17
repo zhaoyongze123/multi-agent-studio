@@ -6,6 +6,20 @@ on:
   pull_request:
 
 jobs:
+  pr-governance:
+    name: PR reuse evidence
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Validate PR reuse audit and acceptance evidence
+        run: node scripts/check-pr-governance.mjs
+
   verify:
     runs-on: ubuntu-latest
     services:
