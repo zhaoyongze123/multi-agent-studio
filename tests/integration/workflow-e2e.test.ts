@@ -74,11 +74,13 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
       source: string;
     };
     expect(agentsBody.source).toBe('live-a2a');
-    expect(agentsBody.agents.map((a) => a.agentId)).toEqual([
-      'data-calculation-agent',
-      'maintenance-agent',
-      'approval-agent',
-    ]);
+    expect(agentsBody.agents.map((a) => a.agentId)).toEqual(
+      expect.arrayContaining([
+        'data-calculation-agent',
+        'maintenance-agent',
+        'approval-agent',
+      ]),
+    );
 
     const wfRes = await fetch(`${baseUrl}/api/workflows`);
     const wfBody = (await wfRes.json()) as { workflows: Array<{ id: string }> };
@@ -702,6 +704,119 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
       method: 'POST',
     });
     expect(secondCancelRes.status).toBe(409);
+  });
+
+  it('registers a dynamic LLM agent via POST /api/agents/llm and executes an unpublished draft via POST /api/workflows/:id/test-runs', async () => {
+    const regRes = await fetch(`${baseUrl}/api/agents/llm`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        agentId: 'int-llm-agent',
+        name: '集成测试 LLM Agent',
+        description: '用于验证动态 A2A 注册',
+        baseUrl: 'https://api.deepseek.com',
+        model: 'deepseek-chat',
+        systemPrompt: '你是测试助手',
+      }),
+    });
+    expect(regRes.status).toBe(201);
+    const regBody = (await regRes.json()) as { ok: boolean; agent: { agentId: string } };
+    expect(regBody.ok).toBe(true);
+    expect(regBody.agent.agentId).toBe('int-llm-agent');
+
+    const agentsRes = await fetch(`${baseUrl}/api/agents`);
+    const agentsBody = (await agentsRes.json()) as { agents: Array<{ agentId: string }> };
+    expect(agentsBody.agents.some((a) => a.agentId === 'int-llm-agent')).toBe(true);
+
+    // Create an unpublished draft workflow
+    const wfId = `wf_draft_test_${randomUUID().slice(0, 8)}`;
+    const draftDsl = {
+      schemaVersion: '1.0',
+      workflowId: wfId,
+      meta: { name: '草稿直测流程', tags: [] },
+      inputs: [{ key: 'batchId', type: 'string', required: true }],
+      outputs: [],
+      flowStateSchema: [],
+      layout: { nd_start: { x: 80, y: 180 }, nd_calc: { x: 340, y: 180 }, nd_end: { x: 600, y: 180 } },
+      nodes: [
+        {
+          id: 'nd_start',
+          type: 'start',
+          label: '开始',
+          config: { trigger: 'form', inputs: [{ key: 'batchId', type: 'string', required: true }] },
+        },
+        {
+          id: 'nd_calc',
+          type: 'agent',
+          label: '数据计算节点',
+          config: {
+            agentRef: { workbenchAgentId: 'data-calculation-agent' },
+            instructionTemplate: { kind: 'literal', value: '计算批次数据' },
+            inputBindings: {
+              batchId: { kind: 'ref', scope: 'start', path: ['batchId'] },
+            },
+            artifactBindings: [],
+            outputSchema: [],
+            outputExtraction: 'post_parse',
+            sessionPolicy: {
+              mode: 'reuse_within_run',
+              concurrencyMode: 'queue',
+              isolationBoundary: 'run',
+            },
+            executionPolicy: {
+              timeoutMs: 60_000,
+              retry: { maxAttempts: 1, backoff: 'exponential', initialDelayMs: 500, retryOn: ['timeout'] },
+              onError: 'fail_workflow',
+              sideEffectLevel: 'read_only',
+            },
+          },
+        },
+        { id: 'nd_end', type: 'end', label: '结束', config: { outputs: [], deliverArtifacts: [] } },
+      ],
+      edges: [
+        { id: 'e_1', source: 'nd_start', target: 'nd_calc' },
+        { id: 'e_2', source: 'nd_calc', target: 'nd_end' },
+      ],
+    };
+
+    const createRes = await fetch(`${baseUrl}/api/workflows`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dsl: draftDsl }),
+    });
+    expect(createRes.status).toBe(201);
+
+    try {
+      const testRunRes = await fetch(`${baseUrl}/api/workflows/${wfId}/test-runs`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dsl: draftDsl, input: { batchId: 'BATCH-2026-001' } }),
+      });
+      expect(testRunRes.status).toBe(201);
+      const { runId } = (await testRunRes.json()) as { runId: string };
+
+      const completed = await pollUntil(
+        async () => {
+          const r = await fetch(`${baseUrl}/api/runs/${runId}/snapshot`);
+          return (await r.json()) as { snapshot: RunSnapshot };
+        },
+        (data) => data.snapshot?.status === 'completed',
+      );
+      expect(completed.snapshot.nodes.nd_calc?.status).toBe('succeeded');
+
+      // Workflow remains unpublished and negative test version is hidden from published versions list
+      const wfDetailRes = await fetch(`${baseUrl}/api/workflows/${wfId}`);
+      const wfDetail = (await wfDetailRes.json()) as {
+        workflow: { status: string; publishedVersionId: string | null };
+        versions: Array<{ versionNumber: number }>;
+      };
+      expect(wfDetail.workflow.status).toBe('draft');
+      expect(wfDetail.workflow.publishedVersionId).toBeNull();
+      expect(wfDetail.versions).toHaveLength(0);
+    } finally {
+      await fetch(`${baseUrl}/api/agents/llm/int-llm-agent`, { method: 'DELETE' }).catch(() => undefined);
+      await fetch(`${baseUrl}/api/workflows/${wfId}`, { method: 'DELETE' }).catch(() => undefined);
+    }
   });
 
 });

@@ -1,6 +1,18 @@
-import { Controller, Get, Inject } from '@nestjs/common';
+import {
+  BadGatewayException,
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Inject,
+  Param,
+  Post,
+} from '@nestjs/common';
+import { eq } from 'drizzle-orm';
 import type pg from 'pg';
 import { A2AAgentAdapter } from '../adapters/a2a-agent.adapter.js';
+import { RequireRoles } from '../common/roles.decorator.js';
 import type { StudioDb } from '../db/client.js';
 import { agentRegistry } from '../db/schema.js';
 import { STUDIO_DB, STUDIO_PG_POOL } from './studio.tokens.js';
@@ -98,5 +110,75 @@ export class AgentsController {
       const cached = await this.db.select().from(agentRegistry);
       return { agents: cached, source: 'cached' };
     }
+  }
+
+  @Post('agents/llm')
+  @RequireRoles('designer', 'admin')
+  async createLlmAgent(
+    @Body()
+    body: {
+      agentId?: string;
+      name?: string;
+      description?: string;
+      baseUrl?: string;
+      apiKey?: string;
+      model?: string;
+      systemPrompt?: string;
+      temperature?: number;
+      maxTokens?: number;
+      skills?: string[];
+    },
+  ) {
+    if (!body?.agentId || !body?.name) {
+      throw new BadRequestException('agentId and name are required');
+    }
+
+    let agent: Awaited<ReturnType<A2AAgentAdapter['registerLlmAgent']>>;
+    try {
+      agent = await this.a2aAdapter.registerLlmAgent(body);
+    } catch (err) {
+      throw new BadGatewayException(
+        `Failed to register LLM agent: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+
+    // Persist metadata only (never persist apiKey)
+    await this.db
+      .insert(agentRegistry)
+      .values({
+        agentId: agent.agentId,
+        name: agent.name,
+        description: agent.description,
+        source: agent.source || 'a2a-test',
+        capabilities: agent.capabilities ?? [],
+        endpointUrl: agent.endpointUrl,
+        updatedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: agentRegistry.agentId,
+        set: {
+          name: agent.name,
+          description: agent.description,
+          capabilities: agent.capabilities ?? [],
+          endpointUrl: agent.endpointUrl,
+          updatedAt: new Date(),
+        },
+      });
+
+    return { ok: true, agent };
+  }
+
+  @Delete('agents/llm/:agentId')
+  @RequireRoles('designer', 'admin')
+  async deleteLlmAgent(@Param('agentId') agentId: string) {
+    try {
+      await this.a2aAdapter.deleteLlmAgent(agentId);
+    } catch (err) {
+      throw new BadGatewayException(
+        `Failed to delete LLM agent: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+    await this.db.delete(agentRegistry).where(eq(agentRegistry.agentId, agentId));
+    return { ok: true, deletedId: agentId };
   }
 }

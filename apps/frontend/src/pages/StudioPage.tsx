@@ -15,6 +15,7 @@ import {
 import { Skeleton } from '../components/ui/skeleton.tsx';
 import { NodeConfigForm } from '../components/workflow/NodeConfigForm.tsx';
 import { NodePalette, type PaletteNodeType } from '../features/studio/NodePalette.tsx';
+import { StudioTestConsole } from '../features/studio/StudioTestConsole.tsx';
 import { StudioToolbar } from '../features/studio/StudioToolbar.tsx';
 import { studioApi } from '../lib/api.ts';
 import { createNodeByType } from '../lib/dsl-utils.ts';
@@ -33,6 +34,7 @@ export function StudioPage() {
   const [statusMsg, setStatusMsg] = useState('');
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [testOpen, setTestOpen] = useState(false);
   const [pendingDeleteDsl, setPendingDeleteDsl] = useState<WorkflowDSL | null>(null);
 
   useEffect(() => {
@@ -180,11 +182,13 @@ export function StudioPage() {
           canRedo={redoStack.length > 0}
           saving={saving}
           publishing={publishing}
+          testOpen={testOpen}
           statusMsg={statusMsg}
           onUndo={handleUndo}
           onRedo={handleRedo}
           onSave={() => void handleSave()}
           onPublish={() => void handlePublish()}
+          onToggleTest={() => setTestOpen((v) => !v)}
         />
       }
     >
@@ -200,13 +204,37 @@ export function StudioPage() {
         <ResizableHandle withHandle />
 
         <ResizablePanel defaultSize={selectedNodeId ? '52%' : '82%'} minSize="35%">
-          <div className="h-full w-full overflow-hidden">
-            <WorkflowCanvas
-              dsl={dsl}
-              invalidNodeIds={invalidNodeIds}
-              onDslChange={handleDslChangeFromCanvas}
-            />
-          </div>
+          {testOpen ? (
+            <ResizablePanelGroup orientation="vertical" className="h-full w-full">
+              <ResizablePanel defaultSize="60%" minSize="35%">
+                <div className="h-full w-full overflow-hidden">
+                  <WorkflowCanvas
+                    dsl={dsl}
+                    invalidNodeIds={invalidNodeIds}
+                    onDslChange={handleDslChangeFromCanvas}
+                  />
+                </div>
+              </ResizablePanel>
+              <ResizableHandle withHandle />
+              <ResizablePanel defaultSize="40%" minSize="22%">
+                <StudioTestConsole
+                  workflowId={dsl.workflowId}
+                  dsl={dsl}
+                  valid={Boolean(validation?.valid)}
+                  onClose={() => setTestOpen(false)}
+                  onSelectNode={(nodeId) => setSelectedNodeId(nodeId)}
+                />
+              </ResizablePanel>
+            </ResizablePanelGroup>
+          ) : (
+            <div className="h-full w-full overflow-hidden">
+              <WorkflowCanvas
+                dsl={dsl}
+                invalidNodeIds={invalidNodeIds}
+                onDslChange={handleDslChangeFromCanvas}
+              />
+            </div>
+          )}
         </ResizablePanel>
 
         {selectedNodeId && (

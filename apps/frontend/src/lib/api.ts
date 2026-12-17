@@ -63,6 +63,18 @@ export interface AgentItem {
   streaming?: boolean;
 }
 
+export interface CreateLlmAgentRequest {
+  agentId: string;
+  name: string;
+  description?: string;
+  baseUrl?: string;
+  apiKey?: string;
+  model: string;
+  systemPrompt: string;
+  temperature?: number;
+  maxTokens?: number;
+}
+
 export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const devRole =
     typeof window !== 'undefined' ? window.sessionStorage.getItem('studio.devRole') : null;
@@ -111,11 +123,28 @@ export const studioApi = {
       { method: 'POST', body: JSON.stringify({ dsl }) },
     ),
   listAgents: () => fetchJson<{ agents: AgentItem[]; source: string }>('/api/agents'),
+  createLlmAgent: (payload: CreateLlmAgentRequest) =>
+    fetchJson<{ ok: boolean; agent: AgentItem }>('/api/agents/llm', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  deleteLlmAgent: (agentId: string) =>
+    fetchJson<{ ok: boolean; deletedId: string }>(`/api/agents/llm/${encodeURIComponent(agentId)}`, {
+      method: 'DELETE',
+    }),
   startRun: (workflowId: string, input: Record<string, unknown>) =>
     fetchJson<{ runId: string; workflowVersionId: string }>(`/api/workflows/${workflowId}/runs`, {
       method: 'POST',
       body: JSON.stringify({ input }),
     }),
+  startDraftTestRun: (workflowId: string, dsl: WorkflowDSL, input: Record<string, unknown>) =>
+    fetchJson<{ runId: string; dbosWorkflowId: string; workflowVersionId: string }>(
+      `/api/workflows/${workflowId}/test-runs`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ dsl, input }),
+      },
+    ),
   cancelRun: (runId: string) =>
     fetchJson<{ ok: boolean; runId: string; status: 'cancelled' }>(`/api/runs/${runId}/cancel`, {
       method: 'POST',

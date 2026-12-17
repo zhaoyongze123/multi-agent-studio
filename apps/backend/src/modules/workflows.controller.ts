@@ -129,7 +129,7 @@ export class WorkflowsController implements OnModuleInit {
         publishedDsl: publishedVer?.dslJson ?? null,
         publishedVersionNumber: publishedVer?.versionNumber ?? null,
       },
-      versions,
+      versions: versions.filter((v) => v.versionNumber > 0),
     };
   }
 

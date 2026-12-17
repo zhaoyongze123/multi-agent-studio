@@ -56,6 +56,47 @@ export class A2AAgentAdapter implements AgentAdapter {
     return descriptors;
   }
 
+  async registerLlmAgent(payload: Record<string, unknown>): Promise<{
+    agentId: string;
+    name: string;
+    description: string;
+    capabilities: string[];
+    source: string;
+    endpointUrl: string;
+  }> {
+    const res = await fetch(`${this.testServiceBaseUrl}/llm-agents`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const text = await res.text();
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status} ${text}`);
+    }
+    const parsed = JSON.parse(text) as {
+      agent: {
+        agentId: string;
+        name: string;
+        description: string;
+        capabilities: string[];
+        source: string;
+        endpointUrl: string;
+      };
+    };
+    return parsed.agent;
+  }
+
+  async deleteLlmAgent(agentId: string): Promise<void> {
+    const res = await fetch(
+      `${this.testServiceBaseUrl}/llm-agents/${encodeURIComponent(agentId)}`,
+      { method: 'DELETE' },
+    );
+    if (!res.ok && res.status !== 404) {
+      const text = await res.text();
+      throw new Error(`HTTP ${res.status} ${text}`);
+    }
+  }
+
   async invoke(
     request: AgentInvocationRequest,
     onEvent?: (event: AgentStreamEvent) => Promise<void> | void,

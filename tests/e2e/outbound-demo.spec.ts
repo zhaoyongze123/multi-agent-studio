@@ -59,6 +59,9 @@ test.describe('Multi-Agent Studio Productized E2E', () => {
     await page.getByTestId('auto-layout-btn').click();
     await expect(page.getByTestId('publish-workflow-btn')).toBeEnabled({ timeout: 5000 });
     await page.getByTestId('publish-workflow-btn').click();
+    await expect(page.getByTestId('studio-status-msg')).toContainText('已发布版本', {
+      timeout: 15_000,
+    });
     await expect(page.getByRole('link', { name: '去运行' })).toBeVisible({
       timeout: 15_000,
     });
