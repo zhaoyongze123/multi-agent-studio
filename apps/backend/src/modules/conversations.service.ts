@@ -104,6 +104,37 @@ export class ConversationsService {
     return toConversationDto(inserted!);
   }
 
+  async renameConversation(
+    conversationId: string,
+    rawBody: unknown,
+  ): Promise<ConversationDto> {
+    const parsed = CreateConversationRequestSchema.safeParse(rawBody);
+    if (!parsed.success || !parsed.data.title) {
+      throw new BadRequestException('会话名称不能为空');
+    }
+
+    const [updated] = await this.db
+      .update(conversations)
+      .set({ title: parsed.data.title.trim(), updatedAt: new Date() })
+      .where(eq(conversations.id, conversationId))
+      .returning();
+    if (!updated) {
+      throw new NotFoundException(`Conversation ${conversationId} not found`);
+    }
+    return toConversationDto(updated);
+  }
+
+  async deleteConversation(conversationId: string): Promise<{ ok: boolean; deletedId: string }> {
+    const [deleted] = await this.db
+      .delete(conversations)
+      .where(eq(conversations.id, conversationId))
+      .returning({ id: conversations.id });
+    if (!deleted) {
+      throw new NotFoundException(`Conversation ${conversationId} not found`);
+    }
+    return { ok: true, deletedId: deleted.id };
+  }
+
   async uploadAttachment(
     conversationId: string,
     rawBody: unknown,

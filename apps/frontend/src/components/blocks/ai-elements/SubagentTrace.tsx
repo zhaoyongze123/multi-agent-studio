@@ -1,6 +1,5 @@
-import { useState } from 'react';
-import { Bot, ChevronDown, ChevronRight, UserCheck } from 'lucide-react';
-import { StatusBadge } from '@/components/composite/StatusBadge';
+import { useEffect, useState } from 'react';
+import { Bot, CheckCircle2, ChevronDown, ChevronRight, Loader2, UserCheck } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export interface SubagentTraceStep {
@@ -12,44 +11,53 @@ export interface SubagentTraceStep {
 }
 
 /**
- * AI Elements SubagentTrace: 紧凑可折叠的多 Agent 协作轨迹摘要，点击任一步骤可双向定位右侧工作区节点标签。
+ * AI Elements SubagentTrace: 轻量可折叠的智能体协作过程（已完成默认收起，仅展示实际参与执行的节点）。
  */
 export function SubagentTrace({
   steps,
+  runStatus,
   selectedNodeId,
   onSelectNode,
-  defaultExpanded = true,
 }: {
   steps: SubagentTraceStep[];
+  runStatus?: string;
   selectedNodeId: string | null;
   onSelectNode: (nodeId: string) => void;
-  defaultExpanded?: boolean;
 }) {
-  const [expanded, setExpanded] = useState(defaultExpanded);
+  const isCompleted = runStatus === 'completed';
+  const [expanded, setExpanded] = useState(!isCompleted);
+
+  useEffect(() => {
+    if (isCompleted) {
+      setExpanded(false);
+    }
+  }, [isCompleted]);
 
   if (steps.length === 0) return null;
 
   const doneCount = steps.filter((s) => s.status === 'succeeded').length;
+  const headerLabel = isCompleted
+    ? `已完成 ${steps.length} 个智能体协作步骤`
+    : `正在协同处理（${doneCount}/${steps.length}）`;
 
   return (
-    <div className="rounded-md border border-[var(--border)] bg-[var(--muted)]/30 px-3 py-2 text-xs">
+    <div className="text-xs">
       <button
         type="button"
+        data-testid="subagent-trace-toggle"
         onClick={() => setExpanded((e) => !e)}
-        className="flex w-full items-center justify-between gap-2 text-left text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+        className="inline-flex items-center gap-1.5 rounded-md py-1 text-[var(--muted-foreground)] transition-colors hover:text-[var(--foreground)]"
       >
-        <span className="flex items-center gap-1.5 font-medium">
-          {expanded ? (
-            <ChevronDown className="h-3.5 w-3.5" />
-          ) : (
-            <ChevronRight className="h-3.5 w-3.5" />
-          )}
-          智能体协作过程（{doneCount}/{steps.length}）
-        </span>
+        {expanded ? (
+          <ChevronDown className="h-3.5 w-3.5" />
+        ) : (
+          <ChevronRight className="h-3.5 w-3.5" />
+        )}
+        <span>{headerLabel}</span>
       </button>
 
       {expanded && (
-        <div className="mt-2 flex flex-wrap gap-1.5">
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
           {steps.map((step) => {
             const isSelected = selectedNodeId === step.nodeId;
             return (
@@ -59,19 +67,22 @@ export function SubagentTrace({
                 data-testid={`report-node-${step.nodeId}`}
                 onClick={() => onSelectNode(step.nodeId)}
                 className={cn(
-                  'inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-left transition-colors',
+                  'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-left transition-colors',
                   isSelected
                     ? 'border-[var(--primary)] bg-[var(--accent)] text-[var(--foreground)]'
-                    : 'border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)]/60',
+                    : 'border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)]/50',
                 )}
               >
-                {step.type === 'human' ? (
+                {step.status === 'running' ? (
+                  <Loader2 className="h-3 w-3 shrink-0 animate-spin text-[var(--primary)]" />
+                ) : step.status === 'succeeded' ? (
+                  <CheckCircle2 className="h-3 w-3 shrink-0 text-[var(--primary)]" />
+                ) : step.type === 'human' ? (
                   <UserCheck className="h-3 w-3 shrink-0 text-[var(--muted-foreground)]" />
                 ) : (
-                  <Bot className="h-3 w-3 shrink-0 text-[var(--primary)]" />
+                  <Bot className="h-3 w-3 shrink-0 text-[var(--muted-foreground)]" />
                 )}
-                <span className="font-medium">{step.label}</span>
-                <StatusBadge status={step.status} />
+                <span>{step.label}</span>
               </button>
             );
           })}

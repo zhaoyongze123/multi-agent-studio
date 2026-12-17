@@ -20,8 +20,12 @@ test('Admin /applications -> End-User Portal /apps -> Attachment Upload -> Tabbe
   await page.screenshot({ path: 'tests/e2e/screenshots/portal-apps-desktop.png' });
   await appCard.getByRole('link', { name: '进入对话' }).click();
 
-  // 3. Upload real attachment in PromptInput and send task message
+  // 3. Create fresh conversation, upload real attachment in PromptInput, and send task message
   await expect(page).toHaveURL(/\/apps\/app_outbound_calc\/chat/);
+  await page.getByTestId('new-conversation-btn').click();
+  await expect(page).toHaveURL(/\/apps\/app_outbound_calc\/chat\/conv_/, {
+    timeout: 15_000,
+  });
   await page.getByTestId('chat-file-input').setInputFiles({
     name: 'batch-notes.md',
     mimeType: 'text/markdown',
@@ -31,31 +35,41 @@ test('Admin /applications -> End-User Portal /apps -> Attachment Upload -> Tabbe
   await page.getByTestId('chat-input').fill('请核算出库批次 BATCH-2026-001 的数据并完成维护检查');
   await page.getByTestId('chat-send-btn').click();
 
-  // 4. Real AgentReportCard renders and TabbedSideWorkspace opens with compact React Flow topology
+  // 4. Real AgentReportCard renders natural-language summary & TabbedSideWorkspace opens with vertical React Flow topology
   const reportCard = page.locator('[data-testid^="agent-report-"]').last();
   await expect(reportCard).toBeVisible({ timeout: 15_000 });
   const workspace = page.getByTestId('execution-side-panel');
   await expect(workspace).toBeVisible();
   await expect(workspace.locator('.react-flow')).toBeVisible({ timeout: 15_000 });
 
+  // Wait for completion and verify SubagentTrace excludes unexecuted idle human branch
+  const traceToggle = reportCard.getByTestId('subagent-trace-toggle');
+  await expect(traceToggle).toContainText('已完成 3 个智能体协作步骤', { timeout: 15_000 });
+  await traceToggle.click();
+  await expect(reportCard.getByTestId('report-node-nd_calc')).toBeVisible();
+  await expect(reportCard.getByTestId('report-node-nd_human')).toBeHidden();
+
   // 5. Clicking attachment chip in Chat opens dynamic attachment preview tab
   const msgAttachmentChip = page.locator('[data-testid^="msg-attachment-"]').last();
   await expect(msgAttachmentChip).toBeVisible();
   await msgAttachmentChip.click();
-  await expect(workspace.getByText('出库核对说明')).toBeVisible();
+  await expect(workspace.getByText('出库核对说明')).toBeVisible({ timeout: 15_000 });
 
-  // 6. Bidirectional link: clicking a Subagent node chip opens dynamic node tab & ExecutionInspector
-  const calcNodeBtn = reportCard.getByTestId('report-node-nd_calc');
-  await expect(calcNodeBtn).toBeVisible({ timeout: 15_000 });
-  await calcNodeBtn.click();
-  await expect(page.getByTestId('agent-inspector')).toBeVisible();
+  // 6. Bidirectional link: clicking a Subagent node chip opens run-scoped dynamic node tab & ExecutionInspector
+  await reportCard.getByTestId('report-node-nd_calc').click();
+  await expect(page.getByTestId('agent-inspector')).toBeVisible({ timeout: 15_000 });
+  await page.screenshot({ path: 'tests/e2e/screenshots/portal-chat-desktop.png' });
 
-  // 7. Switch fixed tab, close dynamic tab, maximize & restore workspace
+  // 7. Switch fixed tab, close dynamic tab, maximize & restore workspace, collapse & reopen
   await page.getByTestId('workspace-tab-files').click();
   await expect(workspace.getByText('batch-notes.md').first()).toBeVisible();
-  await page.getByTestId('close-tab-node:nd_calc').click();
+  await page.locator('[data-testid^="close-tab-node:"]').first().click();
   await page.getByTestId('workspace-maximize-btn').click();
   await page.getByTestId('workspace-maximize-btn').click();
+  await page.getByTestId('workspace-close-btn').click();
+  await expect(workspace).toBeHidden();
+  await page.getByTestId('toggle-topology-btn').click();
+  await expect(workspace.locator('.react-flow')).toBeVisible();
 
   // 8. Visual Gate: narrow 1024x768 dark mode without horizontal overflow
   await page.setViewportSize({ width: 1024, height: 768 });

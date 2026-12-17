@@ -156,6 +156,15 @@ export const studioApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  renameConversation: (conversationId: string, title: string) =>
+    fetchJson<ConversationDto>(`/api/conversations/${conversationId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ title }),
+    }),
+  deleteConversation: (conversationId: string) =>
+    fetchJson<{ ok: boolean; deletedId: string }>(`/api/conversations/${conversationId}`, {
+      method: 'DELETE',
+    }),
   getConversation: (conversationId: string) =>
     fetchJson<{
       conversation: ConversationDto;

@@ -21,15 +21,16 @@ import { WorkflowCanvas } from '@/components/graph/WorkflowCanvas';
 import { Button } from '@/components/ui/button';
 import { ArtifactViewer } from '@/components/workflow/ArtifactViewer';
 import { ExecutionInspector } from '@/components/workflow/ExecutionInspector';
-import { useRunStream } from '@/hooks/useRunStream';
+import type { StreamConnectionState } from '@/hooks/useRunStream';
 import { studioApi } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useRuntimeStore } from '@/stores/runtime-store';
+import type { WorkflowDSL } from '@studio/workflow-dsl';
 
 export type WorkspaceTab =
   | { id: 'topology'; kind: 'topology'; title: string; closable: false }
   | { id: 'files'; kind: 'files'; title: string; closable: false }
-  | { id: string; kind: 'node'; nodeId: string; title: string; closable: true }
+  | { id: string; kind: 'node'; nodeId: string; runId: string; title: string; closable: true }
   | { id: string; kind: 'artifact'; artifactId: string; title: string; closable: true }
   | {
       id: string;
@@ -47,6 +48,10 @@ export const FIXED_WORKSPACE_TABS: WorkspaceTab[] = [
 export interface TabbedSideWorkspaceProps {
   conversationId: string | null;
   runId: string | null;
+  dsl: WorkflowDSL | null;
+  connectionState: StreamConnectionState;
+  streamError: Error | null;
+  onRetryStream: () => void;
   attachments: AttachmentRefDto[];
   tabs: WorkspaceTab[];
   activeTabId: string;
@@ -142,6 +147,10 @@ function AttachmentPreviewPane({
 export function TabbedSideWorkspace({
   conversationId,
   runId,
+  dsl,
+  connectionState,
+  streamError,
+  onRetryStream,
   attachments,
   tabs,
   activeTabId,
@@ -155,7 +164,6 @@ export function TabbedSideWorkspace({
   onClose,
 }: TabbedSideWorkspaceProps) {
   const queryClient = useQueryClient();
-  const { dsl, connectionState, error, retry } = useRunStream(runId);
   const snapshot = useRuntimeStore((s) => s.snapshot);
   const setMode = useRuntimeStore((s) => s.setMode);
   const setSelectedNodeId = useRuntimeStore((s) => s.setSelectedNodeId);
@@ -293,9 +301,9 @@ export function TabbedSideWorkspace({
                 description="发送任务消息后，可在此查看多智能体执行拓扑并点击节点下钻详情。"
               />
             </div>
-          ) : error ? (
+          ) : streamError ? (
             <div className="p-4">
-              <ErrorState title="执行流加载失败" error={error} onRetry={retry} />
+              <ErrorState title="执行流加载失败" error={streamError} onRetry={onRetryStream} />
             </div>
           ) : !dsl ? (
             <div className="flex h-full items-center justify-center p-4 text-xs text-[var(--muted-foreground)]">

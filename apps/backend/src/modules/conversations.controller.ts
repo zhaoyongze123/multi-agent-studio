@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/common';
 import { CurrentActor, type RequestActor } from '../common/actor.guard.js';
 import { ConversationsService } from './conversations.service.js';
 
@@ -24,6 +24,16 @@ export class ConversationsController {
   @Get('conversations/:id')
   async getWithMessages(@Param('id') id: string) {
     return this.conversationsService.getWithMessages(id);
+  }
+
+  @Patch('conversations/:id')
+  async rename(@Param('id') id: string, @Body() body: unknown) {
+    return this.conversationsService.renameConversation(id, body);
+  }
+
+  @Delete('conversations/:id')
+  async remove(@Param('id') id: string) {
+    return this.conversationsService.deleteConversation(id);
   }
 
   @Post('conversations/:id/messages')

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Background,
   Controls,
@@ -7,6 +7,7 @@ import {
   addEdge,
   useEdgesState,
   useNodesState,
+  useReactFlow,
   type Connection,
 } from '@xyflow/react';
 import ELK from 'elkjs/lib/elk.bundled.js';
@@ -30,6 +31,35 @@ interface WorkflowCanvasProps {
   onNodeSelect?: (nodeId: string) => void;
 }
 
+function CompactAutoFit({
+  containerRef,
+  layoutVersion,
+}: {
+  containerRef: React.RefObject<HTMLDivElement | null>;
+  layoutVersion: number;
+}) {
+  const { fitView } = useReactFlow();
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void fitView({ padding: 0.14, duration: 150 });
+    }, 30);
+    return () => clearTimeout(timer);
+  }, [fitView, layoutVersion]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      void fitView({ padding: 0.14, duration: 120 });
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [containerRef, fitView]);
+
+  return null;
+}
+
 export function WorkflowCanvas({
   dsl,
   invalidNodeIds,
@@ -37,23 +67,66 @@ export function WorkflowCanvas({
   compact = false,
   onNodeSelect,
 }: WorkflowCanvasProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const mode = useRuntimeStore((s) => s.mode);
   const selectedNodeId = useRuntimeStore((s) => s.selectedNodeId);
   const setSelectedNodeId = useRuntimeStore((s) => s.setSelectedNodeId);
   const isDesign = mode === 'design';
+  const [compactPositions, setCompactPositions] = useState<
+    Record<string, { x: number; y: number }>
+  >({});
+  const [layoutVersion, setLayoutVersion] = useState(0);
+
+  useEffect(() => {
+    if (!compact) return;
+    let cancelled = false;
+    void elk
+      .layout({
+        id: 'compact-root',
+        layoutOptions: {
+          'elk.algorithm': 'layered',
+          'elk.direction': 'DOWN',
+          'elk.spacing.nodeNode': '36',
+          'elk.layered.spacing.nodeNodeBetweenLayers': '56',
+        },
+        children: dsl.nodes.map((n) => ({ id: n.id, width: 220, height: 84 })),
+        edges: dsl.edges.map((e) => ({
+          id: e.id,
+          sources: [e.source],
+          targets: [e.target],
+        })),
+      })
+      .then((graph) => {
+        if (cancelled) return;
+        const next: Record<string, { x: number; y: number }> = {};
+        for (const child of graph.children ?? []) {
+          if (child.x !== undefined && child.y !== undefined) {
+            next[child.id] = { x: Math.round(child.x), y: Math.round(child.y) };
+          }
+        }
+        setCompactPositions(next);
+        setLayoutVersion((v) => v + 1);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [compact, dsl]);
 
   const initialNodes = useMemo<StudioFlowNode[]>(
     () =>
       dsl.nodes.map((n, index) => ({
         id: n.id,
         type: 'studioNode',
-        position: dsl.layout[n.id] ?? { x: index * 260, y: 180 },
+        position: compact
+          ? (compactPositions[n.id] ?? { x: 40, y: index * 130 })
+          : (dsl.layout[n.id] ?? { x: index * 260, y: 180 }),
         data: {
           dslNode: n,
           hasValidationError: invalidNodeIds?.has(n.id) ?? false,
         },
       })),
-    [dsl, invalidNodeIds],
+    [compact, compactPositions, dsl, invalidNodeIds],
   );
 
   const initialEdges = useMemo<StudioFlowEdge[]>(
@@ -178,7 +251,7 @@ export function WorkflowCanvas({
     dsl.nodes.find((n) => n.id === selectedNodeId)?.type !== 'start';
 
   return (
-    <div className="relative h-full w-full bg-[var(--background)]">
+    <div ref={containerRef} className="relative h-full w-full bg-[var(--background)]">
       {isDesign && !compact && (
         <div className="absolute right-4 top-4 z-10 flex items-center gap-2">
           {selectedIsRemovable && (
@@ -227,6 +300,9 @@ export function WorkflowCanvas({
         <Background gap={20} size={1} />
         <Controls showInteractive={!compact} />
         {!compact && <MiniMap pannable zoomable />}
+        {compact && (
+          <CompactAutoFit containerRef={containerRef} layoutVersion={layoutVersion} />
+        )}
       </ReactFlow>
     </div>
   );

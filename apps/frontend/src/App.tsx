@@ -87,7 +87,7 @@ export function App() {
           </Route>
         </Routes>
       </BrowserRouter>
-      <Toaster position="top-right" richColors closeButton />
+      <Toaster position="bottom-right" richColors closeButton />
     </TooltipProvider>
   );
 }

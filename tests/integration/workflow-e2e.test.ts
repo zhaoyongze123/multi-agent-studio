@@ -640,4 +640,31 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
     }
   });
 
+  it('renames and deletes conversations via PATCH and DELETE endpoints', async () => {
+    const convRes = await fetch(`${baseUrl}/api/applications/app_outbound_calc/conversations`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: '初始会话名称' }),
+    });
+    expect(convRes.status).toBe(201);
+    const conv = (await convRes.json()) as { id: string; title: string };
+
+    const renameRes = await fetch(`${baseUrl}/api/conversations/${conv.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: '重命名后的会话' }),
+    });
+    expect(renameRes.status).toBe(200);
+    const renamed = (await renameRes.json()) as { title: string };
+    expect(renamed.title).toBe('重命名后的会话');
+
+    const delRes = await fetch(`${baseUrl}/api/conversations/${conv.id}`, {
+      method: 'DELETE',
+    });
+    expect(delRes.status).toBe(200);
+
+    const getDeleted = await fetch(`${baseUrl}/api/conversations/${conv.id}`);
+    expect(getDeleted.status).toBe(404);
+  });
+
 });
