@@ -16,11 +16,13 @@ test.describe('Multi-Agent Studio Productized E2E', () => {
     await expect(page.getByRole('heading', { name: '概览首页' })).toBeVisible();
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '01-dashboard.png') });
 
-    // Navigate to Workflows Center and create a brand-new blank workflow
+    const wfName = `通用智能体协作测试流程-${Date.now()}`;
+    // Navigate to Workflows Center and verify semantic <table> + create a brand-new blank workflow
     await page.getByTestId('nav-workflows').click();
     await expect(page.getByRole('heading', { name: '流程中心' })).toBeVisible();
+    await expect(page.locator('table')).toBeVisible();
     await page.getByTestId('create-workflow-btn').click();
-    await page.getByTestId('new-workflow-name-input').fill('通用智能体协作测试流程');
+    await page.getByTestId('new-workflow-name-input').fill(wfName);
     await page.getByTestId('confirm-create-workflow-btn').click();
 
     // Now in Studio: add an Agent node from left Node Library
@@ -60,11 +62,11 @@ test.describe('Multi-Agent Studio Productized E2E', () => {
     // Run newly created workflow from Workspace dynamic form
     await page.getByTestId('nav-workspace').click();
     await page.getByTestId('workspace-workflow-select').click();
-    await page.getByRole('option', { name: '通用智能体协作测试流程' }).click();
+    await page.getByRole('option', { name: wfName }).click();
     await page.getByTestId('workspace-input-task').fill('验证通用流程动态表单与端到端执行');
     await page.getByTestId('workspace-submit-btn').click();
 
-    await expect(page.getByTestId('workspace-run-status')).toHaveText('completed', {
+    await expect(page.getByTestId('workspace-run-status')).toHaveText('已完成', {
       timeout: 20_000,
     });
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '03-generic-workspace.png') });
@@ -84,13 +86,13 @@ test.describe('Multi-Agent Studio Productized E2E', () => {
     await page.getByTestId('workspace-input-applicant').fill('财务核算专员');
     await page.getByTestId('workspace-submit-btn').click();
 
-    await expect(page.getByTestId('workspace-run-status')).toHaveText('completed', {
+    await expect(page.getByTestId('workspace-run-status')).toHaveText('已完成', {
       timeout: 25_000,
     });
 
     // Open Live Execution page (uses immutable executed version DSL)
     await page.getByText('打开实时监控详情').click();
-    await expect(page.getByTestId('run-status')).toHaveText('completed');
+    await expect(page.getByTestId('run-status')).toHaveText('已完成');
     await expect(page.getByTestId('run-summary-bar')).toContainText('返工次数: 1');
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '04-live-execution.png') });
 
@@ -113,7 +115,7 @@ test.describe('Multi-Agent Studio Productized E2E', () => {
     await page.getByTestId('workspace-input-businessRule').fill('差异率 <= 2% 且无未核销异常行');
     await page.getByTestId('workspace-submit-btn').click();
 
-    await expect(page.getByTestId('workspace-run-status')).toHaveText('waiting_human', {
+    await expect(page.getByTestId('workspace-run-status')).toHaveText('待人工', {
       timeout: 25_000,
     });
 
@@ -124,5 +126,16 @@ test.describe('Multi-Agent Studio Productized E2E', () => {
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '06-inbox-human-task.png') });
     await resolveBtn.click();
     await expect(page.getByTestId(resolveTestId!)).toBeHidden({ timeout: 15_000 });
+
+    // Verify Executions semantic <table> and Settings real system status
+    await page.getByTestId('nav-executions').click();
+    await expect(page.locator('table')).toBeVisible();
+
+    await page.getByTestId('nav-settings').click();
+    await expect(page.getByTestId('status-database')).toHaveText('已连接');
+    await expect(page.getByTestId('status-engine')).toHaveText('已连接');
+    await expect(page.getByTestId('status-a2a')).toHaveText('已连接');
+    await expect(page.getByTestId('status-workbench')).toHaveText('待平台开放');
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, '07-settings-status.png') });
   });
 });

@@ -1,15 +1,11 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import {
-  createColumnHelper,
-  flexRender,
-  getCoreRowModel,
-  useReactTable,
-} from '@tanstack/react-table';
+import { createColumnHelper } from '@tanstack/react-table';
 import { Link } from 'react-router-dom';
-import { Badge } from '../components/ui/badge.tsx';
+import { DataTable } from '../components/composite/DataTable.tsx';
+import { StatusBadge } from '../components/composite/StatusBadge.tsx';
+import { ContentLayout } from '../components/layout/ContentLayout.tsx';
 import { Button } from '../components/ui/button.tsx';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table.tsx';
 import { studioApi, type RunRecord } from '../lib/api.ts';
 
 const columnHelper = createColumnHelper<RunRecord>();
@@ -35,24 +31,7 @@ export function ExecutionsPage() {
       }),
       columnHelper.accessor('status', {
         header: '状态',
-        cell: (info) => {
-          const st = info.getValue();
-          return (
-            <Badge
-              variant={
-                st === 'completed'
-                  ? 'success'
-                  : st === 'waiting_human'
-                    ? 'warning'
-                    : st === 'failed'
-                      ? 'danger'
-                      : 'info'
-              }
-            >
-              {st}
-            </Badge>
-          );
-        },
+        cell: (info) => <StatusBadge status={info.getValue()} />,
       }),
       columnHelper.accessor('latestSeq', {
         header: '事件数',
@@ -79,41 +58,19 @@ export function ExecutionsPage() {
     [],
   );
 
-  const table = useReactTable({
-    data,
-    columns,
-    getCoreRowModel: getCoreRowModel(),
-  });
-
   return (
-    <div className="flex-1 overflow-auto p-6">
-      <div className="mx-auto max-w-6xl space-y-4">
-        <h1 className="text-lg font-semibold">执行中心</h1>
-        <Table>
-          <TableHeader>
-            {table.getHeaderGroups().map((hg) => (
-              <TableRow key={hg.id} className="grid-cols-[1.4fr_1.6fr_1fr_0.8fr_1.4fr]">
-                {hg.headers.map((header) => (
-                  <TableHead key={header.id}>
-                    {flexRender(header.column.columnDef.header, header.getContext())}
-                  </TableHead>
-                ))}
-              </TableRow>
-            ))}
-          </TableHeader>
-          <TableBody>
-            {table.getRowModel().rows.map((row) => (
-              <TableRow key={row.id} className="grid-cols-[1.4fr_1.6fr_1fr_0.8fr_1.4fr]">
-                {row.getVisibleCells().map((cell) => (
-                  <TableCell key={cell.id}>
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-    </div>
+    <ContentLayout title="执行中心">
+      <DataTable
+        data={data}
+        columns={columns}
+        isLoading={runsQuery.isLoading}
+        error={runsQuery.error}
+        onRetry={() => void runsQuery.refetch()}
+        searchable
+        searchPlaceholder="按 Run ID 或流程 ID 筛选..."
+        emptyTitle="暂无执行记录"
+        emptyDescription="在协作工作台启动工作流后，运行记录将自动出现在这里。"
+      />
+    </ContentLayout>
   );
 }

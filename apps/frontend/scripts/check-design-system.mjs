@@ -18,6 +18,11 @@ const RULES = [
     hint: 'Use shadcn/ui <Table> + TanStack Table instead of raw <table>.',
   },
   {
+    id: 'pseudo-div-table',
+    regex: /role=["']table["']/,
+    hint: 'Use semantic shadcn/ui <Table> (<table>) instead of div role="table".',
+  },
+  {
     id: 'raw-select',
     regex: /<select\b/,
     hint: 'Use shadcn/ui <Select> instead of raw <select>.',
@@ -52,6 +57,12 @@ const RULES = [
     regex: /\bmin-h-\[640px\]/,
     hint: 'Do not hardcode min-h-[640px]; use min-h-0 flex-1.',
   },
+  {
+    id: 'page-direct-eventsource',
+    regex: /\bnew EventSource\(/,
+    scope: 'pages',
+    hint: 'Use shared useRunStream() hook instead of instantiating EventSource directly in pages.',
+  },
 ];
 
 function walkFiles(dir) {
@@ -62,7 +73,7 @@ function walkFiles(dir) {
     if (entry.isDirectory()) {
       if (entry.name === 'ui') continue;
       results.push(...walkFiles(full));
-    } else if (/\.(tsx?|jsx?)$/.test(entry.name)) {
+    } else if (/\.(tsx?|jsx?)$/.test(entry.name) && !/\.stories\.(tsx?|jsx?)$/.test(entry.name)) {
       results.push(full);
     }
   }
@@ -80,8 +91,38 @@ for (const file of files) {
   const rel = path.relative(FRONTEND_ROOT, file);
   const content = fs.readFileSync(file, 'utf8');
   for (const rule of RULES) {
+    if (rule.scope === 'pages' && !rel.startsWith(`src${path.sep}pages${path.sep}`)) {
+      continue;
+    }
     if (rule.regex.test(content) && !isAllowlisted(rel, rule.id)) {
       failures.push({ file: rel, rule: rule.id, hint: rule.hint });
+    }
+  }
+}
+
+// Verify every L3 composite component has at least one real consumer outside composite/
+const compositeDir = path.join(SRC_DIR, 'components', 'composite');
+if (fs.existsSync(compositeDir)) {
+  const compositeFiles = fs
+    .readdirSync(compositeDir)
+    .filter((f) => f.endsWith('.tsx') && !f.endsWith('.stories.tsx'));
+
+  const nonCompositeFiles = files.filter(
+    (f) => !f.startsWith(compositeDir + path.sep),
+  );
+  const nonCompositeContents = nonCompositeFiles.map((f) => fs.readFileSync(f, 'utf8'));
+
+  for (const compFile of compositeFiles) {
+    const baseName = compFile.replace(/\.tsx$/, '');
+    const imported = nonCompositeContents.some(
+      (src) => src.includes(`/${baseName}.tsx`) || src.includes(`/${baseName}'`) || src.includes(`/${baseName}"`),
+    );
+    if (!imported) {
+      failures.push({
+        file: `src/components/composite/${compFile}`,
+        rule: 'unused-composite',
+        hint: 'Every L3 composite component must have at least one real business consumer.',
+      });
     }
   }
 }

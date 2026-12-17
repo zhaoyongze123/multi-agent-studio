@@ -1,17 +1,17 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useForm } from 'react-hook-form';
-import { ExternalLink, Play } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
-import type { ExecutionEvent } from '@studio/contracts';
-import type { WorkflowDSL } from '@studio/workflow-dsl';
+import { toast } from 'sonner';
+import { DynamicSchemaForm } from '../components/composite/DynamicSchemaForm.tsx';
+import { EmptyState } from '../components/composite/EmptyState.tsx';
+import { ErrorState } from '../components/composite/ErrorState.tsx';
+import { StatusBadge } from '../components/composite/StatusBadge.tsx';
 import { WorkflowCanvas } from '../components/graph/WorkflowCanvas.tsx';
-import { AgentInspector } from '../components/inspector/AgentInspector.tsx';
-import { Badge } from '../components/ui/badge.tsx';
-import { Button } from '../components/ui/button.tsx';
-import { EmptyState } from '../components/ui/empty-state.tsx';
-import { Input } from '../components/ui/input.tsx';
+import { WorkspaceLayout } from '../components/layout/WorkspaceLayout.tsx';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select.tsx';
+import { ExecutionInspector } from '../components/workflow/ExecutionInspector.tsx';
+import { useRunStream } from '../hooks/useRunStream.ts';
 import { studioApi } from '../lib/api.ts';
 import { useRuntimeStore } from '../stores/runtime-store.ts';
 
@@ -22,14 +22,14 @@ export function WorkspacePage() {
 
   const workflowsQuery = useQuery({ queryKey: ['workflows'], queryFn: studioApi.listWorkflows });
   const publishedWorkflows = (workflowsQuery.data?.workflows ?? []).filter(
-    (w) => w.status === 'published' && w.publishedVersionId,
+    (w) => w.status === 'published' && w.publishedVersionId && w.publishedDsl,
   );
 
   const [selectedWorkflowId, setSelectedWorkflowId] = useState<string>('');
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
-  const [activeRunDsl, setActiveRunDsl] = useState<WorkflowDSL | null>(null);
+  const [submittingRun, setSubmittingRun] = useState(false);
 
-  const { setMode, setSnapshot, applyLiveEvent, snapshot } = useRuntimeStore();
+  const { setMode, setSnapshot, snapshot } = useRuntimeStore();
 
   useEffect(() => {
     setMode('live');
@@ -45,73 +45,51 @@ export function WorkspacePage() {
   }, [initialWorkflowId, publishedWorkflows, selectedWorkflowId]);
 
   const selectedWorkflow = publishedWorkflows.find((w) => w.id === selectedWorkflowId);
-  const dsl = selectedWorkflow?.draftDsl ?? null;
-
-  const { register, handleSubmit, reset } = useForm<Record<string, string>>();
-
-  useEffect(() => {
-    if (!dsl) return;
-    const defaults: Record<string, string> = {};
-    for (const input of dsl.inputs) {
-      defaults[input.key] = '';
-    }
-    reset(defaults);
-  }, [dsl, reset]);
+  const publishedDsl = selectedWorkflow?.publishedDsl ?? null;
 
   const humanTasksQuery = useQuery({
-    queryKey: ['human-tasks'],
-    queryFn: studioApi.listHumanTasks,
+    queryKey: ['human-tasks', activeRunId],
+    queryFn: () => studioApi.listHumanTasks(activeRunId!),
+    enabled: Boolean(activeRunId),
     refetchInterval: activeRunId ? 2000 : false,
   });
 
-  // Subscribe to real SSE for the launched run
-  useEffect(() => {
-    if (!activeRunId) return;
-    let source: EventSource | null = null;
-    let cancelled = false;
+  const {
+    dsl: activeRunDsl,
+    connectionState,
+    error: streamError,
+    retry: retryStream,
+  } = useRunStream(activeRunId);
 
-    (async () => {
-      const snapRes = await studioApi.getRunSnapshot(activeRunId);
-      if (cancelled) return;
-      setActiveRunDsl(snapRes.dsl);
-      setSnapshot(snapRes.snapshot);
-
-      const afterSeq = snapRes.snapshot?.appliedSeq ?? 0;
-      source = new EventSource(`/api/runs/${activeRunId}/events?afterSeq=${afterSeq}`);
-      source.onmessage = (msg) => {
-        try {
-          const ev = JSON.parse(msg.data) as ExecutionEvent;
-          applyLiveEvent(ev);
-          if (ev.type === 'human.waiting' || ev.type === 'workflow.completed' || ev.type === 'workflow.failed') {
-            queryClient.invalidateQueries({ queryKey: ['human-tasks'] });
-            queryClient.invalidateQueries({ queryKey: ['runs'] });
-          }
-        } catch {
-          // ignore
-        }
-      };
-    })();
-
-    return () => {
-      cancelled = true;
-      source?.close();
-    };
-  }, [activeRunId, applyLiveEvent, queryClient, setSnapshot]);
-
-  const onSubmit = async (values: Record<string, string>) => {
-    if (!selectedWorkflow) return;
-    const res = await studioApi.startRun(selectedWorkflow.id, values);
-    setActiveRunId(res.runId);
-    queryClient.invalidateQueries({ queryKey: ['runs'] });
+  const handleStartRun = async (values: Record<string, unknown>) => {
+    if (!selectedWorkflow || submittingRun) return;
+    setSubmittingRun(true);
+    try {
+      const res = await studioApi.startRun(selectedWorkflow.id, values);
+      setActiveRunId(res.runId);
+      toast.success('已启动多智能体协作执行');
+      await queryClient.invalidateQueries({ queryKey: ['runs'] });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '启动流程失败');
+    } finally {
+      setSubmittingRun(false);
+    }
   };
 
-  const displayDsl = activeRunDsl ?? dsl;
+  const displayDsl = activeRunDsl ?? publishedDsl;
 
   return (
-    <div className="flex flex-1 overflow-hidden">
+    <WorkspaceLayout>
       {/* Left Dynamic Task Submission Panel */}
-      <aside className="flex w-80 shrink-0 flex-col border-r border-[var(--border)] bg-[var(--card)] p-4">
-        <h1 className="text-sm font-semibold">协作工作台</h1>
+      <aside className="flex w-80 shrink-0 flex-col overflow-y-auto border-r border-[var(--border)] bg-[var(--card)] p-4">
+        <div className="flex items-center justify-between">
+          <h1 className="text-sm font-semibold">协作工作台</h1>
+          {selectedWorkflow?.publishedVersionNumber && (
+            <span className="font-mono text-[11px] text-[var(--muted-foreground)]">
+              v{selectedWorkflow.publishedVersionNumber}
+            </span>
+          )}
+        </div>
 
         <div className="mt-4 space-y-3">
           <div>
@@ -121,7 +99,6 @@ export function WorkspacePage() {
               onValueChange={(val) => {
                 setSelectedWorkflowId(val);
                 setActiveRunId(null);
-                setActiveRunDsl(null);
                 setSnapshot(null);
               }}
             >
@@ -138,49 +115,34 @@ export function WorkspacePage() {
             </Select>
           </div>
 
-          {dsl ? (
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
-              {dsl.inputs.map((field) => (
-                <div key={field.key}>
-                  <label className="mb-1 block text-xs font-medium">
-                    {field.key}
-                    {field.required && <span className="ml-0.5 text-rose-500">*</span>}
-                  </label>
-                  <Input
-                    data-testid={`workspace-input-${field.key}`}
-                    placeholder={field.description ?? `请输入 ${field.key}`}
-                    {...register(field.key, { required: field.required })}
-                  />
-                </div>
-              ))}
-
-              <Button type="submit" className="w-full" data-testid="workspace-submit-btn">
-                <Play className="h-3.5 w-3.5" /> 启动协作执行
-              </Button>
-            </form>
+          {workflowsQuery.isError ? (
+            <ErrorState error={workflowsQuery.error} onRetry={() => void workflowsQuery.refetch()} />
+          ) : publishedDsl ? (
+            <DynamicSchemaForm
+              fields={publishedDsl.inputs}
+              submitLabel="启动协作执行"
+              submitting={submittingRun}
+              onSubmit={handleStartRun}
+              testIdPrefix="workspace-input"
+              submitTestId="workspace-submit-btn"
+            />
           ) : (
             <EmptyState title="暂无已发布流程" description="请先在流程中心发布至少一个流程" />
           )}
 
+          {streamError && <ErrorState title="实时流连接异常" error={streamError} onRetry={retryStream} />}
+
           {activeRunId && snapshot && (
             <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--background)] p-3 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-[11px]">{activeRunId}</span>
-                <Badge
-                  data-testid="workspace-run-status"
-                  variant={
-                    snapshot.status === 'completed'
-                      ? 'success'
-                      : snapshot.status === 'waiting_human'
-                        ? 'warning'
-                        : 'info'
-                  }
-                >
-                  {snapshot.status}
-                </Badge>
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate font-mono text-[11px]">{activeRunId}</span>
+                <StatusBadge data-testid="workspace-run-status" status={snapshot.status} />
               </div>
-              <div className="text-[11px] text-[var(--muted-foreground)]">
-                已接收事件 {snapshot.appliedSeq} 条 · 产物 {snapshot.artifacts.length} 份
+              <div className="flex items-center justify-between text-[11px] text-[var(--muted-foreground)]">
+                <span>
+                  事件 {snapshot.appliedSeq} 条 · 产物 {snapshot.artifacts.length} 份
+                </span>
+                <StatusBadge status={connectionState} />
               </div>
               <Link
                 to={`/executions/${activeRunId}`}
@@ -204,17 +166,19 @@ export function WorkspacePage() {
         )}
       </div>
 
-      {/* Right Inspector */}
+      {/* Right Execution Inspector */}
       {displayDsl && (
-        <AgentInspector
+        <ExecutionInspector
           dsl={displayDsl}
+          runId={activeRunId}
           pendingHumanTasks={humanTasksQuery.data?.tasks ?? []}
           onResolveHumanTask={async (taskId, response) => {
             await studioApi.resolveHumanTask(taskId, response);
-            queryClient.invalidateQueries({ queryKey: ['human-tasks'] });
+            await queryClient.invalidateQueries({ queryKey: ['human-tasks'] });
+            await queryClient.invalidateQueries({ queryKey: ['human-tasks', activeRunId] });
           }}
         />
       )}
-    </div>
+    </WorkspaceLayout>
   );
 }

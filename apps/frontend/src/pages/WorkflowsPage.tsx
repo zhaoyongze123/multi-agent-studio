@@ -1,19 +1,18 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  createColumnHelper,
-  flexRender,
-  getCoreRowModel,
-  getFilteredRowModel,
-  useReactTable,
-} from '@tanstack/react-table';
-import { Plus, Search } from 'lucide-react';
+import { createColumnHelper } from '@tanstack/react-table';
+import { History, Plus } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
+import { DataTable } from '../components/composite/DataTable.tsx';
+import { EmptyState } from '../components/composite/EmptyState.tsx';
+import { FormDialog } from '../components/composite/FormDialog.tsx';
+import { FormDrawer } from '../components/composite/FormDrawer.tsx';
+import { StatusBadge } from '../components/composite/StatusBadge.tsx';
+import { ContentLayout } from '../components/layout/ContentLayout.tsx';
 import { Badge } from '../components/ui/badge.tsx';
 import { Button } from '../components/ui/button.tsx';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../components/ui/dialog.tsx';
 import { Input } from '../components/ui/input.tsx';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table.tsx';
 import { studioApi, type WorkflowRecord } from '../lib/api.ts';
 import { createBlankWorkflowDsl } from '../lib/dsl-utils.ts';
 
@@ -22,12 +21,19 @@ const columnHelper = createColumnHelper<WorkflowRecord>();
 export function WorkflowsPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [globalFilter, setGlobalFilter] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
+  const [versionsWfId, setVersionsWfId] = useState<string | null>(null);
 
   const workflowsQuery = useQuery({ queryKey: ['workflows'], queryFn: studioApi.listWorkflows });
+  const versionDetailQuery = useQuery({
+    queryKey: ['workflow', versionsWfId],
+    queryFn: () => studioApi.getWorkflow(versionsWfId!),
+    enabled: Boolean(versionsWfId),
+  });
+
   const data = workflowsQuery.data?.workflows ?? [];
 
   const columns = useMemo(
@@ -37,7 +43,7 @@ export function WorkflowsPage() {
         cell: (info) => (
           <div>
             <div className="font-medium text-[var(--foreground)]">{info.getValue()}</div>
-            <div className="truncate text-[11px] text-[var(--muted-foreground)]">
+            <div className="max-w-md truncate text-[11px] text-[var(--muted-foreground)]">
               {info.row.original.description}
             </div>
           </div>
@@ -49,11 +55,7 @@ export function WorkflowsPage() {
       }),
       columnHelper.accessor('status', {
         header: '状态',
-        cell: (info) => (
-          <Badge variant={info.getValue() === 'published' ? 'success' : 'default'}>
-            {info.getValue()}
-          </Badge>
-        ),
+        cell: (info) => <StatusBadge status={info.getValue()} />,
       }),
       columnHelper.display({
         id: 'actions',
@@ -64,6 +66,14 @@ export function WorkflowsPage() {
             <div className="flex items-center gap-1.5">
               <Button asChild variant="outline" size="sm">
                 <Link to={`/studio/${wf.id}`}>设计器</Link>
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setVersionsWfId(wf.id)}
+              >
+                <History className="h-3.5 w-3.5" /> 版本
               </Button>
               {wf.publishedVersionId && (
                 <Button asChild size="sm">
@@ -78,110 +88,120 @@ export function WorkflowsPage() {
     [],
   );
 
-  const table = useReactTable({
-    data,
-    columns,
-    state: { globalFilter },
-    onGlobalFilterChange: setGlobalFilter,
-    getCoreRowModel: getCoreRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-  });
-
   const handleCreateWorkflow = async () => {
-    if (!newName.trim()) return;
-    const workflowId = `wf_${Date.now().toString(36)}`;
-    const dsl = createBlankWorkflowDsl(workflowId, newName.trim(), newDesc.trim());
-    await studioApi.createWorkflow(dsl);
-    await queryClient.invalidateQueries({ queryKey: ['workflows'] });
-    setCreateOpen(false);
-    setNewName('');
-    setNewDesc('');
-    navigate(`/studio/${workflowId}`);
+    if (!newName.trim() || creating) return;
+    setCreating(true);
+    try {
+      const workflowId = `wf_${Date.now().toString(36)}`;
+      const dsl = createBlankWorkflowDsl(workflowId, newName.trim(), newDesc.trim());
+      await studioApi.createWorkflow(dsl);
+      await queryClient.invalidateQueries({ queryKey: ['workflows'] });
+      toast.success('流程已创建');
+      setCreateOpen(false);
+      setNewName('');
+      setNewDesc('');
+      navigate(`/studio/${workflowId}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '创建流程失败');
+    } finally {
+      setCreating(false);
+    }
   };
 
   return (
-    <div className="flex-1 overflow-auto p-6">
-      <div className="mx-auto max-w-6xl space-y-4">
-        <div className="flex items-center justify-between">
-          <h1 className="text-lg font-semibold">流程中心</h1>
-          <div className="flex items-center gap-2">
-            <div className="relative w-64">
-              <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[var(--muted-foreground)]" />
-              <Input
-                value={globalFilter}
-                onChange={(e) => setGlobalFilter(e.target.value)}
-                placeholder="搜索流程..."
-                className="pl-8"
-              />
-            </div>
+    <ContentLayout
+      title="流程中心"
+      actions={
+        <Button data-testid="create-workflow-btn" size="sm" onClick={() => setCreateOpen(true)}>
+          <Plus className="h-3.5 w-3.5" /> 新建流程
+        </Button>
+      }
+    >
+      <DataTable
+        data={data}
+        columns={columns}
+        isLoading={workflowsQuery.isLoading}
+        error={workflowsQuery.error}
+        onRetry={() => void workflowsQuery.refetch()}
+        searchable
+        searchPlaceholder="搜索流程..."
+        emptyTitle="暂无业务流程"
+        emptyDescription="点击右上角“新建流程”创建您的第一个多智能体协作流程。"
+      />
 
-            <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-              <DialogTrigger asChild>
-                <Button data-testid="create-workflow-btn" size="sm">
-                  <Plus className="h-3.5 w-3.5" /> 新建流程
-                </Button>
-              </DialogTrigger>
-              <DialogContent>
-                <DialogHeader>
-                  <DialogTitle>新建多智能体协作流程</DialogTitle>
-                </DialogHeader>
-                <div className="space-y-3">
-                  <div>
-                    <label className="mb-1 block text-xs font-medium">流程名称</label>
-                    <Input
-                      data-testid="new-workflow-name-input"
-                      value={newName}
-                      onChange={(e) => setNewName(e.target.value)}
-                      placeholder="例如：通用文档摘要与审校流程"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium">流程描述</label>
-                    <Input
-                      value={newDesc}
-                      onChange={(e) => setNewDesc(e.target.value)}
-                      placeholder="描述该流程解决的业务问题"
-                    />
-                  </div>
-                  <div className="flex justify-end gap-2 pt-2">
-                    <Button variant="outline" onClick={() => setCreateOpen(false)}>
-                      取消
-                    </Button>
-                    <Button data-testid="confirm-create-workflow-btn" onClick={handleCreateWorkflow}>
-                      创建并进入设计器
-                    </Button>
-                  </div>
-                </div>
-              </DialogContent>
-            </Dialog>
+      <FormDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        title="新建多智能体协作流程"
+        description="创建后将直接进入可视化流程设计器。"
+        size="sm"
+        submitLabel="创建并进入设计器"
+        submitting={creating}
+        submitDisabled={!newName.trim()}
+        submitTestId="confirm-create-workflow-btn"
+        onSubmit={() => void handleCreateWorkflow()}
+      >
+        <div className="space-y-3">
+          <div>
+            <label className="mb-1 block text-xs font-medium">流程名称</label>
+            <Input
+              data-testid="new-workflow-name-input"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder="例如：通用文档摘要与审校流程"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium">流程描述</label>
+            <Input
+              value={newDesc}
+              onChange={(e) => setNewDesc(e.target.value)}
+              placeholder="描述该流程解决的业务问题"
+            />
           </div>
         </div>
+      </FormDialog>
 
-        <Table>
-          <TableHeader>
-            {table.getHeaderGroups().map((hg) => (
-              <TableRow key={hg.id} className="grid-cols-[2.5fr_1fr_1fr_1.5fr]">
-                {hg.headers.map((header) => (
-                  <TableHead key={header.id}>
-                    {flexRender(header.column.columnDef.header, header.getContext())}
-                  </TableHead>
-                ))}
-              </TableRow>
-            ))}
-          </TableHeader>
-          <TableBody>
-            {table.getRowModel().rows.map((row) => (
-              <TableRow key={row.id} className="grid-cols-[2.5fr_1fr_1fr_1.5fr]">
-                {row.getVisibleCells().map((cell) => (
-                  <TableCell key={cell.id}>
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-    </div>
+      <FormDrawer
+        open={Boolean(versionsWfId)}
+        onOpenChange={(open) => {
+          if (!open) setVersionsWfId(null);
+        }}
+        title={versionDetailQuery.data?.workflow.name ?? '流程发布版本'}
+        subtitle={versionsWfId ? `Workflow ID: ${versionsWfId}` : undefined}
+      >
+        {versionDetailQuery.isLoading ? (
+          <div className="text-xs text-[var(--muted-foreground)]">正在加载版本历史...</div>
+        ) : (versionDetailQuery.data?.versions.length ?? 0) === 0 ? (
+          <EmptyState title="尚未发布任何版本" description="请在流程设计器完成校验后点击发布。" />
+        ) : (
+          <div className="space-y-2.5">
+            {versionDetailQuery.data?.versions.map((v) => {
+              const isCurrent =
+                versionDetailQuery.data?.workflow.publishedVersionId === v.id;
+              return (
+                <div
+                  key={v.id}
+                  className="flex items-center justify-between rounded-lg border border-[var(--border)] p-3 text-xs"
+                >
+                  <div>
+                    <div className="font-semibold">
+                      v{v.versionNumber}{' '}
+                      <span className="font-mono text-[11px] font-normal text-[var(--muted-foreground)]">
+                        ({v.id})
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-[var(--muted-foreground)]">
+                      发布于 {new Date(v.createdAt).toLocaleString()}
+                    </div>
+                  </div>
+                  {isCurrent && <StatusBadge status="published" label="当前生效" />}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </FormDrawer>
+    </ContentLayout>
   );
 }

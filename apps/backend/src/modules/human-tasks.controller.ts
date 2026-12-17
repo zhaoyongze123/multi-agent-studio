@@ -7,6 +7,7 @@ import {
   NotFoundException,
   Param,
   Post,
+  Query,
 } from '@nestjs/common';
 import { DBOS } from '@dbos-inc/dbos-sdk';
 import { desc, eq } from 'drizzle-orm';
@@ -19,10 +20,12 @@ export class HumanTasksController {
   constructor(@Inject(STUDIO_DB) private readonly db: StudioDb) {}
 
   @Get()
-  async list() {
-    const rows = await this.db
-      .select()
-      .from(humanTasks)
+  async list(@Query('runId') runId?: string) {
+    const baseQuery = this.db.select().from(humanTasks);
+    const rows = await (runId
+      ? baseQuery.where(eq(humanTasks.runId, runId))
+      : baseQuery
+    )
       .orderBy(desc(humanTasks.createdAt))
       .limit(50);
     return {

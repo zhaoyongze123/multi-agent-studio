@@ -34,7 +34,7 @@ const NAV_ITEMS = [
 export function AppShell({ dark, onToggleDark }: AppShellProps) {
   const tasksQuery = useQuery({
     queryKey: ['human-tasks'],
-    queryFn: studioApi.listHumanTasks,
+    queryFn: () => studioApi.listHumanTasks(),
     refetchInterval: 5000,
   });
 

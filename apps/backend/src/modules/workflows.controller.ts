@@ -11,7 +11,7 @@ import {
   Post,
   Put,
 } from '@nestjs/common';
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq, inArray } from 'drizzle-orm';
 import {
   OUTBOUND_CALC_WORKFLOW_PRESET,
   WorkflowDSLSchema,
@@ -74,7 +74,38 @@ export class WorkflowsController implements OnModuleInit {
   @Get()
   async list() {
     const rows = await this.db.select().from(workflows).orderBy(desc(workflows.updatedAt));
-    return { workflows: rows };
+    const versionIds = rows
+      .map((r) => r.publishedVersionId)
+      .filter((id): id is string => Boolean(id));
+
+    const versionMap = new Map<
+      string,
+      { dslJson: unknown; versionNumber: number }
+    >();
+    if (versionIds.length > 0) {
+      const vers = await this.db
+        .select({
+          id: workflowVersions.id,
+          dslJson: workflowVersions.dslJson,
+          versionNumber: workflowVersions.versionNumber,
+        })
+        .from(workflowVersions)
+        .where(inArray(workflowVersions.id, versionIds));
+      for (const v of vers) {
+        versionMap.set(v.id, { dslJson: v.dslJson, versionNumber: v.versionNumber });
+      }
+    }
+
+    return {
+      workflows: rows.map((r) => {
+        const pub = r.publishedVersionId ? versionMap.get(r.publishedVersionId) : undefined;
+        return {
+          ...r,
+          publishedDsl: pub?.dslJson ?? null,
+          publishedVersionNumber: pub?.versionNumber ?? null,
+        };
+      }),
+    };
   }
 
   @Get(':id')
@@ -86,7 +117,17 @@ export class WorkflowsController implements OnModuleInit {
       .from(workflowVersions)
       .where(eq(workflowVersions.workflowId, id))
       .orderBy(desc(workflowVersions.versionNumber));
-    return { workflow: row, versions };
+    const publishedVer = row.publishedVersionId
+      ? versions.find((v) => v.id === row.publishedVersionId)
+      : undefined;
+    return {
+      workflow: {
+        ...row,
+        publishedDsl: publishedVer?.dslJson ?? null,
+        publishedVersionNumber: publishedVer?.versionNumber ?? null,
+      },
+      versions,
+    };
   }
 
   @Post()
