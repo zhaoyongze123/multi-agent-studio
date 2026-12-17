@@ -94,6 +94,7 @@ pnpm test:integration  # 真实 PostgreSQL + DBOS + A2A 集成测试
 pnpm test:e2e          # Playwright 真实浏览器验收（需 pnpm env:start 运行中）
 ```
 
-- `lint:governance` 检查治理文件、能力归属表和 PR 复用审查模板的完整性；它不能单独证明每段业务代码都正确复用了上游能力。
+- `lint:governance` 检查治理文件、能力归属表和 PR 复用审查模板的完整性；`PR reuse evidence` 检查 PR 正文是否提供复用审查和验收证据。
+- 这些门禁检查的是规则和证据是否存在，不能单独证明每段业务代码都正确复用了上游能力；实际代码仍需独立 Review。
 - 汇报测试结果时，必须严格区分**真实基础设施验证**、**A2A 测试服务验证**与**Workbench 待开放能力**。
 - 不得为了让检查通过而删除、跳过、弱化门禁或扩大豁免。治理规则变更必须单独说明并接受审查。
