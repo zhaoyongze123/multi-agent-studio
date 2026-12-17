@@ -30,6 +30,8 @@ test.describe('Multi-Agent Studio Productized E2E', () => {
     await page.getByTestId('palette-add-agent').click();
     await expect(page.getByTestId('agent-inspector')).toBeVisible();
     await page.getByTestId('inspector-node-label').fill('通用核算节点');
+    await page.locator('.react-flow__controls-fitview').click();
+    await page.waitForTimeout(250);
 
     // Connect nd_start -> new agent node via handle drag, and new agent node -> nd_end via Inspector
     const startSource = page.locator('[data-testid="workflow-node-nd_start"] .react-flow__handle-right');
@@ -55,6 +57,7 @@ test.describe('Multi-Agent Studio Productized E2E', () => {
     await page.getByRole('option', { name: /结果交付/ }).click();
 
     await page.getByTestId('auto-layout-btn').click();
+    await expect(page.getByTestId('publish-workflow-btn')).toBeEnabled({ timeout: 5000 });
     await page.getByTestId('publish-workflow-btn').click();
     await expect(page.getByTestId('studio-status-msg')).toContainText('已发布版本');
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '02-generic-studio.png') });
