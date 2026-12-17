@@ -1,0 +1,411 @@
+import { useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  Bot,
+  Download,
+  FileText,
+  FolderOpen,
+  GitBranch,
+  Maximize2,
+  Minimize2,
+  Paperclip,
+  X,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import type { ArtifactRefDto, AttachmentRefDto } from '@studio/contracts';
+import { MarkdownContent } from '@/components/blocks/ai-elements/MarkdownContent';
+import { EmptyState } from '@/components/composite/EmptyState';
+import { ErrorState } from '@/components/composite/ErrorState';
+import { StatusBadge } from '@/components/composite/StatusBadge';
+import { WorkflowCanvas } from '@/components/graph/WorkflowCanvas';
+import { Button } from '@/components/ui/button';
+import { ArtifactViewer } from '@/components/workflow/ArtifactViewer';
+import { ExecutionInspector } from '@/components/workflow/ExecutionInspector';
+import { useRunStream } from '@/hooks/useRunStream';
+import { studioApi } from '@/lib/api';
+import { cn } from '@/lib/utils';
+import { useRuntimeStore } from '@/stores/runtime-store';
+
+export type WorkspaceTab =
+  | { id: 'topology'; kind: 'topology'; title: string; closable: false }
+  | { id: 'files'; kind: 'files'; title: string; closable: false }
+  | { id: string; kind: 'node'; nodeId: string; title: string; closable: true }
+  | { id: string; kind: 'artifact'; artifactId: string; title: string; closable: true }
+  | {
+      id: string;
+      kind: 'attachment';
+      attachmentId: string;
+      title: string;
+      closable: true;
+    };
+
+export const FIXED_WORKSPACE_TABS: WorkspaceTab[] = [
+  { id: 'topology', kind: 'topology', title: '执行拓扑', closable: false },
+  { id: 'files', kind: 'files', title: '产物与附件', closable: false },
+];
+
+export interface TabbedSideWorkspaceProps {
+  conversationId: string | null;
+  runId: string | null;
+  attachments: AttachmentRefDto[];
+  tabs: WorkspaceTab[];
+  activeTabId: string;
+  maximized: boolean;
+  onSelectTab: (tabId: string) => void;
+  onCloseTab: (tabId: string) => void;
+  onOpenNodeTab: (nodeId: string, label?: string) => void;
+  onOpenArtifactTab: (artifact: ArtifactRefDto) => void;
+  onOpenAttachmentTab: (attachment: AttachmentRefDto) => void;
+  onToggleMaximize: () => void;
+  onClose: () => void;
+}
+
+function AttachmentPreviewPane({
+  conversationId,
+  attachmentId,
+}: {
+  conversationId: string;
+  attachmentId: string;
+}) {
+  const attQuery = useQuery({
+    queryKey: ['attachment', conversationId, attachmentId],
+    queryFn: () => studioApi.getAttachment(conversationId, attachmentId),
+  });
+
+  if (attQuery.isLoading) {
+    return (
+      <div className="p-4 text-xs text-[var(--muted-foreground)]">
+        正在加载附件预览...
+      </div>
+    );
+  }
+
+  if (attQuery.isError || !attQuery.data) {
+    return (
+      <div className="p-4">
+        <ErrorState
+          title="附件加载失败"
+          error={attQuery.error}
+          onRetry={() => void attQuery.refetch()}
+        />
+      </div>
+    );
+  }
+
+  const att = attQuery.data;
+
+  function handleDownload() {
+    const blob = new Blob([att.contentText], { type: att.mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = att.name;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden">
+      <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-2.5">
+        <div className="min-w-0">
+          <div className="truncate text-sm font-medium text-[var(--foreground)]">
+            {att.name}
+          </div>
+          <div className="text-[11px] text-[var(--muted-foreground)]">
+            {att.mimeType} · {att.sizeBytes} bytes
+          </div>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={handleDownload}
+          className="h-7 gap-1 text-xs"
+        >
+          <Download className="h-3.5 w-3.5" />
+          下载
+        </Button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto p-4">
+        <MarkdownContent content={att.contentText} />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Codex 风格侧边多标签工作区：
+ * - 固定标签：执行拓扑（compact 只读 React Flow）、产物与附件
+ * - 动态标签：节点详情（node:*）、产物预览（artifact:*）、附件预览（attachment:*），支持去重与关闭
+ * - 能力：拖拽调宽（外层 Resizable）、最大化/还原、收起
+ */
+export function TabbedSideWorkspace({
+  conversationId,
+  runId,
+  attachments,
+  tabs,
+  activeTabId,
+  maximized,
+  onSelectTab,
+  onCloseTab,
+  onOpenNodeTab,
+  onOpenArtifactTab,
+  onOpenAttachmentTab,
+  onToggleMaximize,
+  onClose,
+}: TabbedSideWorkspaceProps) {
+  const queryClient = useQueryClient();
+  const { dsl, connectionState, error, retry } = useRunStream(runId);
+  const snapshot = useRuntimeStore((s) => s.snapshot);
+  const setMode = useRuntimeStore((s) => s.setMode);
+  const setSelectedNodeId = useRuntimeStore((s) => s.setSelectedNodeId);
+
+  const isTerminal =
+    snapshot?.status === 'completed' ||
+    snapshot?.status === 'failed' ||
+    snapshot?.status === 'cancelled';
+
+  useEffect(() => {
+    setMode(isTerminal ? 'replay' : 'live');
+  }, [isTerminal, setMode]);
+
+  const humanTasksQuery = useQuery({
+    queryKey: ['human-tasks', runId],
+    queryFn: () => studioApi.listHumanTasks(runId!),
+    enabled: Boolean(runId),
+    refetchInterval: runId && !isTerminal ? 2500 : false,
+  });
+
+  async function handleResolveHumanTask(
+    taskId: string,
+    response: Record<string, unknown>,
+  ) {
+    await studioApi.resolveHumanTask(taskId, response);
+    toast.success('人工确认已提交，流程已恢复');
+    await queryClient.invalidateQueries({ queryKey: ['human-tasks', runId] });
+  }
+
+  const activeTab = tabs.find((t) => t.id === activeTabId) ?? tabs[0]!;
+  const runArtifacts = snapshot?.artifacts ?? [];
+
+  useEffect(() => {
+    if (activeTab.kind === 'node') {
+      setSelectedNodeId(activeTab.nodeId);
+    }
+  }, [activeTab, setSelectedNodeId]);
+
+  return (
+    <aside
+      data-testid="execution-side-panel"
+      className="flex h-full min-h-0 flex-1 flex-col bg-[var(--background)]"
+    >
+      {/* 顶部标签栏与工作区控制 */}
+      <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--card)] px-2 py-1.5">
+        <div
+          role="tablist"
+          aria-label="工作区标签页"
+          className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
+        >
+          {tabs.map((tab) => {
+            const active = tab.id === activeTab.id;
+            return (
+              <div
+                key={tab.id}
+                className={cn(
+                  'group flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-xs transition-colors',
+                  active
+                    ? 'border-[var(--primary)]/40 bg-[var(--accent)] font-medium text-[var(--foreground)]'
+                    : 'border-transparent text-[var(--muted-foreground)] hover:bg-[var(--muted)] hover:text-[var(--foreground)]',
+                )}
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  data-testid={`workspace-tab-${tab.id}`}
+                  onClick={() => onSelectTab(tab.id)}
+                  className="flex items-center gap-1.5 text-left"
+                >
+                  {tab.kind === 'topology' && <GitBranch className="h-3.5 w-3.5" />}
+                  {tab.kind === 'files' && <FolderOpen className="h-3.5 w-3.5" />}
+                  {tab.kind === 'node' && <Bot className="h-3.5 w-3.5" />}
+                  {tab.kind === 'artifact' && <FileText className="h-3.5 w-3.5" />}
+                  {tab.kind === 'attachment' && <Paperclip className="h-3.5 w-3.5" />}
+                  <span className="max-w-[120px] truncate">{tab.title}</span>
+                </button>
+                {tab.closable && (
+                  <button
+                    type="button"
+                    aria-label={`关闭 ${tab.title}`}
+                    data-testid={`close-tab-${tab.id}`}
+                    onClick={() => onCloseTab(tab.id)}
+                    className="rounded p-0.5 text-[var(--muted-foreground)] hover:bg-[var(--background)] hover:text-[var(--foreground)]"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1">
+          {snapshot && <StatusBadge status={snapshot.status} />}
+          {connectionState === 'reconnecting' && (
+            <span className="text-[11px] text-[var(--muted-foreground)]">重连中...</span>
+          )}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            data-testid="workspace-maximize-btn"
+            onClick={onToggleMaximize}
+            aria-label={maximized ? '还原工作区' : '最大化工作区'}
+            className="h-7 w-7"
+          >
+            {maximized ? (
+              <Minimize2 className="h-3.5 w-3.5" />
+            ) : (
+              <Maximize2 className="h-3.5 w-3.5" />
+            )}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            data-testid="workspace-close-btn"
+            onClick={onClose}
+            aria-label="收起侧边工作区"
+            className="h-7 w-7"
+          >
+            <X className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      </div>
+
+      {/* 标签页内容区 */}
+      <div className="min-h-0 flex-1 overflow-hidden">
+        {activeTab.kind === 'topology' && (
+          !runId ? (
+            <div className="flex h-full items-center justify-center p-4">
+              <EmptyState
+                title="暂无执行记录"
+                description="发送任务消息后，可在此查看多智能体执行拓扑并点击节点下钻详情。"
+              />
+            </div>
+          ) : error ? (
+            <div className="p-4">
+              <ErrorState title="执行流加载失败" error={error} onRetry={retry} />
+            </div>
+          ) : !dsl ? (
+            <div className="flex h-full items-center justify-center p-4 text-xs text-[var(--muted-foreground)]">
+              正在加载执行拓扑...
+            </div>
+          ) : (
+            <WorkflowCanvas
+              dsl={dsl}
+              compact
+              onNodeSelect={(nodeId) => {
+                const label = dsl.nodes.find((n) => n.id === nodeId)?.label ?? nodeId;
+                onOpenNodeTab(nodeId, label);
+              }}
+            />
+          )
+        )}
+
+        {activeTab.kind === 'files' && (
+          <div className="h-full space-y-5 overflow-y-auto p-4">
+            <section className="space-y-2">
+              <h3 className="text-xs font-semibold text-[var(--foreground)]">
+                任务上传附件（{attachments.length}）
+              </h3>
+              {attachments.length === 0 ? (
+                <p className="text-xs text-[var(--muted-foreground)]">暂无上传附件</p>
+              ) : (
+                <div className="space-y-1.5">
+                  {attachments.map((att) => (
+                    <button
+                      key={att.id}
+                      type="button"
+                      onClick={() => onOpenAttachmentTab(att)}
+                      className="flex w-full items-center justify-between rounded-md border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-left text-xs hover:border-[var(--primary)]/60"
+                    >
+                      <span className="flex items-center gap-2 truncate font-medium text-[var(--foreground)]">
+                        <Paperclip className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
+                        <span className="truncate">{att.name}</span>
+                      </span>
+                      <span className="shrink-0 text-[11px] text-[var(--muted-foreground)]">
+                        {att.sizeBytes} B
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="space-y-2">
+              <h3 className="text-xs font-semibold text-[var(--foreground)]">
+                智能体交付产物（{runArtifacts.length}）
+              </h3>
+              {runArtifacts.length === 0 ? (
+                <p className="text-xs text-[var(--muted-foreground)]">暂无生成产物</p>
+              ) : (
+                <div className="space-y-1.5">
+                  {runArtifacts.map((art) => (
+                    <button
+                      key={art.artifactId}
+                      type="button"
+                      onClick={() => onOpenArtifactTab(art)}
+                      className="flex w-full items-center justify-between rounded-md border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-left text-xs hover:border-[var(--primary)]/60"
+                    >
+                      <span className="flex items-center gap-2 truncate font-medium text-[var(--foreground)]">
+                        <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
+                        <span className="truncate">{art.name}</span>
+                      </span>
+                      <span className="shrink-0 text-[11px] text-[var(--muted-foreground)]">
+                        v{art.version}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {activeTab.kind === 'node' && (
+          !dsl ? (
+            <div className="p-4 text-xs text-[var(--muted-foreground)]">
+              正在加载节点执行详情...
+            </div>
+          ) : (
+            <div className="h-full overflow-y-auto">
+              <ExecutionInspector
+                dsl={dsl}
+                runId={runId}
+                pendingHumanTasks={humanTasksQuery.data?.tasks ?? []}
+                onResolveHumanTask={handleResolveHumanTask}
+                className="flex h-full w-full flex-col bg-[var(--card)]"
+              />
+            </div>
+          )
+        )}
+
+        {activeTab.kind === 'artifact' && (
+          <div className="h-full overflow-y-auto p-4">
+            <ArtifactViewer
+              artifacts={runArtifacts.filter((a) => a.artifactId === activeTab.artifactId)}
+            />
+          </div>
+        )}
+
+        {activeTab.kind === 'attachment' && conversationId && (
+          <AttachmentPreviewPane
+            conversationId={conversationId}
+            attachmentId={activeTab.attachmentId}
+          />
+        )}
+      </div>
+    </aside>
+  );
+}

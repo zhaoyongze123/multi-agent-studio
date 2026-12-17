@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { CurrentActor, type RequestActor } from '../common/actor.guard.js';
 import { ConversationsService } from './conversations.service.js';
 
 @Controller('api')
@@ -12,8 +13,12 @@ export class ConversationsController {
   }
 
   @Post('applications/:appId/conversations')
-  async create(@Param('appId') appId: string, @Body() body: unknown) {
-    return this.conversationsService.create(appId, body);
+  async create(
+    @Param('appId') appId: string,
+    @Body() body: unknown,
+    @CurrentActor() actor: RequestActor,
+  ) {
+    return this.conversationsService.create(appId, body, actor.userId);
   }
 
   @Get('conversations/:id')
@@ -24,5 +29,28 @@ export class ConversationsController {
   @Post('conversations/:id/messages')
   async sendMessage(@Param('id') id: string, @Body() body: unknown) {
     return this.conversationsService.sendMessage(id, body);
+  }
+
+  @Get('conversations/:id/attachments')
+  async listAttachments(@Param('id') id: string) {
+    const attachments = await this.conversationsService.listAttachments(id);
+    return { attachments };
+  }
+
+  @Post('conversations/:id/attachments')
+  async uploadAttachment(
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @CurrentActor() actor: RequestActor,
+  ) {
+    return this.conversationsService.uploadAttachment(id, body, actor.userId);
+  }
+
+  @Get('conversations/:id/attachments/:attachmentId')
+  async getAttachment(
+    @Param('id') id: string,
+    @Param('attachmentId') attachmentId: string,
+  ) {
+    return this.conversationsService.getAttachment(id, attachmentId);
   }
 }

@@ -61,6 +61,27 @@ export type CreateConversationRequest = z.infer<typeof CreateConversationRequest
 export const MessageRoleSchema = z.enum(['user', 'assistant', 'system']);
 export type MessageRole = z.infer<typeof MessageRoleSchema>;
 
+export const AttachmentRefSchema = z.object({
+  id: z.string().min(1),
+  conversationId: z.string().min(1),
+  messageId: z.string().nullable().default(null),
+  name: z.string().min(1),
+  mimeType: z.string().min(1),
+  sizeBytes: z.number().int().nonnegative(),
+  previewText: z.string().default(''),
+  createdAt: z.string(),
+});
+
+export type AttachmentRefDto = z.infer<typeof AttachmentRefSchema>;
+
+export const UploadAttachmentRequestSchema = z.object({
+  name: z.string().min(1).max(255),
+  mimeType: z.string().min(1).max(120).default('text/plain'),
+  contentText: z.string().max(2_000_000),
+});
+
+export type UploadAttachmentRequest = z.infer<typeof UploadAttachmentRequestSchema>;
+
 export const MessageSchema = z.object({
   id: z.string().min(1),
   conversationId: z.string().min(1),
@@ -68,6 +89,7 @@ export const MessageSchema = z.object({
   content: z.string(),
   runId: z.string().nullable().default(null),
   metadata: z.record(z.unknown()).nullable().default(null),
+  attachments: z.array(AttachmentRefSchema).default([]),
   createdAt: z.string(),
 });
 
@@ -76,6 +98,7 @@ export type MessageDto = z.infer<typeof MessageSchema>;
 export const SendMessageRequestSchema = z.object({
   content: z.string().min(1).max(10000),
   input: z.record(z.unknown()).optional(),
+  attachmentIds: z.array(z.string().min(1)).max(20).optional(),
 });
 
 export type SendMessageRequest = z.infer<typeof SendMessageRequestSchema>;

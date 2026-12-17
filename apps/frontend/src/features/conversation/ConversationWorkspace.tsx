@@ -1,15 +1,43 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { GitBranch, Send } from 'lucide-react';
+import { FolderOpen, GitBranch } from 'lucide-react';
 import { toast } from 'sonner';
-import type { ApplicationDto } from '@studio/contracts';
+import type {
+  ApplicationDto,
+  ArtifactRefDto,
+  AttachmentRefDto,
+} from '@studio/contracts';
+import { AttachmentChips } from '@/components/blocks/ai-elements/AttachmentChips';
+import { MessageScroller } from '@/components/blocks/ai-elements/MessageScroller';
+import { PromptInput } from '@/components/blocks/ai-elements/PromptInput';
 import { EmptyState } from '@/components/composite/EmptyState';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from '@/components/ui/resizable';
 import { studioApi } from '@/lib/api';
 import { useRuntimeStore } from '@/stores/runtime-store';
 import { AgentReportCard } from './AgentReportCard';
-import { ExecutionSidePanel } from './ExecutionSidePanel';
+import {
+  FIXED_WORKSPACE_TABS,
+  TabbedSideWorkspace,
+  type WorkspaceTab,
+} from './TabbedSideWorkspace';
+
+const PANEL_WIDTH_STORAGE_KEY = 'studio.workspace.panelSize';
+const DEFAULT_SUGGESTIONS = [
+  '请核算出库批次 BATCH-2026-001 的数据并完成维护检查',
+  '汇总当前出库异常单据并生成核验报告',
+];
+
+function readSavedPanelPercent(): number {
+  if (typeof window === 'undefined') return 42;
+  const raw = Number(window.localStorage.getItem(PANEL_WIDTH_STORAGE_KEY));
+  if (Number.isFinite(raw) && raw >= 28 && raw <= 68) return raw;
+  return 42;
+}
 
 export interface ConversationWorkspaceProps {
   application: ApplicationDto;
@@ -18,10 +46,9 @@ export interface ConversationWorkspaceProps {
 }
 
 /**
- * 共享多轮对话协作工作台：
- * - 左侧：应用历史会话列表与新建对话
- * - 中间：用户消息与带 Agent 身份标识的流式协作汇报
- * - 右侧：可展开/收起的 ExecutionSidePanel，支持消息 <-> 节点 <-> 产物双向联动
+ * AI Elements + Codex 风格多轮对话协作工作台：
+ * - 左侧/中间：MessageScroller + 自然语言 AgentReportCard + PromptInput（含真实附件上传与建议指令）
+ * - 右侧：可拖拽调宽/最大化/收起的 TabbedSideWorkspace（执行拓扑、产物与附件、动态节点/预览标签）
  */
 export function ConversationWorkspace({
   application,
@@ -34,7 +61,14 @@ export function ConversationWorkspace({
   );
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [maximized, setMaximized] = useState(false);
+  const [tabs, setTabs] = useState<WorkspaceTab[]>(FIXED_WORKSPACE_TABS);
+  const [activeTabId, setActiveTabId] = useState<string>('topology');
+  const [panelSizePercent] = useState<number>(readSavedPanelPercent);
+
   const [draft, setDraft] = useState('');
+  const [pendingAttachments, setPendingAttachments] = useState<AttachmentRefDto[]>([]);
+  const [uploading, setUploading] = useState(false);
   const [sending, setSending] = useState(false);
 
   const selectedNodeId = useRuntimeStore((s) => s.selectedNodeId);
@@ -66,15 +100,19 @@ export function ConversationWorkspace({
   });
 
   const messages = detailQuery.data?.messages ?? [];
+  const conversationAttachments = detailQuery.data?.attachments ?? [];
 
   useEffect(() => {
     const latestWithRun = [...messages].reverse().find((m) => m.runId);
-    if (latestWithRun?.runId) {
-      setActiveRunId(latestWithRun.runId);
-    } else {
-      setActiveRunId(null);
-    }
+    setActiveRunId(latestWithRun?.runId ?? null);
   }, [activeConvId, messages.length]);
+
+  // 会话切换时重置动态标签，确保不同会话内容严格隔离
+  useEffect(() => {
+    setTabs(FIXED_WORKSPACE_TABS);
+    setActiveTabId('topology');
+    setSelectedNodeId(null);
+  }, [activeConvId, setSelectedNodeId]);
 
   const humanTasksQuery = useQuery({
     queryKey: ['human-tasks', activeRunId],
@@ -83,25 +121,59 @@ export function ConversationWorkspace({
     refetchInterval: activeRunId ? 2500 : false,
   });
 
+  async function ensureConversationId(titleHint?: string): Promise<string> {
+    if (activeConvId) return activeConvId;
+    const created = await studioApi.createConversation(application.id, {
+      title: titleHint ? titleHint.slice(0, 40) : '新对话',
+    });
+    setActiveConvId(created.id);
+    onConversationChange?.(created.id);
+    await queryClient.invalidateQueries({ queryKey: ['conversations', application.id] });
+    return created.id;
+  }
+
+  async function handleUploadFiles(files: FileList | File[]) {
+    const list = Array.from(files);
+    if (list.length === 0) return;
+    setUploading(true);
+    try {
+      const convId = await ensureConversationId(list[0]?.name);
+      const uploaded: AttachmentRefDto[] = [];
+      for (const file of list) {
+        const contentText = await file.text();
+        const att = await studioApi.uploadAttachment(convId, {
+          name: file.name,
+          mimeType: file.type || 'text/plain',
+          contentText,
+        });
+        uploaded.push(att);
+      }
+      setPendingAttachments((prev) => [...prev, ...uploaded]);
+      await queryClient.invalidateQueries({ queryKey: ['conversation', convId] });
+      toast.success(`已上传 ${uploaded.length} 个附件`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '附件上传失败');
+    } finally {
+      setUploading(false);
+    }
+  }
+
   async function handleSend() {
     const content = draft.trim();
-    if (!content || sending) return;
+    if (!content || sending || uploading) return;
     setSending(true);
     try {
-      let targetConvId = activeConvId;
-      if (!targetConvId) {
-        const created = await studioApi.createConversation(application.id, {
-          title: content.slice(0, 40),
-        });
-        targetConvId = created.id;
-        setActiveConvId(created.id);
-        onConversationChange?.(created.id);
-      }
-
-      const res = await studioApi.sendMessage(targetConvId, { content });
+      const targetConvId = await ensureConversationId(content);
+      const attachmentIds = pendingAttachments.map((a) => a.id);
+      const res = await studioApi.sendMessage(targetConvId, {
+        content,
+        ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
+      });
       setDraft('');
+      setPendingAttachments([]);
       setActiveRunId(res.run.runId);
       setPanelOpen(true);
+      setActiveTabId('topology');
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['conversation', targetConvId] }),
         queryClient.invalidateQueries({ queryKey: ['conversations', application.id] }),
@@ -122,117 +194,226 @@ export function ConversationWorkspace({
     await queryClient.invalidateQueries({ queryKey: ['human-tasks', activeRunId] });
   }
 
-  function handleSelectNode(nodeId: string, runId: string) {
-    setActiveRunId(runId);
-    setSelectedNodeId(nodeId);
+  function upsertAndFocusTab(newTab: WorkspaceTab) {
+    setTabs((prev) => (prev.some((t) => t.id === newTab.id) ? prev : [...prev, newTab]));
+    setActiveTabId(newTab.id);
     setPanelOpen(true);
+  }
+
+  function handleCloseTab(tabId: string) {
+    setTabs((prev) => {
+      const next = prev.filter((t) => t.id !== tabId);
+      if (activeTabId === tabId) {
+        setActiveTabId(next[next.length - 1]?.id ?? 'topology');
+      }
+      return next;
+    });
+  }
+
+  function handleOpenNodeTab(nodeId: string, runId?: string, label?: string) {
+    if (runId) setActiveRunId(runId);
+    setSelectedNodeId(nodeId);
+    upsertAndFocusTab({
+      id: `node:${nodeId}`,
+      kind: 'node',
+      nodeId,
+      title: label ?? nodeId,
+      closable: true,
+    });
+  }
+
+  function handleOpenArtifactTab(artifact: ArtifactRefDto, runId?: string) {
+    if (runId) setActiveRunId(runId);
+    upsertAndFocusTab({
+      id: `artifact:${artifact.artifactId}`,
+      kind: 'artifact',
+      artifactId: artifact.artifactId,
+      title: artifact.name,
+      closable: true,
+    });
+  }
+
+  function handleOpenAttachmentTab(att: AttachmentRefDto) {
+    upsertAndFocusTab({
+      id: `attachment:${att.id}`,
+      kind: 'attachment',
+      attachmentId: att.id,
+      title: att.name,
+      closable: true,
+    });
   }
 
   function handleOpenTopology(runId: string) {
     setActiveRunId(runId);
+    setActiveTabId('topology');
     setPanelOpen(true);
   }
 
-  return (
-    <div className="flex min-h-0 flex-1 overflow-hidden bg-[var(--background)]">
-      {/* 中间对话区 */}
-      <section className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-2.5">
-          <div className="min-w-0">
-            <h1 className="truncate text-sm font-semibold text-[var(--foreground)]">
-              {application.name}
-            </h1>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant={panelOpen ? 'default' : 'outline'}
-              size="sm"
-              data-testid="toggle-topology-btn"
-              onClick={() => setPanelOpen((o) => !o)}
-              className="h-7 gap-1.5 text-xs"
-            >
-              <GitBranch className="h-3.5 w-3.5" />
-              {panelOpen ? '收起拓扑' : '执行拓扑'}
-            </Button>
-          </div>
+  const chatPane = (
+    <section className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-2.5">
+        <div className="min-w-0">
+          <h1 className="truncate text-sm font-semibold text-[var(--foreground)]">
+            {application.name}
+          </h1>
         </div>
+        <div className="flex items-center gap-1.5">
+          <Button
+            type="button"
+            variant={panelOpen && activeTabId === 'files' ? 'default' : 'outline'}
+            size="sm"
+            data-testid="toggle-files-btn"
+            onClick={() => {
+              if (panelOpen && activeTabId === 'files') {
+                setPanelOpen(false);
+              } else {
+                setActiveTabId('files');
+                setPanelOpen(true);
+              }
+            }}
+            className="h-7 gap-1.5 text-xs"
+          >
+            <FolderOpen className="h-3.5 w-3.5" />
+            产物与附件
+          </Button>
+          <Button
+            type="button"
+            variant={panelOpen && activeTabId === 'topology' ? 'default' : 'outline'}
+            size="sm"
+            data-testid="toggle-topology-btn"
+            onClick={() => {
+              if (panelOpen && activeTabId === 'topology') {
+                setPanelOpen(false);
+              } else {
+                setActiveTabId('topology');
+                setPanelOpen(true);
+              }
+            }}
+            className="h-7 gap-1.5 text-xs"
+          >
+            <GitBranch className="h-3.5 w-3.5" />
+            {panelOpen ? '工作区' : '执行拓扑'}
+          </Button>
+        </div>
+      </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto p-4">
-          <div className="mx-auto flex w-full max-w-3xl flex-col space-y-4">
-            {messages.length === 0 ? (
-              <div className="flex py-16 items-center justify-center">
-                <EmptyState
-                  title={`开始使用 ${application.name}`}
-                  description={application.description || '输入您的业务需求，多智能体团队将协同处理并实时汇报进度。'}
-                />
+      <MessageScroller scrollKey={messages.length}>
+        {messages.length === 0 ? (
+          <div className="flex py-16 items-center justify-center">
+            <EmptyState
+              title={`开始使用 ${application.name}`}
+              description={
+                application.description ||
+                '输入您的业务需求或上传任务文件，多智能体团队将协同处理并实时汇报进度。'
+              }
+            />
+          </div>
+        ) : (
+          messages.map((msg) =>
+            msg.role === 'user' ? (
+              <div key={msg.id} className="flex flex-col items-end gap-1.5">
+                <div className="max-w-[78%] rounded-xl bg-[var(--primary)] px-4 py-2.5 text-sm text-[var(--primary-foreground)]">
+                  {msg.content}
+                </div>
+                {msg.attachments.length > 0 && (
+                  <AttachmentChips
+                    items={msg.attachments}
+                    testIdPrefix="msg-attachment"
+                    onSelect={(item) => {
+                      const found = msg.attachments.find((a) => a.id === item.id);
+                      if (found) handleOpenAttachmentTab(found);
+                    }}
+                  />
+                )}
               </div>
             ) : (
-              messages.map((msg) =>
-                msg.role === 'user' ? (
-                  <div key={msg.id} className="flex justify-end">
-                    <div className="max-w-[78%] rounded-lg bg-[var(--primary)] px-3.5 py-2.5 text-sm text-[var(--primary-foreground)]">
-                      {msg.content}
-                    </div>
-                  </div>
-                ) : (
-                  <div key={msg.id} className="max-w-[92%]">
-                    <AgentReportCard
-                      runId={msg.runId}
-                      fallbackContent={msg.content}
-                      isActiveRun={Boolean(msg.runId && msg.runId === activeRunId)}
-                      selectedNodeId={selectedNodeId}
-                      pendingHumanTasks={humanTasksQuery.data?.tasks ?? []}
-                      onSelectNode={handleSelectNode}
-                      onSelectArtifact={handleSelectNode}
-                      onOpenTopology={handleOpenTopology}
-                      onResolveHumanTask={handleResolveHumanTask}
-                    />
-                  </div>
-                ),
-              )
-            )}
-          </div>
-        </div>
+              <div key={msg.id} className="max-w-[94%]">
+                <AgentReportCard
+                  runId={msg.runId}
+                  fallbackContent={msg.content}
+                  isActiveRun={Boolean(msg.runId && msg.runId === activeRunId)}
+                  selectedNodeId={selectedNodeId}
+                  pendingHumanTasks={humanTasksQuery.data?.tasks ?? []}
+                  onSelectNode={(nodeId, rId, label) =>
+                    handleOpenNodeTab(nodeId, rId, label)
+                  }
+                  onSelectArtifact={(art, rId) => handleOpenArtifactTab(art, rId)}
+                  onOpenTopology={handleOpenTopology}
+                  onResolveHumanTask={handleResolveHumanTask}
+                />
+              </div>
+            ),
+          )
+        )}
+      </MessageScroller>
 
-        <div className="border-t border-[var(--border)] bg-[var(--card)] p-3">
-          <div className="mx-auto flex w-full max-w-3xl items-end gap-2">
-            <Textarea
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  void handleSend();
-                }
-              }}
-              placeholder="输入业务任务指令（Enter 发送，Shift+Enter 换行）..."
-              rows={2}
-              data-testid="chat-input"
-              className="min-h-[52px] resize-none text-sm"
-            />
-            <Button
-              type="button"
-              onClick={() => void handleSend()}
-              disabled={sending || !draft.trim()}
-              data-testid="chat-send-btn"
-              className="h-10 shrink-0 gap-1.5 px-4"
-            >
-              <Send className="h-4 w-4" />
-              发送
-            </Button>
-          </div>
-        </div>
-      </section>
+      <PromptInput
+        value={draft}
+        onChange={setDraft}
+        onSend={() => void handleSend()}
+        sending={sending}
+        attachments={pendingAttachments}
+        uploading={uploading}
+        onUploadFiles={(files) => void handleUploadFiles(files)}
+        onRemoveAttachment={(id) =>
+          setPendingAttachments((prev) => prev.filter((a) => a.id !== id))
+        }
+        suggestions={messages.length === 0 ? DEFAULT_SUGGESTIONS : []}
+        onPickSuggestion={(text) => setDraft(text)}
+      />
+    </section>
+  );
 
-      {/* 右侧实时执行拓扑面板 */}
-      {panelOpen && (
-        <div className="flex min-h-0 w-[440px] shrink-0 flex-col lg:w-[520px]">
-          <ExecutionSidePanel
-            runId={activeRunId}
-            onClose={() => setPanelOpen(false)}
-          />
-        </div>
+  const sideWorkspace = (
+    <TabbedSideWorkspace
+      conversationId={activeConvId}
+      runId={activeRunId}
+      attachments={conversationAttachments}
+      tabs={tabs}
+      activeTabId={activeTabId}
+      maximized={maximized}
+      onSelectTab={setActiveTabId}
+      onCloseTab={handleCloseTab}
+      onOpenNodeTab={(nodeId, label) => handleOpenNodeTab(nodeId, undefined, label)}
+      onOpenArtifactTab={(art) => handleOpenArtifactTab(art)}
+      onOpenAttachmentTab={handleOpenAttachmentTab}
+      onToggleMaximize={() => setMaximized((m) => !m)}
+      onClose={() => {
+        setMaximized(false);
+        setPanelOpen(false);
+      }}
+    />
+  );
+
+  return (
+    <div className="flex min-h-0 flex-1 overflow-hidden bg-[var(--background)]">
+      {!panelOpen ? (
+        chatPane
+      ) : maximized ? (
+        <div className="flex min-h-0 flex-1 flex-col">{sideWorkspace}</div>
+      ) : (
+        <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
+          <ResizablePanel defaultSize={`${100 - panelSizePercent}%`} minSize="32%">
+            {chatPane}
+          </ResizablePanel>
+          <ResizableHandle withHandle />
+          <ResizablePanel
+            defaultSize={`${panelSizePercent}%`}
+            minSize="28%"
+            maxSize="68%"
+            onResize={(size) => {
+              const pct = typeof size === 'number' ? size : size.asPercentage;
+              if (Number.isFinite(pct) && pct >= 28 && pct <= 68) {
+                window.localStorage.setItem(
+                  PANEL_WIDTH_STORAGE_KEY,
+                  String(Math.round(pct)),
+                );
+              }
+            }}
+          >
+            {sideWorkspace}
+          </ResizablePanel>
+        </ResizablePanelGroup>
       )}
     </div>
   );

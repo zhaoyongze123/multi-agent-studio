@@ -568,4 +568,76 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
     expect(usersData.users.some((u) => u.id === 'local-dev-user')).toBe(true);
   });
 
+  it('uploads conversation attachment, binds to message, and passes attachment input to workflow run', async () => {
+    const convRes = await fetch(`${baseUrl}/api/applications/app_outbound_calc/conversations`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: '附件上传集成测试' }),
+    });
+    expect(convRes.status).toBe(201);
+    const conv = (await convRes.json()) as { id: string };
+
+    const pool = createDbPool(DB_URL);
+    let createdRunId: string | undefined;
+    try {
+      const attRes = await fetch(`${baseUrl}/api/conversations/${conv.id}/attachments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'outbound-sample.csv',
+          mimeType: 'text/csv',
+          contentText: 'sku,qty\nSKU-01,100',
+        }),
+      });
+      expect(attRes.status).toBe(201);
+      const att = (await attRes.json()) as { id: string; name: string };
+      expect(att.name).toBe('outbound-sample.csv');
+
+      const msgRes = await fetch(`${baseUrl}/api/conversations/${conv.id}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          content: '请根据附件核算出库数量',
+          attachmentIds: [att.id],
+        }),
+      });
+      expect(msgRes.status).toBe(201);
+      const sent = (await msgRes.json()) as {
+        userMessage: { attachments: Array<{ id: string; name: string }> };
+        assistantMessage: { content: string };
+        run: { runId: string };
+      };
+      createdRunId = sent.run.runId;
+      expect(sent.userMessage.attachments).toHaveLength(1);
+      expect(sent.userMessage.attachments[0]?.id).toBe(att.id);
+      expect(sent.assistantMessage.content.length).toBeGreaterThan(0);
+
+      const attDetailRes = await fetch(
+        `${baseUrl}/api/conversations/${conv.id}/attachments/${att.id}`,
+      );
+      expect(attDetailRes.status).toBe(200);
+      const attDetail = (await attDetailRes.json()) as { contentText: string };
+      expect(attDetail.contentText).toContain('SKU-01,100');
+
+      for (let i = 0; i < 40; i += 1) {
+        const snapRes = await fetch(`${baseUrl}/api/runs/${sent.run.runId}/snapshot`);
+        const body = (await snapRes.json()) as { snapshot: { status: string } };
+        if (
+          body.snapshot.status === 'completed' ||
+          body.snapshot.status === 'failed' ||
+          body.snapshot.status === 'waiting_human'
+        ) {
+          break;
+        }
+        await sleep(250);
+      }
+    } finally {
+      if (createdRunId) {
+        await pool.query('DELETE FROM workflow_runs WHERE id = $1', [createdRunId]);
+      }
+      await pool.query('DELETE FROM conversations WHERE id = $1', [conv.id]);
+      await pool.end();
+    }
+  });
+
 });

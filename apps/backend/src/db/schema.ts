@@ -213,3 +213,17 @@ export const users = pgTable('users', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
+
+export const attachments = pgTable('attachments', {
+  id: text('id').primaryKey(),
+  conversationId: text('conversation_id')
+    .notNull()
+    .references(() => conversations.id, { onDelete: 'cascade' }),
+  messageId: text('message_id'),
+  name: text('name').notNull(),
+  mimeType: text('mime_type').notNull().default('text/plain'),
+  sizeBytes: integer('size_bytes').notNull().default(0),
+  contentText: text('content_text').notNull().default(''),
+  uploadedBy: text('uploaded_by').notNull().default('system'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
