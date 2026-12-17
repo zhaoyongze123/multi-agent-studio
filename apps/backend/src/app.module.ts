@@ -6,6 +6,8 @@ import { WorkbenchAgentAdapter } from './adapters/workbench-agent.adapter.js';
 import { ActorGuard } from './common/actor.guard.js';
 import type { StudioDb } from './db/client.js';
 import { AgentsController } from './modules/agents.controller.js';
+import { DashboardController } from './modules/dashboard.controller.js';
+import { DashboardService } from './modules/dashboard.service.js';
 import { HumanTasksController } from './modules/human-tasks.controller.js';
 import { RunsController } from './modules/runs.controller.js';
 import { STUDIO_DB, STUDIO_PG_POOL } from './modules/studio.tokens.js';
@@ -27,8 +29,10 @@ export class AppModule {
         RunsController,
         HumanTasksController,
         AgentsController,
+        DashboardController,
       ],
       providers: [
+        DashboardService,
         { provide: STUDIO_DB, useValue: options.db },
         { provide: STUDIO_PG_POOL, useValue: options.pool },
         {

@@ -3,3 +3,5 @@
 - React 19/Vite/Tailwind v4/shadcn、React Flow/ELK、CodeMirror、TanStack Query/Table、Zustand、RHF/Zod 是基线；先查现有组件和框架能力。
 - App Shell 不包含客户流程 ID、固定业务表单或完整 runtime 订阅；输入/结果由 DSL 驱动。四模式共享画布；Live/Replay 使用实际版本。
 - UI 改动提供真实浏览器 E2E、截图目视检查、错误/空/加载态及键盘可操作性；不新增 PoC 豁免。
+
+- 修改已有页面前阅读对应页面级设计契约：[Dashboard](../../docs/design-system/page-specs/dashboard.md)。逐元素核对功能、字段、按钮、状态、数据和验收，不以截图或组件数量代替产品闭环。

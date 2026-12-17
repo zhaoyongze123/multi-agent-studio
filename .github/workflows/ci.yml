@@ -41,6 +41,9 @@ jobs:
       - name: Run static gates, build, and unit tests
         run: pnpm check:all
 
+      - name: Build Storybook component contracts
+        run: pnpm build:storybook
+
       - name: Create DBOS system database
         run: |
           PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -d postgres -c "CREATE DATABASE multi_agent_studio_dbos;"

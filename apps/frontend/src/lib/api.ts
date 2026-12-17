@@ -1,3 +1,4 @@
+import { DashboardSnapshotSchema } from '@studio/contracts';
 import type { ExecutionEvent, HumanTaskDto, RunSnapshot } from '@studio/contracts';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
 
@@ -60,6 +61,7 @@ export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> 
 }
 
 export const studioApi = {
+  getDashboard: async () => DashboardSnapshotSchema.parse(await fetchJson<unknown>('/api/dashboard')),
   listWorkflows: () => fetchJson<{ workflows: WorkflowRecord[] }>('/api/workflows'),
   getWorkflow: (id: string) =>
     fetchJson<{ workflow: WorkflowRecord; versions: Array<{ id: string; versionNumber: number; createdAt: string }> }>(
