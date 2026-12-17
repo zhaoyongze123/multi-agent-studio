@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { createColumnHelper } from '@tanstack/react-table';
 import { Link } from 'react-router-dom';
+import { DataTableColumnHeader } from '../components/blocks/data-table/DataTableColumnHeader.tsx';
 import { DataTable } from '../components/composite/DataTable.tsx';
 import { StatusBadge } from '../components/composite/StatusBadge.tsx';
 import { ContentLayout } from '../components/layout/ContentLayout.tsx';
@@ -30,11 +31,12 @@ export function ExecutionsPage() {
         cell: (info) => <span className="font-mono text-[11px]">{info.getValue()}</span>,
       }),
       columnHelper.accessor('status', {
-        header: '状态',
+        header: ({ column }) => <DataTableColumnHeader column={column} title="状态" />,
+        filterFn: (row, id, value: string[]) => value.includes(row.getValue(id)),
         cell: (info) => <StatusBadge status={info.getValue()} />,
       }),
       columnHelper.accessor('latestSeq', {
-        header: '事件数',
+        header: ({ column }) => <DataTableColumnHeader column={column} title="事件数" />,
         cell: (info) => <span>{info.getValue()} 条</span>,
       }),
       columnHelper.display({
@@ -68,6 +70,19 @@ export function ExecutionsPage() {
         onRetry={() => void runsQuery.refetch()}
         searchable
         searchPlaceholder="按 Run ID 或流程 ID 筛选..."
+        enableColumnVisibility
+        facetedFilters={[
+          {
+            columnId: 'status',
+            title: '执行状态',
+            options: [
+              { label: '执行中', value: 'running' },
+              { label: '待人工', value: 'waiting_human' },
+              { label: '已完成', value: 'completed' },
+              { label: '失败', value: 'failed' },
+            ],
+          },
+        ]}
         emptyTitle="暂无执行记录"
         emptyDescription="在协作工作台启动工作流后，运行记录将自动出现在这里。"
       />
