@@ -12,7 +12,6 @@ type Story = StoryObj<typeof AgentReportCardView>;
 export const RunningCollaboration: Story = {
   args: {
     runId: 'run_demo_1',
-    selectedNodeId: 'nd_calc',
     dsl: null,
     snapshot: {
       runId: 'run_demo_1',
@@ -69,7 +68,7 @@ export const RunningCollaboration: Story = {
         },
       ],
     },
-    onSelectNode: () => {},
+    onInspectNode: () => {},
     onSelectArtifact: () => {},
     onOpenTopology: () => {},
   },

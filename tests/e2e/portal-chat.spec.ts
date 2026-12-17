@@ -53,11 +53,12 @@ test('Admin /applications -> End-User Portal /apps -> Attachment Upload -> Tabbe
     'TB',
   );
 
-  // Wait for completion and verify SubagentTrace excludes unexecuted idle human branch
+  // Wait for completion and verify BusinessResultCard & RunActivityTimeline (including round 1 & round 2 rework)
   const traceToggle = reportCard.getByTestId('subagent-trace-toggle');
   await expect(traceToggle).toContainText('已完成 3 个智能体协作步骤', { timeout: 15_000 });
+  await expect(reportCard.getByTestId('business-result-card')).toBeVisible();
   await traceToggle.click();
-  await expect(reportCard.getByTestId('report-node-nd_calc')).toBeVisible();
+  await expect(reportCard.getByTestId('report-node-nd_calc')).toHaveCount(2);
   await expect(reportCard.getByTestId('report-node-nd_human')).toBeHidden();
 
   // 5. Clicking attachment chips in Chat opens dynamic attachment preview tab (Markdown & CSV Table + Source toggle)
@@ -72,22 +73,46 @@ test('Admin /applications -> End-User Portal /apps -> Attachment Upload -> Tabbe
   await expect(workspace.getByText('SKU,实发,开票')).toBeVisible();
   await workspace.getByTestId('file-preview-mode-btn').click();
 
-  // 6. Bidirectional link: clicking a Subagent node chip opens run-scoped dynamic node tab & Business View ExecutionInspector
-  const calcNodeChip = reportCard.getByTestId('report-node-nd_calc');
+  // 6. Bidirectional Chat <-> Graph focus + Business View ExecutionInspector
+  const calcNodeChip = reportCard.getByTestId('report-node-nd_calc').first();
   if (!(await calcNodeChip.isVisible())) {
     await reportCard.getByTestId('subagent-trace-toggle').click();
   }
+  // 6a. Clicking Agent activity in Chat focuses node on Graph
   await calcNodeChip.click();
+  await expect(workspace.getByTestId('workflow-node-nd_calc')).toHaveAttribute(
+    'data-focused',
+    'true',
+  );
+  // 6b. Single-clicking a node on Graph focuses its activity in Chat while staying on topology tab
+  await workspace.getByTestId('workflow-node-nd_maintain').click();
+  await expect(reportCard.getByTestId('report-node-nd_maintain').first()).toHaveAttribute(
+    'data-activity-focused',
+    'true',
+  );
+  // 6c. Clicking "查看详情" opens Business View ExecutionInspector
+  await reportCard.getByTestId('inspect-node-nd_calc-1').click();
   const inspector = page.getByTestId('agent-inspector');
   await expect(inspector).toBeVisible({ timeout: 15_000 });
   await expect(inspector).toHaveAttribute('data-view-mode', 'business');
   await expect(inspector).not.toContainText('Session:');
   await page.screenshot({ path: 'tests/e2e/screenshots/portal-chat-desktop.png' });
 
-  // 7. Switch fixed tab, close dynamic tab, maximize & restore workspace, collapse & reopen
+  // 6d. Reload restores RunActivityTimeline from GET /api/runs/:runId/events/history
+  await page.reload();
+  const reloadedReport = page.locator('[data-testid^="agent-report-"]').last();
+  await expect(reloadedReport.getByTestId('subagent-trace-toggle')).toContainText(
+    '已完成 3 个智能体协作步骤',
+    { timeout: 15_000 },
+  );
+  await reloadedReport.getByTestId('subagent-trace-toggle').click();
+  await expect(reloadedReport.getByTestId('report-node-nd_calc')).toHaveCount(2);
+  await page.getByTestId('toggle-topology-btn').click();
+  await expect(workspace.locator('.react-flow')).toBeVisible({ timeout: 15_000 });
+
+  // 7. Switch fixed tab, maximize & restore workspace, collapse & reopen
   await page.getByTestId('workspace-tab-files').click();
   await expect(workspace.getByText('batch-notes.md').first()).toBeVisible();
-  await page.locator('[data-testid^="close-tab-node:"]').first().click();
   await page.getByTestId('workspace-maximize-btn').click();
   await page.getByTestId('workspace-maximize-btn').click();
   await page.getByTestId('workspace-close-btn').click();

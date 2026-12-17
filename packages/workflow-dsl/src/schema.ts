@@ -275,6 +275,13 @@ export const WorkflowDSLSchema = z.object({
         key: z.string().min(1),
         type: ValueTypeSchema,
         source: BindingExprSchema,
+        presentation: z
+          .object({
+            label: z.string().optional(),
+            component: z.enum(['metric', 'text', 'table', 'file', 'summary']).optional(),
+            format: z.enum(['plain', 'percent', 'currency', 'number', 'boolean']).optional(),
+          })
+          .optional(),
       }),
     )
     .default([]),

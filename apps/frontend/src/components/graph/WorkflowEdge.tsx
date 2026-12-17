@@ -2,7 +2,6 @@ import React from 'react';
 import {
   BaseEdge,
   EdgeLabelRenderer,
-  Position,
   getSmoothStepPath,
   type Edge,
   type EdgeProps,
@@ -12,30 +11,42 @@ import { useRuntimeStore } from '../../stores/runtime-store.ts';
 export type StudioFlowEdgeData = {
   label?: string;
   isRework?: boolean;
+  elkPoints?: Array<{ x: number; y: number }>;
 };
 
 export type StudioFlowEdge = Edge<StudioFlowEdgeData, 'studioEdge'>;
 
-function computeReworkBypassPath(
-  sourceX: number,
-  sourceY: number,
-  targetX: number,
-  targetY: number,
-  sourcePosition: Position,
+function buildRoundedOrthogonalPath(
+  points: Array<{ x: number; y: number }>,
+  radius = 10,
 ): [string, number, number] {
-  const isVertical = sourcePosition === Position.Bottom || sourcePosition === Position.Top;
-  if (isVertical) {
-    const laneX = Math.max(sourceX, targetX) + 180;
-    const outY = sourceY + 18;
-    const inY = targetY - 18;
-    const path = `M ${sourceX} ${sourceY} L ${sourceX} ${outY} L ${laneX} ${outY} L ${laneX} ${inY} L ${targetX} ${inY} L ${targetX} ${targetY}`;
-    return [path, laneX, (outY + inY) / 2];
+  if (points.length < 2) return ['', 0, 0];
+  let d = `M ${points[0]!.x} ${points[0]!.y}`;
+  for (let i = 1; i < points.length - 1; i += 1) {
+    const prev = points[i - 1]!;
+    const curr = points[i]!;
+    const next = points[i + 1]!;
+    const dx1 = curr.x - prev.x;
+    const dy1 = curr.y - prev.y;
+    const dx2 = next.x - curr.x;
+    const dy2 = next.y - curr.y;
+    const len1 = Math.hypot(dx1, dy1);
+    const len2 = Math.hypot(dx2, dy2);
+    if (len1 === 0 || len2 === 0) {
+      d += ` L ${curr.x} ${curr.y}`;
+      continue;
+    }
+    const r = Math.min(radius, len1 / 2, len2 / 2);
+    const p1x = curr.x - (dx1 / len1) * r;
+    const p1y = curr.y - (dy1 / len1) * r;
+    const p2x = curr.x + (dx2 / len2) * r;
+    const p2y = curr.y + (dy2 / len2) * r;
+    d += ` L ${p1x} ${p1y} Q ${curr.x} ${curr.y} ${p2x} ${p2y}`;
   }
-  const laneY = Math.min(sourceY, targetY) - 72;
-  const outX = sourceX + 22;
-  const inX = targetX - 22;
-  const path = `M ${sourceX} ${sourceY} L ${outX} ${sourceY} L ${outX} ${laneY} L ${inX} ${laneY} L ${inX} ${targetY} L ${targetX} ${targetY}`;
-  return [path, (outX + inX) / 2, laneY];
+  const last = points[points.length - 1]!;
+  d += ` L ${last.x} ${last.y}`;
+  const mid = points[Math.floor(points.length / 2)]!;
+  return [d, mid.x, mid.y];
 }
 
 export const WorkflowEdge = React.memo(function WorkflowEdge({
@@ -51,27 +62,40 @@ export const WorkflowEdge = React.memo(function WorkflowEdge({
 }: EdgeProps<StudioFlowEdge>) {
   const mode = useRuntimeStore((s) => s.mode);
   const edgeState = useRuntimeStore((s) => s.snapshot?.edges[id]);
+  const snapshotRunId = useRuntimeStore((s) => s.snapshot?.runId);
+  const focus = useRuntimeStore((s) => s.focus);
 
-  const [edgePath, labelX, labelY] = data?.isRework
-    ? computeReworkBypassPath(sourceX, sourceY, targetX, targetY, sourcePosition)
-    : getSmoothStepPath({
-        sourceX,
-        sourceY,
-        sourcePosition,
-        targetX,
-        targetY,
-        targetPosition,
-        borderRadius: 12,
-      });
+  const [edgePath, labelX, labelY] =
+    data?.elkPoints && data.elkPoints.length >= 2
+      ? buildRoundedOrthogonalPath(data.elkPoints)
+      : getSmoothStepPath({
+          sourceX,
+          sourceY,
+          sourcePosition,
+          targetX,
+          targetY,
+          targetPosition,
+          borderRadius: 12,
+        });
 
   const isTraversed = mode !== 'design' && (edgeState?.traversedCount ?? 0) > 0;
-  const strokeColor = data?.isRework
-    ? isTraversed
-      ? 'var(--edge-rework)'
-      : 'var(--edge-idle-rework)'
-    : isTraversed
-      ? 'var(--edge-active)'
-      : 'var(--edge-default)';
+  const isActive = mode === 'live' && Boolean(edgeState?.active);
+  const isFocused = Boolean(
+    mode !== 'design' &&
+      focus &&
+      (!snapshotRunId || focus.runId === snapshotRunId) &&
+      focus.target.kind === 'edge' &&
+      focus.target.id === id,
+  );
+  const strokeColor = isFocused
+    ? 'var(--primary)'
+    : data?.isRework
+      ? isTraversed
+        ? 'var(--edge-rework)'
+        : 'var(--edge-idle-rework)'
+      : isTraversed
+        ? 'var(--edge-active)'
+        : 'var(--edge-default)';
 
   return (
     <>
@@ -79,10 +103,10 @@ export const WorkflowEdge = React.memo(function WorkflowEdge({
         id={id}
         path={edgePath}
         markerEnd={markerEnd}
-        className={isTraversed && mode === 'live' ? 'edge-flowing' : ''}
+        className={isActive ? 'edge-flowing' : ''}
         style={{
           stroke: strokeColor,
-          strokeWidth: isTraversed ? 2.2 : 1.5,
+          strokeWidth: isFocused ? 2.8 : isTraversed ? 2.2 : 1.5,
         }}
       />
       {(data?.label || (isTraversed && (edgeState?.traversedCount ?? 0) > 1)) && (

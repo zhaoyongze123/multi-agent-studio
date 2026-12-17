@@ -119,6 +119,7 @@ export interface RunSnapshot {
   nodes: Record<string, NodeRuntimeState>;
   edges: Record<string, EdgeRuntimeState>;
   artifacts: ArtifactRefDto[];
+  output?: Record<string, unknown>;
   error?: string;
 }
 

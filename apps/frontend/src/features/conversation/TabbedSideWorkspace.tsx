@@ -169,6 +169,7 @@ export function TabbedSideWorkspace({
 }: TabbedSideWorkspaceProps) {
   const queryClient = useQueryClient();
   const snapshot = useRuntimeStore((s) => s.snapshot);
+  const focusExecutionTarget = useRuntimeStore((s) => s.focusExecutionTarget);
   const setMode = useRuntimeStore((s) => s.setMode);
   const setSelectedNodeId = useRuntimeStore((s) => s.setSelectedNodeId);
 
@@ -318,8 +319,18 @@ export function TabbedSideWorkspace({
               dsl={dsl}
               compact
               onNodeSelect={(nodeId) => {
+                if (runId) {
+                  focusExecutionTarget(runId, { kind: 'node', id: nodeId });
+                }
+              }}
+              onNodeDoubleClick={(nodeId) => {
                 const label = dsl.nodes.find((n) => n.id === nodeId)?.label ?? nodeId;
                 onOpenNodeTab(nodeId, label);
+              }}
+              onEdgeSelect={(edgeId) => {
+                if (runId) {
+                  focusExecutionTarget(runId, { kind: 'edge', id: edgeId });
+                }
               }}
             />
           )

@@ -49,6 +49,7 @@ export interface RunRecord {
   workflowVersionId: string;
   status: string;
   latestSeq: number;
+  outputJson?: Record<string, unknown> | null;
   startedAt: string;
   finishedAt?: string;
 }

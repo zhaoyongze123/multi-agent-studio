@@ -1,12 +1,32 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActionBarPrimitive,
   AssistantRuntimeProvider,
+  AttachmentPrimitive,
+  ComposerPrimitive,
+  MessagePrimitive,
   ThreadPrimitive,
+  useAui,
   useAuiState,
   useExternalStoreRuntime,
+  type AttachmentAdapter,
+  type CompleteAttachment,
+  type DataMessagePartProps,
+  type PendingAttachment,
 } from '@assistant-ui/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, FolderOpen, GitBranch, Square } from 'lucide-react';
+import {
+  ArrowDown,
+  Copy,
+  FileText,
+  FolderOpen,
+  GitBranch,
+  Paperclip,
+  Send,
+  Sparkles,
+  Square,
+  X,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import type {
   ApplicationDto,
@@ -15,7 +35,7 @@ import type {
   MessageDto,
 } from '@studio/contracts';
 import { AttachmentChips } from '@/components/blocks/ai-elements/AttachmentChips';
-import { PromptInput } from '@/components/blocks/ai-elements/PromptInput';
+import { MarkdownContent } from '@/components/blocks/ai-elements/MarkdownContent';
 import { EmptyState } from '@/components/composite/EmptyState';
 import { Button } from '@/components/ui/button';
 import {
@@ -35,6 +55,8 @@ import {
 } from './TabbedSideWorkspace';
 
 const PANEL_WIDTH_STORAGE_KEY = 'studio.workspace.panelSize';
+const SUPPORTED_EXTENSIONS = /\.(md|txt|json|csv|tsv|xml|yaml|yml|log)$/i;
+const MAX_ATTACHMENT_BYTES = 2 * 1024 * 1024;
 
 function readSavedPanelPercent(): number {
   if (typeof window === 'undefined') return 42;
@@ -49,10 +71,132 @@ export interface ConversationWorkspaceProps {
   onConversationChange?: (conversationId: string) => void;
 }
 
+function ComposerAttachmentItem({ attachmentId }: { attachmentId: string }) {
+  return (
+    <AttachmentPrimitive.Root asChild>
+      <div
+        data-testid={`composer-attachment-${attachmentId}`}
+        className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--muted)]/50 px-2 py-1 text-xs text-[var(--foreground)]"
+      >
+        <FileText className="h-3 w-3 shrink-0 text-[var(--primary)]" />
+        <span className="max-w-[160px] truncate">
+          <AttachmentPrimitive.Name />
+        </span>
+        <AttachmentPrimitive.Remove
+          aria-label="移除附件"
+          className="rounded p-0.5 text-[var(--muted-foreground)] hover:bg-[var(--background)] hover:text-[var(--foreground)]"
+        >
+          <X className="h-3 w-3" />
+        </AttachmentPrimitive.Remove>
+      </div>
+    </AttachmentPrimitive.Root>
+  );
+}
+
+function ComposerDock({
+  showSuggestions,
+  suggestions,
+  sending,
+}: {
+  showSuggestions: boolean;
+  suggestions: string[];
+  sending: boolean;
+}) {
+  const aui = useAui();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const composerText = useAuiState((s) => s.composer.text);
+  const canSend = composerText.trim().length > 0 && !sending;
+
+  return (
+    <div className="border-t border-[var(--border)] bg-[var(--background)] px-4 py-3">
+      <div className="mx-auto w-full max-w-3xl space-y-2">
+        {showSuggestions && (
+          <div className="flex flex-wrap gap-1.5">
+            {suggestions.map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => aui.composer().setText(s)}
+                className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--card)] px-2.5 py-1 text-[11px] text-[var(--muted-foreground)] transition-colors hover:border-[var(--primary)]/50 hover:text-[var(--foreground)]"
+              >
+                <Sparkles className="h-3 w-3 text-[var(--primary)]" />
+                {s}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <ComposerPrimitive.Root className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-2.5 shadow-xs transition-colors">
+          <ComposerPrimitive.AttachmentDropzone className="space-y-2">
+            <div className="flex flex-wrap gap-1.5">
+              <ComposerPrimitive.Attachments>
+                {({ attachment }) => (
+                  <ComposerAttachmentItem key={attachment.id} attachmentId={attachment.id} />
+                )}
+              </ComposerPrimitive.Attachments>
+            </div>
+
+            <div className="flex items-end gap-2">
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                data-testid="chat-file-input"
+                accept=".md,.txt,.json,.csv,.tsv,.xml,.yaml,.yml,.log"
+                className="hidden"
+                onChange={(e) => {
+                  const files = Array.from(e.target.files ?? []);
+                  e.target.value = '';
+                  void (async () => {
+                    for (const file of files) {
+                      await aui.composer().addAttachment(file);
+                    }
+                  })();
+                }}
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                disabled={sending}
+                onClick={() => fileInputRef.current?.click()}
+                aria-label="上传附件"
+                className="h-8 w-8 shrink-0 text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+              >
+                <Paperclip className="h-4 w-4" />
+              </Button>
+
+              <ComposerPrimitive.Input
+                data-testid="chat-input"
+                rows={1}
+                placeholder="输入业务任务指令，可拖拽或点击回形针上传文件（Enter 发送，Shift+Enter 换行）..."
+                className="min-h-[36px] max-h-36 flex-1 resize-none border-0 bg-transparent px-1 py-1.5 text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none"
+              />
+
+              <ComposerPrimitive.Send asChild>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={!canSend}
+                  data-testid="chat-send-btn"
+                  className="h-8 shrink-0 gap-1 rounded-xl px-3"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  发送
+                </Button>
+              </ComposerPrimitive.Send>
+            </div>
+          </ComposerPrimitive.AttachmentDropzone>
+        </ComposerPrimitive.Root>
+      </div>
+    </div>
+  );
+}
+
 /**
- * 基于 @assistant-ui/react ExternalStoreRuntime + Message Parts 投影的多轮对话工作台：
- * - 复用 ThreadPrimitive.Viewport / Messages / ScrollToBottom 取代自研滚动容器
- * - 支持真实任务取消（POST /api/runs/:runId/cancel）与多标签侧边工作区双向联动
+ * 基于 @assistant-ui/react 完整原语的多轮对话工作台：
+ * - 复用 ThreadPrimitive、ComposerPrimitive、AttachmentPrimitive、ActionBarPrimitive、MessagePrimitive.Parts
+ * - 领域能力聚焦于：ExecutionEvent 时间线投影、Chat<->Graph 双向联动、Workflow Output 业务结果呈现
  */
 export function ConversationWorkspace({
   application,
@@ -70,14 +214,11 @@ export function ConversationWorkspace({
   const [activeTabId, setActiveTabId] = useState<string>('topology');
   const [panelSizePercent] = useState<number>(readSavedPanelPercent);
 
-  const [draft, setDraft] = useState('');
-  const [pendingAttachments, setPendingAttachments] = useState<AttachmentRefDto[]>([]);
-  const [uploading, setUploading] = useState(false);
   const [sending, setSending] = useState(false);
   const [cancelling, setCancelling] = useState(false);
 
-  const selectedNodeId = useRuntimeStore((s) => s.selectedNodeId);
   const setSelectedNodeId = useRuntimeStore((s) => s.setSelectedNodeId);
+  const focusExecutionTarget = useRuntimeStore((s) => s.focusExecutionTarget);
   const liveSnapshot = useRuntimeStore((s) => s.snapshot);
   const stream = useRunStream(activeRunId);
 
@@ -155,67 +296,49 @@ export function ConversationWorkspace({
     [activeConvId, application.id, onConversationChange, queryClient],
   );
 
-  async function handleUploadFiles(files: FileList | File[]) {
-    const list = Array.from(files);
-    if (list.length === 0) return;
-    setUploading(true);
-    try {
-      const convId = await ensureConversationId(list[0]?.name);
-      const uploaded: AttachmentRefDto[] = [];
-      for (const file of list) {
-        const contentText = await file.text();
-        const att = await studioApi.uploadAttachment(convId, {
+  const attachmentAdapter = useMemo<AttachmentAdapter>(
+    () => ({
+      accept: '.md,.txt,.json,.csv,.tsv,.xml,.yaml,.yml,.log,text/*,application/json',
+      async add({ file }): Promise<PendingAttachment> {
+        if (!SUPPORTED_EXTENSIONS.test(file.name)) {
+          const msg = `暂不支持二进制或非文本格式「${file.name}」，请上传 .md/.txt/.json/.csv/.yaml 文件`;
+          toast.error(msg);
+          throw new Error(msg);
+        }
+        if (file.size > MAX_ATTACHMENT_BYTES) {
+          const msg = `文件「${file.name}」超过 2MB 限制`;
+          toast.error(msg);
+          throw new Error(msg);
+        }
+        return {
+          id: `pending_${crypto.randomUUID().slice(0, 8)}`,
+          type: 'document',
           name: file.name,
-          mimeType: file.type || 'text/plain',
+          contentType: file.type || 'text/plain',
+          file,
+          status: { type: 'requires-action', reason: 'composer-send' },
+        };
+      },
+      async send(attachment): Promise<CompleteAttachment> {
+        const convId = await ensureConversationId(attachment.name);
+        const contentText = await attachment.file.text();
+        const uploaded = await studioApi.uploadAttachment(convId, {
+          name: attachment.name,
+          mimeType: attachment.contentType || 'text/plain',
           contentText,
         });
-        uploaded.push(att);
-      }
-      setPendingAttachments((prev) => [...prev, ...uploaded]);
-      await queryClient.invalidateQueries({ queryKey: ['conversation', convId] });
-      toast.success(`已上传 ${uploaded.length} 个附件`);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : '附件上传失败');
-    } finally {
-      setUploading(false);
-    }
-  }
-
-  const sendTextMessage = useCallback(
-    async (content: string) => {
-      const trimmed = content.trim();
-      if (!trimmed || sending || uploading) return;
-      setSending(true);
-      try {
-        const targetConvId = await ensureConversationId(trimmed);
-        const attachmentIds = pendingAttachments.map((a) => a.id);
-        const res = await studioApi.sendMessage(targetConvId, {
-          content: trimmed,
-          ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
-        });
-        setDraft('');
-        setPendingAttachments([]);
-        setActiveRunId(res.run.runId);
-        setPanelOpen(true);
-        setActiveTabId('topology');
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: ['conversation', targetConvId] }),
-          queryClient.invalidateQueries({ queryKey: ['conversations', application.id] }),
-        ]);
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : '发送消息失败');
-      } finally {
-        setSending(false);
-      }
-    },
-    [
-      application.id,
-      ensureConversationId,
-      pendingAttachments,
-      queryClient,
-      sending,
-      uploading,
-    ],
+        return {
+          ...attachment,
+          id: uploaded.id,
+          status: { type: 'complete' },
+          content: [{ type: 'text', text: uploaded.id }],
+        };
+      },
+      async remove() {
+        // Local composer attachment removal before send requires no server call
+      },
+    }),
+    [ensureConversationId],
   );
 
   const handleCancelRun = useCallback(async () => {
@@ -234,18 +357,58 @@ export function ConversationWorkspace({
   const runtime = useExternalStoreRuntime<MessageDto>({
     isRunning: sending || isRunActive,
     messages,
+    adapters: {
+      attachments: attachmentAdapter,
+    },
     convertMessage: (m) => ({
       id: m.id,
       role: m.role === 'user' ? 'user' : 'assistant',
-      content: [{ type: 'text', text: m.content || ' ' }],
+      content:
+        m.role === 'user' || !m.runId
+          ? [{ type: 'text', text: m.content || ' ' }]
+          : [
+              { type: 'text', text: m.content || ' ' },
+              {
+                type: 'data',
+                name: 'workflow_report',
+                data: {
+                  runId: m.runId,
+                  messageId: m.id,
+                  fallbackContent: m.content,
+                },
+              },
+            ],
       createdAt: new Date(m.createdAt),
     }),
     onNew: async (append) => {
       const text = append.content
         .filter((p) => p.type === 'text')
         .map((p) => p.text)
-        .join('\n');
-      await sendTextMessage(text);
+        .join('\n')
+        .trim();
+      if (!text || sending) return;
+      setSending(true);
+      try {
+        const targetConvId = await ensureConversationId(text);
+        const attachmentIds = (append.attachments ?? [])
+          .map((att) => att.id)
+          .filter(Boolean);
+        const res = await studioApi.sendMessage(targetConvId, {
+          content: text,
+          ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
+        });
+        setActiveRunId(res.run.runId);
+        setPanelOpen(true);
+        setActiveTabId('topology');
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['conversation', targetConvId] }),
+          queryClient.invalidateQueries({ queryKey: ['conversations', application.id] }),
+        ]);
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : '发送消息失败');
+      } finally {
+        setSending(false);
+      }
     },
     onCancel: handleCancelRun,
   });
@@ -289,6 +452,20 @@ export function ConversationWorkspace({
     });
   }
 
+  function handleFocusNodeFromChat(nodeId: string, runId: string, attempt?: number) {
+    setActiveRunId(runId);
+    focusExecutionTarget(runId, { kind: 'node', id: nodeId, attempt });
+    setActiveTabId('topology');
+    setPanelOpen(true);
+  }
+
+  function handleFocusEdgeFromChat(edgeId: string, runId: string) {
+    setActiveRunId(runId);
+    focusExecutionTarget(runId, { kind: 'edge', id: edgeId });
+    setActiveTabId('topology');
+    setPanelOpen(true);
+  }
+
   function handleOpenArtifactTab(artifact: ArtifactRefDto, runId?: string) {
     if (runId) setActiveRunId(runId);
     upsertAndFocusTab({
@@ -326,7 +503,7 @@ export function ConversationWorkspace({
     const msg = messageById.get(msgId);
     if (!msg) return null;
     return (
-      <div className="flex flex-col items-end gap-1.5">
+      <MessagePrimitive.Root className="flex flex-col items-end gap-1.5">
         <div className="max-w-[78%] rounded-2xl bg-[var(--muted)] px-4 py-2.5 text-sm text-[var(--foreground)]">
           {msg.content}
         </div>
@@ -340,7 +517,43 @@ export function ConversationWorkspace({
             }}
           />
         )}
-      </div>
+      </MessagePrimitive.Root>
+    );
+  }
+
+  function WorkflowReportDataPart({
+    data,
+  }: DataMessagePartProps<{ runId: string; messageId: string; fallbackContent: string }>) {
+    return (
+      <AgentReportCard
+        messageId={data.messageId}
+        runId={data.runId}
+        dsl={data.runId === activeRunId ? stream.dsl : null}
+        fallbackContent={data.fallbackContent}
+        isActiveRun={data.runId === activeRunId}
+        pendingHumanTasks={humanTasksQuery.data?.tasks ?? []}
+        actionBarSlot={
+          <ActionBarPrimitive.Root className="flex items-center gap-1">
+            <ActionBarPrimitive.Copy asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 gap-1 px-2 text-xs text-[var(--muted-foreground)]"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                复制
+              </Button>
+            </ActionBarPrimitive.Copy>
+          </ActionBarPrimitive.Root>
+        }
+        onFocusNode={handleFocusNodeFromChat}
+        onInspectNode={(nodeId, rId, label) => handleOpenNodeTab(nodeId, rId, label)}
+        onFocusEdge={handleFocusEdgeFromChat}
+        onSelectArtifact={(art, rId) => handleOpenArtifactTab(art, rId)}
+        onOpenTopology={handleOpenTopology}
+        onResolveHumanTask={handleResolveHumanTask}
+      />
     );
   }
 
@@ -349,21 +562,23 @@ export function ConversationWorkspace({
     const msg = messageById.get(msgId);
     if (!msg) return null;
     return (
-      <div className="max-w-[94%]">
-        <AgentReportCard
-          messageId={msg.id}
-          runId={msg.runId}
-          dsl={msg.runId === activeRunId ? stream.dsl : null}
-          fallbackContent={msg.content}
-          isActiveRun={Boolean(msg.runId && msg.runId === activeRunId)}
-          selectedNodeId={selectedNodeId}
-          pendingHumanTasks={humanTasksQuery.data?.tasks ?? []}
-          onSelectNode={(nodeId, rId, label) => handleOpenNodeTab(nodeId, rId, label)}
-          onSelectArtifact={(art, rId) => handleOpenArtifactTab(art, rId)}
-          onOpenTopology={handleOpenTopology}
-          onResolveHumanTask={handleResolveHumanTask}
+      <MessagePrimitive.Root className="max-w-[94%]">
+        <MessagePrimitive.Parts
+          components={{
+            Text: ({ text }) =>
+              msg.runId ? null : (
+                <div className="py-1">
+                  <MarkdownContent content={text} />
+                </div>
+              ),
+            data: {
+              by_name: {
+                workflow_report: WorkflowReportDataPart,
+              },
+            },
+          }}
         />
-      </div>
+      </MessagePrimitive.Root>
     );
   }
 
@@ -468,19 +683,10 @@ export function ConversationWorkspace({
           </ThreadPrimitive.ScrollToBottom>
         </div>
 
-        <PromptInput
-          value={draft}
-          onChange={setDraft}
-          onSend={() => void sendTextMessage(draft)}
+        <ComposerDock
+          showSuggestions={messages.length === 0}
+          suggestions={defaultSuggestions}
           sending={sending}
-          attachments={pendingAttachments}
-          uploading={uploading}
-          onUploadFiles={(files) => void handleUploadFiles(files)}
-          onRemoveAttachment={(id) =>
-            setPendingAttachments((prev) => prev.filter((a) => a.id !== id))
-          }
-          suggestions={messages.length === 0 ? defaultSuggestions : []}
-          onPickSuggestion={(text) => setDraft(text)}
         />
       </ThreadPrimitive.Root>
     </AssistantRuntimeProvider>

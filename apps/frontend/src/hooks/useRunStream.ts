@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ExecutionEvent } from '@studio/contracts';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
-import { studioApi } from '../lib/api.ts';
+import { studioApi, type RunRecord } from '../lib/api.ts';
 import { useRuntimeStore } from '../stores/runtime-store.ts';
 
 export type StreamConnectionState =
@@ -17,25 +17,53 @@ const TERMINAL_STATUSES = new Set(['completed', 'failed', 'cancelled']);
 const MAX_RETRY_DELAY_MS = 10_000;
 const MAX_SNAPSHOT_RETRIES = 5;
 
+function mergeExecutionEvents(
+  existing: ExecutionEvent[] | undefined,
+  incoming: ExecutionEvent[],
+): ExecutionEvent[] {
+  if (!incoming.length) return existing ?? [];
+  const bySeq = new Map<number, ExecutionEvent>();
+  for (const ev of existing ?? []) {
+    bySeq.set(ev.seq, ev);
+  }
+  for (const ev of incoming) {
+    bySeq.set(ev.seq, ev);
+  }
+  return Array.from(bySeq.values()).sort((a, b) => a.seq - b.seq);
+}
+
 /**
  * 统一 SSE 运行时订阅 Hook：
  * - 切换 runId 时立即隔离并清空旧状态
- * - 首帧快照加载与版本 DSL 绑定
- * - 事件序号连续性校验（缺口自动重拉快照补偿）
+ * - 首帧快照加载、事件历史缓存（['run-events', runId]）与版本 DSL 绑定
+ * - 事件序号连续性校验（缺口自动从 lastSeq 增量拉取历史事件补偿）
  * - 快照加载失败与 SSE 断线指数退避重连
  */
 export function useRunStream(runId: string | null | undefined) {
   const queryClient = useQueryClient();
   const setSnapshot = useRuntimeStore((s) => s.setSnapshot);
   const applyLiveEvent = useRuntimeStore((s) => s.applyLiveEvent);
+  const clearExecutionFocus = useRuntimeStore((s) => s.clearExecutionFocus);
 
   const [dsl, setDsl] = useState<WorkflowDSL | null>(null);
+  const [runRecord, setRunRecord] = useState<RunRecord | null>(null);
   const [connectionState, setConnectionState] = useState<StreamConnectionState>('idle');
   const [error, setError] = useState<Error | null>(null);
   const [retryNonce, setRetryNonce] = useState(0);
 
   const retryAttemptRef = useRef(0);
   const lastSeqRef = useRef(0);
+
+  const eventsQuery = useQuery({
+    queryKey: ['run-events', runId],
+    queryFn: async () => {
+      if (!runId) return [] as ExecutionEvent[];
+      const res = await studioApi.getRunEvents(runId, 0);
+      return mergeExecutionEvents(undefined, res.events);
+    },
+    enabled: Boolean(runId),
+    staleTime: Infinity,
+  });
 
   const retry = useCallback(() => {
     retryAttemptRef.current = 0;
@@ -46,7 +74,9 @@ export function useRunStream(runId: string | null | undefined) {
   useEffect(() => {
     // Isolate runs immediately when runId changes
     setDsl(null);
+    setRunRecord(null);
     setSnapshot(null);
+    clearExecutionFocus();
     lastSeqRef.current = 0;
     retryAttemptRef.current = 0;
 
@@ -90,15 +120,26 @@ export function useRunStream(runId: string | null | undefined) {
       setError(null);
 
       try {
-        const snapRes = await studioApi.getRunSnapshot(runId);
+        const previousSeq = lastSeqRef.current;
+        const [snapRes, historyRes] = await Promise.all([
+          studioApi.getRunSnapshot(runId),
+          studioApi.getRunEvents(runId, previousSeq),
+        ]);
         if (cancelled) return;
 
         retryAttemptRef.current = 0;
-        const afterSeq = snapRes.snapshot?.appliedSeq ?? 0;
+        const mergedEvents = queryClient.setQueryData<ExecutionEvent[]>(
+          ['run-events', runId],
+          (prev) => mergeExecutionEvents(prev, historyRes.events),
+        );
+        const maxEventSeq = mergedEvents?.[mergedEvents.length - 1]?.seq ?? 0;
+        const afterSeq = Math.max(maxEventSeq, snapRes.snapshot?.appliedSeq ?? 0);
         lastSeqRef.current = afterSeq;
 
         setDsl(snapRes.dsl);
+        setRunRecord(snapRes.run);
         setSnapshot(snapRes.snapshot);
+        queryClient.setQueryData(['run-snapshot', runId], snapRes);
 
         if (TERMINAL_STATUSES.has(snapRes.snapshot?.status ?? '')) {
           setConnectionState('closed');
@@ -130,6 +171,9 @@ export function useRunStream(runId: string | null | undefined) {
             }
 
             lastSeqRef.current = ev.seq;
+            queryClient.setQueryData<ExecutionEvent[]>(['run-events', runId], (prev) =>
+              mergeExecutionEvents(prev, [ev]),
+            );
             applyLiveEvent(ev);
 
             if (
@@ -141,6 +185,7 @@ export function useRunStream(runId: string | null | undefined) {
               queryClient.invalidateQueries({ queryKey: ['human-tasks'] });
               queryClient.invalidateQueries({ queryKey: ['human-tasks', runId] });
               queryClient.invalidateQueries({ queryKey: ['runs'] });
+              queryClient.invalidateQueries({ queryKey: ['run-snapshot', runId] });
             }
             if (
               ev.type === 'workflow.completed' ||
@@ -183,7 +228,14 @@ export function useRunStream(runId: string | null | undefined) {
       cancelled = true;
       cleanupStream();
     };
-  }, [runId, retryNonce, applyLiveEvent, queryClient, setSnapshot]);
+  }, [runId, retryNonce, applyLiveEvent, clearExecutionFocus, queryClient, setSnapshot]);
 
-  return { dsl, connectionState, error, retry };
+  return {
+    dsl,
+    runRecord,
+    events: eventsQuery.data ?? [],
+    connectionState,
+    error,
+    retry,
+  };
 }
