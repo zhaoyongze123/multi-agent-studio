@@ -59,7 +59,11 @@ test('Productization UX: Draft round-trip, Historical vs Live isolation, Full Co
   // Switch back to conv 2 and run Task A (Run A)
   await page.locator(`a[href$="/chat/${conv2Id}"]`).click();
   await expect(page).toHaveURL(conv2Url, { timeout: 10_000 });
-  await chatInput.fill('请核算出库批次 BATCH-2026-001');
+  await expect(chatInput).toHaveValue('', { timeout: 5_000 });
+  await expect(async () => {
+    await chatInput.fill('请核算出库批次 BATCH-2026-001');
+    await expect(chatInput).toHaveValue('请核算出库批次 BATCH-2026-001');
+  }).toPass({ timeout: 5_000 });
   await page.getByTestId('chat-send-btn').click();
 
   const reportA = page.locator('[data-testid^="agent-report-"]').first();
@@ -90,6 +94,12 @@ test('Productization UX: Draft round-trip, Historical vs Live isolation, Full Co
   await expect(reportB.getByTestId('business-result-card')).toBeVisible({ timeout: 25_000 });
 
   await page.screenshot({ path: 'tests/e2e/screenshots/productization-chat-1440-light.png' });
+});
+
+test('Productization UX (Studio): ELK non-overlap, EdgeInspector, Undo/Redo, Save/Reload & Dark 1024x768', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
 
   // 3. Studio: ELK auto-layout non-overlapping nodes + EdgeInspector + Undo/Redo + Save & Reload
   await page.goto('/studio/wf_outbound_calc_maintenance');
