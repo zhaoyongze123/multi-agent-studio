@@ -1,6 +1,4 @@
-import crypto from 'node:crypto';
 import {
-  BadRequestException,
   Body,
   Controller,
   Get,
@@ -12,20 +10,17 @@ import {
   Query,
   Res,
 } from '@nestjs/common';
-import { DBOS } from '@dbos-inc/dbos-sdk';
 import { and, desc, eq } from 'drizzle-orm';
 import type { Response } from 'express';
-import type { WorkflowDSL } from '@studio/workflow-dsl';
 import type { StudioDb } from '../db/client.js';
 import {
   artifacts,
   nodeExecutions,
   workflowRuns,
-  workflows,
   workflowVersions,
 } from '../db/schema.js';
 import { EventStoreService } from '../runtime/event-store.service.js';
-import { executeStudioWorkflow } from '../runtime/workflow-interpreter.js';
+import { RunsService } from './runs.service.js';
 import { STUDIO_DB } from './studio.tokens.js';
 
 @Controller('api')
@@ -33,6 +28,7 @@ export class RunsController {
   constructor(
     @Inject(STUDIO_DB) private readonly db: StudioDb,
     private readonly eventStore: EventStoreService,
+    private readonly runsService: RunsService,
   ) {}
 
   @Post('workflows/:id/runs')
@@ -40,52 +36,12 @@ export class RunsController {
     @Param('id') workflowId: string,
     @Body() body: { input?: Record<string, unknown>; versionId?: string },
   ) {
-    const [wf] = await this.db
-      .select()
-      .from(workflows)
-      .where(eq(workflows.id, workflowId))
-      .limit(1);
-    if (!wf) throw new NotFoundException(`Workflow ${workflowId} not found`);
-
-    const targetVersionId = body.versionId ?? wf.publishedVersionId;
-    if (!targetVersionId) {
-      throw new BadRequestException('Workflow has no published version yet');
-    }
-
-    const [version] = await this.db
-      .select()
-      .from(workflowVersions)
-      .where(eq(workflowVersions.id, targetVersionId))
-      .limit(1);
-    if (!version) throw new NotFoundException(`Version ${targetVersionId} not found`);
-
-    const runId = `run_${crypto.randomUUID().slice(0, 12)}`;
-    const dbosWorkflowId = `dbos_${runId}`;
-    const input = body.input ?? { requirement: '支持多智能体研发与业务验收协作' };
-
-    await this.db.insert(workflowRuns).values({
-      id: runId,
+    return this.runsService.startWorkflowRun({
       workflowId,
-      workflowVersionId: targetVersionId,
-      dbosWorkflowId,
-      status: 'pending',
+      versionId: body.versionId,
+      input: body.input,
       triggerSource: 'studio',
-      inputJson: input,
-      latestSeq: 0,
     });
-
-    await this.eventStore.initSnapshot(runId, workflowId, targetVersionId);
-
-    const dsl = version.dslJson as WorkflowDSL;
-    await DBOS.startWorkflow(executeStudioWorkflow, { workflowID: dbosWorkflowId })({
-      runId,
-      workflowId,
-      workflowVersionId: targetVersionId,
-      dsl,
-      input,
-    });
-
-    return { runId, dbosWorkflowId, workflowVersionId: targetVersionId };
   }
 
   @Get('runs')

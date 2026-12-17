@@ -138,5 +138,40 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       endpoint_url TEXT,
       updated_at TIMESTAMP NOT NULL DEFAULT NOW()
     );
+
+    ALTER TABLE workflow_runs ADD COLUMN IF NOT EXISTS application_id TEXT;
+    ALTER TABLE workflow_runs ADD COLUMN IF NOT EXISTS conversation_id TEXT;
+
+    CREATE TABLE IF NOT EXISTS applications (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      icon TEXT,
+      workflow_id TEXT NOT NULL REFERENCES workflows(id),
+      published_version_id TEXT,
+      status TEXT NOT NULL DEFAULT 'published',
+      owner_id TEXT NOT NULL DEFAULT 'system',
+      created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS conversations (
+      id TEXT PRIMARY KEY,
+      application_id TEXT NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      created_by TEXT NOT NULL DEFAULT 'system',
+      created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS messages (
+      id TEXT PRIMARY KEY,
+      conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+      role TEXT NOT NULL,
+      content TEXT NOT NULL,
+      run_id TEXT,
+      metadata JSONB,
+      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+    );
   `);
 }

@@ -37,6 +37,8 @@ export const workflowRuns = pgTable('workflow_runs', {
     .notNull()
     .references(() => workflows.id),
   workflowVersionId: text('workflow_version_id').notNull(),
+  applicationId: text('application_id'),
+  conversationId: text('conversation_id'),
   dbosWorkflowId: text('dbos_workflow_id'),
   status: text('status').notNull().default('pending'),
   triggerSource: text('trigger_source').notNull().default('studio'),
@@ -162,4 +164,42 @@ export const agentRegistry = pgTable('agent_registry', {
   capabilities: jsonb('capabilities').notNull(),
   endpointUrl: text('endpoint_url'),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const applications = pgTable('applications', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  icon: text('icon'),
+  workflowId: text('workflow_id')
+    .notNull()
+    .references(() => workflows.id),
+  publishedVersionId: text('published_version_id'),
+  status: text('status').notNull().default('published'),
+  ownerId: text('owner_id').notNull().default('system'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const conversations = pgTable('conversations', {
+  id: text('id').primaryKey(),
+  applicationId: text('application_id')
+    .notNull()
+    .references(() => applications.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  createdBy: text('created_by').notNull().default('system'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const messages = pgTable('messages', {
+  id: text('id').primaryKey(),
+  conversationId: text('conversation_id')
+    .notNull()
+    .references(() => conversations.id, { onDelete: 'cascade' }),
+  role: text('role').notNull(),
+  content: text('content').notNull(),
+  runId: text('run_id'),
+  metadata: jsonb('metadata'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
 });
