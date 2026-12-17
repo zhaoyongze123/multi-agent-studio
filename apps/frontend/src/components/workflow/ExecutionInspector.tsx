@@ -12,9 +12,76 @@ import { ArtifactViewer } from './ArtifactViewer.tsx';
 export interface ExecutionInspectorProps {
   dsl: WorkflowDSL;
   runId?: string | null;
+  viewMode?: 'business' | 'developer';
   pendingHumanTasks: HumanTaskDto[];
   onResolveHumanTask?: (taskId: string, response: Record<string, unknown>) => Promise<void>;
   className?: string;
+}
+
+const NODE_TYPE_LABELS: Record<string, string> = {
+  agent: '智能体节点',
+  supervisor: '协调智能体',
+  human_task: '人工核验',
+  condition: '条件分支',
+  parallel: '并行执行',
+  merge: '结果汇聚',
+  start: '流程起点',
+  end: '流程终点',
+};
+
+const METRIC_LABELS: Record<string, string> = {
+  passed: '核验结论',
+  approved: '审批结论',
+  status: '执行状态',
+  actualQty: '实发数量',
+  invoicedQty: '开票数量',
+  diffQty: '差异数量',
+  diffRate: '差异率',
+  totalAmount: '合计金额',
+  orderCount: '订单数',
+  round: '执行轮次',
+  approvalId: '审批单号',
+};
+
+function extractBusinessSummary(output: Record<string, unknown> | undefined): string | null {
+  if (!output) return null;
+  for (const key of ['summary', 'message', 'feedback', 'conclusion', 'reason', 'text']) {
+    const val = output[key];
+    if (typeof val === 'string' && val.trim()) {
+      return val.trim();
+    }
+  }
+  return null;
+}
+
+function extractBusinessMetrics(
+  output: Record<string, unknown> | undefined,
+): Array<{ key: string; label: string; value: string }> {
+  if (!output) return [];
+  const ignoredKeys = new Set([
+    'summary',
+    'message',
+    'feedback',
+    'conclusion',
+    'reason',
+    'text',
+    'raw',
+    'sessionCode',
+    'nodeId',
+    'runId',
+  ]);
+  const items: Array<{ key: string; label: string; value: string }> = [];
+  for (const [key, val] of Object.entries(output)) {
+    if (ignoredKeys.has(key) || val === null || val === undefined) continue;
+    if (typeof val === 'object') continue;
+    const formatted = typeof val === 'boolean' ? (val ? '通过' : '未通过') : String(val);
+    items.push({
+      key,
+      label: METRIC_LABELS[key] ?? key,
+      value: formatted,
+    });
+  }
+  return items.slice(0, 8);
 }
 
 /**
@@ -23,6 +90,7 @@ export interface ExecutionInspectorProps {
 export function ExecutionInspector({
   dsl,
   runId,
+  viewMode = 'developer',
   pendingHumanTasks,
   onResolveHumanTask,
   className,
@@ -51,6 +119,7 @@ export function ExecutionInspector({
   return (
     <aside
       data-testid="agent-inspector"
+      data-view-mode={viewMode}
       className={
         className ??
         'flex h-full w-[420px] shrink-0 flex-col border-l border-[var(--border)] bg-[var(--card)]'
@@ -59,8 +128,10 @@ export function ExecutionInspector({
       <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="text-[11px] font-medium uppercase text-[var(--muted-foreground)]">
-              {node.type} · {node.id}
+            <span className="text-[11px] font-medium text-[var(--muted-foreground)]">
+              {viewMode === 'business'
+                ? (NODE_TYPE_LABELS[node.type] ?? node.type)
+                : `${node.type.toUpperCase()} · ${node.id}`}
             </span>
             {nodeRuntime && <StatusBadge status={nodeRuntime.status} />}
           </div>
@@ -101,60 +172,116 @@ export function ExecutionInspector({
             {attempts.length === 0 ? (
               <EmptyState title="暂无执行记录" description="该节点尚未开始执行。" />
             ) : (
-              attempts.map((att) => (
-                <div
-                  key={att.attempt}
-                  data-testid={`attempt-card-${att.attempt}`}
-                  className="space-y-2 rounded-lg border border-[var(--border)] p-3"
-                >
-                  <div className="flex items-center justify-between font-medium">
-                    <span className="inline-flex items-center gap-1">
-                      <CheckCircle2 className="h-3.5 w-3.5 text-[var(--primary)]" />
-                      第 {att.attempt} 轮执行
-                    </span>
-                    <StatusBadge status={att.status} />
+              attempts.map((att) => {
+                if (viewMode === 'business') {
+                  const summary = extractBusinessSummary(att.output);
+                  const metrics = extractBusinessMetrics(att.output);
+                  return (
+                    <div
+                      key={att.attempt}
+                      data-testid={`attempt-card-${att.attempt}`}
+                      className="space-y-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)] p-3"
+                    >
+                      <div className="flex items-center justify-between font-medium">
+                        <span className="inline-flex items-center gap-1.5 text-[var(--foreground)]">
+                          <CheckCircle2 className="h-3.5 w-3.5 text-[var(--primary)]" />
+                          第 {att.attempt} 轮执行
+                        </span>
+                        <StatusBadge status={att.status} />
+                      </div>
+
+                      {summary && (
+                        <p className="text-xs leading-relaxed text-[var(--foreground)]">
+                          {summary}
+                        </p>
+                      )}
+
+                      {!summary && att.status === 'running' && att.streamingText && (
+                        <p className="text-xs leading-relaxed text-[var(--muted-foreground)]">
+                          {att.streamingText.trim().split('\n').filter(Boolean).slice(-1)[0] ??
+                            '正在处理中...'}
+                        </p>
+                      )}
+
+                      {metrics.length > 0 && (
+                        <div className="grid grid-cols-2 gap-2 rounded-md bg-[var(--muted)]/50 p-2.5">
+                          {metrics.map((m) => (
+                            <div key={m.key} className="min-w-0">
+                              <div className="text-[10px] text-[var(--muted-foreground)]">
+                                {m.label}
+                              </div>
+                              <div className="truncate text-xs font-medium text-[var(--foreground)]">
+                                {m.value}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {att.error && (
+                        <div className="rounded-md bg-[var(--destructive)]/10 px-2.5 py-2 text-xs text-[var(--destructive)]">
+                          {att.error}
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+
+                return (
+                  <div
+                    key={att.attempt}
+                    data-testid={`attempt-card-${att.attempt}`}
+                    className="space-y-2 rounded-lg border border-[var(--border)] p-3"
+                  >
+                    <div className="flex items-center justify-between font-medium">
+                      <span className="inline-flex items-center gap-1">
+                        <CheckCircle2 className="h-3.5 w-3.5 text-[var(--primary)]" />
+                        第 {att.attempt} 轮执行
+                      </span>
+                      <StatusBadge status={att.status} />
+                    </div>
+
+                    {att.sessionCode && (
+                      <div className="truncate font-mono text-[10px] text-[var(--muted-foreground)]">
+                        Session: {att.sessionCode}
+                      </div>
+                    )}
+
+                    {att.input && (
+                      <div>
+                        <div className="mb-1 text-[11px] text-[var(--muted-foreground)]">
+                          输入与交接指令
+                        </div>
+                        <pre className="max-h-28 overflow-auto whitespace-pre-wrap rounded bg-[var(--muted)] p-2 font-mono text-[11px]">
+                          {JSON.stringify(att.input, null, 2)}
+                        </pre>
+                      </div>
+                    )}
+
+                    {att.streamingText && (
+                      <div>
+                        <div className="mb-1 flex items-center gap-1 text-[11px] text-[var(--muted-foreground)]">
+                          <Terminal className="h-3 w-3" /> 实时流式输出
+                        </div>
+                        <pre className="max-h-24 overflow-auto whitespace-pre-wrap rounded bg-[var(--muted)] p-2 font-mono text-[11px]">
+                          {att.streamingText}
+                        </pre>
+                      </div>
+                    )}
+
+                    {att.output && (
+                      <div>
+                        <div className="mb-1 text-[11px] text-[var(--muted-foreground)]">
+                          结构化输出与反馈
+                        </div>
+                        <pre className="max-h-40 overflow-auto rounded bg-[var(--muted)] p-2 font-mono text-[11px]">
+                          {JSON.stringify(att.output, null, 2)}
+                        </pre>
+                      </div>
+                    )}
                   </div>
-
-                  {att.sessionCode && (
-                    <div className="truncate font-mono text-[10px] text-[var(--muted-foreground)]">
-                      Session: {att.sessionCode}
-                    </div>
-                  )}
-
-                  {att.input && (
-                    <div>
-                      <div className="mb-1 text-[11px] text-[var(--muted-foreground)]">
-                        输入与交接指令
-                      </div>
-                      <pre className="max-h-28 overflow-auto whitespace-pre-wrap rounded bg-[var(--muted)] p-2 font-mono text-[11px]">
-                        {JSON.stringify(att.input, null, 2)}
-                      </pre>
-                    </div>
-                  )}
-
-                  {att.streamingText && (
-                    <div>
-                      <div className="mb-1 flex items-center gap-1 text-[11px] text-[var(--muted-foreground)]">
-                        <Terminal className="h-3 w-3" /> 实时流式输出
-                      </div>
-                      <pre className="max-h-24 overflow-auto whitespace-pre-wrap rounded bg-[var(--muted)] p-2 font-mono text-[11px]">
-                        {att.streamingText}
-                      </pre>
-                    </div>
-                  )}
-
-                  {att.output && (
-                    <div>
-                      <div className="mb-1 text-[11px] text-[var(--muted-foreground)]">
-                        结构化输出与反馈
-                      </div>
-                      <pre className="max-h-40 overflow-auto rounded bg-[var(--muted)] p-2 font-mono text-[11px]">
-                        {JSON.stringify(att.output, null, 2)}
-                      </pre>
-                    </div>
-                  )}
-                </div>
-              ))
+                );
+              })
             )}
           </TabsContent>
 

@@ -86,10 +86,10 @@ export function WorkflowCanvas({
         layoutOptions: {
           'elk.algorithm': 'layered',
           'elk.direction': 'DOWN',
-          'elk.spacing.nodeNode': '36',
-          'elk.layered.spacing.nodeNodeBetweenLayers': '56',
+          'elk.spacing.nodeNode': '40',
+          'elk.layered.spacing.nodeNodeBetweenLayers': '52',
         },
-        children: dsl.nodes.map((n) => ({ id: n.id, width: 220, height: 84 })),
+        children: dsl.nodes.map((n) => ({ id: n.id, width: 196, height: 72 })),
         edges: dsl.edges.map((e) => ({
           id: e.id,
           sources: [e.source],
@@ -124,6 +124,8 @@ export function WorkflowCanvas({
         data: {
           dslNode: n,
           hasValidationError: invalidNodeIds?.has(n.id) ?? false,
+          layoutDirection: compact ? 'TB' : 'LR',
+          compact,
         },
       })),
     [compact, compactPositions, dsl, invalidNodeIds],
@@ -229,10 +231,10 @@ export function WorkflowCanvas({
       layoutOptions: {
         'elk.algorithm': 'layered',
         'elk.direction': 'RIGHT',
-        'elk.spacing.nodeNode': '60',
-        'elk.layered.spacing.nodeNodeBetweenLayers': '90',
+        'elk.spacing.nodeNode': '64',
+        'elk.layered.spacing.nodeNodeBetweenLayers': '96',
       },
-      children: nodes.map((n) => ({ id: n.id, width: 220, height: 90 })),
+      children: nodes.map((n) => ({ id: n.id, width: 228, height: 96 })),
       edges: edges.map((e) => ({ id: e.id, sources: [e.source], targets: [e.target] })),
     });
 

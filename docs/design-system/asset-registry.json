@@ -91,6 +91,36 @@
       "strategy": "npm-package",
       "status": "active",
       "consumers": ["components/blocks/ai-elements/MarkdownContent.tsx"]
+    },
+    {
+      "id": "assistant-ui-react",
+      "upstream": "assistant-ui/assistant-ui",
+      "sourcePath": "@assistant-ui/react@0.15.40",
+      "revision": "0.15.40",
+      "license": "MIT",
+      "strategy": "npm-package",
+      "status": "active",
+      "consumers": ["features/conversation/ConversationWorkspace.tsx"]
+    },
+    {
+      "id": "sheetjs-xlsx",
+      "upstream": "SheetJS/sheetjs",
+      "sourcePath": "xlsx@0.18.5",
+      "revision": "0.18.5",
+      "license": "Apache-2.0",
+      "strategy": "npm-package",
+      "status": "active",
+      "consumers": ["components/workflow/FilePreviewRenderer.tsx"]
+    },
+    {
+      "id": "mozilla-pdfjs",
+      "upstream": "mozilla/pdf.js",
+      "sourcePath": "pdfjs-dist@6.5.438",
+      "revision": "6.5.438",
+      "license": "Apache-2.0",
+      "strategy": "npm-package",
+      "status": "active",
+      "consumers": ["components/workflow/FilePreviewRenderer.tsx"]
     }
   ]
 }

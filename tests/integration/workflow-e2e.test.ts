@@ -667,4 +667,41 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
     expect(getDeleted.status).toBe(404);
   });
 
+  it('cancels an active run via POST /api/runs/:runId/cancel and rejects cancelling terminal runs with 409', async () => {
+    const startRes = await fetch(`${baseUrl}/api/workflows/wf_outbound_calc_maintenance/runs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        input: { batchId: 'BATCH-MAX-LOOP' },
+      }),
+    });
+    expect(startRes.status).toBe(201);
+    const { runId } = (await startRes.json()) as { runId: string };
+
+    // Wait until the run suspends at waiting_human so no in-flight step races with cancellation
+    await pollUntil(
+      async () => {
+        const r = await fetch(`${baseUrl}/api/runs/${runId}/snapshot`);
+        return (await r.json()) as { snapshot: RunSnapshot };
+      },
+      (data) => data.snapshot?.status === 'waiting_human',
+    );
+
+    const cancelRes = await fetch(`${baseUrl}/api/runs/${runId}/cancel`, {
+      method: 'POST',
+    });
+    expect([200, 201]).toContain(cancelRes.status);
+    const body = (await cancelRes.json()) as { status: string };
+    expect(body.status).toBe('cancelled');
+
+    const snapRes = await fetch(`${baseUrl}/api/runs/${runId}/snapshot`);
+    const snapBody = (await snapRes.json()) as { snapshot: { status: string } };
+    expect(snapBody.snapshot.status).toBe('cancelled');
+
+    const secondCancelRes = await fetch(`${baseUrl}/api/runs/${runId}/cancel`, {
+      method: 'POST',
+    });
+    expect(secondCancelRes.status).toBe(409);
+  });
+
 });

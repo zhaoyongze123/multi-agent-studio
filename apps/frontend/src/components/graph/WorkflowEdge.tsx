@@ -2,7 +2,8 @@ import React from 'react';
 import {
   BaseEdge,
   EdgeLabelRenderer,
-  getBezierPath,
+  Position,
+  getSmoothStepPath,
   type Edge,
   type EdgeProps,
 } from '@xyflow/react';
@@ -14,6 +15,28 @@ export type StudioFlowEdgeData = {
 };
 
 export type StudioFlowEdge = Edge<StudioFlowEdgeData, 'studioEdge'>;
+
+function computeReworkBypassPath(
+  sourceX: number,
+  sourceY: number,
+  targetX: number,
+  targetY: number,
+  sourcePosition: Position,
+): [string, number, number] {
+  const isVertical = sourcePosition === Position.Bottom || sourcePosition === Position.Top;
+  if (isVertical) {
+    const laneX = Math.max(sourceX, targetX) + 180;
+    const outY = sourceY + 18;
+    const inY = targetY - 18;
+    const path = `M ${sourceX} ${sourceY} L ${sourceX} ${outY} L ${laneX} ${outY} L ${laneX} ${inY} L ${targetX} ${inY} L ${targetX} ${targetY}`;
+    return [path, laneX, (outY + inY) / 2];
+  }
+  const laneY = Math.min(sourceY, targetY) - 72;
+  const outX = sourceX + 22;
+  const inX = targetX - 22;
+  const path = `M ${sourceX} ${sourceY} L ${outX} ${sourceY} L ${outX} ${laneY} L ${inX} ${laneY} L ${inX} ${targetY} L ${targetX} ${targetY}`;
+  return [path, (outX + inX) / 2, laneY];
+}
 
 export const WorkflowEdge = React.memo(function WorkflowEdge({
   id,
@@ -29,14 +52,17 @@ export const WorkflowEdge = React.memo(function WorkflowEdge({
   const mode = useRuntimeStore((s) => s.mode);
   const edgeState = useRuntimeStore((s) => s.snapshot?.edges[id]);
 
-  const [edgePath, labelX, labelY] = getBezierPath({
-    sourceX,
-    sourceY,
-    sourcePosition,
-    targetX,
-    targetY,
-    targetPosition,
-  });
+  const [edgePath, labelX, labelY] = data?.isRework
+    ? computeReworkBypassPath(sourceX, sourceY, targetX, targetY, sourcePosition)
+    : getSmoothStepPath({
+        sourceX,
+        sourceY,
+        sourcePosition,
+        targetX,
+        targetY,
+        targetPosition,
+        borderRadius: 12,
+      });
 
   const isTraversed = mode !== 'design' && (edgeState?.traversedCount ?? 0) > 0;
   const strokeColor = data?.isRework

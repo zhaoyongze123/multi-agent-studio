@@ -23,6 +23,7 @@ const required = [
   'docs/standards/testing-standards.md', 'docs/standards/security-standards.md',
   'docs/standards/governance-matrix.md', 'docs/standards/requirements-traceability.md',
   'docs/adr/0003-layered-governance.md', 'docs/adr/0004-dual-portal-and-conversation-domain.md',
+  'docs/adr/0005-assistant-ui-and-message-parts.md',
   'docs/product/user-roles.md', 'docs/product/entity-lifecycle.md',
   'docs/design-system/page-specs/dashboard.md',
   'docs/design-system/page-specs/app-shell.md',
