@@ -7,6 +7,7 @@ export default defineConfig({
       'packages/**/src/**/*.test.ts',
       'apps/frontend/src/**/*.test.ts',
       'apps/agent-test-service/src/**/*.test.ts',
+      'apps/backend/src/**/*.test.ts',
     ],
   },
 });

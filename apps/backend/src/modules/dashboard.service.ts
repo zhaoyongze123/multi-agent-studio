@@ -27,7 +27,13 @@ export class DashboardService {
       const description = sql<string>`coalesce(${workflowVersions.dslJson}->'meta'->>'description', '')`;
 
       const [pending] = await tx.select({ value: count() }).from(humanTasks)
-        .where(eq(humanTasks.status, 'pending'));
+        .innerJoin(workflowRuns, eq(humanTasks.runId, workflowRuns.id))
+        .where(
+          and(
+            eq(humanTasks.status, 'pending'),
+            ne(workflowRuns.triggerSource, 'studio_test'),
+          ),
+        );
       const [active] = await tx.select({ value: count() }).from(workflowRuns)
         .where(
           and(
@@ -56,7 +62,12 @@ export class DashboardService {
       }).from(humanTasks)
         .innerJoin(workflowRuns, eq(humanTasks.runId, workflowRuns.id))
         .leftJoin(workflowVersions, runVersionJoin)
-        .where(eq(humanTasks.status, 'pending'))
+        .where(
+          and(
+            eq(humanTasks.status, 'pending'),
+            ne(workflowRuns.triggerSource, 'studio_test'),
+          ),
+        )
         .orderBy(asc(humanTasks.createdAt), asc(humanTasks.id))
         .limit(5);
 

@@ -19,6 +19,11 @@ import {
 } from './agents.js';
 import { DeepSeekLlmAgentExecutor, type LlmAgentConfig } from './deepseek-agent.js';
 import {
+  ModelUrlSecurityError,
+  resolveProviderApiKey,
+  validateSafeModelBaseUrl,
+} from './url-security.js';
+import {
   IsolatedMockSystems,
   createMockSystemsRouter,
 } from './mock-systems.js';
@@ -27,6 +32,7 @@ interface RegisteredAgentEntry {
   profile: TestAgentProfile;
   requestHandler: DefaultRequestHandler;
   isLlm: boolean;
+  isPreset: boolean;
   model?: string;
   baseUrl?: string;
   systemPrompt?: string;
@@ -147,7 +153,10 @@ export function createTestAgentApp(port: number): express.Express {
 
   app.use(express.json({ limit: '2mb' }));
 
-  const registerLlmAgent = (cfg: LlmAgentConfig): RegisteredAgentEntry => {
+  const registerLlmAgent = (
+    cfg: LlmAgentConfig,
+    options?: { isPreset?: boolean },
+  ): RegisteredAgentEntry => {
     const profile: TestAgentProfile = {
       id: cfg.agentId,
       name: cfg.name,
@@ -166,6 +175,7 @@ export function createTestAgentApp(port: number): express.Express {
       profile,
       requestHandler,
       isLlm: true,
+      isPreset: options?.isPreset === true,
       model: cfg.model,
       baseUrl: cfg.baseUrl || process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com',
       systemPrompt: cfg.systemPrompt,
@@ -185,6 +195,7 @@ export function createTestAgentApp(port: number): express.Express {
       profile,
       requestHandler,
       isLlm: false,
+      isPreset: true,
       model: profile.model,
       systemPrompt: profile.systemPrompt,
     });
@@ -194,15 +205,18 @@ export function createTestAgentApp(port: number): express.Express {
   // (or register deepseek-chat-agent & specialists with deterministic fallback when key is absent)
   if (process.env.DEEPSEEK_API_KEY) {
     for (const cfg of PRESET_LLM_AGENT_CONFIGS) {
-      registerLlmAgent({
-        ...cfg,
-        baseUrl: process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com',
-      });
+      registerLlmAgent(
+        {
+          ...cfg,
+          baseUrl: process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com',
+        },
+        { isPreset: true },
+      );
     }
   } else {
     for (const cfg of PRESET_LLM_AGENT_CONFIGS) {
       if (cfg.agentId !== 'deepseek-chat-agent') {
-        registerLlmAgent(cfg);
+        registerLlmAgent(cfg, { isPreset: true });
       }
     }
   }
@@ -227,7 +241,22 @@ export function createTestAgentApp(port: number): express.Express {
     });
   });
 
-  app.post('/llm-agents', (req, res) => {
+  const verifyInternalServiceToken = (
+    req: express.Request,
+    res: express.Response,
+  ): boolean => {
+    const expected = process.env.AGENT_TEST_SERVICE_TOKEN?.trim();
+    if (!expected) return true;
+    const provided = req.header('x-internal-service-token')?.trim();
+    if (provided !== expected) {
+      res.status(401).json({ message: 'Invalid or missing x-internal-service-token' });
+      return false;
+    }
+    return true;
+  };
+
+  app.post('/llm-agents', async (req, res) => {
+    if (!verifyInternalServiceToken(req, res)) return;
     const body = (req.body ?? {}) as Partial<LlmAgentConfig>;
     const agentId = typeof body.agentId === 'string' ? body.agentId.trim() : '';
     const name = typeof body.name === 'string' ? body.name.trim() : '';
@@ -235,35 +264,85 @@ export function createTestAgentApp(port: number): express.Express {
       res.status(400).json({ message: 'agentId 仅允许 2-64 位字母、数字、下划线或连字符' });
       return;
     }
-    if (!name) {
-      res.status(400).json({ message: 'name 不能为空' });
+    if (!name || name.length > 120) {
+      res.status(400).json({ message: 'name 不能为空且长度不能超过 120 字符' });
       return;
     }
-    const existing = registry.get(agentId);
-    if (existing && !existing.isLlm) {
-      res.status(409).json({ message: `内置测试 Agent「${agentId}」不可覆盖` });
+    if (
+      body.temperature !== undefined &&
+      (typeof body.temperature !== 'number' || body.temperature < 0 || body.temperature > 2)
+    ) {
+      res.status(400).json({ message: 'temperature 必须为 0 到 2 之间的数字' });
+      return;
+    }
+    if (
+      body.maxTokens !== undefined &&
+      (typeof body.maxTokens !== 'number' ||
+        !Number.isInteger(body.maxTokens) ||
+        body.maxTokens < 1 ||
+        body.maxTokens > 16384)
+    ) {
+      res.status(400).json({ message: 'maxTokens 必须为 1 到 16384 之间的整数' });
+      return;
+    }
+    if (body.systemPrompt !== undefined && (typeof body.systemPrompt !== 'string' || body.systemPrompt.length > 16000)) {
+      res.status(400).json({ message: 'systemPrompt 长度不能超过 16000 字符' });
+      return;
+    }
+    if (
+      body.skills !== undefined &&
+      (!Array.isArray(body.skills) || body.skills.some((s) => typeof s !== 'string' || s.length > 64))
+    ) {
+      res.status(400).json({ message: 'skills 必须为字符串数组' });
       return;
     }
 
-    const entry = registerLlmAgent({
-      agentId,
-      name,
-      description:
-        typeof body.description === 'string' && body.description.trim()
-          ? body.description.trim()
-          : `LLM 智能体 (${body.model || 'deepseek-chat'})`,
-      baseUrl: typeof body.baseUrl === 'string' ? body.baseUrl.trim() : undefined,
-      apiKey: typeof body.apiKey === 'string' ? body.apiKey.trim() : undefined,
-      model:
-        typeof body.model === 'string' && body.model.trim()
-          ? body.model.trim()
-          : 'deepseek-chat',
-      systemPrompt:
-        typeof body.systemPrompt === 'string' ? body.systemPrompt : '',
-      temperature: typeof body.temperature === 'number' ? body.temperature : undefined,
-      maxTokens: typeof body.maxTokens === 'number' ? body.maxTokens : undefined,
-      skills: Array.isArray(body.skills) ? body.skills : undefined,
-    });
+    const existing = registry.get(agentId);
+    if (existing && (!existing.isLlm || existing.isPreset)) {
+      res.status(409).json({ message: `内置或预置 Agent「${agentId}」不可覆盖` });
+      return;
+    }
+
+    const rawBaseUrl =
+      typeof body.baseUrl === 'string' && body.baseUrl.trim()
+        ? body.baseUrl.trim()
+        : process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com';
+    const rawApiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : undefined;
+
+    let safeBaseUrl: string;
+    try {
+      safeBaseUrl = await validateSafeModelBaseUrl(rawBaseUrl);
+      resolveProviderApiKey(safeBaseUrl, rawApiKey);
+    } catch (secErr) {
+      const msg =
+        secErr instanceof ModelUrlSecurityError
+          ? secErr.message
+          : '模型 baseUrl 或凭证校验失败';
+      res.status(400).json({ message: msg });
+      return;
+    }
+
+    const entry = registerLlmAgent(
+      {
+        agentId,
+        name,
+        description:
+          typeof body.description === 'string' && body.description.trim()
+            ? body.description.trim()
+            : `LLM 智能体 (${body.model || 'deepseek-chat'})`,
+        baseUrl: safeBaseUrl,
+        apiKey: rawApiKey,
+        model:
+          typeof body.model === 'string' && body.model.trim()
+            ? body.model.trim()
+            : 'deepseek-chat',
+        systemPrompt: typeof body.systemPrompt === 'string' ? body.systemPrompt : '',
+        temperature: typeof body.temperature === 'number' ? body.temperature : undefined,
+        maxTokens: typeof body.maxTokens === 'number' ? body.maxTokens : undefined,
+        skills: Array.isArray(body.skills) ? body.skills : undefined,
+      },
+      { isPreset: false },
+    );
 
     res.status(201).json({
       agent: {
@@ -281,13 +360,14 @@ export function createTestAgentApp(port: number): express.Express {
   });
 
   app.delete('/llm-agents/:agentId', (req, res) => {
+    if (!verifyInternalServiceToken(req, res)) return;
     const entry = registry.get(req.params.agentId);
     if (!entry) {
       res.status(404).json({ message: `Agent ${req.params.agentId} not found` });
       return;
     }
-    if (!entry.isLlm) {
-      res.status(409).json({ message: '内置测试 Agent 不可删除' });
+    if (!entry.isLlm || entry.isPreset) {
+      res.status(409).json({ message: '内置或预置测试 Agent 不可删除' });
       return;
     }
     registry.delete(req.params.agentId);

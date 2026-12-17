@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { DBOS } from '@dbos-inc/dbos-sdk';
-import { eq } from 'drizzle-orm';
+import { and, eq, notInArray } from 'drizzle-orm';
 import { evaluateFeelBoolean } from '@studio/expression-engine';
 import {
   renderInstructionTemplate,
@@ -10,7 +10,9 @@ import {
 import type { WorkflowDSL, WorkflowEdge, WorkflowNode } from '@studio/workflow-dsl';
 import type { ArtifactRefDto } from '@studio/contracts';
 import type { AgentArtifactPayload } from '@studio/agent-protocol';
+import { AgentInvocationCancelledError } from '../adapters/a2a-agent.adapter.js';
 import { artifacts, humanTasks, nodeAttempts, nodeExecutions, workflowRuns } from '../db/schema.js';
+import { DeltaBatcher } from './delta-batcher.js';
 import { getRuntimeBridge } from './runtime-bridge.js';
 
 export interface RunWorkflowPayload {
@@ -26,6 +28,16 @@ interface StepNodeResult {
   artifacts: ArtifactRefDto[];
   nextNodeId?: string;
   traversedEdgeId?: string;
+}
+
+async function isRunCancellingOrCancelled(runId: string): Promise<boolean> {
+  const { db } = getRuntimeBridge();
+  const [row] = await db
+    .select({ status: workflowRuns.status })
+    .from(workflowRuns)
+    .where(eq(workflowRuns.id, runId))
+    .limit(1);
+  return row?.status === 'cancelling' || row?.status === 'cancelled';
 }
 
 async function invokeAgentWithPersistence(params: {
@@ -44,69 +56,86 @@ async function invokeAgentWithPersistence(params: {
   createdArtifacts: ArtifactRefDto[];
 }) {
   const { db, eventStore, sessionManager, agentAdapter } = getRuntimeBridge();
-  return sessionManager.withSessionLock(params.sessionCode, params.runId, async () => {
-    return agentAdapter.invoke(
-      {
-        idempotencyKey: params.idempotencyKey,
+  if (await isRunCancellingOrCancelled(params.runId)) {
+    throw new AgentInvocationCancelledError(`Run ${params.runId} is cancelling or cancelled`);
+  }
+
+  const deltaBatcher = new DeltaBatcher({
+    flushIntervalMs: 100,
+    maxChars: 256,
+    onFlush: async (chunk) => {
+      await eventStore.appendEvent({
         runId: params.runId,
         nodeId: params.nodeId,
         attempt: params.attempt,
-        agentId: params.agentId,
-        sessionCode: params.sessionCode,
-        instruction: params.instruction,
-        inputs: params.inputs,
-        artifacts: params.artifacts,
-        outputSchema: params.outputSchema,
-        timeoutMs: params.timeoutMs,
-      },
-      async (ev) => {
-        if (ev.type === 'delta') {
-          await eventStore.appendEvent({
-            runId: params.runId,
-            nodeId: params.nodeId,
-            attempt: params.attempt,
-            branchKey: params.branchKey,
-            type: 'node.output.delta',
-            payload: { delta: ev.text },
-          });
-        } else if (ev.type === 'artifact') {
-          const artId = crypto.randomUUID();
-          const dto: ArtifactRefDto = {
-            artifactId: artId,
-            runId: params.runId,
-            nodeId: params.nodeId,
-            attempt: params.attempt,
-            name: ev.artifact.name,
-            mimeType: ev.artifact.mimeType,
-            sizeBytes: Buffer.byteLength(ev.artifact.content, 'utf8'),
-            version: ev.artifact.version ?? params.attempt,
-            previewText: ev.artifact.content,
-          };
-          params.createdArtifacts.push(dto);
+        branchKey: params.branchKey,
+        type: 'node.output.delta',
+        payload: { delta: chunk },
+      });
+    },
+  });
 
-          await db.insert(artifacts).values({
-            id: artId,
-            runId: params.runId,
-            nodeId: params.nodeId,
-            attempt: params.attempt,
-            name: dto.name,
-            mimeType: dto.mimeType,
-            sizeBytes: dto.sizeBytes,
-            version: dto.version,
-            contentText: ev.artifact.content,
-          });
+  return sessionManager.withSessionLock(params.sessionCode, params.runId, async () => {
+    try {
+      return await agentAdapter.invoke(
+        {
+          idempotencyKey: params.idempotencyKey,
+          runId: params.runId,
+          nodeId: params.nodeId,
+          attempt: params.attempt,
+          agentId: params.agentId,
+          sessionCode: params.sessionCode,
+          instruction: params.instruction,
+          inputs: params.inputs,
+          artifacts: params.artifacts,
+          outputSchema: params.outputSchema,
+          timeoutMs: params.timeoutMs,
+        },
+        async (ev) => {
+          if (ev.type === 'delta') {
+            deltaBatcher.push(ev.text);
+          } else if (ev.type === 'artifact') {
+            await deltaBatcher.flush();
+            const artId = crypto.randomUUID();
+            const dto: ArtifactRefDto = {
+              artifactId: artId,
+              runId: params.runId,
+              nodeId: params.nodeId,
+              attempt: params.attempt,
+              name: ev.artifact.name,
+              mimeType: ev.artifact.mimeType,
+              sizeBytes: Buffer.byteLength(ev.artifact.content, 'utf8'),
+              version: ev.artifact.version ?? params.attempt,
+              previewText: ev.artifact.content,
+            };
+            params.createdArtifacts.push(dto);
 
-          await eventStore.appendEvent({
-            runId: params.runId,
-            nodeId: params.nodeId,
-            attempt: params.attempt,
-            branchKey: params.branchKey,
-            type: 'artifact.created',
-            payload: { artifact: dto },
-          });
-        }
-      },
-    );
+            await db.insert(artifacts).values({
+              id: artId,
+              runId: params.runId,
+              nodeId: params.nodeId,
+              attempt: params.attempt,
+              name: dto.name,
+              mimeType: dto.mimeType,
+              sizeBytes: dto.sizeBytes,
+              version: dto.version,
+              contentText: ev.artifact.content,
+            });
+
+            await eventStore.appendEvent({
+              runId: params.runId,
+              nodeId: params.nodeId,
+              attempt: params.attempt,
+              branchKey: params.branchKey,
+              type: 'artifact.created',
+              payload: { artifact: dto },
+            });
+          }
+        },
+      );
+    } finally {
+      await deltaBatcher.flush().catch(() => undefined);
+    }
   });
 }
 
@@ -575,13 +604,27 @@ async function emitLifecycleEventStep(input: {
   payload?: Record<string, unknown>;
 }): Promise<void> {
   const { db, eventStore } = getRuntimeBridge();
+  if (
+    (input.type === 'workflow.started' ||
+      input.type === 'workflow.completed' ||
+      input.type === 'workflow.failed') &&
+    (await isRunCancellingOrCancelled(input.runId))
+  ) {
+    return;
+  }
+
   await eventStore.appendEvent(input);
 
   if (input.type === 'workflow.started') {
     await db
       .update(workflowRuns)
       .set({ status: 'running' })
-      .where(eq(workflowRuns.id, input.runId));
+      .where(
+        and(
+          eq(workflowRuns.id, input.runId),
+          notInArray(workflowRuns.status, ['cancelling', 'cancelled']),
+        ),
+      );
   } else if (input.type === 'workflow.completed') {
     await db
       .update(workflowRuns)
@@ -590,7 +633,12 @@ async function emitLifecycleEventStep(input: {
         outputJson: (input.payload?.output as Record<string, unknown>) ?? {},
         finishedAt: new Date(),
       })
-      .where(eq(workflowRuns.id, input.runId));
+      .where(
+        and(
+          eq(workflowRuns.id, input.runId),
+          notInArray(workflowRuns.status, ['cancelling', 'cancelled']),
+        ),
+      );
   } else if (input.type === 'workflow.failed') {
     await db
       .update(workflowRuns)
@@ -599,7 +647,12 @@ async function emitLifecycleEventStep(input: {
         error: String(input.payload?.error ?? 'Workflow failed'),
         finishedAt: new Date(),
       })
-      .where(eq(workflowRuns.id, input.runId));
+      .where(
+        and(
+          eq(workflowRuns.id, input.runId),
+          notInArray(workflowRuns.status, ['cancelling', 'cancelled']),
+        ),
+      );
   }
 }
 
@@ -635,6 +688,13 @@ async function runInterpreterImpl(payload: RunWorkflowPayload): Promise<Record<s
     let currentNodeId: string | undefined = startNode.id;
 
     while (currentNodeId) {
+      const cancelled = await DBOS.runStep(() => isRunCancellingOrCancelled(runId), {
+        name: `check-cancelled-${currentNodeId}`,
+      });
+      if (cancelled) {
+        return { cancelled: true };
+      }
+
       const node = nodeMap.get(currentNodeId);
       if (!node) throw new Error(`Node not found: ${currentNodeId}`);
 
@@ -992,6 +1052,12 @@ async function runInterpreterImpl(payload: RunWorkflowPayload): Promise<Record<s
 
     return {};
   } catch (err) {
+    const isCancelled =
+      err instanceof AgentInvocationCancelledError ||
+      (await isRunCancellingOrCancelled(runId).catch(() => false));
+    if (isCancelled) {
+      return { cancelled: true };
+    }
     const message = err instanceof Error ? err.message : String(err);
     await DBOS.runStep(
       () =>

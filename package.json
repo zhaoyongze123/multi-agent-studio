@@ -14,7 +14,7 @@
     "lint:design": "node apps/frontend/scripts/check-design-system.mjs",
     "format:check": "prettier --check \"apps/**/*.{ts,tsx}\" \"packages/**/*.ts\"",
     "build": "pnpm --filter \"./packages/*\" build && pnpm --filter \"./apps/*\" build",
-    "test": "vitest run packages/",
+    "test": "vitest run",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "check:all": "pnpm build && pnpm typecheck && pnpm lint && pnpm lint:arch && pnpm lint:design && pnpm lint:governance && pnpm test",
     "dev:test-agent": "pnpm --filter @studio/agent-test-service dev",

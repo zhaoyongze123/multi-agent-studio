@@ -94,6 +94,14 @@ export function reduceExecutionEvent(prev: RunSnapshot, event: ExecutionEvent): 
         }
       }
       break;
+    case 'workflow.cancelling':
+      next.status = 'cancelling';
+      break;
+    case 'workflow.cancel_failed':
+      next.status = 'cancel_failed';
+      next.error =
+        typeof event.payload.error === 'string' ? event.payload.error : 'Workflow cancel failed';
+      break;
     case 'workflow.cancelled':
       next.status = 'cancelled';
       next.finishedAt = event.timestamp;

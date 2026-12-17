@@ -27,6 +27,8 @@ export type KnownStatus =
   | 'succeeded'
   | 'failed'
   | 'skipped'
+  | 'cancelling'
+  | 'cancel_failed'
   | 'cancelled'
   | 'resolved'
   | 'connected'
@@ -66,6 +68,16 @@ const STATUS_META: Record<string, StatusMeta> = {
   resolved: { label: '已处理', variant: 'success', icon: <CheckCircle2 className="h-3 w-3" /> },
   failed: { label: '失败', variant: 'danger', icon: <XCircle className="h-3 w-3" /> },
   skipped: { label: '已跳过', variant: 'default', icon: <SkipForward className="h-3 w-3" /> },
+  cancelling: {
+    label: '取消中',
+    variant: 'warning',
+    icon: <Loader2 className="h-3 w-3 animate-spin" />,
+  },
+  cancel_failed: {
+    label: '取消失败',
+    variant: 'danger',
+    icon: <AlertTriangle className="h-3 w-3" />,
+  },
   cancelled: { label: '已取消', variant: 'default', icon: <XCircle className="h-3 w-3" /> },
   connected: { label: '已连接', variant: 'success', icon: <Wifi className="h-3 w-3" /> },
   connecting: {
