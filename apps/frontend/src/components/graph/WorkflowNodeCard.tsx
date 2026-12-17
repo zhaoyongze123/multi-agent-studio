@@ -19,6 +19,8 @@ export type StudioFlowNodeData = {
   hasValidationError?: boolean;
   layoutDirection?: 'LR' | 'TB';
   compact?: boolean;
+  hasRuntimeOverride?: boolean;
+  overrideRunId?: string;
   runtimeOverride?: RunSnapshot['nodes'][string];
 };
 
@@ -68,8 +70,9 @@ export const WorkflowNodeCard = React.memo(function WorkflowNodeCard({
 }: NodeProps<StudioFlowNode>) {
   const mode = useRuntimeStore((s) => s.mode);
   const storeRuntime = useRuntimeStore((s) => s.snapshot?.nodes[id]);
-  const runtime = data.runtimeOverride ?? storeRuntime;
-  const snapshotRunId = useRuntimeStore((s) => s.snapshot?.runId);
+  const storeSnapshotRunId = useRuntimeStore((s) => s.snapshot?.runId);
+  const runtime = data.hasRuntimeOverride ? data.runtimeOverride : storeRuntime;
+  const snapshotRunId = data.hasRuntimeOverride ? data.overrideRunId : storeSnapshotRunId;
   const focus = useRuntimeStore((s) => s.focus);
   const dslNode = data.dslNode;
 

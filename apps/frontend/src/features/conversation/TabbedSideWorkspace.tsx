@@ -176,20 +176,23 @@ export function TabbedSideWorkspace({
   const setMode = useRuntimeStore((s) => s.setMode);
   const setSelectedNodeId = useRuntimeStore((s) => s.setSelectedNodeId);
 
+  const isHistoricalTopology = Boolean(runId && runId !== (liveRunId ?? null));
   const isTerminal =
     snapshot?.status === 'completed' ||
     snapshot?.status === 'failed' ||
     snapshot?.status === 'cancelled';
 
   useEffect(() => {
-    setMode(isTerminal ? 'replay' : 'live');
-  }, [isTerminal, setMode]);
+    if (!isHistoricalTopology) {
+      setMode(isTerminal ? 'replay' : 'live');
+    }
+  }, [isHistoricalTopology, isTerminal, setMode]);
 
   const humanTasksQuery = useQuery({
     queryKey: ['human-tasks', runId],
     queryFn: () => studioApi.listHumanTasks(runId!),
-    enabled: Boolean(runId),
-    refetchInterval: runId && !isTerminal ? 2500 : false,
+    enabled: Boolean(runId) && !isHistoricalTopology,
+    refetchInterval: runId && !isHistoricalTopology && !isTerminal ? 2500 : false,
   });
 
   async function handleResolveHumanTask(
@@ -202,7 +205,6 @@ export function TabbedSideWorkspace({
   }
 
   const activeTab = tabs.find((t) => t.id === activeTabId) ?? tabs[0]!;
-  const isHistoricalTopology = Boolean(runId && runId !== (liveRunId ?? null));
   const topologyRunQuery = useQuery({
     queryKey: ['run-snapshot', runId],
     queryFn: () => studioApi.getRunSnapshot(runId!),

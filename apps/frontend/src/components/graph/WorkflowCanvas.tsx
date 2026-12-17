@@ -173,7 +173,13 @@ export function WorkflowCanvas({
           hasValidationError: invalidNodeIds?.has(n.id) ?? false,
           layoutDirection: compact ? 'TB' : 'LR',
           compact,
-          ...(snapshotOverride ? { runtimeOverride: snapshotOverride.nodes[n.id] } : {}),
+          ...(snapshotOverride !== undefined
+            ? {
+                hasRuntimeOverride: true,
+                overrideRunId: snapshotOverride?.runId,
+                runtimeOverride: snapshotOverride?.nodes[n.id],
+              }
+            : {}),
         },
       })),
     [compact, compactPositions, dsl, invalidNodeIds, snapshotOverride],

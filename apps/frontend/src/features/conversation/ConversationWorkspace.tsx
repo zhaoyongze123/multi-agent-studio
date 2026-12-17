@@ -717,7 +717,7 @@ export function ConversationWorkspace({
 
   function handleOpenNodeTab(nodeId: string, runId?: string, label?: string) {
     const targetRunId = runId ?? inspectedRunId ?? liveRunId ?? 'current';
-    if (!runId || runId === liveRunId) {
+    if (targetRunId === liveRunId) {
       setSelectedNodeId(nodeId);
     }
     upsertAndFocusTab({
@@ -924,7 +924,7 @@ export function ConversationWorkspace({
       maximized={maximized}
       onSelectTab={setActiveTabId}
       onCloseTab={handleCloseTab}
-      onOpenNodeTab={(nodeId, label) => handleOpenNodeTab(nodeId, undefined, label)}
+      onOpenNodeTab={(nodeId, label) => handleOpenNodeTab(nodeId, inspectedRunId ?? undefined, label)}
       onOpenArtifactTab={(art) => handleOpenArtifactTab(art)}
       onOpenAttachmentTab={handleOpenAttachmentTab}
       onToggleMaximize={() => setMaximized((m) => !m)}
