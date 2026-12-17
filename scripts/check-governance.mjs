@@ -22,6 +22,13 @@ const required = [
   'docs/contracts/execution-reliability.md',
   'docs/standards/testing-standards.md', 'docs/standards/security-standards.md',
   'docs/standards/governance-matrix.md', 'docs/adr/0003-layered-governance.md',
+  'docs/adr/0004-dual-portal-and-conversation-domain.md',
+  'docs/product/product-architecture.md', 'docs/product/user-roles.md',
+  'docs/product/information-architecture.md', 'docs/product/user-journeys.md',
+  'docs/design/app-shell.md', 'docs/design/interaction-patterns.md',
+  'docs/design/page-blueprints.md', 'docs/design/state-patterns.md',
+  'docs/quality/ux-audit-baseline.md', 'docs/quality/product-acceptance.md',
+  'docs/quality/ux-acceptance.md', 'docs/quality/visual-regression.md',
 ];
 const errors = [];
 for (const file of required) {
