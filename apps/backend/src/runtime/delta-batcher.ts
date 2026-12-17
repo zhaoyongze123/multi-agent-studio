@@ -71,11 +71,13 @@ export class DeltaBatcher {
       this.buffer = '';
       this.enqueueFlush(payload);
     }
-    await this.flushChain;
-    if (this.lastError) {
-      const err = this.lastError;
+    try {
+      await this.flushChain;
+      if (this.lastError) {
+        throw this.lastError;
+      }
+    } finally {
       this.lastError = null;
-      throw err;
     }
   }
 }

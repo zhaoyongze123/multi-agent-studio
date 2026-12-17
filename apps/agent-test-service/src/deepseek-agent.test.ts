@@ -219,10 +219,15 @@ describe('DeepSeekLlmAgentExecutor', () => {
   });
 
   it('rejects cleartext http:// URLs when ALLOW_LOCAL_MOCK_LLM_URLS is not set', async () => {
+    const prevAllow = process.env.ALLOW_LOCAL_MOCK_LLM_URLS;
     delete process.env.ALLOW_LOCAL_MOCK_LLM_URLS;
-    await expect(validateSafeModelBaseUrl('http://api.deepseek.com/v1')).rejects.toThrow(
-      ModelUrlSecurityError,
-    );
+    try {
+      await expect(validateSafeModelBaseUrl('http://api.deepseek.com/v1')).rejects.toThrow(
+        ModelUrlSecurityError,
+      );
+    } finally {
+      if (prevAllow !== undefined) process.env.ALLOW_LOCAL_MOCK_LLM_URLS = prevAllow;
+    }
   });
 
   it('fails task when model returns finish_reason=tool_calls without tool execution', async () => {

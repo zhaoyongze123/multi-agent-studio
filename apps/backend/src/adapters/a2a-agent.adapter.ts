@@ -244,7 +244,9 @@ export class A2AAgentAdapter implements AgentAdapter {
     const timeoutHandle =
       timeoutMs > 0
         ? setTimeout(() => {
-            void triggerAbort('timeout');
+            void triggerAbort('timeout').catch((err) => {
+              console.error(`[A2AAgentAdapter] timeout cancelTask failed for ${request.agentId}:`, err);
+            });
           }, timeoutMs)
         : null;
 

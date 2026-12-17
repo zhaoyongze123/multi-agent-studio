@@ -255,15 +255,18 @@ export class RunsService {
       }
     } catch (err) {
       const errorMsg = err instanceof Error ? err.message : String(err);
-      await this.db
+      const [failedRow] = await this.db
         .update(workflowRuns)
         .set({ status: 'cancel_failed', error: errorMsg })
-        .where(and(eq(workflowRuns.id, runId), eq(workflowRuns.status, 'cancelling')));
-      await this.eventStore.appendEvent({
-        runId,
-        type: 'workflow.cancel_failed',
-        payload: { error: errorMsg },
-      });
+        .where(and(eq(workflowRuns.id, runId), eq(workflowRuns.status, 'cancelling')))
+        .returning();
+      if (failedRow) {
+        await this.eventStore.appendEvent({
+          runId,
+          type: 'workflow.cancel_failed',
+          payload: { error: errorMsg },
+        });
+      }
       throw err;
     }
 
