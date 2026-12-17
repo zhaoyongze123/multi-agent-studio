@@ -95,6 +95,20 @@ async function invokeAgentWithPersistence(params: {
         async (ev) => {
           if (ev.type === 'delta') {
             deltaBatcher.push(ev.text);
+          } else if (ev.type === 'tool_started' || ev.type === 'tool_completed') {
+            // Keep text before a real tool boundary ahead of the tool event.
+            await deltaBatcher.flush();
+            await eventStore.appendEvent({
+              runId: params.runId,
+              nodeId: params.nodeId,
+              attempt: params.attempt,
+              branchKey: params.branchKey,
+              type: ev.type === 'tool_started' ? 'node.tool.started' : 'node.tool.completed',
+              payload:
+                ev.type === 'tool_started'
+                  ? { callId: ev.callId, toolName: ev.toolName }
+                  : { callId: ev.callId, summary: ev.summary },
+            });
           } else if (ev.type === 'artifact') {
             await deltaBatcher.flush();
             const artId = crypto.randomUUID();
