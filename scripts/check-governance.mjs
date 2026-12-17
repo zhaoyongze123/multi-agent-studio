@@ -7,12 +7,14 @@ const root = path.resolve(import.meta.dirname, '..');
 const required = [
   'AGENTS.md', 'apps/frontend/AGENTS.md', 'apps/backend/AGENTS.md',
   'packages/AGENTS.md', 'apps/agent-test-service/AGENTS.md', '.github/CODEOWNERS',
+  '.github/PULL_REQUEST_TEMPLATE.md',
   'docs/design-system/README.md', 'docs/design-system/product-design-contract.md',
   'docs/design-system/interaction-design.md', 'docs/design-system/page-patterns.md',
   'docs/design-system/component-contracts.md', 'docs/design-system/ui-design-spec.md',
   'docs/design-system/motion-system.md', 'docs/design-system/acceptance-matrix.md',
-  'docs/design-system/reuse-policy.md', 'docs/design-system/theme-spec.md',
-  'docs/design-system/asset-registry.json', 'apps/frontend/components.json',
+  'docs/design-system/reuse-policy.md', 'docs/design-system/capability-ownership.json',
+  'docs/design-system/theme-spec.md', 'docs/design-system/asset-registry.json',
+  'apps/frontend/components.json',
   'docs/design-system/domain-patterns/README.md',
   'docs/design-system/domain-patterns/graph-editor.md',
   'docs/design-system/domain-patterns/variable-and-instruction.md',
@@ -33,6 +35,8 @@ const required = [
   'docs/design-system/page-specs/users.md',
 ];
 const errors = [];
+const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+
 for (const file of required) {
   const absolute = path.join(root, file);
   if (!fs.existsSync(absolute) || !fs.statSync(absolute).isFile()) {
@@ -55,29 +59,108 @@ for (const file of required) {
     }
   }
 }
-const rootRules = fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8');
-for (const ref of ['docs/design-system/README.md', 'docs/architecture/backend-architecture.md',
-  'docs/contracts/execution-reliability.md', 'docs/standards/governance-matrix.md']) {
+
+const rootRules = read('AGENTS.md');
+for (const ref of [
+  'docs/design-system/README.md',
+  'docs/design-system/reuse-policy.md',
+  'docs/design-system/capability-ownership.json',
+  'docs/architecture/backend-architecture.md',
+  'docs/contracts/execution-reliability.md',
+  'docs/standards/governance-matrix.md',
+]) {
   if (!rootRules.includes(ref)) errors.push('Root rules must index ' + ref);
 }
+
+const frontendRules = read('apps/frontend/AGENTS.md');
+for (const term of [
+  'TanStack Query', 'Zustand', 'assistant-ui', 'AI Elements',
+  'Streamdown', 'React Flow', 'ELK',
+]) {
+  if (!frontendRules.includes(term)) {
+    errors.push('Frontend AGENTS.md must define capability owner: ' + term);
+  }
+}
+
+const reusePolicy = read('docs/design-system/reuse-policy.md');
+for (const heading of [
+  '开发前复用审查', '自研例外', '复用后的淘汰要求', '验收标准',
+]) {
+  if (!reusePolicy.includes(heading)) {
+    errors.push('reuse-policy.md missing mandatory section: ' + heading);
+  }
+}
+
+const pullRequestTemplate = read('.github/PULL_REQUEST_TEMPLATE.md');
+for (const heading of ['复用审查', '自研例外', '实际验收证据']) {
+  if (!pullRequestTemplate.includes(heading)) {
+    errors.push('PR template missing mandatory section: ' + heading);
+  }
+}
+for (const field of ['上游方案', '锁定版本', '旧实现', '独立架构']) {
+  if (!pullRequestTemplate.includes(field)) {
+    errors.push('PR template missing reuse evidence field: ' + field);
+  }
+}
+
 if (!errors.length) {
   try {
-    const registry = JSON.parse(
-      fs.readFileSync(path.join(root, 'docs/design-system/asset-registry.json'), 'utf8'),
-    );
+    const registry = JSON.parse(read('docs/design-system/asset-registry.json'));
     if (!Array.isArray(registry.assets) || registry.assets.length === 0) {
       errors.push('asset-registry.json must contain a non-empty assets array');
     } else {
+      const assetIds = new Set();
       for (const item of registry.assets) {
         for (const key of ['id', 'upstream', 'license', 'strategy', 'status']) {
           if (!item[key]) {
             errors.push(`asset-registry.json entry missing required field "${key}"`);
           }
         }
+        if (item.id) {
+          if (assetIds.has(item.id)) errors.push('Duplicate asset id: ' + item.id);
+          assetIds.add(item.id);
+        }
+      }
+
+      const ownership = JSON.parse(read('docs/design-system/capability-ownership.json'));
+      if (ownership.version !== '1.0.0' || ownership.defaultPolicy !== 'reuse-before-build') {
+        errors.push('capability-ownership.json must declare version 1.0.0 and reuse-before-build');
+      }
+      if (!Array.isArray(ownership.capabilities) || ownership.capabilities.length === 0) {
+        errors.push('capability-ownership.json must contain a non-empty capabilities array');
+      } else {
+        const requiredCapabilities = [
+          'server-state', 'shared-client-state', 'local-ui-state', 'chat-runtime',
+          'ai-presentation', 'markdown', 'execution-stream', 'workflow-graph',
+          'graph-layout', 'base-ui', 'tables', 'forms', 'file-preview', 'domain-adapters',
+        ];
+        const capabilityIds = new Set();
+        for (const item of ownership.capabilities) {
+          for (const key of ['id', 'owner', 'responsibility']) {
+            if (!item[key]) errors.push(`capability-ownership.json entry missing "${key}"`);
+          }
+          for (const key of ['packages', 'allowedCustomCode', 'forbiddenCustomCode']) {
+            if (!Array.isArray(item[key])) {
+              errors.push(`capability "${item.id ?? '<unknown>'}" must define array "${key}"`);
+            }
+          }
+          if (item.id) {
+            if (capabilityIds.has(item.id)) errors.push('Duplicate capability id: ' + item.id);
+            capabilityIds.add(item.id);
+          }
+          for (const assetId of item.assetIds ?? []) {
+            if (!assetIds.has(assetId)) {
+              errors.push(`capability "${item.id}" references unknown asset id "${assetId}"`);
+            }
+          }
+        }
+        for (const id of requiredCapabilities) {
+          if (!capabilityIds.has(id)) errors.push('Missing required capability owner: ' + id);
+        }
       }
     }
   } catch (err) {
-    errors.push('Invalid JSON in docs/design-system/asset-registry.json: ' + String(err));
+    errors.push('Invalid governance JSON: ' + String(err));
   }
 }
 
@@ -85,4 +168,8 @@ if (errors.length) {
   console.error(errors.join('\n'));
   process.exit(1);
 }
-console.log('[lint:governance] ' + required.length + ' required files and their relative links verified.');
+console.log(
+  '[lint:governance] ' + required.length +
+  ' required files, reuse policy, PR evidence template and capability ownership verified. ' +
+  'Semantic code reuse still requires independent review.',
+);
