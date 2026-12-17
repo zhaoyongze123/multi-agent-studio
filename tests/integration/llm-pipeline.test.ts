@@ -113,7 +113,8 @@ function buildMinimalLlmDsl(workflowId: string, agentId: string, timeoutMs = 15_
 }
 
 describe('LLM Pipeline, Cancellation, Timeout, SSRF & RBAC Integration', () => {
-  let mockLlmMode: 'normal' | 'slow' | 'truncated' | 'drop' = 'normal';
+  let mockLlmMode: 'normal' | 'slow' | 'truncated' | 'drop' | 'tool_calls' = 'normal';
+  let slowStreamAborted = false;
   let mockLlmServer: Server;
   let agentServer: Server;
   let backend: BackendHandle;
@@ -160,6 +161,15 @@ describe('LLM Pipeline, Cancellation, Timeout, SSRF & RBAC Integration', () => {
             return;
           }
 
+          if (mockLlmMode === 'tool_calls') {
+            res.write(
+              `data: ${JSON.stringify({ id: 'c_tc', object: 'chat.completion.chunk', choices: [{ index: 0, delta: { content: 'tool' }, finish_reason: 'tool_calls' }] })}\n\n`,
+            );
+            res.write('data: [DONE]\n\n');
+            res.end();
+            return;
+          }
+
           if (mockLlmMode === 'drop') {
             res.write(
               `data: ${JSON.stringify({ id: 'c3', object: 'chat.completion.chunk', choices: [{ index: 0, delta: { content: 'partial' }, finish_reason: null }] })}\n\n`,
@@ -170,6 +180,12 @@ describe('LLM Pipeline, Cancellation, Timeout, SSRF & RBAC Integration', () => {
           }
 
           // slow mode
+          slowStreamAborted = false;
+          req.on('close', () => {
+            if (!res.writableEnded) {
+              slowStreamAborted = true;
+            }
+          });
           res.write(
             `data: ${JSON.stringify({ id: 'c4', object: 'chat.completion.chunk', choices: [{ index: 0, delta: { content: 'slow-start-' }, finish_reason: null }] })}\n\n`,
           );
@@ -216,9 +232,11 @@ describe('LLM Pipeline, Cancellation, Timeout, SSRF & RBAC Integration', () => {
     }
     if (backend) await backend.close();
     if (agentServer) {
+      agentServer.closeAllConnections?.();
       await new Promise<void>((resolve) => agentServer.close(() => resolve()));
     }
     if (mockLlmServer) {
+      mockLlmServer.closeAllConnections?.();
       await new Promise<void>((resolve) => mockLlmServer.close(() => resolve()));
     }
   });
@@ -414,6 +432,37 @@ describe('LLM Pipeline, Cancellation, Timeout, SSRF & RBAC Integration', () => {
       run: { status: string };
     };
     expect(afterCancel.run.status).toBe('cancelled');
+    expect(slowStreamAborted).toBe(true);
+
+    const cancelEventsRes = await (
+      await fetch(`${baseUrl}/api/runs/${cancelRunId}/events/history`)
+    ).json() as {
+      events: Array<{ type: string }>;
+    };
+    expect(cancelEventsRes.events.some((e) => e.type === 'workflow.cancelled')).toBe(true);
+    expect(cancelEventsRes.events.some((e) => e.type === 'workflow.completed')).toBe(false);
+
+    // 2b. Publishing after draft test runs must start at versionNumber = 1 (not 0),
+    // and startWorkflowRun must reject negative draft-test versionId
+    const pubAfterTestRes = await fetch(`${baseUrl}/api/workflows/${wfId}/publish`, {
+      method: 'POST',
+    });
+    expect(pubAfterTestRes.ok).toBe(true);
+    const pubAfterTestJson = (await pubAfterTestRes.json()) as {
+      versionId: string;
+      versionNumber: number;
+    };
+    expect(pubAfterTestJson.versionNumber).toBe(1);
+
+    const snapForTestVer = await (await fetch(`${baseUrl}/api/runs/${cancelRunId}/snapshot`)).json() as {
+      run: { workflowVersionId: string };
+    };
+    const badStartRes = await fetch(`${baseUrl}/api/workflows/${wfId}/runs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ versionId: snapForTestVer.run.workflowVersionId }),
+    });
+    expect(badStartRes.status).toBe(400);
 
     // 3. Truncated output (finish_reason=length) -> failed
     mockLlmMode = 'truncated';
@@ -431,6 +480,23 @@ describe('LLM Pipeline, Cancellation, Timeout, SSRF & RBAC Integration', () => {
       (d) => d.run.status === 'failed' || d.run.status === 'completed',
     );
     expect(truncSnap.run.status).toBe('failed');
+
+    // 3b. Unhandled finish_reason=tool_calls -> failed
+    mockLlmMode = 'tool_calls';
+    const tcStart = await fetch(`${baseUrl}/api/workflows/${wfId}/test-runs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dsl: longTimeoutDsl, input: { topic: 'tool_calls' } }),
+    });
+    const { runId: tcRunId } = (await tcStart.json()) as { runId: string };
+    const tcSnap = await pollUntil(
+      async () => {
+        const r = await fetch(`${baseUrl}/api/runs/${tcRunId}/snapshot`);
+        return r.json() as Promise<{ run: { status: string } }>;
+      },
+      (d) => d.run.status === 'failed' || d.run.status === 'completed',
+    );
+    expect(tcSnap.run.status).toBe('failed');
 
     // 4. Premature stream drop -> failed
     mockLlmMode = 'drop';

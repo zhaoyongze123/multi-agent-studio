@@ -13,6 +13,7 @@ export class DeltaBatcher {
   private buffer = '';
   private timer: ReturnType<typeof setTimeout> | null = null;
   private flushChain: Promise<void> = Promise.resolve();
+  private lastError: unknown = null;
   private readonly flushIntervalMs: number;
   private readonly maxChars: number;
   private readonly onFlush: (chunk: string) => Promise<void>;
@@ -23,17 +24,39 @@ export class DeltaBatcher {
     this.onFlush = options.onFlush;
   }
 
+  private enqueueFlush(payload: string): void {
+    const next = this.flushChain.then(async () => {
+      try {
+        await this.onFlush(payload);
+      } catch (err) {
+        if (!this.lastError) {
+          this.lastError = err;
+        }
+        throw err;
+      }
+    });
+    // Prevent unhandledRejection when triggered from timer/maxChars while still preserving error in flushChain / lastError
+    next.catch(() => undefined);
+    this.flushChain = next;
+  }
+
   push(delta: string): void {
     if (!delta) return;
     this.buffer += delta;
     if (this.buffer.length >= this.maxChars) {
-      void this.flush();
+      const payload = this.buffer;
+      this.buffer = '';
+      this.enqueueFlush(payload);
       return;
     }
     if (!this.timer) {
       this.timer = setTimeout(() => {
         this.timer = null;
-        void this.flush();
+        if (this.buffer) {
+          const payload = this.buffer;
+          this.buffer = '';
+          this.enqueueFlush(payload);
+        }
       }, this.flushIntervalMs);
     }
   }
@@ -43,13 +66,18 @@ export class DeltaBatcher {
       clearTimeout(this.timer);
       this.timer = null;
     }
-    if (!this.buffer) {
-      await this.flushChain;
-      return;
+    if (this.buffer) {
+      const payload = this.buffer;
+      this.buffer = '';
+      this.enqueueFlush(payload);
     }
-    const payload = this.buffer;
-    this.buffer = '';
-    this.flushChain = this.flushChain.then(() => this.onFlush(payload));
-    await this.flushChain;
+    try {
+      await this.flushChain;
+      if (this.lastError) {
+        throw this.lastError;
+      }
+    } finally {
+      this.lastError = null;
+    }
   }
 }

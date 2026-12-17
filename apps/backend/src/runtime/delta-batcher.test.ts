@@ -43,4 +43,17 @@ describe('DeltaBatcher', () => {
     await batcher.flush();
     expect(writes).toEqual(['hello world']);
   });
+
+  it('propagates onFlush persistence failure from flush()', async () => {
+    const batcher = new DeltaBatcher({
+      flushIntervalMs: 100,
+      maxChars: 5,
+      onFlush: async () => {
+        throw new Error('db write failed');
+      },
+    });
+
+    batcher.push('123456');
+    await expect(batcher.flush()).rejects.toThrow('db write failed');
+  });
 });

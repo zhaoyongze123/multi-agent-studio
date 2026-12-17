@@ -75,6 +75,11 @@ export async function validateSafeModelBaseUrl(rawUrl: string): Promise<string> 
 
   const hostname = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
   if (!allowLocalMock) {
+    if (parsed.protocol !== 'https:') {
+      throw new ModelUrlSecurityError(
+        `Model baseUrl must use https:// in production mode (got ${parsed.protocol})`,
+      );
+    }
     if (hostname === 'localhost' || hostname.endsWith('.localhost') || hostname.endsWith('.local')) {
       throw new ModelUrlSecurityError(`Blocked local model baseUrl host: ${hostname}`);
     }

@@ -76,6 +76,7 @@ async function invokeAgentWithPersistence(params: {
   });
 
   return sessionManager.withSessionLock(params.sessionCode, params.runId, async () => {
+    let primaryError: unknown = null;
     try {
       return await agentAdapter.invoke(
         {
@@ -133,8 +134,17 @@ async function invokeAgentWithPersistence(params: {
           }
         },
       );
+    } catch (err) {
+      primaryError = err;
+      throw err;
     } finally {
-      await deltaBatcher.flush().catch(() => undefined);
+      if (primaryError) {
+        await deltaBatcher.flush().catch((flushErr) => {
+          console.error('[workflow-interpreter] deltaBatcher.flush failed during error cleanup:', flushErr);
+        });
+      } else {
+        await deltaBatcher.flush();
+      }
     }
   });
 }

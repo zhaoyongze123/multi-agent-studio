@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { Injectable } from '@nestjs/common';
-import { asc, eq, gt, and } from 'drizzle-orm';
+import { asc, eq, gt, and, sql } from 'drizzle-orm';
 import {
   createInitialSnapshot,
   reduceExecutionEvent,
@@ -65,74 +65,79 @@ export class EventStoreService {
     payload?: Record<string, unknown>;
   }): Promise<ExecutionEvent> {
     return this.withRunLock(input.runId, async () => {
-      const [runRow] = await this.db
-        .select()
-        .from(workflowRuns)
-        .where(eq(workflowRuns.id, input.runId))
-        .limit(1);
+      const event = await this.db.transaction(async (tx) => {
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${input.runId}))`);
 
-      const nextSeq = (runRow?.latestSeq ?? 0) + 1;
-      const event: ExecutionEvent = {
-        eventId: crypto.randomUUID(),
-        runId: input.runId,
-        seq: nextSeq,
-        timestamp: new Date().toISOString(),
-        nodeId: input.nodeId,
-        attempt: input.attempt,
-        branchKey: input.branchKey,
-        type: input.type,
-        payload: input.payload ?? {},
-      };
+        const [runRow] = await tx
+          .select()
+          .from(workflowRuns)
+          .where(eq(workflowRuns.id, input.runId))
+          .limit(1);
 
-      await this.db.insert(executionEvents).values({
-        eventId: event.eventId,
-        runId: event.runId,
-        seq: event.seq,
-        timestamp: event.timestamp,
-        nodeId: event.nodeId ?? null,
-        attempt: event.attempt ?? null,
-        branchKey: event.branchKey ?? null,
-        type: event.type,
-        payload: event.payload,
-      });
-
-      await this.db
-        .update(workflowRuns)
-        .set({ latestSeq: nextSeq })
-        .where(eq(workflowRuns.id, input.runId));
-
-      // Update snapshot incrementally
-      const [snapRow] = await this.db
-        .select()
-        .from(executionSnapshots)
-        .where(eq(executionSnapshots.runId, input.runId))
-        .limit(1);
-
-      const baseSnap = snapRow
-        ? (snapRow.snapshotJson as RunSnapshot)
-        : createInitialSnapshot(
-            input.runId,
-            runRow?.workflowId ?? 'unknown',
-            runRow?.workflowVersionId ?? 'unknown',
-          );
-
-      const updatedSnap = reduceExecutionEvent(baseSnap, event);
-
-      await this.db
-        .insert(executionSnapshots)
-        .values({
+        const nextSeq = (runRow?.latestSeq ?? 0) + 1;
+        const created: ExecutionEvent = {
+          eventId: crypto.randomUUID(),
           runId: input.runId,
-          snapshotSeq: updatedSnap.appliedSeq,
-          snapshotJson: updatedSnap,
-        })
-        .onConflictDoUpdate({
-          target: executionSnapshots.runId,
-          set: {
+          seq: nextSeq,
+          timestamp: new Date().toISOString(),
+          nodeId: input.nodeId,
+          attempt: input.attempt,
+          branchKey: input.branchKey,
+          type: input.type,
+          payload: input.payload ?? {},
+        };
+
+        await tx.insert(executionEvents).values({
+          eventId: created.eventId,
+          runId: created.runId,
+          seq: created.seq,
+          timestamp: created.timestamp,
+          nodeId: created.nodeId ?? null,
+          attempt: created.attempt ?? null,
+          branchKey: created.branchKey ?? null,
+          type: created.type,
+          payload: created.payload,
+        });
+
+        await tx
+          .update(workflowRuns)
+          .set({ latestSeq: nextSeq })
+          .where(eq(workflowRuns.id, input.runId));
+
+        const [snapRow] = await tx
+          .select()
+          .from(executionSnapshots)
+          .where(eq(executionSnapshots.runId, input.runId))
+          .limit(1);
+
+        const baseSnap = snapRow
+          ? (snapRow.snapshotJson as RunSnapshot)
+          : createInitialSnapshot(
+              input.runId,
+              runRow?.workflowId ?? 'unknown',
+              runRow?.workflowVersionId ?? 'unknown',
+            );
+
+        const updatedSnap = reduceExecutionEvent(baseSnap, created);
+
+        await tx
+          .insert(executionSnapshots)
+          .values({
+            runId: input.runId,
             snapshotSeq: updatedSnap.appliedSeq,
             snapshotJson: updatedSnap,
-            updatedAt: new Date(),
-          },
-        });
+          })
+          .onConflictDoUpdate({
+            target: executionSnapshots.runId,
+            set: {
+              snapshotSeq: updatedSnap.appliedSeq,
+              snapshotJson: updatedSnap,
+              updatedAt: new Date(),
+            },
+          });
+
+        return created;
+      });
 
       this.emitter.emit(`run:${input.runId}`, event);
       return event;
