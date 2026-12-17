@@ -1,11 +1,19 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { FlaskConical, Play, Square, X } from 'lucide-react';
 import { toast } from 'sonner';
+import type { ArtifactRefDto } from '@studio/contracts';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
 import { DynamicSchemaForm } from '@/components/composite/DynamicSchemaForm';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
+import { ArtifactViewer } from '@/components/workflow/ArtifactViewer';
 import { BusinessResultCard } from '@/features/conversation/activity/BusinessResultCard';
 import { RunActivityTimeline } from '@/features/conversation/activity/RunActivityTimeline';
 import { projectRunActivities } from '@/features/conversation/run-activity-projection';
@@ -37,6 +45,8 @@ export function StudioTestConsole({
   const [starting, setStarting] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [quickTask, setQuickTask] = useState('');
+  const [previewArtifact, setPreviewArtifact] = useState<ArtifactRefDto | null>(null);
+  const startingRef = useRef(false);
 
   const setMode = useRuntimeStore((s) => s.setMode);
   const snapshot = useRuntimeStore((s) => s.snapshot);
@@ -87,10 +97,15 @@ export function StudioTestConsole({
   );
 
   const runTestWithInput = async (input: Record<string, unknown>) => {
+    if (startingRef.current || isRunning) {
+      toast.warning('当前已有测试运行正在执行，请等待完成或先停止后再发起');
+      return;
+    }
     if (!valid) {
       toast.error('请先修复画布中的校验错误后再启动草稿测试');
       return;
     }
+    startingRef.current = true;
     setStarting(true);
     try {
       const res = await studioApi.startDraftTestRun(workflowId, dsl, input);
@@ -99,8 +114,16 @@ export function StudioTestConsole({
     } catch (err) {
       toast.error(err instanceof Error ? err.message : '启动草稿测试失败');
     } finally {
+      startingRef.current = false;
       setStarting(false);
     }
+  };
+
+  const handleCloseConsole = () => {
+    if (isRunning && !window.confirm('当前草稿测试仍在执行中，关闭控制台不会停止后台运行，确定关闭吗？')) {
+      return;
+    }
+    onClose();
   };
 
   const handleCancel = async () => {
@@ -145,7 +168,7 @@ export function StudioTestConsole({
             type="button"
             variant="ghost"
             size="icon"
-            onClick={onClose}
+            onClick={handleCloseConsole}
             aria-label="关闭测试控制台"
             className="h-7 w-7"
           >
@@ -159,8 +182,10 @@ export function StudioTestConsole({
           {startInputs.length > 0 ? (
             <DynamicSchemaForm
               fields={startInputs}
-              submitting={starting}
-              submitLabel={starting ? '启动中...' : '运行草稿测试'}
+              submitting={starting || isRunning}
+              submitLabel={
+                starting ? '启动中...' : isRunning ? '测试执行中...' : '运行草稿测试'
+              }
               submitTestId="studio-run-test-btn"
               testIdPrefix="studio-test-input"
               onSubmit={runTestWithInput}
@@ -179,14 +204,14 @@ export function StudioTestConsole({
                 type="button"
                 size="sm"
                 data-testid="studio-run-test-btn"
-                disabled={starting || !quickTask.trim()}
+                disabled={starting || isRunning || !quickTask.trim()}
                 onClick={() =>
                   void runTestWithInput({ task: quickTask.trim(), requirement: quickTask.trim() })
                 }
                 className="w-full gap-1.5"
               >
                 <Play className="h-3.5 w-3.5" />
-                {starting ? '启动中...' : '运行草稿测试'}
+                {starting ? '启动中...' : isRunning ? '测试执行中...' : '运行草稿测试'}
               </Button>
             </div>
           )}
@@ -204,12 +229,14 @@ export function StudioTestConsole({
                   output={stream.runRecord?.outputJson ?? snapshot.output ?? null}
                   dsl={stream.dsl ?? dsl}
                   artifacts={snapshot.artifacts}
+                  onSelectArtifact={(art) => setPreviewArtifact(art)}
                 />
               )}
               <RunActivityTimeline
                 runId={testRunId}
                 activities={activities}
                 isRunning={isRunning}
+                status={snapshot?.status}
                 onSelectAgentActivity={(act) => {
                   if (!act.nodeId) return;
                   focusExecutionTarget(testRunId, {
@@ -223,12 +250,21 @@ export function StudioTestConsole({
                 onSelectHandoff={(edgeId) =>
                   focusExecutionTarget(testRunId, { kind: 'edge', id: edgeId })
                 }
-                onSelectArtifact={() => {}}
+                onSelectArtifact={(art) => setPreviewArtifact(art)}
               />
             </>
           )}
         </div>
       </div>
+
+      <Dialog open={Boolean(previewArtifact)} onOpenChange={(open) => !open && setPreviewArtifact(null)}>
+        <DialogContent className="max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>{previewArtifact?.name ?? '产物预览'}</DialogTitle>
+          </DialogHeader>
+          {previewArtifact && <ArtifactViewer artifacts={[previewArtifact]} />}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

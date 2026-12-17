@@ -12,29 +12,15 @@ export interface BusinessResultCardProps {
   onSelectArtifact?: (artifact: ArtifactRefDto) => void;
 }
 
-const KNOWN_LABELS: Record<string, string> = {
-  batchId: '批次编号',
-  dataRevision: '数据版本',
-  totalShippedQty: '实发数量',
-  totalBilledQty: '开票数量',
-  discrepancyRate: '差异率',
-  passed: '核验结论',
-  approvalId: '审批单号',
-  status: '业务状态',
-  idempotentReused: '幂等复用',
-  summary: '结论摘要',
-};
-
 function formatScalar(
   value: unknown,
   format?: 'plain' | 'percent' | 'currency' | 'number' | 'boolean',
-  key?: string,
 ): string {
   if (typeof value === 'boolean') {
     return value ? '是 / 通过' : '否';
   }
   if (typeof value === 'number') {
-    if (format === 'percent' || key?.toLowerCase().includes('rate')) {
+    if (format === 'percent') {
       return `${(value * 100).toFixed(2).replace(/\.00$/, '')}%`;
     }
     if (format === 'currency') {
@@ -44,6 +30,18 @@ function formatScalar(
   }
   return String(value ?? '');
 }
+
+const TECHNICAL_KEYS = new Set([
+  'summary',
+  'message',
+  'feedback',
+  'conclusion',
+  'text',
+  'content',
+  'model',
+  'finishReason',
+  'llmModel',
+]);
 
 function extractHeadline(output: Record<string, unknown>): string | null {
   for (const k of ['summary', 'message', 'conclusion', 'feedback', 'text']) {
@@ -83,30 +81,34 @@ export function BusinessResultCard({
     fields: Array<{ key: string; label: string; value: string }>;
   }> = [];
 
+  const nodeLabelMap = new Map<string, string>();
+  for (const node of dsl?.nodes ?? []) {
+    if (node.type === 'agent' || node.type === 'supervisor') {
+      for (const field of node.config.outputSchema ?? []) {
+        if (field.description) {
+          nodeLabelMap.set(field.key, field.description);
+        }
+      }
+    }
+  }
+
   if (output) {
     const outputDefs = dsl?.outputs ?? [];
     if (outputDefs.length > 0) {
       for (const def of outputDefs) {
         const val = output[def.key];
         if (val === undefined || val === null) continue;
-        const sectionLabel = def.presentation?.label ?? KNOWN_LABELS[def.key] ?? def.key;
+        const sectionLabel = def.presentation?.label ?? def.key;
         if (typeof val === 'object' && !Array.isArray(val)) {
           const fields: Array<{ key: string; label: string; value: string }> = [];
           for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
-            if (
-              v === null ||
-              v === undefined ||
-              typeof v === 'object' ||
-              k === 'summary' ||
-              k === 'message' ||
-              k === 'feedback'
-            ) {
+            if (v === null || v === undefined || typeof v === 'object' || TECHNICAL_KEYS.has(k)) {
               continue;
             }
             fields.push({
               key: `${def.key}.${k}`,
-              label: KNOWN_LABELS[k] ?? k,
-              value: formatScalar(v, def.presentation?.format, k),
+              label: nodeLabelMap.get(k) ?? k,
+              value: formatScalar(v, def.presentation?.format),
             });
           }
           if (fields.length > 0) {
@@ -120,7 +122,7 @@ export function BusinessResultCard({
               {
                 key: def.key,
                 label: sectionLabel,
-                value: formatScalar(val, def.presentation?.format, def.key),
+                value: formatScalar(val, def.presentation?.format),
               },
             ],
           });
@@ -131,20 +133,13 @@ export function BusinessResultCard({
     if (sections.length === 0) {
       const topFields: Array<{ key: string; label: string; value: string }> = [];
       for (const [k, v] of Object.entries(output)) {
-        if (
-          v === null ||
-          v === undefined ||
-          typeof v === 'object' ||
-          k === 'summary' ||
-          k === 'message' ||
-          k === 'feedback'
-        ) {
+        if (v === null || v === undefined || typeof v === 'object' || TECHNICAL_KEYS.has(k)) {
           continue;
         }
         topFields.push({
           key: k,
-          label: KNOWN_LABELS[k] ?? k,
-          value: formatScalar(v, undefined, k),
+          label: nodeLabelMap.get(k) ?? k,
+          value: formatScalar(v),
         });
       }
       if (topFields.length > 0) {
@@ -153,9 +148,8 @@ export function BusinessResultCard({
     }
   }
 
-  const finalArtifact =
-    artifacts.find((a) => a.name.includes('approval') || a.name.includes('report')) ??
-    artifacts[artifacts.length - 1];
+  // Primary artifact is the last delivered artifact (ordered by creation/version), never guessed by filename substring
+  const finalArtifact = artifacts.length > 0 ? artifacts[artifacts.length - 1] : undefined;
   const intermediateArtifacts = finalArtifact
     ? artifacts.filter((a) => a.artifactId !== finalArtifact.artifactId)
     : [];

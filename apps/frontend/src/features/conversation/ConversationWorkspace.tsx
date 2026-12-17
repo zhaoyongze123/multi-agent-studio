@@ -409,7 +409,17 @@ export function ConversationWorkspace({
 
   const [sending, setSending] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [isNarrowViewport, setIsNarrowViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 1024 : false,
+  );
   const sendingRef = useRef(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => setIsNarrowViewport(window.innerWidth < 1024);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
   const composerRestoreRef = useRef<((text: string) => void) | null>(null);
   const registerRestoreText = useCallback((fn: (text: string) => void) => {
     composerRestoreRef.current = fn;
@@ -659,8 +669,9 @@ export function ConversationWorkspace({
 
   function handleOpenNodeTab(nodeId: string, runId?: string, label?: string) {
     const targetRunId = runId ?? activeRunId ?? 'current';
-    if (runId) setActiveRunId(runId);
-    setSelectedNodeId(nodeId);
+    if (!runId || runId === activeRunId) {
+      setSelectedNodeId(nodeId);
+    }
     upsertAndFocusTab({
       id: `node:${targetRunId}:${nodeId}`,
       kind: 'node',
@@ -686,11 +697,12 @@ export function ConversationWorkspace({
   }
 
   function handleOpenArtifactTab(artifact: ArtifactRefDto, runId?: string) {
-    if (runId) setActiveRunId(runId);
+    const targetRunId = runId ?? artifact.runId ?? activeRunId ?? undefined;
     upsertAndFocusTab({
       id: `artifact:${artifact.artifactId}`,
       kind: 'artifact',
       artifactId: artifact.artifactId,
+      ...(targetRunId ? { runId: targetRunId } : {}),
       title: artifact.name,
       closable: true,
     });
@@ -877,7 +889,7 @@ export function ConversationWorkspace({
     <div className="flex min-h-0 flex-1 overflow-hidden bg-[var(--background)]">
       {!panelOpen ? (
         chatPane
-      ) : maximized ? (
+      ) : maximized || isNarrowViewport ? (
         <div className="flex min-h-0 flex-1 flex-col">{sideWorkspace}</div>
       ) : (
         <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
