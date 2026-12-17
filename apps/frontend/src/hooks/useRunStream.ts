@@ -17,7 +17,7 @@ const TERMINAL_STATUSES = new Set(['completed', 'failed', 'cancelled']);
 const MAX_RETRY_DELAY_MS = 10_000;
 const MAX_SNAPSHOT_RETRIES = 5;
 
-function mergeExecutionEvents(
+export function mergeExecutionEvents(
   existing: ExecutionEvent[] | undefined,
   incoming: ExecutionEvent[],
 ): ExecutionEvent[] {
@@ -59,7 +59,8 @@ export function useRunStream(runId: string | null | undefined) {
     queryFn: async () => {
       if (!runId) return [] as ExecutionEvent[];
       const res = await studioApi.getRunEvents(runId, 0);
-      return mergeExecutionEvents(undefined, res.events);
+      const existing = queryClient.getQueryData<ExecutionEvent[]>(['run-events', runId]);
+      return mergeExecutionEvents(existing, res.events);
     },
     enabled: Boolean(runId),
     staleTime: Infinity,

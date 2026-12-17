@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, Bot, GitBranch } from 'lucide-react';
 import type {
   ArtifactRefDto,
@@ -11,6 +11,7 @@ import type { WorkflowDSL } from '@studio/workflow-dsl';
 import { MarkdownContent } from '@/components/blocks/ai-elements/MarkdownContent';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Button } from '@/components/ui/button';
+import { mergeExecutionEvents } from '@/hooks/useRunStream';
 import { studioApi } from '@/lib/api';
 import {
   formatDurationMs,
@@ -196,6 +197,7 @@ export function AgentReportCardView({
  * - 由 projectRunActivities + BusinessResultCard 驱动多智能体协作时间线与真实业务结果
  */
 export function AgentReportCard(props: AgentReportCardProps) {
+  const queryClient = useQueryClient();
   const liveSnapshot = useRuntimeStore((s) => s.snapshot);
   const useLive = Boolean(
     props.isActiveRun && props.runId && liveSnapshot?.runId === props.runId,
@@ -211,9 +213,11 @@ export function AgentReportCard(props: AgentReportCardProps) {
     queryKey: ['run-events', props.runId],
     queryFn: async () => {
       const res = await studioApi.getRunEvents(props.runId!, 0);
-      return res.events;
+      const existing = queryClient.getQueryData<ExecutionEvent[]>(['run-events', props.runId]);
+      return mergeExecutionEvents(existing, res.events);
     },
-    enabled: Boolean(props.runId),
+    enabled: Boolean(props.runId) && !props.isActiveRun,
+    staleTime: Infinity,
   });
 
   const snapshot = useLive ? liveSnapshot : (historyQuery.data?.snapshot ?? null);
