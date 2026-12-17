@@ -5,15 +5,17 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import {
   CreateConversationRequestSchema,
   SendMessageRequestSchema,
+  UploadAttachmentRequestSchema,
+  type AttachmentRefDto,
   type ConversationDto,
   type MessageDto,
 } from '@studio/contracts';
 import type { StudioDb } from '../db/client.js';
-import { conversations, messages } from '../db/schema.js';
+import { attachments, conversations, messages } from '../db/schema.js';
 import { ApplicationsService } from './applications.service.js';
 import { RunsService } from './runs.service.js';
 import { STUDIO_DB } from './studio.tokens.js';
@@ -29,7 +31,23 @@ function toConversationDto(row: typeof conversations.$inferSelect): Conversation
   };
 }
 
-function toMessageDto(row: typeof messages.$inferSelect): MessageDto {
+function toAttachmentDto(row: typeof attachments.$inferSelect): AttachmentRefDto {
+  return {
+    id: row.id,
+    conversationId: row.conversationId,
+    messageId: row.messageId ?? null,
+    name: row.name,
+    mimeType: row.mimeType,
+    sizeBytes: row.sizeBytes,
+    previewText: row.contentText.slice(0, 600),
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+function toMessageDto(
+  row: typeof messages.$inferSelect,
+  msgAttachments: AttachmentRefDto[] = [],
+): MessageDto {
   return {
     id: row.id,
     conversationId: row.conversationId,
@@ -37,6 +55,7 @@ function toMessageDto(row: typeof messages.$inferSelect): MessageDto {
     content: row.content,
     runId: row.runId ?? null,
     metadata: (row.metadata as Record<string, unknown> | null) ?? null,
+    attachments: msgAttachments,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -85,9 +104,88 @@ export class ConversationsService {
     return toConversationDto(inserted!);
   }
 
+  async uploadAttachment(
+    conversationId: string,
+    rawBody: unknown,
+    uploadedBy = 'user',
+  ): Promise<AttachmentRefDto> {
+    const [conv] = await this.db
+      .select()
+      .from(conversations)
+      .where(eq(conversations.id, conversationId))
+      .limit(1);
+    if (!conv) {
+      throw new NotFoundException(`Conversation ${conversationId} not found`);
+    }
+
+    const parsed = UploadAttachmentRequestSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.flatten());
+    }
+
+    const id = `att_${crypto.randomUUID().slice(0, 12)}`;
+    const sizeBytes = Buffer.byteLength(parsed.data.contentText, 'utf8');
+    const [inserted] = await this.db
+      .insert(attachments)
+      .values({
+        id,
+        conversationId,
+        messageId: null,
+        name: parsed.data.name,
+        mimeType: parsed.data.mimeType,
+        sizeBytes,
+        contentText: parsed.data.contentText,
+        uploadedBy,
+      })
+      .returning();
+
+    return toAttachmentDto(inserted!);
+  }
+
+  async listAttachments(conversationId: string): Promise<AttachmentRefDto[]> {
+    const [conv] = await this.db
+      .select()
+      .from(conversations)
+      .where(eq(conversations.id, conversationId))
+      .limit(1);
+    if (!conv) {
+      throw new NotFoundException(`Conversation ${conversationId} not found`);
+    }
+
+    const rows = await this.db
+      .select()
+      .from(attachments)
+      .where(eq(attachments.conversationId, conversationId))
+      .orderBy(desc(attachments.createdAt));
+
+    return rows.map(toAttachmentDto);
+  }
+
+  async getAttachment(conversationId: string, attachmentId: string) {
+    const [row] = await this.db
+      .select()
+      .from(attachments)
+      .where(
+        and(
+          eq(attachments.id, attachmentId),
+          eq(attachments.conversationId, conversationId),
+        ),
+      )
+      .limit(1);
+    if (!row) {
+      throw new NotFoundException(`Attachment ${attachmentId} not found`);
+    }
+
+    return {
+      ...toAttachmentDto(row),
+      contentText: row.contentText,
+    };
+  }
+
   async getWithMessages(conversationId: string): Promise<{
     conversation: ConversationDto;
     messages: MessageDto[];
+    attachments: AttachmentRefDto[];
   }> {
     const [conv] = await this.db
       .select()
@@ -98,15 +196,33 @@ export class ConversationsService {
       throw new NotFoundException(`Conversation ${conversationId} not found`);
     }
 
-    const msgRows = await this.db
-      .select()
-      .from(messages)
-      .where(eq(messages.conversationId, conversationId))
-      .orderBy(asc(messages.createdAt));
+    const [msgRows, attRows] = await Promise.all([
+      this.db
+        .select()
+        .from(messages)
+        .where(eq(messages.conversationId, conversationId))
+        .orderBy(asc(messages.createdAt)),
+      this.db
+        .select()
+        .from(attachments)
+        .where(eq(attachments.conversationId, conversationId))
+        .orderBy(desc(attachments.createdAt)),
+    ]);
+
+    const attDtos = attRows.map(toAttachmentDto);
+    const byMsg = new Map<string, AttachmentRefDto[]>();
+    for (const att of attDtos) {
+      if (att.messageId) {
+        const list = byMsg.get(att.messageId) ?? [];
+        list.push(att);
+        byMsg.set(att.messageId, list);
+      }
+    }
 
     return {
       conversation: toConversationDto(conv),
-      messages: msgRows.map(toMessageDto),
+      messages: msgRows.map((m) => toMessageDto(m, byMsg.get(m.id) ?? [])),
+      attachments: attDtos,
     };
   }
 
@@ -129,6 +245,43 @@ export class ConversationsService {
     const userMsgId = `msg_${crypto.randomUUID().slice(0, 12)}`;
     const assistantMsgId = `msg_${crypto.randomUUID().slice(0, 12)}`;
 
+    const attachmentIds = parsed.data.attachmentIds ?? [];
+    let boundAttachments: AttachmentRefDto[] = [];
+    let attachmentInputs: Array<{
+      id: string;
+      name: string;
+      mimeType: string;
+      contentText: string;
+    }> = [];
+
+    if (attachmentIds.length > 0) {
+      const attRows = await this.db
+        .select()
+        .from(attachments)
+        .where(
+          and(
+            eq(attachments.conversationId, conversationId),
+            inArray(attachments.id, attachmentIds),
+          ),
+        );
+      if (attRows.length > 0) {
+        await this.db
+          .update(attachments)
+          .set({ messageId: userMsgId })
+          .where(inArray(attachments.id, attRows.map((r) => r.id)));
+        boundAttachments = attRows.map((r) => ({
+          ...toAttachmentDto(r),
+          messageId: userMsgId,
+        }));
+        attachmentInputs = attRows.map((r) => ({
+          id: r.id,
+          name: r.name,
+          mimeType: r.mimeType,
+          contentText: r.contentText,
+        }));
+      }
+    }
+
     const [userMessage] = await this.db
       .insert(messages)
       .values({
@@ -146,6 +299,7 @@ export class ConversationsService {
       versionId: app.publishedVersionId ?? undefined,
       input: {
         requirement: parsed.data.content,
+        ...(attachmentInputs.length > 0 ? { attachments: attachmentInputs } : {}),
         ...(parsed.data.input ?? {}),
       },
       triggerSource: 'portal',
@@ -153,13 +307,14 @@ export class ConversationsService {
       conversationId,
     });
 
+    const initialAssistantText = `已收到您的任务，正在协调「${app.name}」多智能体团队为您处理并实时汇报进度。`;
     const [assistantMessage] = await this.db
       .insert(messages)
       .values({
         id: assistantMsgId,
         conversationId,
         role: 'assistant',
-        content: '',
+        content: initialAssistantText,
         runId: run.runId,
         metadata: { status: 'running', applicationId: app.id },
       })
@@ -176,7 +331,7 @@ export class ConversationsService {
       .where(eq(conversations.id, conversationId));
 
     return {
-      userMessage: toMessageDto(userMessage!),
+      userMessage: toMessageDto(userMessage!, boundAttachments),
       assistantMessage: toMessageDto(assistantMessage!),
       run,
     };

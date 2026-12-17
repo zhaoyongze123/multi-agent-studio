@@ -1,6 +1,7 @@
 import { DashboardSnapshotSchema } from '@studio/contracts';
 import type {
   ApplicationDto,
+  AttachmentRefDto,
   ConversationDto,
   CreateApplicationRequest,
   CreateConversationRequest,
@@ -13,6 +14,7 @@ import type {
   SendMessageRequest,
   UpdateApplicationRequest,
   UpdateUserRequest,
+  UploadAttachmentRequest,
   UserDto,
 } from '@studio/contracts';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
@@ -155,8 +157,23 @@ export const studioApi = {
       body: JSON.stringify(payload),
     }),
   getConversation: (conversationId: string) =>
-    fetchJson<{ conversation: ConversationDto; messages: MessageDto[] }>(
-      `/api/conversations/${conversationId}`,
+    fetchJson<{
+      conversation: ConversationDto;
+      messages: MessageDto[];
+      attachments: AttachmentRefDto[];
+    }>(`/api/conversations/${conversationId}`),
+  uploadAttachment: (conversationId: string, payload: UploadAttachmentRequest) =>
+    fetchJson<AttachmentRefDto>(`/api/conversations/${conversationId}/attachments`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  listAttachments: (conversationId: string) =>
+    fetchJson<{ attachments: AttachmentRefDto[] }>(
+      `/api/conversations/${conversationId}/attachments`,
+    ),
+  getAttachment: (conversationId: string, attachmentId: string) =>
+    fetchJson<AttachmentRefDto & { contentText: string }>(
+      `/api/conversations/${conversationId}/attachments/${attachmentId}`,
     ),
   sendMessage: (conversationId: string, payload: SendMessageRequest) =>
     fetchJson<{

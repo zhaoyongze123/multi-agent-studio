@@ -183,5 +183,17 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       created_at TIMESTAMP NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMP NOT NULL DEFAULT NOW()
     );
+
+    CREATE TABLE IF NOT EXISTS attachments (
+      id TEXT PRIMARY KEY,
+      conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+      message_id TEXT,
+      name TEXT NOT NULL,
+      mime_type TEXT NOT NULL DEFAULT 'text/plain',
+      size_bytes INTEGER NOT NULL DEFAULT 0,
+      content_text TEXT NOT NULL DEFAULT '',
+      uploaded_by TEXT NOT NULL DEFAULT 'system',
+      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+    );
   `);
 }

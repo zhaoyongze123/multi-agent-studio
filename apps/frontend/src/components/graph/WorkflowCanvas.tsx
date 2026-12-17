@@ -26,9 +26,17 @@ interface WorkflowCanvasProps {
   dsl: WorkflowDSL;
   invalidNodeIds?: Set<string>;
   onDslChange?: (nextDsl: WorkflowDSL) => void;
+  compact?: boolean;
+  onNodeSelect?: (nodeId: string) => void;
 }
 
-export function WorkflowCanvas({ dsl, invalidNodeIds, onDslChange }: WorkflowCanvasProps) {
+export function WorkflowCanvas({
+  dsl,
+  invalidNodeIds,
+  onDslChange,
+  compact = false,
+  onNodeSelect,
+}: WorkflowCanvasProps) {
   const mode = useRuntimeStore((s) => s.mode);
   const selectedNodeId = useRuntimeStore((s) => s.selectedNodeId);
   const setSelectedNodeId = useRuntimeStore((s) => s.setSelectedNodeId);
@@ -171,7 +179,7 @@ export function WorkflowCanvas({ dsl, invalidNodeIds, onDslChange }: WorkflowCan
 
   return (
     <div className="relative h-full w-full bg-[var(--background)]">
-      {isDesign && (
+      {isDesign && !compact && (
         <div className="absolute right-4 top-4 z-10 flex items-center gap-2">
           {selectedIsRemovable && (
             <Button
@@ -208,14 +216,17 @@ export function WorkflowCanvas({ dsl, invalidNodeIds, onDslChange }: WorkflowCan
         onConnect={onConnect}
         nodesDraggable={isDesign}
         nodesConnectable={isDesign}
-        onNodeClick={(_e, node) => setSelectedNodeId(node.id)}
+        onNodeClick={(_e, node) => {
+          setSelectedNodeId(node.id);
+          onNodeSelect?.(node.id);
+        }}
         onPaneClick={() => setSelectedNodeId(null)}
         fitView
-        fitViewOptions={{ padding: 0.2 }}
+        fitViewOptions={{ padding: compact ? 0.12 : 0.2 }}
       >
         <Background gap={20} size={1} />
-        <Controls />
-        <MiniMap pannable zoomable />
+        <Controls showInteractive={!compact} />
+        {!compact && <MiniMap pannable zoomable />}
       </ReactFlow>
     </div>
   );

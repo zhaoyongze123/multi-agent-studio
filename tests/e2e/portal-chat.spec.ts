@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('Admin /applications -> End-User Portal /apps -> Chat -> Live Topology & Bidirectional Node Sync + Visual Check', async ({
+test('Admin /applications -> End-User Portal /apps -> Attachment Upload -> Tabbed Side Workspace & Visual Check', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -20,26 +20,44 @@ test('Admin /applications -> End-User Portal /apps -> Chat -> Live Topology & Bi
   await page.screenshot({ path: 'tests/e2e/screenshots/portal-apps-desktop.png' });
   await appCard.getByRole('link', { name: '进入对话' }).click();
 
-  // 3. Chat workspace loads and sends real task message
+  // 3. Upload real attachment in PromptInput and send task message
   await expect(page).toHaveURL(/\/apps\/app_outbound_calc\/chat/);
+  await page.getByTestId('chat-file-input').setInputFiles({
+    name: 'batch-notes.md',
+    mimeType: 'text/markdown',
+    buffer: Buffer.from('# 出库核对说明\n请重点核验 SKU-01 数量。', 'utf8'),
+  });
+  await expect(page.locator('[data-testid^="composer-attachment-"]').first()).toBeVisible();
   await page.getByTestId('chat-input').fill('请核算出库批次 BATCH-2026-001 的数据并完成维护检查');
   await page.getByTestId('chat-send-btn').click();
 
-  // 4. Real AgentReportCard renders and ExecutionSidePanel opens with React Flow topology
-  const reportCard = page.locator('[data-testid^="agent-report-"]').first();
+  // 4. Real AgentReportCard renders and TabbedSideWorkspace opens with compact React Flow topology
+  const reportCard = page.locator('[data-testid^="agent-report-"]').last();
   await expect(reportCard).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId('execution-side-panel')).toBeVisible();
-  await expect(page.getByTestId('execution-side-panel').locator('.react-flow')).toBeVisible({
-    timeout: 15_000,
-  });
+  const workspace = page.getByTestId('execution-side-panel');
+  await expect(workspace).toBeVisible();
+  await expect(workspace.locator('.react-flow')).toBeVisible({ timeout: 15_000 });
 
-  // 5. Bidirectional link: clicking a node in AgentReportCard selects it in ExecutionInspector
+  // 5. Clicking attachment chip in Chat opens dynamic attachment preview tab
+  const msgAttachmentChip = page.locator('[data-testid^="msg-attachment-"]').last();
+  await expect(msgAttachmentChip).toBeVisible();
+  await msgAttachmentChip.click();
+  await expect(workspace.getByText('出库核对说明')).toBeVisible();
+
+  // 6. Bidirectional link: clicking a Subagent node chip opens dynamic node tab & ExecutionInspector
   const calcNodeBtn = reportCard.getByTestId('report-node-nd_calc');
   await expect(calcNodeBtn).toBeVisible({ timeout: 15_000 });
   await calcNodeBtn.click();
   await expect(page.getByTestId('agent-inspector')).toBeVisible();
 
-  // 6. Visual Gate: narrow 1024x768 dark mode without horizontal overflow
+  // 7. Switch fixed tab, close dynamic tab, maximize & restore workspace
+  await page.getByTestId('workspace-tab-files').click();
+  await expect(workspace.getByText('batch-notes.md').first()).toBeVisible();
+  await page.getByTestId('close-tab-node:nd_calc').click();
+  await page.getByTestId('workspace-maximize-btn').click();
+  await page.getByTestId('workspace-maximize-btn').click();
+
+  // 8. Visual Gate: narrow 1024x768 dark mode without horizontal overflow
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.getByTestId('user-account-menu-trigger').click();
   await page.getByRole('button', { name: /切换深色模式/ }).click();
