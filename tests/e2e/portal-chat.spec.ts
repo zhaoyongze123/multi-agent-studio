@@ -1,18 +1,23 @@
 import { expect, test } from '@playwright/test';
 
-test('Admin /applications -> End-User Portal /apps -> Chat -> Live Topology & Bidirectional Node Sync', async ({
+test('Admin /applications -> End-User Portal /apps -> Chat -> Live Topology & Bidirectional Node Sync + Visual Check', async ({
   page,
 }) => {
-  // 1. Admin /applications lists seeded application
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // 1. Admin /applications lists seeded application & UserAccountMenu is anchored bottom-left
   await page.goto('/applications');
   await expect(page.getByRole('heading', { name: '应用管理' })).toBeVisible();
   await expect(page.getByText('出库数据计算与维护助手')).toBeVisible();
+  await expect(page.getByTestId('user-account-menu-trigger')).toBeVisible();
 
-  // 2. End-User Portal /apps lists published applications
+  // 2. End-User Portal /apps lists published applications inside ChatGPT-style PortalShell
   await page.goto('/apps');
   await expect(page.getByRole('heading', { name: '应用广场' })).toBeVisible();
+  await expect(page.getByTestId('user-account-menu-trigger')).toBeVisible();
   const appCard = page.getByTestId('portal-app-app_outbound_calc');
   await expect(appCard).toBeVisible();
+  await page.screenshot({ path: 'tests/e2e/screenshots/portal-apps-desktop.png' });
   await appCard.getByRole('link', { name: '进入对话' }).click();
 
   // 3. Chat workspace loads and sends real task message
@@ -33,4 +38,14 @@ test('Admin /applications -> End-User Portal /apps -> Chat -> Live Topology & Bi
   await expect(calcNodeBtn).toBeVisible({ timeout: 15_000 });
   await calcNodeBtn.click();
   await expect(page.getByTestId('agent-inspector')).toBeVisible();
+
+  // 6. Visual Gate: narrow 1024x768 dark mode without horizontal overflow
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.getByTestId('user-account-menu-trigger').click();
+  await page.getByRole('button', { name: /切换深色模式/ }).click();
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > window.innerWidth,
+  );
+  expect(overflow).toBe(false);
+  await page.screenshot({ path: 'tests/e2e/screenshots/portal-chat-narrow-dark.png' });
 });

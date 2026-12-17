@@ -2,7 +2,9 @@ import crypto from 'node:crypto';
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
+  Delete,
   Get,
   Inject,
   NotFoundException,
@@ -18,8 +20,9 @@ import {
   validateWorkflow,
 } from '@studio/workflow-dsl';
 import { CurrentActor, type RequestActor } from '../common/actor.guard.js';
+import { RequireRoles } from '../common/roles.decorator.js';
 import type { StudioDb } from '../db/client.js';
-import { workflows, workflowVersions } from '../db/schema.js';
+import { applications, workflowRuns, workflows, workflowVersions } from '../db/schema.js';
 import { STUDIO_DB } from './studio.tokens.js';
 
 @Controller('api/workflows')
@@ -131,6 +134,7 @@ export class WorkflowsController implements OnModuleInit {
   }
 
   @Post()
+  @RequireRoles('designer', 'admin')
   async create(@Body() body: { dsl: unknown }) {
     const parsed = WorkflowDSLSchema.safeParse(body.dsl);
     if (!parsed.success) {
@@ -149,6 +153,7 @@ export class WorkflowsController implements OnModuleInit {
   }
 
   @Put(':id')
+  @RequireRoles('designer', 'admin')
   async update(@Param('id') id: string, @Body() body: { dsl: unknown }) {
     const parsed = WorkflowDSLSchema.safeParse(body.dsl);
     if (!parsed.success) {
@@ -235,5 +240,64 @@ export class WorkflowsController implements OnModuleInit {
 
       return { versionId, versionNumber: nextVersionNumber };
     });
+  }
+
+  @Post(':id/archive')
+  @RequireRoles('designer', 'admin')
+  async archive(@Param('id') id: string) {
+    const [wf] = await this.db.select().from(workflows).where(eq(workflows.id, id)).limit(1);
+    if (!wf) throw new NotFoundException(`Workflow ${id} not found`);
+
+    await this.db
+      .update(workflows)
+      .set({ status: 'archived', updatedAt: new Date() })
+      .where(eq(workflows.id, id));
+    return { ok: true, status: 'archived' };
+  }
+
+  @Post(':id/restore')
+  @RequireRoles('designer', 'admin')
+  async restore(@Param('id') id: string) {
+    const [wf] = await this.db.select().from(workflows).where(eq(workflows.id, id)).limit(1);
+    if (!wf) throw new NotFoundException(`Workflow ${id} not found`);
+
+    const nextStatus = wf.publishedVersionId ? 'published' : 'draft';
+    await this.db
+      .update(workflows)
+      .set({ status: nextStatus, updatedAt: new Date() })
+      .where(eq(workflows.id, id));
+    return { ok: true, status: nextStatus };
+  }
+
+  @Delete(':id')
+  @RequireRoles('designer', 'admin')
+  async remove(@Param('id') id: string) {
+    const [wf] = await this.db.select().from(workflows).where(eq(workflows.id, id)).limit(1);
+    if (!wf) throw new NotFoundException(`Workflow ${id} not found`);
+
+    if (wf.status === 'published') {
+      throw new ConflictException('已发布流程禁止直接删除，请先归档下线');
+    }
+
+    const [appRef] = await this.db
+      .select({ id: applications.id })
+      .from(applications)
+      .where(eq(applications.workflowId, id))
+      .limit(1);
+    if (appRef) {
+      throw new ConflictException('该流程已被业务应用引用，请先解绑或删除关联应用');
+    }
+
+    const [runRef] = await this.db
+      .select({ id: workflowRuns.id })
+      .from(workflowRuns)
+      .where(eq(workflowRuns.workflowId, id))
+      .limit(1);
+    if (runRef) {
+      throw new ConflictException('该流程存在历史执行记录，请使用归档下线以保留审计数据');
+    }
+
+    await this.db.delete(workflows).where(eq(workflows.id, id));
+    return { ok: true, deletedId: id };
   }
 }
