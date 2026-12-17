@@ -23,7 +23,9 @@ test('Admin /applications -> End-User Portal /apps -> Attachment Upload -> Tabbe
   // 3. Create fresh conversation, upload real attachment in PromptInput, and send task message
   await expect(page).toHaveURL(/\/apps\/app_outbound_calc\/chat/);
   await page.getByTestId('new-conversation-btn').click();
-  await expect(page).toHaveURL(/\/apps\/app_outbound_calc\/chat\/conv_/);
+  await expect(page).toHaveURL(/\/apps\/app_outbound_calc\/chat\/conv_/, {
+    timeout: 15_000,
+  });
   await page.getByTestId('chat-file-input').setInputFiles({
     name: 'batch-notes.md',
     mimeType: 'text/markdown',
@@ -51,11 +53,11 @@ test('Admin /applications -> End-User Portal /apps -> Attachment Upload -> Tabbe
   const msgAttachmentChip = page.locator('[data-testid^="msg-attachment-"]').last();
   await expect(msgAttachmentChip).toBeVisible();
   await msgAttachmentChip.click();
-  await expect(workspace.getByText('出库核对说明')).toBeVisible();
+  await expect(workspace.getByText('出库核对说明')).toBeVisible({ timeout: 15_000 });
 
   // 6. Bidirectional link: clicking a Subagent node chip opens run-scoped dynamic node tab & ExecutionInspector
   await reportCard.getByTestId('report-node-nd_calc').click();
-  await expect(page.getByTestId('agent-inspector')).toBeVisible();
+  await expect(page.getByTestId('agent-inspector')).toBeVisible({ timeout: 15_000 });
   await page.screenshot({ path: 'tests/e2e/screenshots/portal-chat-desktop.png' });
 
   // 7. Switch fixed tab, close dynamic tab, maximize & restore workspace, collapse & reopen

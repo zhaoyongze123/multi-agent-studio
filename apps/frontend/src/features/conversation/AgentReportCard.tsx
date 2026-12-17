@@ -17,6 +17,7 @@ import { useRuntimeStore } from '@/stores/runtime-store';
 
 export interface AgentReportCardProps {
   runId: string | null;
+  dsl?: WorkflowDSL | null;
   fallbackContent?: string;
   isActiveRun: boolean;
   selectedNodeId: string | null;
@@ -281,7 +282,7 @@ export function AgentReportCard(props: AgentReportCardProps) {
   });
 
   const snapshot = useLive ? liveSnapshot : (historyQuery.data?.snapshot ?? null);
-  const dsl = historyQuery.data?.dsl ?? null;
+  const dsl = props.dsl ?? historyQuery.data?.dsl ?? null;
 
   return (
     <AgentReportCardView

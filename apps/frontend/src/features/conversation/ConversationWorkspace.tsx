@@ -337,6 +337,7 @@ export function ConversationWorkspace({
               <div key={msg.id} className="max-w-[94%]">
                 <AgentReportCard
                   runId={msg.runId}
+                  dsl={msg.runId === activeRunId ? stream.dsl : null}
                   fallbackContent={msg.content}
                   isActiveRun={Boolean(msg.runId && msg.runId === activeRunId)}
                   selectedNodeId={selectedNodeId}
