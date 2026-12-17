@@ -91,6 +91,16 @@ export class RunsService {
       .where(eq(workflowVersions.id, targetVersionId))
       .limit(1);
     if (!version) throw new NotFoundException(`Version ${targetVersionId} not found`);
+    if (version.workflowId !== params.workflowId) {
+      throw new BadRequestException(
+        `Version ${targetVersionId} does not belong to workflow ${params.workflowId}`,
+      );
+    }
+    if (version.versionNumber <= 0) {
+      throw new BadRequestException(
+        `Draft test version ${targetVersionId} cannot be used for production runs`,
+      );
+    }
 
     const runId = `run_${crypto.randomUUID().slice(0, 12)}`;
     const dbosWorkflowId = `dbos_${runId}`;
@@ -237,30 +247,42 @@ export class RunsService {
       payload: { reason: '正在取消运行任务' },
     });
 
-    await this.agentAdapter.cancelRunTasks(runId).catch(() => undefined);
+    try {
+      await this.agentAdapter.cancelRunTasks(runId);
 
-    if (cancellingRun.dbosWorkflowId) {
-      try {
+      if (cancellingRun.dbosWorkflowId) {
         await DBOS.cancelWorkflow(cancellingRun.dbosWorkflowId);
-      } catch (err) {
-        const errorMsg = err instanceof Error ? err.message : String(err);
-        await this.db
-          .update(workflowRuns)
-          .set({ status: 'cancel_failed', error: errorMsg })
-          .where(and(eq(workflowRuns.id, runId), eq(workflowRuns.status, 'cancelling')));
-        await this.eventStore.appendEvent({
-          runId,
-          type: 'workflow.cancel_failed',
-          payload: { error: errorMsg },
-        });
-        throw err;
       }
+    } catch (err) {
+      const errorMsg = err instanceof Error ? err.message : String(err);
+      await this.db
+        .update(workflowRuns)
+        .set({ status: 'cancel_failed', error: errorMsg })
+        .where(and(eq(workflowRuns.id, runId), eq(workflowRuns.status, 'cancelling')));
+      await this.eventStore.appendEvent({
+        runId,
+        type: 'workflow.cancel_failed',
+        payload: { error: errorMsg },
+      });
+      throw err;
     }
 
-    await this.db
+    const [cancelledRow] = await this.db
       .update(workflowRuns)
       .set({ status: 'cancelled', finishedAt: new Date() })
-      .where(and(eq(workflowRuns.id, runId), eq(workflowRuns.status, 'cancelling')));
+      .where(and(eq(workflowRuns.id, runId), eq(workflowRuns.status, 'cancelling')))
+      .returning();
+
+    if (!cancelledRow) {
+      const [current] = await this.db
+        .select()
+        .from(workflowRuns)
+        .where(eq(workflowRuns.id, runId))
+        .limit(1);
+      throw new ConflictException(
+        `Run ${runId} transitioned to (${current?.status ?? 'unknown'}) before cancellation completed`,
+      );
+    }
 
     await this.eventStore.appendEvent({
       runId,

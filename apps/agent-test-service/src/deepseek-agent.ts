@@ -29,7 +29,6 @@ export interface LlmAgentConfig {
   temperature?: number;
   maxTokens?: number;
   skills?: string[];
-  fallbackOutput?: Record<string, unknown>;
 }
 
 export interface ChatMessage {
@@ -228,41 +227,6 @@ export class DeepSeekLlmAgentExecutor implements AgentExecutor {
     }
 
     if (!apiKey) {
-      if (this.config.fallbackOutput) {
-        const fallback = this.config.fallbackOutput;
-        const summary =
-          typeof fallback.summary === 'string'
-            ? fallback.summary
-            : `[${this.config.agentId}] 已按预设能力规则完成处理。`;
-        eventBus.publish(
-          AgentEvent.statusUpdate({
-            taskId,
-            contextId,
-            status: {
-              state: TaskState.TASK_STATE_COMPLETED,
-              message: makeAgentMessage(contextId, taskId, [
-                {
-                  content: { $case: 'text', value: summary },
-                  filename: '',
-                  mediaType: 'text/plain',
-                  metadata: undefined,
-                },
-                {
-                  content: { $case: 'data', value: { ...fallback, summary } },
-                  filename: '',
-                  mediaType: 'application/json',
-                  metadata: undefined,
-                },
-              ]),
-              timestamp: now(),
-            },
-            metadata: undefined,
-          }),
-        );
-        eventBus.finished();
-        return;
-      }
-
       eventBus.publish(
         AgentEvent.statusUpdate({
           taskId,
@@ -346,7 +310,7 @@ export class DeepSeekLlmAgentExecutor implements AgentExecutor {
         throw new Error('Task cancelled during execution');
       }
 
-      if (finishReason !== 'stop' && finishReason !== 'tool_calls') {
+      if (finishReason !== 'stop') {
         throw new Error(`模型输出未正常完成 (finish_reason=${finishReason})`);
       }
 

@@ -217,4 +217,140 @@ describe('DeepSeekLlmAgentExecutor', () => {
       ),
     ).toBe(true);
   });
+
+  it('rejects cleartext http:// URLs when ALLOW_LOCAL_MOCK_LLM_URLS is not set', async () => {
+    delete process.env.ALLOW_LOCAL_MOCK_LLM_URLS;
+    await expect(validateSafeModelBaseUrl('http://api.deepseek.com/v1')).rejects.toThrow(
+      ModelUrlSecurityError,
+    );
+  });
+
+  it('fails task when model returns finish_reason=tool_calls without tool execution', async () => {
+    const encoder = new TextEncoder();
+    const sseBody = new ReadableStream({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode(
+            'data: {"choices":[{"delta":{"content":"calling tool"},"finish_reason":"tool_calls"}]}\n\ndata: [DONE]\n\n',
+          ),
+        );
+        controller.close();
+      },
+    });
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(sseBody, {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' },
+      }),
+    );
+
+    const executor = new DeepSeekLlmAgentExecutor({
+      agentId: 'ds-toolcalls-agent',
+      name: 'DeepSeek ToolCalls',
+      description: '单元测试',
+      baseUrl: 'https://api.deepseek.com',
+      apiKey: 'sk-mock-unit-only',
+      model: 'deepseek-chat',
+      systemPrompt: '你是助手',
+    });
+
+    const { events, bus } = createMockEventBus();
+    await executor.execute(
+      {
+        taskId: 'task_tc',
+        contextId: 'ctx_tc',
+        userMessage: {
+          messageId: 'm_tc',
+          contextId: 'ctx_tc',
+          taskId: 'task_tc',
+          role: Role.ROLE_USER,
+          parts: [
+            {
+              content: { $case: 'text', value: '执行工具调用' },
+              filename: '',
+              mediaType: 'text/plain',
+              metadata: undefined,
+            },
+          ],
+          metadata: undefined,
+          extensions: [],
+          referenceTaskIds: [],
+        },
+      } as unknown as RequestContext,
+      bus,
+    );
+
+    const statusEvents = events as Array<{
+      kind?: string;
+      data?: { status?: { state: TaskState } };
+    }>;
+    expect(
+      statusEvents.some(
+        (e) => e.kind === 'statusUpdate' && e.data?.status?.state === TaskState.TASK_STATE_COMPLETED,
+      ),
+    ).toBe(false);
+    expect(
+      statusEvents.some(
+        (e) => e.kind === 'statusUpdate' && e.data?.status?.state === TaskState.TASK_STATE_FAILED,
+      ),
+    ).toBe(true);
+  });
+
+  it('fails task when apiKey is missing instead of returning fake fallback output', async () => {
+    const prevKey = process.env.DEEPSEEK_API_KEY;
+    delete process.env.DEEPSEEK_API_KEY;
+    try {
+      const executor = new DeepSeekLlmAgentExecutor({
+        agentId: 'ds-nokey-agent',
+        name: 'DeepSeek NoKey',
+        description: '单元测试',
+        baseUrl: 'https://api.deepseek.com',
+        model: 'deepseek-chat',
+        systemPrompt: '你是助手',
+      });
+
+      const { events, bus } = createMockEventBus();
+      await executor.execute(
+        {
+          taskId: 'task_nokey',
+          contextId: 'ctx_nokey',
+          userMessage: {
+            messageId: 'm_nokey',
+            contextId: 'ctx_nokey',
+            taskId: 'task_nokey',
+            role: Role.ROLE_USER,
+            parts: [
+              {
+                content: { $case: 'text', value: '无密钥测试' },
+                filename: '',
+                mediaType: 'text/plain',
+                metadata: undefined,
+              },
+            ],
+            metadata: undefined,
+            extensions: [],
+            referenceTaskIds: [],
+          },
+        } as unknown as RequestContext,
+        bus,
+      );
+
+      const statusEvents = events as Array<{
+        kind?: string;
+        data?: { status?: { state: TaskState } };
+      }>;
+      expect(
+        statusEvents.some(
+          (e) => e.kind === 'statusUpdate' && e.data?.status?.state === TaskState.TASK_STATE_COMPLETED,
+        ),
+      ).toBe(false);
+      expect(
+        statusEvents.some(
+          (e) => e.kind === 'statusUpdate' && e.data?.status?.state === TaskState.TASK_STATE_FAILED,
+        ),
+      ).toBe(true);
+    } finally {
+      if (prevKey !== undefined) process.env.DEEPSEEK_API_KEY = prevKey;
+    }
+  });
 });

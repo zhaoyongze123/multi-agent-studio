@@ -67,7 +67,13 @@ export class A2AAgentAdapter implements AgentAdapter {
   async cancelRunTasks(runId: string): Promise<void> {
     const tasks = this.activeTasksByRun.get(runId);
     if (!tasks || tasks.size === 0) return;
-    await Promise.allSettled(Array.from(tasks).map((t) => t.cancel()));
+    const results = await Promise.allSettled(Array.from(tasks).map((t) => t.cancel()));
+    const failures = results
+      .filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+      .map((r) => (r.reason instanceof Error ? r.reason.message : String(r.reason)));
+    if (failures.length > 0) {
+      throw new Error(`Remote A2A task cancellation failed: ${failures.join('; ')}`);
+    }
   }
 
   async listAgents(): Promise<AgentDescriptor[]> {
@@ -199,8 +205,13 @@ export class A2AAgentAdapter implements AgentAdapter {
     const triggerAbort = async (reason: 'timeout' | 'cancelled') => {
       if (abortReason) return;
       abortReason = reason;
+      let cancelError: Error | null = null;
       if (taskId) {
-        await client.cancelTask({ id: taskId, tenant: '', metadata: undefined }).catch(() => undefined);
+        try {
+          await client.cancelTask({ id: taskId, tenant: '', metadata: undefined });
+        } catch (err) {
+          cancelError = err instanceof Error ? err : new Error(String(err));
+        }
       }
       rejectAbort?.(
         reason === 'timeout'
@@ -209,6 +220,9 @@ export class A2AAgentAdapter implements AgentAdapter {
             )
           : new AgentInvocationCancelledError(`A2A agent ${request.agentId} cancelled`),
       );
+      if (cancelError) {
+        throw cancelError;
+      }
     };
 
     const activeTask: ActiveRunTask = {

@@ -13,7 +13,7 @@ import {
   Post,
   Put,
 } from '@nestjs/common';
-import { and, desc, eq, inArray, ne } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, ne, sql } from 'drizzle-orm';
 import {
   ALL_PRESET_APP_SEEDS,
   WorkflowDSLSchema,
@@ -215,13 +215,16 @@ export class WorkflowsController implements OnModuleInit {
         });
       }
 
-      const existingVersions = await tx
-        .select()
-        .from(workflowVersions)
-        .where(eq(workflowVersions.workflowId, id))
-        .orderBy(desc(workflowVersions.versionNumber));
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${id}))`);
 
-      const nextVersionNumber = (existingVersions[0]?.versionNumber ?? 0) + 1;
+      const [maxPubRow] = await tx
+        .select({
+          maxNum: sql<number>`COALESCE(MAX(${workflowVersions.versionNumber}), 0)`,
+        })
+        .from(workflowVersions)
+        .where(and(eq(workflowVersions.workflowId, id), gt(workflowVersions.versionNumber, 0)));
+
+      const nextVersionNumber = Number(maxPubRow?.maxNum ?? 0) + 1;
       const versionId = `ver_${crypto.randomUUID().slice(0, 12)}`;
 
       await tx.insert(workflowVersions).values({

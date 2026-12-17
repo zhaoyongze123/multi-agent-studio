@@ -49,9 +49,6 @@ export const PRESET_LLM_AGENT_CONFIGS: LlmAgentConfig[] = [
     temperature: 0.3,
     maxTokens: 1024,
     skills: ['deepseek-chat', '通用分析', '流式生成'],
-    fallbackOutput: {
-      summary: 'DeepSeek 通用智能体已完成任务整理与最终交付方案生成。',
-    },
   },
   {
     agentId: 'requirement-analyst-agent',
@@ -63,9 +60,6 @@ export const PRESET_LLM_AGENT_CONFIGS: LlmAgentConfig[] = [
     temperature: 0.3,
     maxTokens: 320,
     skills: ['需求拆解', '范围界定', '验收标准'],
-    fallbackOutput: {
-      summary: '已完成业务需求拆解，明确核心功能范围、角色权限边界与可验收指标。',
-    },
   },
   {
     agentId: 'solution-architect-agent',
@@ -77,9 +71,6 @@ export const PRESET_LLM_AGENT_CONFIGS: LlmAgentConfig[] = [
     temperature: 0.3,
     maxTokens: 360,
     skills: ['架构设计', '契约建模', '风险对策'],
-    fallbackOutput: {
-      summary: '已完成系统分层架构、核心数据契约与可靠性容错方案设计。',
-    },
   },
   {
     agentId: 'qa-reviewer-agent',
@@ -91,10 +82,6 @@ export const PRESET_LLM_AGENT_CONFIGS: LlmAgentConfig[] = [
     temperature: 0.2,
     maxTokens: 280,
     skills: ['方案评审', '可行性核查', '门禁把关'],
-    fallbackOutput: {
-      passed: true,
-      summary: '方案已涵盖模块分层、数据契约与容错机制，质量评审通过。',
-    },
   },
   {
     agentId: 'risk-compliance-agent',
@@ -106,10 +93,6 @@ export const PRESET_LLM_AGENT_CONFIGS: LlmAgentConfig[] = [
     temperature: 0.2,
     maxTokens: 280,
     skills: ['风控评估', '合规稽核', '异常拦截'],
-    fallbackOutput: {
-      riskLevel: 'low',
-      summary: '已完成数据异常与合规边界核验，当前批次风险等级为低风险（low）。',
-    },
   },
   {
     agentId: 'executive-brief-agent',
@@ -121,9 +104,6 @@ export const PRESET_LLM_AGENT_CONFIGS: LlmAgentConfig[] = [
     temperature: 0.3,
     maxTokens: 320,
     skills: ['经营洞察', '决策简报', '管理建议'],
-    fallbackOutput: {
-      summary: '已综合出库核算与风控核验结果，形成管理层经营决策简报，建议按常规流程归档执行。',
-    },
   },
 ];
 
