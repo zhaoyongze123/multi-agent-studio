@@ -17,8 +17,15 @@ const body = event.pull_request.body ?? '';
 const errors = [];
 
 function getSection(title) {
-  const pattern = new RegExp('^##\\s+' + title + '[^\\n]*\\n([\\s\\S]*?)(?=^##\\s|$)', 'm');
-  return body.match(pattern)?.[1]?.trim() ?? '';
+  const heading = new RegExp('^##\\s+' + title + '[^\\n]*$', 'm');
+  const match = heading.exec(body);
+  if (!match) return '';
+
+  const contentStart = match.index + match[0].length;
+  const nextHeading = /^##\s+/gm;
+  nextHeading.lastIndex = contentStart;
+  const nextMatch = nextHeading.exec(body);
+  return body.slice(contentStart, nextMatch?.index ?? body.length).trim();
 }
 
 function tableRows(section) {
