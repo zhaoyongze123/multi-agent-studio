@@ -4,13 +4,14 @@ import {
   ChevronDown,
   ChevronRight,
   ExternalLink,
-  FileText,
   GitBranch,
   Loader2,
   UserCheck,
   Wrench,
 } from 'lucide-react';
-import type { ArtifactRefDto } from '@studio/contracts';
+import type { ArtifactRefDto, WorkflowRunStatus } from '@studio/contracts';
+import { MarkdownContent } from '@/components/blocks/ai-elements/MarkdownContent';
+import { AttachmentItem } from '@/components/composite/AttachmentItem';
 import { HumanTaskForm } from '@/components/composite/HumanTaskForm';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Button } from '@/components/ui/button';
@@ -22,11 +23,28 @@ export interface RunActivityTimelineProps {
   runId: string;
   activities: RunActivity[];
   isRunning: boolean;
+  status?: WorkflowRunStatus;
   onSelectAgentActivity: (activity: RunActivity) => void;
   onInspectNode: (nodeId: string, label?: string) => void;
   onSelectHandoff: (edgeId: string) => void;
   onSelectArtifact: (artifact: ArtifactRefDto) => void;
   onResolveHumanTask?: (taskId: string, response: Record<string, unknown>) => Promise<void>;
+}
+
+function formatTimelineStatusLabel(
+  status: WorkflowRunStatus | undefined,
+  isRunning: boolean,
+  countLabel: string,
+): string {
+  if (status === 'waiting_human') return `等待人工处理（${countLabel}）`;
+  if (status === 'cancelling') return `正在取消（${countLabel}）`;
+  if (status === 'cancel_failed') return `取消失败（${countLabel}）`;
+  if (status === 'cancelled') return `已取消（${countLabel}）`;
+  if (status === 'failed') return `执行失败（${countLabel}）`;
+  if (isRunning || status === 'running' || status === 'pending') {
+    return `正在协同处理（${countLabel}）`;
+  }
+  return `已完成 ${countLabel}`;
 }
 
 /**
@@ -38,6 +56,7 @@ export function RunActivityTimeline({
   runId,
   activities,
   isRunning,
+  status,
   onSelectAgentActivity,
   onInspectNode,
   onSelectHandoff,
@@ -49,16 +68,30 @@ export function RunActivityTimeline({
     (a) => a.kind === 'human' && a.humanTask?.status === 'pending',
   );
   const [expanded, setExpanded] = useState(isRunning || hasPendingHuman);
+  const wasActiveRef = useRef(isRunning || hasPendingHuman);
   const itemRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const lastScrolledFocusKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (isRunning || hasPendingHuman) {
+    const isActive = isRunning || hasPendingHuman;
+    if (isActive) {
       setExpanded(true);
+    } else if (wasActiveRef.current) {
+      setExpanded(false);
     }
+    wasActiveRef.current = isActive;
   }, [isRunning, hasPendingHuman]);
 
   useEffect(() => {
-    if (!focus || focus.runId !== runId) return;
+    if (!focus || focus.runId !== runId) {
+      lastScrolledFocusKeyRef.current = null;
+      return;
+    }
+    const focusKey = `${focus.runId}:${focus.target.kind}:${focus.target.id}:${
+      focus.target.kind === 'node' ? (focus.target.attempt ?? '') : ''
+    }`;
+    if (lastScrolledFocusKeyRef.current === focusKey) return;
+
     const match = activities.find((act) => {
       if (focus.target.kind === 'activity') return act.id === focus.target.id;
       if (focus.target.kind === 'node') {
@@ -71,6 +104,7 @@ export function RunActivityTimeline({
       return false;
     });
     if (match) {
+      lastScrolledFocusKeyRef.current = focusKey;
       setExpanded(true);
       requestAnimationFrame(() => {
         itemRefs.current[match.id]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -111,13 +145,13 @@ export function RunActivityTimeline({
         ) : (
           <ChevronRight className="h-3.5 w-3.5" />
         )}
-        {isRunning ? (
+        {isRunning || status === 'cancelling' ? (
           <span className="inline-flex items-center gap-1.5">
             <Loader2 className="h-3 w-3 animate-spin" />
-            正在协同处理（{countLabel}）
+            {formatTimelineStatusLabel(status, isRunning, countLabel)}
           </span>
         ) : (
-          <span>已完成 {countLabel}</span>
+          <span>{formatTimelineStatusLabel(status, isRunning, countLabel)}</span>
         )}
       </button>
 
@@ -191,14 +225,17 @@ export function RunActivityTimeline({
                     </div>
                   </div>
                   {bodyText && (
-                    <p
+                    <div
                       className={cn(
-                        'mt-1.5 whitespace-pre-wrap text-xs leading-relaxed',
+                        'mt-1.5 text-xs leading-relaxed',
                         act.error ? 'text-[var(--destructive)]' : 'text-[var(--muted-foreground)]',
                       )}
                     >
-                      {bodyText}
-                    </p>
+                      <MarkdownContent
+                        content={bodyText}
+                        isAnimating={act.status === 'running'}
+                      />
+                    </div>
                   )}
                 </div>
               );
@@ -301,15 +338,15 @@ export function RunActivityTimeline({
 
             if (act.kind === 'artifact' && act.artifact) {
               return (
-                <button
+                <AttachmentItem
                   key={act.id}
-                  type="button"
-                  onClick={() => onSelectArtifact(act.artifact!)}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] px-2.5 py-1 text-[11px] text-[var(--foreground)] hover:border-[var(--primary)]/50"
-                >
-                  <FileText className="h-3 w-3 text-[var(--primary)]" />
-                  <span>{act.artifact.name}</span>
-                </button>
+                  compact
+                  name={act.artifact.name}
+                  mimeType={act.artifact.mimeType}
+                  sizeBytes={act.artifact.sizeBytes}
+                  version={act.artifact.version}
+                  onPreview={() => onSelectArtifact(act.artifact!)}
+                />
               );
             }
 

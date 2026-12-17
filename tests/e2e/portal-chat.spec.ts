@@ -26,7 +26,11 @@ test('Admin /applications -> End-User Portal /apps -> Attachment Upload -> Tabbe
   await expect(page).toHaveURL(/\/apps\/app_outbound_calc\/chat\/conv_/, {
     timeout: 15_000,
   });
-  await page.getByTestId('chat-file-input').setInputFiles([
+  const [fileChooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByTestId('chat-add-attachment-btn').click(),
+  ]);
+  await fileChooser.setFiles([
     {
       name: 'batch-notes.md',
       mimeType: 'text/markdown',

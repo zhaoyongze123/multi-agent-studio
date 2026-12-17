@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { HumanTaskDto, RunSnapshot } from '@studio/contracts';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
+import { extractBusinessCopyText } from './copy-text';
 import { projectMessageParts } from './message-projection';
 
 const MOCK_DSL = {
@@ -175,5 +176,16 @@ describe('projectMessageParts', () => {
     const artifacts = parts.filter((p) => p.kind === 'artifact');
     expect(artifacts[0]?.isFinal).toBe(false);
     expect(artifacts[1]?.isFinal).toBe(true);
+  });
+
+  it('extractBusinessCopyText returns real business summary instead of initial placeholder', () => {
+    const placeholder = '已收到您的任务，正在协调「出库数据计算与维护助手」多智能体团队为您处理并实时汇报进度。';
+    const text = extractBusinessCopyText(
+      { result: { summary: '批次 BATCH-2026-001 核验通过并已发起审批 APR-001' } },
+      null,
+      placeholder,
+    );
+    expect(text).toBe('批次 BATCH-2026-001 核验通过并已发起审批 APR-001');
+    expect(text).not.toContain('已收到您的任务');
   });
 });

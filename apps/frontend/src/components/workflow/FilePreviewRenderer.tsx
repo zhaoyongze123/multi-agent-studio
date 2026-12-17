@@ -108,10 +108,13 @@ function PdfCanvasPreview({ contentText, url }: { contentText?: string; url?: st
           'pdfjs-dist/build/pdf.worker.min.mjs',
           import.meta.url,
         ).toString();
-        const data = url
-          ? { url }
-          : { data: new TextEncoder().encode(contentText ?? '') };
-        const pdf = await pdfjs.getDocument(data).promise;
+        if (!url) {
+          if (!cancelled) {
+            setLoadError('当前 PDF 仅保存了文本摘要，需通过服务端二进制文件接口提供原始 PDF 才能渲染页面。');
+          }
+          return;
+        }
+        const pdf = await pdfjs.getDocument({ url }).promise;
         if (cancelled) return;
         setNumPages(pdf.numPages);
         const page = await pdf.getPage(Math.min(pageNum, pdf.numPages));
