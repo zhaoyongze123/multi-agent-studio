@@ -76,11 +76,11 @@
       "id": "shadcn-admin-settings",
       "upstream": "satnaing/shadcn-admin",
       "sourcePath": "src/features/settings",
-      "revision": "planned-pr6",
+      "revision": "pr6-adapted",
       "license": "MIT",
       "strategy": "source-adaptation",
-      "status": "planned",
-      "consumers": ["SettingsPage"]
+      "status": "active",
+      "consumers": ["SettingsLayout", "SettingsPage"]
     }
   ]
 }
