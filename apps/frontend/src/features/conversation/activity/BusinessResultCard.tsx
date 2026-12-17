@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronRight, FileText } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { ArtifactRefDto } from '@studio/contracts';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
+import { MarkdownContent } from '@/components/blocks/ai-elements/MarkdownContent';
+import { AttachmentItem } from '@/components/composite/AttachmentItem';
 
 export interface BusinessResultCardProps {
   output?: Record<string, unknown> | null;
@@ -161,7 +163,9 @@ export function BusinessResultCard({
   return (
     <div data-testid="business-result-card" className="space-y-3">
       {headline && (
-        <p className="text-sm leading-relaxed text-[var(--foreground)]">{headline}</p>
+        <div className="text-sm leading-relaxed text-[var(--foreground)]">
+          <MarkdownContent content={headline} />
+        </div>
       )}
 
       {sections.length > 0 && (
@@ -191,14 +195,13 @@ export function BusinessResultCard({
 
       {finalArtifact && (
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onSelectArtifact?.(finalArtifact)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-xs font-medium text-[var(--foreground)] transition-colors hover:border-[var(--primary)]/60"
-          >
-            <FileText className="h-3.5 w-3.5 text-[var(--primary)]" />
-            <span>{finalArtifact.name}</span>
-          </button>
+          <AttachmentItem
+            name={finalArtifact.name}
+            mimeType={finalArtifact.mimeType}
+            sizeBytes={finalArtifact.sizeBytes}
+            version={finalArtifact.version}
+            onPreview={() => onSelectArtifact?.(finalArtifact)}
+          />
 
           {intermediateArtifacts.length > 0 && (
             <button
@@ -220,15 +223,15 @@ export function BusinessResultCard({
       {showIntermediate && intermediateArtifacts.length > 0 && (
         <div className="flex flex-wrap gap-1.5 pt-1">
           {intermediateArtifacts.map((art) => (
-            <button
+            <AttachmentItem
               key={art.artifactId}
-              type="button"
-              onClick={() => onSelectArtifact?.(art)}
-              className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-            >
-              <FileText className="h-3 w-3" />
-              {art.name}
-            </button>
+              compact
+              name={art.name}
+              mimeType={art.mimeType}
+              sizeBytes={art.sizeBytes}
+              version={art.version}
+              onPreview={() => onSelectArtifact?.(art)}
+            />
           ))}
         </div>
       )}

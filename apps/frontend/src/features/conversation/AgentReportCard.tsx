@@ -12,16 +12,25 @@ import { MarkdownContent } from '@/components/blocks/ai-elements/MarkdownContent
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { studioApi } from '@/lib/api';
+import {
+  formatDurationMs,
+  formatFullTimestamp,
+  formatMessageTime,
+} from '@/lib/format-time';
 import { useRuntimeStore } from '@/stores/runtime-store';
 import { BusinessResultCard } from './activity/BusinessResultCard';
 import { RunActivityTimeline } from './activity/RunActivityTimeline';
+import { extractBusinessCopyText } from './copy-text';
 import { projectRunActivities, type RunActivity } from './run-activity-projection';
+
+export { extractBusinessCopyText };
 
 export interface AgentReportCardProps {
   messageId?: string;
   runId: string | null;
   dsl?: WorkflowDSL | null;
   fallbackContent?: string;
+  createdAt?: string;
   isActiveRun: boolean;
   pendingHumanTasks?: HumanTaskDto[];
   actionBarSlot?: ReactNode;
@@ -33,6 +42,8 @@ export interface AgentReportCardProps {
   onResolveHumanTask?: (taskId: string, response: Record<string, unknown>) => Promise<void>;
 }
 
+// extractBusinessCopyText is imported and re-exported from ./copy-text
+
 export function AgentReportCardView({
   runId,
   snapshot,
@@ -40,6 +51,7 @@ export function AgentReportCardView({
   outputJson,
   dsl,
   fallbackContent,
+  createdAt,
   pendingHumanTasks = [],
   actionBarSlot,
   onFocusNode,
@@ -55,6 +67,7 @@ export function AgentReportCardView({
   outputJson?: Record<string, unknown> | null;
   dsl: WorkflowDSL | null;
   fallbackContent?: string;
+  createdAt?: string;
   pendingHumanTasks?: HumanTaskDto[];
   actionBarSlot?: ReactNode;
   onFocusNode?: (nodeId: string, runId: string, attempt?: number) => void;
@@ -73,7 +86,18 @@ export function AgentReportCardView({
   }
 
   const isRunning =
-    !snapshot || snapshot.status === 'running' || snapshot.status === 'pending';
+    !snapshot ||
+    snapshot.status === 'running' ||
+    snapshot.status === 'pending' ||
+    snapshot.status === 'cancelling';
+
+  const durationMs =
+    snapshot?.startedAt && snapshot?.finishedAt
+      ? Math.max(0, new Date(snapshot.finishedAt).getTime() - new Date(snapshot.startedAt).getTime())
+      : undefined;
+  const timeLabel = formatMessageTime(createdAt ?? snapshot?.startedAt);
+  const fullTimeTitle = formatFullTimestamp(createdAt ?? snapshot?.startedAt);
+  const durationLabel = formatDurationMs(durationMs);
 
   const activities = projectRunActivities({
     runId,
@@ -102,13 +126,18 @@ export function AgentReportCardView({
             <Bot className="h-3.5 w-3.5 text-[var(--primary)]" />
           </div>
           <span className="font-medium text-[var(--foreground)]">协作助手</span>
+          {timeLabel && (
+            <span title={fullTimeTitle} className="text-[11px] text-[var(--muted-foreground)]">
+              {timeLabel}
+              {durationLabel ? ` · 耗时 ${durationLabel}` : ''}
+            </span>
+          )}
           {snapshot && snapshot.status !== 'completed' && (
             <StatusBadge status={snapshot.status} />
           )}
         </div>
 
         <div className="flex items-center gap-1 opacity-80 transition-opacity group-hover:opacity-100">
-          {actionBarSlot}
           <Button
             type="button"
             variant="ghost"
@@ -146,12 +175,17 @@ export function AgentReportCardView({
         runId={runId}
         activities={activities}
         isRunning={isRunning}
+        status={snapshot?.status}
         onSelectAgentActivity={handleSelectAgentActivity}
         onInspectNode={(nodeId, label) => onInspectNode(nodeId, runId, label)}
         onSelectHandoff={(edgeId) => onFocusEdge?.(edgeId, runId)}
         onSelectArtifact={(art) => onSelectArtifact(art, runId)}
         onResolveHumanTask={onResolveHumanTask}
       />
+
+      {actionBarSlot && (
+        <div className="flex items-center gap-1 pt-0.5">{actionBarSlot}</div>
+      )}
     </div>
   );
 }
@@ -195,6 +229,7 @@ export function AgentReportCard(props: AgentReportCardProps) {
       outputJson={outputJson}
       dsl={dsl}
       fallbackContent={props.fallbackContent}
+      createdAt={props.createdAt}
       pendingHumanTasks={props.pendingHumanTasks}
       actionBarSlot={props.actionBarSlot}
       onFocusNode={props.onFocusNode}
