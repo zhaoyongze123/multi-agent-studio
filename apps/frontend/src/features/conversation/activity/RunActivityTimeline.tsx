@@ -67,20 +67,15 @@ export function RunActivityTimeline({
   const hasPendingHuman = activities.some(
     (a) => a.kind === 'human' && a.humanTask?.status === 'pending',
   );
-  const [expanded, setExpanded] = useState(isRunning || hasPendingHuman);
-  const wasActiveRef = useRef(isRunning || hasPendingHuman);
+  const [manualExpanded, setManualExpanded] = useState<boolean | null>(null);
+  const needsAttention = status === 'failed' || status === 'cancel_failed' || status === 'waiting_human';
+  const expanded = hasPendingHuman || (manualExpanded ?? (isRunning || needsAttention));
   const itemRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const lastScrolledFocusKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
-    const isActive = isRunning || hasPendingHuman;
-    if (isActive) {
-      setExpanded(true);
-    } else if (wasActiveRef.current) {
-      setExpanded(false);
-    }
-    wasActiveRef.current = isActive;
-  }, [isRunning, hasPendingHuman]);
+    setManualExpanded(null);
+  }, [runId]);
 
   useEffect(() => {
     if (!focus || focus.runId !== runId) {
@@ -105,7 +100,7 @@ export function RunActivityTimeline({
     });
     if (match) {
       lastScrolledFocusKeyRef.current = focusKey;
-      setExpanded(true);
+      setManualExpanded(true);
       requestAnimationFrame(() => {
         itemRefs.current[match.id]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       });
@@ -116,6 +111,9 @@ export function RunActivityTimeline({
 
   const agentSteps = activities.filter((a) => a.kind === 'agent');
   const uniqueAgentCount = new Set(agentSteps.map((a) => a.nodeId)).size;
+  const ownedPartIds = new Set(
+    agentSteps.flatMap((a) => (a.parts ?? []).map((part) => part.id)),
+  );
   const countLabel =
     uniqueAgentCount > 0 ? `${uniqueAgentCount} 个智能体协作步骤` : `${activities.length} 项协作活动`;
 
@@ -138,7 +136,8 @@ export function RunActivityTimeline({
         type="button"
         data-testid="subagent-trace-toggle"
         aria-expanded={expanded}
-        onClick={() => setExpanded((v) => !v)}
+        onClick={() => setManualExpanded(!expanded)}
+        disabled={hasPendingHuman}
         className="flex items-center gap-1.5 text-xs text-[var(--muted-foreground)] transition-colors hover:text-[var(--foreground)]"
       >
         {expanded ? (
@@ -157,12 +156,13 @@ export function RunActivityTimeline({
       </button>
 
       {expanded && (
-        <div className="space-y-2 border-l border-[var(--border)] pl-3">
-          {activities.map((act) => {
+        <div className="space-y-4 border-l border-[var(--border)] pl-3">
+          {activities.filter((act) => !ownedPartIds.has(act.id)).map((act) => {
             const focused = isActivityFocused(act);
 
             if (act.kind === 'agent') {
-              const bodyText = act.error || act.summary || act.content?.trim();
+              const bodyText = act.content?.trim();
+              const parts = act.parts ?? [];
               return (
                 <div
                   key={act.id}
@@ -182,19 +182,19 @@ export function RunActivityTimeline({
                     }
                   }}
                   className={cn(
-                    'cursor-pointer rounded-lg border px-3 py-2.5 text-xs transition-all',
-                    focused
-                      ? 'border-[var(--primary)] bg-[var(--primary)]/5 ring-1 ring-[var(--primary)]/40'
-                      : 'border-[var(--border)] bg-[var(--card)]/70 hover:border-[var(--primary)]/50',
+                    'min-w-0 cursor-pointer rounded-md px-2 py-1 text-sm transition-colors',
+                    focused && 'bg-[var(--primary)]/5',
                   )}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
-                      <Bot className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--muted)]">
+                        <Bot className="h-4 w-4 text-[var(--muted-foreground)]" />
+                      </span>
                       <span className="truncate font-medium text-[var(--foreground)]">
                         {act.actor.name}
                       </span>
-                      {act.attempt && (
+                      {act.attempt && act.attempt > 1 && (
                         <span className="rounded bg-[var(--muted)] px-1.5 py-0.5 text-[10px] text-[var(--muted-foreground)]">
                           第 {act.attempt} 轮
                         </span>
@@ -225,19 +225,63 @@ export function RunActivityTimeline({
                       )}
                     </div>
                   </div>
-                  {bodyText && (
-                    <div
-                      className={cn(
-                        'mt-1.5 text-xs leading-relaxed',
-                        act.error ? 'text-[var(--destructive)]' : 'text-[var(--muted-foreground)]',
-                      )}
-                    >
-                      <MarkdownContent
-                        content={bodyText}
-                        isAnimating={act.status === 'running'}
-                      />
-                    </div>
-                  )}
+                  <div className="ml-9 min-w-0 space-y-2">
+                    {parts.map((part) => {
+                      if (part.kind === 'text') {
+                        return (
+                          <MarkdownContent
+                            key={part.id}
+                            content={part.text}
+                            isAnimating={
+                              act.status === 'running' && part.id === parts.at(-1)?.id
+                            }
+                          />
+                        );
+                      }
+                      const child = part.activity;
+                      if (child.kind === 'tool') {
+                        return (
+                          <div
+                            key={part.id}
+                            data-activity-id={child.id}
+                            className="flex min-w-0 items-center gap-2 text-xs text-[var(--muted-foreground)]"
+                          >
+                            <Wrench className="h-3.5 w-3.5 shrink-0" />
+                            <span className="min-w-0 flex-1 break-words">
+                              {child.toolName}
+                              {child.summary && <span> · {child.summary}</span>}
+                            </span>
+                            <StatusBadge status={child.status} />
+                          </div>
+                        );
+                      }
+                      if (child.kind === 'artifact' && child.artifact) {
+                        const artifact = child.artifact;
+                        return (
+                          <div key={part.id} onClick={(e) => e.stopPropagation()}>
+                            <AttachmentItem
+                              compact
+                              name={artifact.name}
+                              mimeType={artifact.mimeType}
+                              sizeBytes={artifact.sizeBytes}
+                              version={artifact.version}
+                              onPreview={() => onSelectArtifact(artifact)}
+                            />
+                          </div>
+                        );
+                      }
+                      return null;
+                    })}
+                    {parts.length === 0 && bodyText && (
+                      <MarkdownContent content={bodyText} isAnimating={act.status === 'running'} />
+                    )}
+                    {act.summary && act.summary.trim() !== bodyText && (
+                      <MarkdownContent content={act.summary} />
+                    )}
+                    {act.error && (
+                      <p className="break-words text-xs text-[var(--destructive)]">{act.error}</p>
+                    )}
+                  </div>
                 </div>
               );
             }
@@ -284,10 +328,10 @@ export function RunActivityTimeline({
                     }
                   }}
                   className={cn(
-                    'flex cursor-pointer items-center justify-between gap-2 rounded-md border px-2.5 py-1 text-[11px] transition-colors',
+                    'flex cursor-pointer items-center justify-between gap-2 rounded-sm py-1 pl-2 text-xs transition-colors',
                     focused
-                      ? 'border-[var(--primary)] bg-[var(--primary)]/5 text-[var(--foreground)]'
-                      : 'border-dashed border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--primary)]/50',
+                      ? 'bg-[var(--primary)]/5 text-[var(--foreground)]'
+                      : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]',
                   )}
                 >
                   <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
