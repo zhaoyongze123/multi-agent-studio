@@ -166,18 +166,35 @@ export class RunsController {
       res.write(`data: ${JSON.stringify(data)}\n\n`);
     };
 
+    // Subscribe BEFORE querying backlog so no events are missed in the gap
     let lastSentSeq = startAfter;
-    const backlog = await this.eventStore.getEventsAfter(runId, startAfter);
-    for (const ev of backlog) {
-      sendSse(ev.seq, ev);
-      lastSentSeq = Math.max(lastSentSeq, ev.seq);
-    }
+    let draining = true;
+    const buffered: Array<Parameters<Parameters<EventStoreService['subscribe']>[1]>[0]> = [];
 
     const unsubscribe = this.eventStore.subscribe(runId, (ev) => {
+      if (draining) {
+        buffered.push(ev);
+        return;
+      }
       if (ev.seq <= lastSentSeq) return;
       lastSentSeq = ev.seq;
       sendSse(ev.seq, ev);
     });
+
+    const backlog = await this.eventStore.getEventsAfter(runId, startAfter);
+    for (const ev of backlog) {
+      if (ev.seq <= lastSentSeq) continue;
+      sendSse(ev.seq, ev);
+      lastSentSeq = ev.seq;
+    }
+
+    for (const ev of buffered) {
+      if (ev.seq <= lastSentSeq) continue;
+      sendSse(ev.seq, ev);
+      lastSentSeq = ev.seq;
+    }
+    buffered.length = 0;
+    draining = false;
 
     const heartbeat = setInterval(() => {
       res.write(`: heartbeat\n\n`);

@@ -1,0 +1,184 @@
+import { resolveAvailableVariables } from '@studio/variable-engine';
+import type { RefBinding, WorkflowDSL, WorkflowNode } from '@studio/workflow-dsl';
+
+export function syncInstructionRefs(
+  templateText: string,
+  dsl: WorkflowDSL,
+  nodeId: string,
+): Array<{ token: string; ref: RefBinding }> {
+  const available = resolveAvailableVariables(dsl, nodeId);
+  const byToken = new Map(available.map((v) => [v.token, v]));
+  const matches = templateText.matchAll(/\{\{([a-zA-Z0-9_.-]+)\}\}/g);
+  const refs: Array<{ token: string; ref: RefBinding }> = [];
+  const seen = new Set<string>();
+
+  for (const m of matches) {
+    const token = m[1];
+    if (!token || seen.has(token)) continue;
+    seen.add(token);
+    const found = byToken.get(token);
+    if (found) {
+      refs.push({
+        token,
+        ref: {
+          kind: 'ref',
+          scope: found.scope,
+          sourceId: found.sourceId,
+          path: found.path,
+        },
+      });
+    }
+  }
+  return refs;
+}
+
+export function createBlankWorkflowDsl(workflowId: string, name: string, description = ''): WorkflowDSL {
+  return {
+    schemaVersion: '1.0',
+    workflowId,
+    meta: {
+      name,
+      description,
+      category: '通用协作',
+      tags: [],
+    },
+    inputs: [
+      {
+        key: 'task',
+        type: 'string',
+        required: true,
+        description: '业务任务描述',
+      },
+    ],
+    outputs: [],
+    flowStateSchema: [],
+    nodes: [
+      {
+        id: 'nd_start',
+        type: 'start',
+        label: '任务入口',
+        config: {
+          trigger: 'chat',
+          inputs: [{ key: 'task', type: 'string', required: true, description: '业务任务描述' }],
+        },
+      },
+      {
+        id: 'nd_end',
+        type: 'end',
+        label: '结果交付',
+        config: {
+          outputs: [],
+          deliverArtifacts: [],
+        },
+      },
+    ],
+    edges: [],
+    layout: {
+      nd_start: { x: 80, y: 180 },
+      nd_end: { x: 640, y: 180 },
+    },
+  };
+}
+
+export function createNodeByType(
+  type: 'agent' | 'condition' | 'parallel' | 'loop' | 'human' | 'end',
+  defaultAgentId = 'data-calculation-agent',
+): WorkflowNode {
+  const suffix = Math.random().toString(36).slice(2, 6);
+  const id = `nd_${type}_${suffix}`;
+
+  switch (type) {
+    case 'agent':
+      return {
+        id,
+        type: 'agent',
+        label: '智能体节点',
+        config: {
+          agentRef: { workbenchAgentId: defaultAgentId },
+          instructionTemplate: {
+            kind: 'template',
+            template: '请处理以下任务：\n{{start.task}}',
+            refs: [{ token: 'start.task', ref: { kind: 'ref', scope: 'start', path: ['task'] } }],
+          },
+          inputBindings: {},
+          artifactBindings: [],
+          outputSchema: [{ key: 'summary', type: 'string', required: false }],
+          outputExtraction: 'post_parse',
+          sessionPolicy: {
+            mode: 'reuse_within_run',
+            concurrencyMode: 'queue',
+            isolationBoundary: 'run',
+          },
+          executionPolicy: {
+            timeoutMs: 60_000,
+            retry: { maxAttempts: 1, backoff: 'fixed', initialDelayMs: 500, retryOn: ['timeout'] },
+            onError: 'fail_workflow',
+            sideEffectLevel: 'read_only',
+          },
+        },
+      };
+    case 'condition':
+      return {
+        id,
+        type: 'condition',
+        label: '条件分支',
+        config: {
+          branches: [
+            {
+              id: 'branch_true',
+              label: '条件成立',
+              condition: { kind: 'expr', lang: 'feel', expression: 'true' },
+              priority: 1,
+            },
+          ],
+          defaultBranchId: 'branch_else',
+        },
+      };
+    case 'parallel':
+      return {
+        id,
+        type: 'parallel',
+        label: '并行执行',
+        config: {
+          branches: ['branch_a', 'branch_b'],
+          joinPolicy: 'all',
+          failurePolicy: 'fail_fast',
+          mergeStrategy: 'by_branch_key',
+        },
+      };
+    case 'loop':
+      return {
+        id,
+        type: 'loop',
+        label: '循环控制',
+        config: {
+          mode: 'while',
+          maxIterations: 3,
+          bodyEntryNodeId: 'nd_start',
+        },
+      };
+    case 'human':
+      return {
+        id,
+        type: 'human',
+        label: '人工介入',
+        config: {
+          interactionType: 'approve',
+          formSchema: [
+            { key: 'approved', type: 'boolean', required: true, description: '是否批准' },
+            { key: 'comment', type: 'string', required: false, description: '处理备注' },
+          ],
+          contextBindings: {},
+          timeoutSeconds: 86_400,
+          timeoutAction: 'escalate',
+        },
+      };
+    case 'end':
+      return {
+        id,
+        type: 'end',
+        label: '结束节点',
+        config: { outputs: [], deliverArtifacts: [] },
+      };
+  }
+}

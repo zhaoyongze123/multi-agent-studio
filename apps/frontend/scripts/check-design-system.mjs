@@ -9,23 +9,7 @@ const SRC_DIR = path.join(FRONTEND_ROOT, 'src');
 /**
  * 逐文件、逐规则的临时豁免清单（每条必须说明具体原因与后续升级计划，严禁整目录豁免）。
  */
-const ALLOWLIST = [
-  {
-    file: 'src/App.tsx',
-    rule: 'raw-select',
-    reason: 'PoC 批次切换下拉框，后续统一迁移至 shadcn/ui <Select>',
-  },
-  {
-    file: 'src/App.tsx',
-    rule: 'raw-range',
-    reason: 'Replay 时间轴滑块，后续统一迁移至 Radix/shadcn <Slider>',
-  },
-  {
-    file: 'src/components/graph/WorkflowEdge.tsx',
-    rule: 'hardcoded-color',
-    reason: 'React Flow SVG stroke 动态色值，后续抽离为 CSS 变量',
-  },
-];
+const ALLOWLIST = [];
 
 const RULES = [
   {

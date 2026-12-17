@@ -12,6 +12,10 @@
   --primary: #2563eb;
   --primary-foreground: #ffffff;
   --accent: #eff6ff;
+  --edge-default: #94a3b8;
+  --edge-idle-rework: #cbd5e1;
+  --edge-active: #2563eb;
+  --edge-rework: #f59e0b;
 }
 
 .dark {
@@ -25,6 +29,10 @@
   --primary: #3b82f6;
   --primary-foreground: #ffffff;
   --accent: #172554;
+  --edge-default: #64748b;
+  --edge-idle-rework: #475569;
+  --edge-active: #3b82f6;
+  --edge-rework: #f59e0b;
 }
 
 @keyframes flow-dash {
