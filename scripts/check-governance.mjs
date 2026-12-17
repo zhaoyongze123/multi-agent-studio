@@ -7,7 +7,8 @@ const root = path.resolve(import.meta.dirname, '..');
 const required = [
   'AGENTS.md', 'apps/frontend/AGENTS.md', 'apps/backend/AGENTS.md',
   'packages/AGENTS.md', 'apps/agent-test-service/AGENTS.md', '.github/CODEOWNERS',
-  '.github/PULL_REQUEST_TEMPLATE.md',
+  '.github/PULL_REQUEST_TEMPLATE.md', '.github/workflows/ci.yml',
+  'scripts/check-pr-governance.mjs',
   'docs/design-system/README.md', 'docs/design-system/product-design-contract.md',
   'docs/design-system/interaction-design.md', 'docs/design-system/page-patterns.md',
   'docs/design-system/component-contracts.md', 'docs/design-system/ui-design-spec.md',
@@ -101,6 +102,15 @@ for (const field of ['上游方案', '锁定版本', '旧实现', '独立架构'
   if (!pullRequestTemplate.includes(field)) {
     errors.push('PR template missing reuse evidence field: ' + field);
   }
+}
+
+const ciWorkflow = read('.github/workflows/ci.yml');
+if (!ciWorkflow.includes('node scripts/check-pr-governance.mjs')) {
+  errors.push('CI workflow must run the PR reuse evidence gate.');
+}
+const prGate = read('scripts/check-pr-governance.mjs');
+for (const term of ['GITHUB_EVENT_PATH', '复用审查', '自研例外', '实际验收证据']) {
+  if (!prGate.includes(term)) errors.push('PR reuse evidence gate missing check: ' + term);
 }
 
 if (!errors.length) {
