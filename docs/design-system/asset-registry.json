@@ -60,7 +60,7 @@
       "license": "MIT",
       "strategy": "registry-cli",
       "status": "active",
-      "consumers": ["TaskProgressList", "WorkspacePage"]
+      "consumers": ["TaskProgressList", "AttachmentChips", "MarkdownContent", "WorkspacePage"]
     },
     {
       "id": "shadcn-resizable-panels",
@@ -70,7 +70,7 @@
       "license": "MIT",
       "strategy": "registry-cli",
       "status": "active",
-      "consumers": ["components/ui/resizable.tsx", "StudioPage", "LiveExecutionPage", "ReplayPage"]
+      "consumers": ["components/ui/resizable.tsx", "ConversationWorkspace", "StudioPage", "LiveExecutionPage", "ReplayPage"]
     },
     {
       "id": "shadcn-admin-settings",
@@ -95,7 +95,7 @@
     {
       "id": "assistant-ui-react",
       "upstream": "assistant-ui/assistant-ui",
-      "sourcePath": "@assistant-ui/react@0.15.40 (ThreadPrimitive, ComposerPrimitive, AttachmentPrimitive, ActionBarPrimitive, MessagePrimitive.Parts, AttachmentAdapter, useExternalStoreRuntime)",
+      "sourcePath": "@assistant-ui/react@0.15.40 (ThreadPrimitive, ComposerPrimitive, ThreadPrimitive.If, AttachmentPrimitive, ActionBarPrimitive, MessagePrimitive.Parts, AttachmentAdapter, useExternalStoreRuntime)",
       "revision": "0.15.40",
       "license": "MIT",
       "strategy": "npm-package",
@@ -116,6 +116,16 @@
       "strategy": "npm-package",
       "status": "active",
       "consumers": ["components/workflow/FilePreviewRenderer.tsx"]
+    },
+    {
+      "id": "openai-node-sdk",
+      "upstream": "openai/openai-node",
+      "sourcePath": "openai (OpenAI Chat Completions streaming + AbortSignal)",
+      "revision": "latest-locked",
+      "license": "Apache-2.0",
+      "strategy": "npm-package",
+      "status": "active",
+      "consumers": ["apps/agent-test-service/src/deepseek-agent.ts"]
     },
     {
       "id": "mozilla-pdfjs",

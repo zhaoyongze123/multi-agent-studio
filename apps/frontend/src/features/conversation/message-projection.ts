@@ -68,24 +68,16 @@ export type MessagePart =
 
 const COLLABORATIVE_NODE_TYPES = new Set(['agent', 'supervisor', 'human']);
 
-const METRIC_LABELS: Record<string, string> = {
-  batchId: '批次编号',
-  dataRevision: '数据版本',
-  totalShippedQty: '实际发货',
-  totalBilledQty: '开票数量',
-  totalAmount: '合计金额',
-  discrepancyRate: '差异率',
-  passed: '核验结论',
-  approvalId: '审批单号',
-  status: '业务状态',
-};
-
-function formatMetricValue(key: string, val: unknown): string {
-  if (typeof val === 'boolean') return val ? '通过' : '不通过';
-  if (key === 'discrepancyRate' && typeof val === 'number') {
-    return `${(val * 100).toFixed(2)}%`;
+function formatMetricValue(
+  val: unknown,
+  format?: 'plain' | 'percent' | 'currency' | 'number' | 'boolean',
+): string {
+  if (typeof val === 'boolean') return val ? '是 / 通过' : '否';
+  if (typeof val === 'number') {
+    if (format === 'percent') return `${(val * 100).toFixed(2)}%`;
+    if (format === 'currency') return `¥${val.toLocaleString()}`;
+    return String(val);
   }
-  if (typeof val === 'number') return String(val);
   if (typeof val === 'string') return val;
   return JSON.stringify(val);
 }
@@ -224,6 +216,11 @@ export function projectMessageParts(params: {
   // 4. 最终业务结果摘要（来自真实节点输出，绝不伪造）
   if (snapshot.status === 'completed' && (lastSucceededSummary || lastSucceededOutput)) {
     const metrics: Array<{ key: string; label: string; value: string }> = [];
+    const schemaByKey = new Map(
+      (dsl?.nodes ?? [])
+        .flatMap((n) => (n.type === 'agent' || n.type === 'supervisor' ? n.config.outputSchema ?? [] : []))
+        .map((f) => [f.key, f]),
+    );
     if (lastSucceededOutput) {
       for (const [k, v] of Object.entries(lastSucceededOutput)) {
         if (
@@ -236,10 +233,11 @@ export function projectMessageParts(params: {
         ) {
           continue;
         }
+        const def = schemaByKey.get(k);
         metrics.push({
           key: k,
-          label: METRIC_LABELS[k] ?? k,
-          value: formatMetricValue(k, v),
+          label: def?.description || k,
+          value: formatMetricValue(v),
         });
         if (metrics.length >= 6) break;
       }

@@ -18,6 +18,7 @@ import { ErrorState } from '@/components/composite/ErrorState';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { WorkflowCanvas } from '@/components/graph/WorkflowCanvas';
 import { Button } from '@/components/ui/button';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ArtifactViewer } from '@/components/workflow/ArtifactViewer';
 import { ExecutionInspector } from '@/components/workflow/ExecutionInspector';
 import { FilePreviewRenderer } from '@/components/workflow/FilePreviewRenderer';
@@ -31,7 +32,7 @@ export type WorkspaceTab =
   | { id: 'topology'; kind: 'topology'; title: string; closable: false }
   | { id: 'files'; kind: 'files'; title: string; closable: false }
   | { id: string; kind: 'node'; nodeId: string; runId: string; title: string; closable: true }
-  | { id: string; kind: 'artifact'; artifactId: string; title: string; closable: true }
+  | { id: string; kind: 'artifact'; artifactId: string; runId?: string; title: string; closable: true }
   | {
       id: string;
       kind: 'attachment';
@@ -199,13 +200,37 @@ export function TabbedSideWorkspace({
   }
 
   const activeTab = tabs.find((t) => t.id === activeTabId) ?? tabs[0]!;
+  const tabRunId =
+    activeTab.kind === 'node' || activeTab.kind === 'artifact'
+      ? (activeTab.runId ?? runId)
+      : runId;
+  const isHistoricalTab = Boolean(tabRunId && tabRunId !== runId);
+
+  const tabRunQuery = useQuery({
+    queryKey: ['run-snapshot', tabRunId],
+    queryFn: () => studioApi.getRunSnapshot(tabRunId!),
+    enabled: isHistoricalTab,
+  });
+
+  const tabHumanTasksQuery = useQuery({
+    queryKey: ['human-tasks', tabRunId],
+    queryFn: () => studioApi.listHumanTasks(tabRunId!),
+    enabled: isHistoricalTab,
+  });
+
+  const inspectedSnapshot = isHistoricalTab ? (tabRunQuery.data?.snapshot ?? null) : snapshot;
+  const inspectedDsl = isHistoricalTab ? (tabRunQuery.data?.dsl ?? dsl) : dsl;
+  const inspectedHumanTasks = isHistoricalTab
+    ? (tabHumanTasksQuery.data?.tasks ?? [])
+    : (humanTasksQuery.data?.tasks ?? []);
   const runArtifacts = snapshot?.artifacts ?? [];
+  const inspectedArtifacts = inspectedSnapshot?.artifacts ?? [];
 
   useEffect(() => {
-    if (activeTab.kind === 'node') {
+    if (activeTab.kind === 'node' && !isHistoricalTab) {
       setSelectedNodeId(activeTab.nodeId);
     }
-  }, [activeTab, setSelectedNodeId]);
+  }, [activeTab, isHistoricalTab, setSelectedNodeId]);
 
   return (
     <aside
@@ -214,30 +239,29 @@ export function TabbedSideWorkspace({
     >
       {/* 顶部标签栏与工作区控制 */}
       <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--card)] px-2 py-1.5">
-        <div
-          role="tablist"
-          aria-label="工作区标签页"
-          className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
+        <Tabs
+          value={activeTab.id}
+          onValueChange={onSelectTab}
+          className="min-w-0 flex-1"
         >
-          {tabs.map((tab) => {
-            const active = tab.id === activeTab.id;
-            return (
+          <TabsList
+            aria-label="工作区标签页"
+            className="flex h-auto w-full justify-start gap-1 overflow-x-auto bg-transparent p-0"
+          >
+            {tabs.map((tab) => (
               <div
                 key={tab.id}
                 className={cn(
-                  'group flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-xs transition-colors',
-                  active
+                  'group flex shrink-0 items-center gap-0.5 rounded-md border text-xs transition-colors',
+                  tab.id === activeTab.id
                     ? 'border-[var(--primary)]/40 bg-[var(--accent)] font-medium text-[var(--foreground)]'
                     : 'border-transparent text-[var(--muted-foreground)] hover:bg-[var(--muted)] hover:text-[var(--foreground)]',
                 )}
               >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
+                <TabsTrigger
+                  value={tab.id}
                   data-testid={`workspace-tab-${tab.id}`}
-                  onClick={() => onSelectTab(tab.id)}
-                  className="flex items-center gap-1.5 text-left"
+                  className="flex h-7 items-center gap-1.5 bg-transparent px-2 py-1 text-xs shadow-none data-[state=active]:bg-transparent data-[state=active]:shadow-none"
                 >
                   {tab.kind === 'topology' && <GitBranch className="h-3.5 w-3.5" />}
                   {tab.kind === 'files' && <FolderOpen className="h-3.5 w-3.5" />}
@@ -245,22 +269,22 @@ export function TabbedSideWorkspace({
                   {tab.kind === 'artifact' && <FileText className="h-3.5 w-3.5" />}
                   {tab.kind === 'attachment' && <Paperclip className="h-3.5 w-3.5" />}
                   <span className="max-w-[120px] truncate">{tab.title}</span>
-                </button>
+                </TabsTrigger>
                 {tab.closable && (
                   <button
                     type="button"
                     aria-label={`关闭 ${tab.title}`}
                     data-testid={`close-tab-${tab.id}`}
                     onClick={() => onCloseTab(tab.id)}
-                    className="rounded p-0.5 text-[var(--muted-foreground)] hover:bg-[var(--background)] hover:text-[var(--foreground)]"
+                    className="mr-1 rounded p-0.5 text-[var(--muted-foreground)] hover:bg-[var(--background)] hover:text-[var(--foreground)]"
                   >
                     <X className="h-3 w-3" />
                   </button>
                 )}
               </div>
-            );
-          })}
-        </div>
+            ))}
+          </TabsList>
+        </Tabs>
 
         <div className="flex shrink-0 items-center gap-1">
           {snapshot && <StatusBadge status={snapshot.status} />}
@@ -397,17 +421,19 @@ export function TabbedSideWorkspace({
         )}
 
         {activeTab.kind === 'node' && (
-          !dsl ? (
+          !inspectedDsl || (isHistoricalTab && tabRunQuery.isLoading) ? (
             <div className="p-4 text-xs text-[var(--muted-foreground)]">
               正在加载节点执行详情...
             </div>
           ) : (
             <div className="h-full overflow-y-auto">
               <ExecutionInspector
-                dsl={dsl}
-                runId={runId}
+                dsl={inspectedDsl}
+                runId={tabRunId}
+                nodeId={activeTab.nodeId}
+                snapshot={inspectedSnapshot}
                 viewMode="business"
-                pendingHumanTasks={humanTasksQuery.data?.tasks ?? []}
+                pendingHumanTasks={inspectedHumanTasks}
                 onResolveHumanTask={handleResolveHumanTask}
                 className="flex h-full w-full flex-col bg-[var(--card)]"
               />
@@ -417,9 +443,13 @@ export function TabbedSideWorkspace({
 
         {activeTab.kind === 'artifact' && (
           <div className="flex h-full min-h-0 flex-col overflow-y-auto p-4">
-            <ArtifactViewer
-              artifacts={runArtifacts.filter((a) => a.artifactId === activeTab.artifactId)}
-            />
+            {isHistoricalTab && tabRunQuery.isLoading ? (
+              <div className="text-xs text-[var(--muted-foreground)]">正在加载产物详情...</div>
+            ) : (
+              <ArtifactViewer
+                artifacts={inspectedArtifacts.filter((a) => a.artifactId === activeTab.artifactId)}
+              />
+            )}
           </div>
         )}
 

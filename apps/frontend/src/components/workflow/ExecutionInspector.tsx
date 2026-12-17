@@ -1,7 +1,8 @@
 import { CheckCircle2, Terminal, X } from 'lucide-react';
-import type { HumanTaskDto } from '@studio/contracts';
-import type { WorkflowDSL } from '@studio/workflow-dsl';
+import type { HumanTaskDto, RunSnapshot } from '@studio/contracts';
+import type { VariableDef, WorkflowDSL } from '@studio/workflow-dsl';
 import { useRuntimeStore } from '../../stores/runtime-store.ts';
+import { MarkdownContent } from '../blocks/ai-elements/MarkdownContent.tsx';
 import { EmptyState } from '../composite/EmptyState.tsx';
 import { HumanTaskForm } from '../composite/HumanTaskForm.tsx';
 import { StatusBadge } from '../composite/StatusBadge.tsx';
@@ -12,6 +13,8 @@ import { ArtifactViewer } from './ArtifactViewer.tsx';
 export interface ExecutionInspectorProps {
   dsl: WorkflowDSL;
   runId?: string | null;
+  nodeId?: string | null;
+  snapshot?: RunSnapshot | null;
   viewMode?: 'business' | 'developer';
   pendingHumanTasks: HumanTaskDto[];
   onResolveHumanTask?: (taskId: string, response: Record<string, unknown>) => Promise<void>;
@@ -21,26 +24,14 @@ export interface ExecutionInspectorProps {
 const NODE_TYPE_LABELS: Record<string, string> = {
   agent: '智能体节点',
   supervisor: '协调智能体',
-  human_task: '人工核验',
+  human: '人工核验',
   condition: '条件分支',
   parallel: '并行执行',
   merge: '结果汇聚',
+  loop: '循环控制',
+  subflow: '子流程',
   start: '流程起点',
   end: '流程终点',
-};
-
-const METRIC_LABELS: Record<string, string> = {
-  passed: '核验结论',
-  approved: '审批结论',
-  status: '执行状态',
-  actualQty: '实发数量',
-  invoicedQty: '开票数量',
-  diffQty: '差异数量',
-  diffRate: '差异率',
-  totalAmount: '合计金额',
-  orderCount: '订单数',
-  round: '执行轮次',
-  approvalId: '审批单号',
 };
 
 function extractBusinessSummary(output: Record<string, unknown> | undefined): string | null {
@@ -56,8 +47,13 @@ function extractBusinessSummary(output: Record<string, unknown> | undefined): st
 
 function extractBusinessMetrics(
   output: Record<string, unknown> | undefined,
+  outputSchema?: VariableDef[],
 ): Array<{ key: string; label: string; value: string }> {
   if (!output) return [];
+  const schemaLabelMap = new Map<string, VariableDef>();
+  for (const def of outputSchema ?? []) {
+    schemaLabelMap.set(def.key, def);
+  }
   const ignoredKeys = new Set([
     'summary',
     'message',
@@ -66,6 +62,10 @@ function extractBusinessMetrics(
     'reason',
     'text',
     'raw',
+    'content',
+    'model',
+    'finishReason',
+    'llmModel',
     'sessionCode',
     'nodeId',
     'runId',
@@ -74,10 +74,13 @@ function extractBusinessMetrics(
   for (const [key, val] of Object.entries(output)) {
     if (ignoredKeys.has(key) || val === null || val === undefined) continue;
     if (typeof val === 'object') continue;
-    const formatted = typeof val === 'boolean' ? (val ? '通过' : '未通过') : String(val);
+    const def = schemaLabelMap.get(key);
+    const label = def?.description || key;
+    const formatted =
+      typeof val === 'boolean' ? (val ? '是 / 通过' : '否') : String(val);
     items.push({
       key,
-      label: METRIC_LABELS[key] ?? key,
+      label,
       value: formatted,
     });
   }
@@ -90,20 +93,23 @@ function extractBusinessMetrics(
 export function ExecutionInspector({
   dsl,
   runId,
+  nodeId,
+  snapshot: snapshotProp,
   viewMode = 'developer',
   pendingHumanTasks,
   onResolveHumanTask,
   className,
 }: ExecutionInspectorProps) {
-  const selectedNodeId = useRuntimeStore((s) => s.selectedNodeId);
+  const storeSelectedNodeId = useRuntimeStore((s) => s.selectedNodeId);
   const setSelectedNodeId = useRuntimeStore((s) => s.setSelectedNodeId);
-  const snapshotRunId = useRuntimeStore((s) => s.snapshot?.runId);
-  const nodeRuntime = useRuntimeStore((s) =>
-    s.selectedNodeId ? s.snapshot?.nodes[s.selectedNodeId] : undefined,
-  );
+  const storeSnapshot = useRuntimeStore((s) => s.snapshot);
+  const effectiveNodeId = nodeId ?? storeSelectedNodeId;
+  const effectiveSnapshot = snapshotProp !== undefined ? snapshotProp : storeSnapshot;
+  const snapshotRunId = effectiveSnapshot?.runId;
+  const nodeRuntime = effectiveNodeId ? effectiveSnapshot?.nodes[effectiveNodeId] : undefined;
 
-  if (!selectedNodeId) return null;
-  const node = dsl.nodes.find((n) => n.id === selectedNodeId);
+  if (!effectiveNodeId) return null;
+  const node = dsl.nodes.find((n) => n.id === effectiveNodeId);
   if (!node) return null;
 
   const effectiveRunId = runId ?? snapshotRunId;
@@ -175,7 +181,11 @@ export function ExecutionInspector({
               attempts.map((att) => {
                 if (viewMode === 'business') {
                   const summary = extractBusinessSummary(att.output);
-                  const metrics = extractBusinessMetrics(att.output);
+                  const nodeOutputSchema =
+                    node.type === 'agent' || node.type === 'supervisor'
+                      ? node.config.outputSchema
+                      : undefined;
+                  const metrics = extractBusinessMetrics(att.output, nodeOutputSchema);
                   return (
                     <div
                       key={att.attempt}
@@ -191,16 +201,18 @@ export function ExecutionInspector({
                       </div>
 
                       {summary && (
-                        <p className="text-xs leading-relaxed text-[var(--foreground)]">
-                          {summary}
-                        </p>
+                        <div className="text-xs leading-relaxed text-[var(--foreground)]">
+                          <MarkdownContent content={summary} />
+                        </div>
                       )}
 
                       {!summary && att.status === 'running' && att.streamingText && (
-                        <p className="text-xs leading-relaxed text-[var(--muted-foreground)]">
-                          {att.streamingText.trim().split('\n').filter(Boolean).slice(-1)[0] ??
-                            '正在处理中...'}
-                        </p>
+                        <div className="text-xs leading-relaxed text-[var(--muted-foreground)]">
+                          <MarkdownContent
+                            content={att.streamingText.trim()}
+                            isAnimating
+                          />
+                        </div>
                       )}
 
                       {metrics.length > 0 && (

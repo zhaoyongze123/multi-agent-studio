@@ -40,11 +40,11 @@
     },
     {
       "id": "ai-presentation",
-      "owner": "shadcn/ui AI Elements",
-      "packages": ["shadcn registry source"],
-      "assetIds": ["shadcn-ai-elements"],
-      "responsibility": "AI 场景的视觉组件和交互模式；不拥有第二套消息运行时。",
-      "allowedCustomCode": ["Agent 领域卡片", "业务专属的 Task/Trace 组合"],
+      "owner": "assistant-ui + 领域活动投影",
+      "packages": ["@assistant-ui/react", "shadcn registry source"],
+      "assetIds": ["assistant-ui-react", "shadcn-ai-elements"],
+      "responsibility": "AI 场景的视觉组件与多智能体活动/结果呈现；不拥有第二套消息运行时。",
+      "allowedCustomCode": ["RunActivityTimeline / BusinessResultCard 领域呈现", "AttachmentItem / AttachmentChips 统一附件条目"],
       "forbiddenCustomCode": ["第二套 Chat runtime", "仅改名包装但不复用上游实现"]
     },
     {
@@ -112,6 +112,15 @@
       "responsibility": "按文件类型调用成熟渲染/解析库，统一预览入口。",
       "allowedCustomCode": ["MIME/文件类型路由", "预览容器", "业务权限和错误状态"],
       "forbiddenCustomCode": ["自研 PDF/Excel/Markdown 解析器", "将二进制文件强行转成纯文本处理"]
+    },
+    {
+      "id": "model-sdk",
+      "owner": "OpenAI Official Node SDK",
+      "packages": ["openai"],
+      "assetIds": ["openai-node-sdk"],
+      "responsibility": "OpenAI 兼容模型的流式 Chat Completions 调用、SSE 解析、超时与 AbortSignal 取消。",
+      "allowedCustomCode": ["SSRF 与 Provider 凭证绑定校验 (url-security.ts)", "A2A AgentExecutor 领域适配"],
+      "forbiddenCustomCode": ["手写 fetch + ReadableStream SSE 解析", "将服务端全局 API Key 发送至任意自定义 baseUrl"]
     },
     {
       "id": "domain-adapters",

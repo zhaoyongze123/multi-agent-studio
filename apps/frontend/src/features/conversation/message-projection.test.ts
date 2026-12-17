@@ -171,7 +171,7 @@ describe('projectMessageParts', () => {
 
     const result = parts.find((p) => p.kind === 'result');
     expect(result?.headline).toBe('复核通过');
-    expect(result?.metrics.some((m) => m.label === '差异率' && m.value === '0.00%')).toBe(true);
+    expect(result?.metrics.some((m) => m.key === 'discrepancyRate' && m.value === '0')).toBe(true);
     expect(parts.some((p) => p.kind === 'human_task')).toBe(true);
     const artifacts = parts.filter((p) => p.kind === 'artifact');
     expect(artifacts[0]?.isFinal).toBe(false);
