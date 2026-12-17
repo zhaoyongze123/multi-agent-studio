@@ -1,15 +1,82 @@
 # Pattern-first 设计资产复用规范
 
-> 本规范用于防止前端持续手写低质量自研页面与重复 UI 交互。所有前端改动必须先遵循本规范的选型优先级。
+> 本规范是前端技术复用的权威规则。默认不自研通用能力；先复用项目已有实现和已安装框架，再做必要的领域适配。规则适用于人工开发与 Coding Agent。
 
-## 1. 复用优先级（Pattern-first 五级复用）
-1. **完整产品模板（Product Template）**：管理端参考 `satnaing/shadcn-admin`，用户端参考 ChatGPT / Codex / Vercel Chatbot（App Shell + Tabbed Side Workspace）。
-2. **完整交互模式（Interaction Pattern）**：优先采用 `shadcn/ui` 官方 AI Elements（Chat、MessageScroller、PromptInput、AttachmentChips、SubagentTrace、MarkdownContent）与 `ResizablePanelGroup` 分栏工作区。
-3. **功能组合（L3 Blocks / Composite）**：优先复用现有 `DataTable`、`FormDialog`、`FormDrawer`、`ConfirmDialog`、`StatusBadge`、`HumanTaskForm`、`VariablePicker`、`ExecutionInspector`、`ArtifactViewer`。
-4. **基础组件（UI Primitives）**：统一使用 `apps/frontend/components.json` 管理的 `shadcn/ui` + Radix UI + Lucide。禁止在页面中重新实现表格、选择器、抽屉、弹窗或可调整面板。
-5. **领域必要自研**：仅当成熟方案无法满足多 Agent 领域需求（如 React Flow 业务画布、Workbench Session/DSL 映射、FEEL 条件编辑器）时允许自研，且必须在 PR 中说明原因。
+## 1. 复用优先级
 
-## 2. 禁止事项
-- **禁止看截图重画**：不得根据参考截图从零编写同类布局、表格工具栏、侧栏或聊天折叠面板。
-- **禁止引入重叠框架**：不引入 Ant Design、Semi Design、FlowGram 或与 React Router / TanStack Query / Zustand 冲突的基础设施。
-- **来源可追溯**：所有迁移的外部源码与 Blocks 必须在 [asset-registry.json](asset-registry.json) 中登记上游仓库、路径、版本/提交及许可证。
+每项新能力必须按顺序检查，不得跳级：
+
+1. **项目已有实现**：现有 feature、组件、hooks、store、API adapter、packages 和已解决的问题。
+2. **已安装框架原生能力**：检查当前 lockfile 对应版本的官方 API、类型声明、primitives、adapters 和示例。
+3. **已登记开源资产**：检查 [能力归属表](capability-ownership.json) 与 [资产登记表](asset-registry.json)，复用已引入的上游组件、模板、Blocks 和交互模式。
+4. **兼容的成熟开源方案**：只有前三项无法满足时才评估新依赖；新增基础设施、运行时或重叠框架必须提交 ADR，评估许可证、维护活跃度、兼容性、bundle、升级和退出成本。
+5. **领域必要自研**：只实现产品独有的业务语义和薄适配层，不重写通用能力。
+
+## 2. 能力唯一归属
+
+能力 owner 和允许的自定义范围以 [capability-ownership.json](capability-ownership.json) 为准。关键职责如下：
+
+| 能力 | 唯一 owner | 不应再出现的重复实现 |
+|---|---|---|
+| 服务端数据缓存 | TanStack Query | 第二套请求缓存、重复服务端状态 Store |
+| 跨组件客户端状态 | Zustand | 多个互不一致的全局 Store |
+| Chat / Thread / Composer / Message 交互 | assistant-ui | 自研通用聊天容器、输入框、消息生命周期和滚动体系 |
+| AI 视觉组件 | shadcn/ui AI Elements | 把 AI Elements 包装成另一套 Chat Runtime |
+| Markdown | Streamdown | 自研 Markdown parser 或正则渲染器 |
+| 图编辑 | React Flow | 自研通用节点画布、拖拽和连线交互 |
+| 图布局与路由 | ELK | 固定坐标布局、通用避障和返工绕线路由算法 |
+| 基础 UI | shadcn/ui + Radix UI | 页面内重写通用表格、弹窗、抽屉、Tabs、Popover |
+| 表格 / 表单 | TanStack Table / RHF + Zod | 自研通用表格状态和表单状态引擎 |
+
+“唯一 owner”指通用能力只有一个权威实现，不妨碍业务组件组合多个库。多个库协作时必须边界清楚，不能分别维护同一份状态或重复实现同一交互。
+
+## 3. 复用、适配、自研的定义
+
+- **复用**：直接使用当前版本的上游 API、官方 primitives、官方 registry/blocks，或按许可证和登记要求引入上游源码。
+- **适配**：将现有后端 DTO、ExecutionEvent、Workflow DSL、权限和业务语义转换为上游组件需要的数据。适配层应保持薄、可测试，不得复制上游内部实现。
+- **领域自研**：实现多 Agent 协作、工作流业务语义、企业权限和产品专属呈现等上游通用框架不提供的能力。
+- **重复造轮子**：在没有证据证明上游能力不可用时，重新实现已有通用功能；安装依赖但不使用其核心能力也属于形式化复用。
+
+## 4. 开发前复用审查（PR 必须提供证据）
+
+开始编码前，先完成以下检查，并在 PR 模板中填写：
+
+1. 目标能力是什么，用户真正需要的结果是什么？
+2. 仓库内有哪些相同或相近实现？源码路径是什么？
+3. 已安装依赖当前锁定版本提供什么 API？核对了哪些官方文档、类型声明或示例？
+4. 能否直接复用？如果需要适配，适配代码具体负责什么？
+5. 如果新增自研实现，为什么不能复用？提供可复现的限制、测试或上游证据。
+6. 新实现会替换哪些旧实现？旧实现是否删除或收敛？如果暂时不能删除，原因和退出条件是什么？
+7. 是否需要新增依赖或修改 ADR、资产登记表和能力归属表？
+
+没有完成复用审查，不得进入实现。不能只写“已检查”或“优先复用”，必须提供文件路径、API 名称、版本或链接等具体证据。
+
+## 5. 自研例外
+
+仅在以下情况允许自研通用能力：
+- 当前成熟方案在锁定版本中确实不支持必要需求，且升级、配置和 adapter 均不能解决；
+- 有可复现的安全、可访问性、可靠性或性能问题；
+- 需求本身是产品独有领域语义，而非通用 UI/基础设施。
+
+例外必须在 PR 中写明：限制是什么、证据是什么、尝试过哪些复用方案、为什么 adapter 不够、影响范围、维护责任、测试方式及未来退出条件。不得以实现更快、截图相似、代码更少或“方便 AI 修改”为理由。
+
+## 6. 复用后的淘汰要求
+
+- 引入上游方案必须用于真实产品路径，不得只增加 package 或登记资产。
+- 被替代的自研通用实现必须删除，或明确收敛为领域 adapter；不得新旧并行、职责重叠。
+- 禁止复制上游源码后丢失来源、版本、许可证和升级方式。
+- 不得仅通过重命名、增加 wrapper 或移动目录声称完成复用。
+- 新依赖必须更新 lockfile、资产登记表和 ADR（适用时），并说明版本与维护边界。
+
+## 7. 验收标准
+
+PR 审查至少核对：
+
+- 实际 diff 是否调用了选定的上游能力，而不只是新增依赖或改名；
+- 是否出现第二套请求缓存、聊天生命周期、表单状态、图布局或通用 UI 交互；
+- 领域 adapter 是否薄且有测试，业务语义是否与通用 UI 分离；
+- 被替代实现是否已删除或收敛；
+- UI 是否覆盖 Loading、Empty、Error、权限拒绝、键盘操作和窄屏等适用状态；
+- 真实浏览器行为和视觉证据是否符合页面契约。
+
+静态治理脚本只能验证治理资料、能力归属数据和 PR 模板结构，不能证明每一段代码都正确复用了上游能力。实际代码复用质量必须由独立 Code Review 和真实验收确认。
