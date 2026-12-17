@@ -16,3 +16,6 @@
 [动效规范](motion-system.md) 横切六层；[复杂领域专项](domain-patterns/README.md) 纵向细化六层，不新增层级。[验收矩阵](acceptance-matrix.md) 定义证据，而非完成度台账。Issue 记录目标及验收条件，PR 记录实现与证据。
 
 参考 OA 的治理结构；不移植 OA 业务、FlowGram 或 SQLite 约束。当前基线前端仍为 PoC：缺少正式路由、完整 shadcn 基础组件及复合组件体系。现有 lint:design 仅覆盖有限静态模式，不能替代真实浏览器与设计审查。
+
+## 页面级 UX 契约
+[Dashboard / 概览首页](page-specs/dashboard.md) 细化 L5–L6 的逐元素设计、数据和验收，不新增治理层。

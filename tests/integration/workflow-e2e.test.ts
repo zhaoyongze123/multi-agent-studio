@@ -1,7 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   createInitialSnapshot,
+  DashboardSnapshotSchema,
   reduceExecutionEvents,
   type ExecutionEvent,
   type HumanTaskDto,
@@ -9,6 +11,7 @@ import {
 } from '../../packages/contracts/dist/index.js';
 import { createTestAgentApp } from '../../apps/agent-test-service/dist/main.js';
 import { startBackend, type BackendHandle } from '../../apps/backend/dist/main.js';
+import { createDbPool } from '../../apps/backend/dist/db/client.js';
 
 const TEST_AGENT_PORT = 4199;
 const BACKEND_PORT = 3199;
@@ -233,4 +236,67 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
     );
     expect(completedSnap.snapshot.nodes.nd_end?.status).toBe('succeeded');
   });
+
+  it('serves a consistent Dashboard read model beyond the 50-row list limit', async () => {
+    const pool = createDbPool(DB_URL);
+    const fixtureId = `dashboard_test_${randomUUID()}`;
+    const versionId = `${fixtureId}_version`;
+    const waitingRun = `${fixtureId}_waiting`;
+    const failedRun = `${fixtureId}_failed`;
+    const oldFailedRun = `${fixtureId}_old_failed`;
+
+    async function dashboard() {
+      const res = await fetch(`${baseUrl}/api/dashboard`);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('cache-control')).toContain('no-store');
+      return DashboardSnapshotSchema.parse(await res.json());
+    }
+
+    try {
+      const before = await dashboard();
+      const publishedDsl = JSON.stringify({ meta: { name: '已发布业务名称', description: '已发布业务描述' } });
+      const draftDsl = JSON.stringify({ meta: { name: '尚未发布的草稿名称' } });
+      await pool.query(
+        'INSERT INTO workflows (id, name, status, draft_dsl, published_version_id) VALUES ($1, $2, $3, $4::jsonb, $5)',
+        [fixtureId, '尚未发布的草稿名称', 'published', draftDsl, versionId],
+      );
+      await pool.query(
+        'INSERT INTO workflow_versions (id, workflow_id, version_number, dsl_json) VALUES ($1, $2, $3, $4::jsonb)',
+        [versionId, fixtureId, 3, publishedDsl],
+      );
+      await pool.query(
+        'INSERT INTO workflow_runs (id, workflow_id, workflow_version_id, status, input_json, started_at) VALUES ($1, $4, $5, $6, $7::jsonb, now()), ($2, $4, $5, $8, $7::jsonb, now()), ($3, $4, $5, $8, $7::jsonb, now() - interval \'2 days\')',
+        [waitingRun, failedRun, oldFailedRun, fixtureId, versionId, 'waiting_human', '{"secret":"not-for-dashboard"}', 'failed'],
+      );
+      await pool.query(
+        `INSERT INTO human_tasks (id, run_id, node_id, node_label, attempt, resume_topic, status, prompt, form_schema, context_json, created_at)
+         SELECT $1 || ':' || n::text, $2, 'fixture-node', '待核验', 1, 'fixture', 'pending', 'not-for-dashboard', '[]'::jsonb, '{}'::jsonb,
+         timestamp '2000-01-01' + n * interval '1 second' FROM generate_series(1, 55) AS n`,
+        [fixtureId, waitingRun],
+      );
+
+      const result = await dashboard();
+      expect(result.counts.pendingTasks).toBe(before.counts.pendingTasks + 55);
+      expect(result.counts.activeRuns).toBe(before.counts.activeRuns + 1);
+      expect(result.counts.failedStartedLast24h).toBe(before.counts.failedStartedLast24h + 1);
+      expect(result.counts.publishedWorkflows).toBe(before.counts.publishedWorkflows + 1);
+      expect(result.pendingTasks).toHaveLength(5);
+      expect(result.pendingTasks.map((task) => task.taskId)).toEqual(
+        Array.from({ length: 5 }, (_, i) => `${fixtureId}:${i + 1}`),
+      );
+      expect(result.publishedWorkflows.find((wf) => wf.workflowId === fixtureId)).toMatchObject({
+        name: '已发布业务名称', versionNumber: 3,
+      });
+      expect(result.recentRuns.find((run) => run.runId === waitingRun)).toMatchObject({
+        workflowName: '已发布业务名称', versionNumber: 3, status: 'waiting_human',
+      });
+      expect(JSON.stringify(result)).not.toContain('尚未发布的草稿名称');
+      expect(JSON.stringify(result)).not.toContain('not-for-dashboard');
+    } finally {
+      await pool.query('DELETE FROM workflow_runs WHERE workflow_id = $1', [fixtureId]);
+      await pool.query('DELETE FROM workflows WHERE id = $1', [fixtureId]);
+      await pool.end();
+    }
+  });
+
 });
