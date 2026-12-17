@@ -27,7 +27,8 @@
     "env:health": "node scripts/demo-env.mjs health",
     "env:logs": "node scripts/demo-env.mjs logs",
     "test:e2e": "playwright test",
-    "lint:governance": "node scripts/check-governance.mjs"
+    "lint:governance": "node scripts/check-governance.mjs",
+    "build:storybook": "pnpm --filter @studio/frontend build-storybook"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

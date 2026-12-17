@@ -2,20 +2,17 @@ import React from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import {
   Bot,
-  CheckCircle2,
-  Clock,
   GitBranch,
   GitFork,
-  Loader2,
   Play,
   Repeat,
   Square,
   UserCheck,
-  XCircle,
 } from 'lucide-react';
 import type { WorkflowNode } from '@studio/workflow-dsl';
 import type { NodeExecutionStatus } from '@studio/contracts';
 import { useRuntimeStore } from '../../stores/runtime-store.ts';
+import { StatusBadge } from '../composite/StatusBadge.tsx';
 
 export type StudioFlowNodeData = {
   dslNode: WorkflowNode;
@@ -61,43 +58,6 @@ function renderTypeIcon(type: WorkflowNode['type']) {
   }
 }
 
-function renderStatusBadge(status: NodeExecutionStatus) {
-  switch (status) {
-    case 'running':
-      return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-medium text-blue-700 dark:bg-blue-900/50 dark:text-blue-300">
-          <Loader2 className="h-2.5 w-2.5 animate-spin" /> 执行中
-        </span>
-      );
-    case 'succeeded':
-      return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">
-          <CheckCircle2 className="h-2.5 w-2.5" /> 完成
-        </span>
-      );
-    case 'waiting_human':
-      return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-medium text-orange-700 dark:bg-orange-900/50 dark:text-orange-300">
-          <Clock className="h-2.5 w-2.5" /> 待人工
-        </span>
-      );
-    case 'failed':
-      return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-medium text-rose-700 dark:bg-rose-900/50 dark:text-rose-300">
-          <XCircle className="h-2.5 w-2.5" /> 失败
-        </span>
-      );
-    case 'queued':
-      return (
-        <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-medium text-sky-700">
-          排队
-        </span>
-      );
-    default:
-      return null;
-  }
-}
-
 export const WorkflowNodeCard = React.memo(function WorkflowNodeCard({
   id,
   data,
@@ -110,6 +70,16 @@ export const WorkflowNodeCard = React.memo(function WorkflowNodeCard({
   const status: NodeExecutionStatus = mode === 'design' ? 'pending' : (runtime?.status ?? 'pending');
   const latestAttempt = runtime?.attempts[runtime.attempts.length - 1];
   const attemptCount = runtime?.attempts.length ?? 0;
+
+  const sourcePorts =
+    dslNode.type === 'condition'
+      ? [
+          ...dslNode.config.branches.map((b) => ({ id: b.id, label: b.label })),
+          { id: dslNode.config.defaultBranchId, label: '兜底' },
+        ]
+      : dslNode.type === 'parallel'
+        ? dslNode.config.branches.map((b) => ({ id: b, label: b }))
+        : null;
 
   return (
     <div
@@ -133,7 +103,7 @@ export const WorkflowNodeCard = React.memo(function WorkflowNodeCard({
           {renderTypeIcon(dslNode.type)}
           <span>{dslNode.type}</span>
         </div>
-        {mode !== 'design' && renderStatusBadge(status)}
+        {mode !== 'design' && status !== 'pending' && <StatusBadge status={status} />}
       </div>
 
       <div className="mt-1 truncate text-sm font-semibold text-[var(--card-foreground)]">
@@ -142,7 +112,27 @@ export const WorkflowNodeCard = React.memo(function WorkflowNodeCard({
 
       {dslNode.type === 'agent' && (
         <div className="mt-1 truncate text-xs text-[var(--muted-foreground)]">
-          {dslNode.config.agentRef.workbenchAgentId}
+          {dslNode.config.agentRef.workbenchAgentId || '未绑定 Agent'}
+        </div>
+      )}
+
+      {sourcePorts && (
+        <div className="mt-2 space-y-1 border-t border-[var(--border)] pt-1.5">
+          {sourcePorts.map((port) => (
+            <div
+              key={port.id}
+              className="relative flex items-center justify-end pr-2 text-[10px] text-[var(--muted-foreground)]"
+            >
+              <span className="truncate">{port.label}</span>
+              <Handle
+                id={port.id}
+                type="source"
+                position={Position.Right}
+                style={{ right: -19 }}
+                className="!h-2.5 !w-2.5 !border-2 !border-[var(--card)] !bg-[var(--primary)]"
+              />
+            </div>
+          ))}
         </div>
       )}
 
@@ -155,7 +145,7 @@ export const WorkflowNodeCard = React.memo(function WorkflowNodeCard({
         </div>
       )}
 
-      {dslNode.type !== 'end' && (
+      {dslNode.type !== 'end' && !sourcePorts && (
         <Handle
           type="source"
           position={Position.Right}

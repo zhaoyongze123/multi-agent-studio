@@ -1,32 +1,120 @@
-import { Badge } from '../components/ui/badge.tsx';
+import { useQuery } from '@tanstack/react-query';
+import { RefreshCw } from 'lucide-react';
+import { ErrorState } from '../components/composite/ErrorState.tsx';
+import { StatusBadge } from '../components/composite/StatusBadge.tsx';
+import { ContentLayout } from '../components/layout/ContentLayout.tsx';
+import { Button } from '../components/ui/button.tsx';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card.tsx';
+import { Skeleton } from '../components/ui/skeleton.tsx';
+import { studioApi } from '../lib/api.ts';
 
 export function SettingsPage() {
-  return (
-    <div className="flex-1 overflow-auto p-6">
-      <div className="mx-auto max-w-4xl space-y-4">
-        <h1 className="text-lg font-semibold">系统设置与平台集成</h1>
+  const statusQuery = useQuery({
+    queryKey: ['system-status'],
+    queryFn: studioApi.getSystemStatus,
+    refetchInterval: 10_000,
+  });
 
-        <Card>
-          <CardHeader>
-            <CardTitle>运行底座状态</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2 text-xs">
-            <div className="flex items-center justify-between">
-              <span>编排执行引擎</span>
-              <Badge variant="info">DBOS Transact + PostgreSQL</Badge>
+  const status = statusQuery.data;
+
+  return (
+    <ContentLayout
+      title="系统设置与平台集成"
+      maxWidth="4xl"
+      actions={
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void statusQuery.refetch()}
+          disabled={statusQuery.isFetching}
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${statusQuery.isFetching ? 'animate-spin' : ''}`} />
+          刷新检测
+        </Button>
+      }
+    >
+      {statusQuery.isError && (
+        <ErrorState error={statusQuery.error} onRetry={() => void statusQuery.refetch()} />
+      )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center justify-between">
+            <span>运行底座实时连通性</span>
+            {status?.checkedAt && (
+              <span className="text-[11px] font-normal text-[var(--muted-foreground)]">
+                最近检测: {new Date(status.checkedAt).toLocaleTimeString()}
+              </span>
+            )}
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3 text-xs">
+          {statusQuery.isLoading || !status ? (
+            <div className="space-y-2">
+              <Skeleton className="h-8 w-full" />
+              <Skeleton className="h-8 w-full" />
+              <Skeleton className="h-8 w-full" />
+              <Skeleton className="h-8 w-full" />
             </div>
-            <div className="flex items-center justify-between">
-              <span>A2A 测试服务适配器</span>
-              <Badge variant="success">已连接</Badge>
-            </div>
-            <div className="flex items-center justify-between">
-              <span>Workbench 正式 Agent 适配器</span>
-              <Badge variant="warning">待平台开放指定 Agent 与后台委托接口</Badge>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    </div>
+          ) : (
+            <>
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <div className="font-medium">PostgreSQL 数据库</div>
+                  <div className="text-[11px] text-[var(--muted-foreground)]">
+                    {status.database.detail}
+                  </div>
+                </div>
+                <StatusBadge
+                  data-testid="status-database"
+                  status={status.database.status}
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <div className="font-medium">编排执行引擎 ({status.workflowEngine.name})</div>
+                  <div className="text-[11px] text-[var(--muted-foreground)]">
+                    {status.workflowEngine.detail}
+                  </div>
+                </div>
+                <StatusBadge
+                  data-testid="status-engine"
+                  status={status.workflowEngine.status}
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <div className="font-medium">A2A Agent 协议适配器</div>
+                  <div className="text-[11px] text-[var(--muted-foreground)]">
+                    {status.a2aAdapter.detail}
+                  </div>
+                </div>
+                <StatusBadge
+                  data-testid="status-a2a"
+                  status={status.a2aAdapter.status}
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <div className="font-medium">Workbench 正式 Agent 适配器</div>
+                  <div className="text-[11px] text-[var(--muted-foreground)]">
+                    {status.workbenchAdapter.detail}
+                  </div>
+                </div>
+                <StatusBadge
+                  data-testid="status-workbench"
+                  status={status.workbenchAdapter.status}
+                  label="待平台开放"
+                />
+              </div>
+            </>
+          )}
+        </CardContent>
+      </Card>
+    </ContentLayout>
   );
 }

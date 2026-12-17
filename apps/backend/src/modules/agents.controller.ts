@@ -19,6 +19,52 @@ export class AgentsController {
     return { ok: true, service: 'multi-agent-studio-backend', db: 'connected' };
   }
 
+  @Get('system/status')
+  async systemStatus() {
+    let dbStatus: 'connected' | 'disconnected' = 'connected';
+    let dbDetail = 'PostgreSQL 连接正常';
+    try {
+      await this.pool.query('SELECT 1');
+    } catch (err) {
+      dbStatus = 'disconnected';
+      dbDetail = err instanceof Error ? err.message : '数据库连接失败';
+    }
+
+    let a2aStatus: 'connected' | 'degraded' | 'disconnected' = 'connected';
+    let a2aDetail: string;
+    let a2aAgentCount = 0;
+    try {
+      const agents = await this.a2aAdapter.listAgents();
+      a2aAgentCount = agents.length;
+      a2aDetail = `已发现 ${agents.length} 个可用 Agent`;
+    } catch (err) {
+      a2aStatus = 'disconnected';
+      a2aDetail = err instanceof Error ? err.message : 'A2A 服务不可达';
+    }
+
+    return {
+      checkedAt: new Date().toISOString(),
+      database: {
+        status: dbStatus,
+        detail: dbDetail,
+      },
+      workflowEngine: {
+        status: dbStatus === 'connected' ? 'connected' : 'degraded',
+        name: 'DBOS Transact + PostgreSQL',
+        detail: dbStatus === 'connected' ? '持久化检查点与队列已就绪' : '依赖数据库未就绪',
+      },
+      a2aAdapter: {
+        status: a2aStatus,
+        agentCount: a2aAgentCount,
+        detail: a2aDetail,
+      },
+      workbenchAdapter: {
+        status: 'pending' as const,
+        detail: '等待平台开放指定 Agent 调用与后台委托接口',
+      },
+    };
+  }
+
   @Get('agents')
   async listAgents() {
     try {

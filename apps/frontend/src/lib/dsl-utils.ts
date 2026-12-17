@@ -82,7 +82,7 @@ export function createBlankWorkflowDsl(workflowId: string, name: string, descrip
 
 export function createNodeByType(
   type: 'agent' | 'condition' | 'parallel' | 'loop' | 'human' | 'end',
-  defaultAgentId = 'data-calculation-agent',
+  defaultAgentId = '',
 ): WorkflowNode {
   const suffix = Math.random().toString(36).slice(2, 6);
   const id = `nd_${type}_${suffix}`;

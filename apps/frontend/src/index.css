@@ -12,10 +12,32 @@
   --primary: #2563eb;
   --primary-foreground: #ffffff;
   --accent: #eff6ff;
+  --accent-foreground: #1e3a8a;
+  --ring: #2563eb;
+
+  /* Semantic Status Tokens */
+  --destructive: #e11d48;
+  --destructive-foreground: #ffffff;
+  --success: #059669;
+  --success-foreground: #ffffff;
+  --warning: #d97706;
+  --warning-foreground: #ffffff;
+  --info: #0284c7;
+  --info-foreground: #ffffff;
+  --running: #2563eb;
+  --running-foreground: #ffffff;
+
+  /* Graph Edge Tokens */
   --edge-default: #94a3b8;
   --edge-idle-rework: #cbd5e1;
   --edge-active: #2563eb;
   --edge-rework: #f59e0b;
+
+  /* Motion Tokens */
+  --motion-fast: 120ms;
+  --motion-normal: 200ms;
+  --motion-slow: 280ms;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .dark {
@@ -29,6 +51,22 @@
   --primary: #3b82f6;
   --primary-foreground: #ffffff;
   --accent: #172554;
+  --accent-foreground: #dbeafe;
+  --ring: #3b82f6;
+
+  /* Semantic Status Tokens (Dark) */
+  --destructive: #f43f5e;
+  --destructive-foreground: #ffffff;
+  --success: #10b981;
+  --success-foreground: #052e16;
+  --warning: #f59e0b;
+  --warning-foreground: #451a03;
+  --info: #38bdf8;
+  --info-foreground: #082f49;
+  --running: #3b82f6;
+  --running-foreground: #ffffff;
+
+  /* Graph Edge Tokens (Dark) */
   --edge-default: #64748b;
   --edge-idle-rework: #475569;
   --edge-active: #3b82f6;
@@ -44,4 +82,16 @@
 .edge-flowing {
   stroke-dasharray: 6 6;
   animation: flow-dash 0.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .edge-flowing {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { Toaster } from 'sonner';
 import { AppShell } from './components/layout/AppShell.tsx';
+import { TooltipProvider } from './components/ui/tooltip.tsx';
 import { AgentsPage } from './pages/AgentsPage.tsx';
 import { DashboardPage } from './pages/DashboardPage.tsx';
 import { ExecutionsPage } from './pages/ExecutionsPage.tsx';
@@ -20,22 +22,25 @@ export function App() {
   }, [dark]);
 
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route element={<AppShell dark={dark} onToggleDark={() => setDark((d) => !d)} />}>
-          <Route path="/" element={<DashboardPage />} />
-          <Route path="/workspace" element={<WorkspacePage />} />
-          <Route path="/workflows" element={<WorkflowsPage />} />
-          <Route path="/studio/:workflowId" element={<StudioPage />} />
-          <Route path="/executions" element={<ExecutionsPage />} />
-          <Route path="/executions/:runId" element={<LiveExecutionPage />} />
-          <Route path="/replay/:runId" element={<ReplayPage />} />
-          <Route path="/inbox" element={<InboxPage />} />
-          <Route path="/agents" element={<AgentsPage />} />
-          <Route path="/settings" element={<SettingsPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Route>
-      </Routes>
-    </BrowserRouter>
+    <TooltipProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route element={<AppShell dark={dark} onToggleDark={() => setDark((d) => !d)} />}>
+            <Route path="/" element={<DashboardPage />} />
+            <Route path="/workspace" element={<WorkspacePage />} />
+            <Route path="/workflows" element={<WorkflowsPage />} />
+            <Route path="/studio/:workflowId" element={<StudioPage />} />
+            <Route path="/executions" element={<ExecutionsPage />} />
+            <Route path="/executions/:runId" element={<LiveExecutionPage />} />
+            <Route path="/replay/:runId" element={<ReplayPage />} />
+            <Route path="/inbox" element={<InboxPage />} />
+            <Route path="/agents" element={<AgentsPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
+        </Routes>
+      </BrowserRouter>
+      <Toaster position="top-right" richColors closeButton />
+    </TooltipProvider>
   );
 }

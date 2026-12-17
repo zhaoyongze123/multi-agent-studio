@@ -8,7 +8,21 @@ export interface WorkflowRecord {
   category: string;
   status: string;
   draftDsl: WorkflowDSL;
+  publishedDsl?: WorkflowDSL | null;
+  publishedVersionNumber?: number | null;
   publishedVersionId: string | null;
+}
+
+export interface SystemStatusResponse {
+  checkedAt: string;
+  database: { status: 'connected' | 'disconnected'; detail: string };
+  workflowEngine: { status: 'connected' | 'degraded'; name: string; detail: string };
+  a2aAdapter: {
+    status: 'connected' | 'degraded' | 'disconnected';
+    agentCount: number;
+    detail: string;
+  };
+  workbenchAdapter: { status: 'pending'; detail: string };
 }
 
 export interface RunRecord {
@@ -88,7 +102,11 @@ export const studioApi = {
     }>(`/api/runs/${runId}/snapshot`),
   getRunEvents: (runId: string, afterSeq = 0) =>
     fetchJson<{ events: ExecutionEvent[] }>(`/api/runs/${runId}/events/history?afterSeq=${afterSeq}`),
-  listHumanTasks: () => fetchJson<{ tasks: HumanTaskDto[] }>('/api/human-tasks'),
+  listHumanTasks: (runId?: string) =>
+    fetchJson<{ tasks: HumanTaskDto[] }>(
+      runId ? `/api/human-tasks?runId=${encodeURIComponent(runId)}` : '/api/human-tasks',
+    ),
+  getSystemStatus: () => fetchJson<SystemStatusResponse>('/api/system/status'),
   resolveHumanTask: (taskId: string, response: Record<string, unknown>) =>
     fetchJson<{ ok: boolean }>(`/api/human-tasks/${taskId}/resolve`, {
       method: 'POST',

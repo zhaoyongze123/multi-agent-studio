@@ -55,6 +55,8 @@ export function WorkflowCanvas({ dsl, invalidNodeIds, onDslChange }: WorkflowCan
         type: 'studioEdge',
         source: e.source,
         target: e.target,
+        sourceHandle: e.sourcePort ?? undefined,
+        targetHandle: e.targetPort ?? undefined,
         data: {
           label: e.label,
           isRework: e.isRework,
@@ -87,19 +89,37 @@ export function WorkflowCanvas({ dsl, invalidNodeIds, onDslChange }: WorkflowCan
     (connection: Connection) => {
       if (!isDesign || !connection.source || !connection.target) return;
       const newEdgeId = `e_${Date.now().toString(36)}`;
+      const sourcePort = connection.sourceHandle ?? undefined;
+      const targetPort = connection.targetHandle ?? undefined;
+      const sourceNode = dsl.nodes.find((n) => n.id === connection.source);
+      const branchLabel =
+        sourceNode?.type === 'condition' && sourcePort
+          ? (sourceNode.config.branches.find((b) => b.id === sourcePort)?.label ??
+            (sourcePort === sourceNode.config.defaultBranchId ? '默认分支' : undefined))
+          : undefined;
+
       const newEdge: StudioFlowEdge = {
         id: newEdgeId,
         type: 'studioEdge',
         source: connection.source,
         target: connection.target,
-        data: {},
+        sourceHandle: sourcePort,
+        targetHandle: targetPort,
+        data: { label: branchLabel },
       };
       setEdges((eds) => addEdge(newEdge, eds));
       onDslChange?.({
         ...dsl,
         edges: [
           ...dsl.edges,
-          { id: newEdgeId, source: connection.source, target: connection.target },
+          {
+            id: newEdgeId,
+            source: connection.source,
+            target: connection.target,
+            ...(sourcePort ? { sourcePort } : {}),
+            ...(targetPort ? { targetPort } : {}),
+            ...(branchLabel ? { label: branchLabel } : {}),
+          },
         ],
       });
     },
