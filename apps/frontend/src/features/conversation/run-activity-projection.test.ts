@@ -241,4 +241,59 @@ describe('projectRunActivities', () => {
     expect(activities[0]?.content).toBe('计算中...');
     expect(activities[1]?.content).toBe('核验中...');
   });
+  it('keeps ordered text and owned tool parts stable through interleaved events', () => {
+    const event = (
+      seq: number,
+      nodeId: string,
+      type: ExecutionEvent['type'],
+      payload: ExecutionEvent['payload'] = {},
+    ): ExecutionEvent => ({
+      eventId: `ev_${seq}`,
+      runId: 'run_parts',
+      seq,
+      timestamp: '2026-12-17T10:00:00Z',
+      nodeId,
+      attempt: 1,
+      type,
+      payload,
+    });
+    const events = [
+      event(1, 'nd_calc', 'node.started'),
+      event(2, 'nd_maintain', 'node.started'),
+      event(3, 'nd_calc', 'node.output.delta', { delta: 'before ' }),
+      event(4, 'nd_maintain', 'node.output.delta', { delta: 'B1' }),
+      event(5, 'nd_calc', 'node.output.delta', { delta: 'tool' }),
+      event(6, 'nd_calc', 'node.tool.started', { callId: 'same', toolName: 'query' }),
+      event(7, 'nd_maintain', 'node.tool.started', { callId: 'same', toolName: 'check' }),
+      event(8, 'nd_maintain', 'node.tool.completed', { callId: 'same' }),
+      event(9, 'nd_calc', 'node.tool.completed', { callId: 'same', summary: 'done' }),
+      event(10, 'nd_calc', 'node.output.delta', { delta: 'after tool' }),
+      event(11, 'nd_maintain', 'node.output.delta', { delta: 'B2' }),
+      event(12, 'nd_maintain', 'node.completed'),
+    ];
+    const project = (input: ExecutionEvent[]) =>
+      projectRunActivities({ runId: 'run_parts', events: input, dsl }).filter(
+        (activity) => activity.kind === 'agent',
+      );
+    const earlier = project(events.slice(0, 7));
+    const [calc, maintain] = project([...events].reverse().concat(events[3]!));
+    expect(calc?.id).toBe(earlier[0]?.id);
+    expect(maintain?.id).toBe(earlier[1]?.id);
+    expect(calc?.parts?.map((part) => part.kind)).toEqual(['text', 'activity', 'text']);
+    expect(calc?.parts?.[0]).toMatchObject({ kind: 'text', text: 'before tool' });
+    expect(calc?.parts?.[1]).toMatchObject({
+      kind: 'activity',
+      activity: { toolName: 'query', status: 'completed', summary: 'done' },
+    });
+    expect(calc?.parts?.[2]).toMatchObject({ kind: 'text', text: 'after tool' });
+    expect(maintain?.parts?.[0]).toMatchObject({ kind: 'text', text: 'B1' });
+    expect(maintain?.parts?.[1]).toMatchObject({
+      kind: 'activity',
+      activity: { toolName: 'check', status: 'completed' },
+    });
+    expect(maintain?.parts?.[2]).toMatchObject({ kind: 'text', text: 'B2' });
+    expect(maintain?.status).toBe('succeeded');
+    expect(calc?.status).toBe('running');
+  });
+
 });
