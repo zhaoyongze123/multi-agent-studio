@@ -61,6 +61,8 @@ export interface AgentItem {
   source: string;
   capabilities: string[];
   streaming?: boolean;
+  model?: string;
+  systemPrompt?: string;
 }
 
 export interface CreateLlmAgentRequest {

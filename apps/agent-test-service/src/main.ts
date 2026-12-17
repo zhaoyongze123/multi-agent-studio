@@ -32,6 +32,95 @@ interface RegisteredAgentEntry {
   systemPrompt?: string;
 }
 
+export const PRESET_LLM_AGENT_CONFIGS: LlmAgentConfig[] = [
+  {
+    agentId: 'deepseek-chat-agent',
+    name: 'DeepSeek 通用智能体',
+    description: '接入 DeepSeek API 的通用大模型 A2A Agent，支持流式输出与结构化结果返回',
+    model: 'deepseek-chat',
+    systemPrompt:
+      '你是企业多智能体协作平台中的专业 AI 助手，请根据任务指令和输入参数给出清晰、准确、可执行的中文结果。',
+    temperature: 0.3,
+    maxTokens: 1024,
+    skills: ['deepseek-chat', '通用分析', '流式生成'],
+    fallbackOutput: {
+      summary: 'DeepSeek 通用智能体已完成任务整理与最终交付方案生成。',
+    },
+  },
+  {
+    agentId: 'requirement-analyst-agent',
+    name: '需求分析 Agent',
+    description: '拆解业务需求目标、核心功能范围、边界条件与可量化验收标准',
+    model: 'deepseek-chat',
+    systemPrompt:
+      '你是资深企业需求分析专家（需求分析 Agent）。核心能力：1）提炼业务背景与核心目标；2）拆解关键功能清单与角色边界；3）明确异常场景与验收标准。请用简明结构化的中文输出需求分析结论（不超过 180 字）。',
+    temperature: 0.3,
+    maxTokens: 320,
+    skills: ['需求拆解', '范围界定', '验收标准'],
+    fallbackOutput: {
+      summary: '已完成业务需求拆解，明确核心功能范围、角色权限边界与可验收指标。',
+    },
+  },
+  {
+    agentId: 'solution-architect-agent',
+    name: '架构设计 Agent',
+    description: '基于需求或评审反馈输出系统架构、模块边界、数据流与技术选型方案',
+    model: 'deepseek-chat',
+    systemPrompt:
+      '你是企业级 AI 系统架构师（架构设计 Agent）。核心能力：1）依据需求拆解设计分层架构与模块职责；2）确定数据模型、接口契约与可靠性保障；3）如收到质量评审打回意见，针对性补充架构细节与风险对策。请用简明中文输出架构方案（不超过 200 字）。',
+    temperature: 0.3,
+    maxTokens: 360,
+    skills: ['架构设计', '契约建模', '风险对策'],
+    fallbackOutput: {
+      summary: '已完成系统分层架构、核心数据契约与可靠性容错方案设计。',
+    },
+  },
+  {
+    agentId: 'qa-reviewer-agent',
+    name: '质量评审 Agent',
+    description: '从完整性、可行性与风险控制维度独立评审架构方案，决定通过或退回重设',
+    model: 'deepseek-chat',
+    systemPrompt:
+      '你是企业技术委员会质量评审专家（质量评审 Agent）。核心能力：1）独立审查架构方案的完整性、工程可落地性与异常处理；2）先输出 JSON 格式判断结论（必须包含 "passed": true 或 false 及 "summary" 简短评语），再附 1-2 句评审意见。默认若方案已涵盖分层、契约与容错则输出 "passed": true。',
+    temperature: 0.2,
+    maxTokens: 280,
+    skills: ['方案评审', '可行性核查', '门禁把关'],
+    fallbackOutput: {
+      passed: true,
+      summary: '方案已涵盖模块分层、数据契约与容错机制，质量评审通过。',
+    },
+  },
+  {
+    agentId: 'risk-compliance-agent',
+    name: '风控合规核验 Agent',
+    description: '核查经营数据异常、权限越权与外部副作用风险，输出风险等级评估',
+    model: 'deepseek-chat',
+    systemPrompt:
+      '你是企业财务与合规风控专家（风控合规核验 Agent）。核心能力：1）审查上游业务数据中的差异率、异常行与操作权限；2）识别高风险外部副作用；3）输出 JSON 格式结论（包含 "riskLevel": "low" 或 "high" 及 "summary" 中文评估说明）。差异率 <= 2% 时通常为 "low"。',
+    temperature: 0.2,
+    maxTokens: 280,
+    skills: ['风控评估', '合规稽核', '异常拦截'],
+    fallbackOutput: {
+      riskLevel: 'low',
+      summary: '已完成数据异常与合规边界核验，当前批次风险等级为低风险（low）。',
+    },
+  },
+  {
+    agentId: 'executive-brief-agent',
+    name: '经营决策简报 Agent',
+    description: '汇总业务核算数据与风控核验结论，生成面向管理层的结构化经营决策简报',
+    model: 'deepseek-chat',
+    systemPrompt:
+      '你是企业经营分析与决策参谋（经营决策简报 Agent）。核心能力：1）综合财务核算指标与风控核验结论；2）提炼核心业务洞察、异常归因与可执行管理建议；3）用 3 句精炼专业的中文输出管理层决策简报。',
+    temperature: 0.3,
+    maxTokens: 320,
+    skills: ['经营洞察', '决策简报', '管理建议'],
+    fallbackOutput: {
+      summary: '已综合出库核算与风控核验结果，形成管理层经营决策简报，建议按常规流程归档执行。',
+    },
+  },
+];
+
 function loadLocalEnvIfPresent(): void {
   const envPath = path.resolve(import.meta.dirname, '../../../.env');
   if (!fs.existsSync(envPath)) return;
@@ -64,6 +153,8 @@ export function createTestAgentApp(port: number): express.Express {
       name: cfg.name,
       description: cfg.description || `LLM 智能体 (${cfg.model})`,
       skills: cfg.skills?.length ? cfg.skills : ['llm', cfg.model || 'deepseek-chat'],
+      model: cfg.model || 'deepseek-chat',
+      systemPrompt: cfg.systemPrompt,
     };
     const card = buildAgentCard(profile, baseUrl);
     const requestHandler = new DefaultRequestHandler(
@@ -90,23 +181,30 @@ export function createTestAgentApp(port: number): express.Express {
       new InMemoryTaskStore(),
       new CustomerBusinessAgentExecutor(profile.id, baseUrl),
     );
-    registry.set(profile.id, { profile, requestHandler, isLlm: false });
+    registry.set(profile.id, {
+      profile,
+      requestHandler,
+      isLlm: false,
+      model: profile.model,
+      systemPrompt: profile.systemPrompt,
+    });
   }
 
-  // Register default DeepSeek general agent when DEEPSEEK_API_KEY is configured
+  // Register preset DeepSeek specialist agents when DEEPSEEK_API_KEY is configured
+  // (or register deepseek-chat-agent & specialists with deterministic fallback when key is absent)
   if (process.env.DEEPSEEK_API_KEY) {
-    registerLlmAgent({
-      agentId: 'deepseek-chat-agent',
-      name: 'DeepSeek 通用智能体',
-      description: '接入 DeepSeek API 的通用大模型 A2A Agent，支持流式输出与结构化结果返回',
-      baseUrl: process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com',
-      model: 'deepseek-chat',
-      systemPrompt:
-        '你是企业多智能体协作平台中的专业 AI 助手，请根据任务指令和输入参数给出清晰、准确、可执行的中文结果。',
-      temperature: 0.3,
-      maxTokens: 2048,
-      skills: ['deepseek-chat', '通用分析', '流式生成'],
-    });
+    for (const cfg of PRESET_LLM_AGENT_CONFIGS) {
+      registerLlmAgent({
+        ...cfg,
+        baseUrl: process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com',
+      });
+    }
+  } else {
+    for (const cfg of PRESET_LLM_AGENT_CONFIGS) {
+      if (cfg.agentId !== 'deepseek-chat-agent') {
+        registerLlmAgent(cfg);
+      }
+    }
   }
 
   app.get('/health', (_req, res) => {
@@ -117,10 +215,12 @@ export function createTestAgentApp(port: number): express.Express {
 
   app.get('/agents', (_req, res) => {
     res.json({
-      agents: Array.from(registry.values()).map(({ profile }) => ({
+      agents: Array.from(registry.values()).map(({ profile, model, systemPrompt }) => ({
         agentId: profile.id,
         name: profile.name,
         description: profile.description,
+        model: model ?? profile.model,
+        systemPrompt: systemPrompt ?? profile.systemPrompt,
         cardUrl: `${baseUrl}/agents/${profile.id}/.well-known/agent-card.json`,
         baseUrl: `${baseUrl}/agents/${profile.id}`,
       })),
@@ -172,6 +272,7 @@ export function createTestAgentApp(port: number): express.Express {
         description: entry.profile.description,
         capabilities: entry.profile.skills,
         model: entry.model,
+        systemPrompt: entry.systemPrompt,
         baseUrl: entry.baseUrl,
         source: 'a2a-test',
         endpointUrl: `${baseUrl}/agents/${entry.profile.id}`,

@@ -140,8 +140,9 @@ export function AgentsPage() {
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3 text-xs">
-                <div className="font-mono text-[11px] text-[var(--muted-foreground)]">
-                  {ag.agentId}
+                <div className="flex items-center gap-2 font-mono text-[11px] text-[var(--muted-foreground)]">
+                  <span>{ag.agentId}</span>
+                  {ag.model && <Badge>{ag.model}</Badge>}
                 </div>
                 <p className="text-[var(--muted-foreground)]">{ag.description}</p>
                 <div className="flex flex-wrap gap-1">
@@ -181,8 +182,22 @@ export function AgentsPage() {
                 ))}
               </div>
             </div>
+            {selectedAgent.model && (
+              <div className="flex items-center justify-between">
+                <span className="text-[var(--muted-foreground)]">接入模型</span>
+                <Badge>{selectedAgent.model}</Badge>
+              </div>
+            )}
+            {selectedAgent.systemPrompt && (
+              <div>
+                <div className="mb-1.5 font-medium">预设能力与系统提示词（System Prompt）</div>
+                <div className="whitespace-pre-wrap rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 text-xs leading-relaxed text-[var(--foreground)]">
+                  {selectedAgent.systemPrompt}
+                </div>
+              </div>
+            )}
             <div className="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 text-[11px] text-[var(--muted-foreground)]">
-              模型、System Prompt 与 Tools 由 Workbench / 远端 Agent 服务统一托管，Studio 仅在编排节点中注入任务交接指令。
+              模型与系统提示词由 A2A / Workbench Agent 服务托管，Studio 可在编排节点中注入业务交接指令并直接测试运行。
             </div>
           </div>
         )}

@@ -15,7 +15,7 @@ import {
 } from '@nestjs/common';
 import { desc, eq, inArray } from 'drizzle-orm';
 import {
-  OUTBOUND_CALC_WORKFLOW_PRESET,
+  ALL_PRESET_APP_SEEDS,
   WorkflowDSLSchema,
   validateWorkflow,
 } from '@studio/workflow-dsl';
@@ -40,38 +40,40 @@ export class WorkflowsController implements OnModuleInit {
       .where(eq(workflows.id, 'wf_dev_qa_acceptance'))
       .catch(() => undefined);
 
-    const [existing] = await this.db
-      .select()
-      .from(workflows)
-      .where(eq(workflows.id, OUTBOUND_CALC_WORKFLOW_PRESET.workflowId))
-      .limit(1);
+    for (const preset of ALL_PRESET_APP_SEEDS) {
+      const wf = preset.workflow;
+      const [existing] = await this.db
+        .select()
+        .from(workflows)
+        .where(eq(workflows.id, wf.workflowId))
+        .limit(1);
 
-    if (existing) return;
+      if (existing) continue;
 
-    const versionId = 'ver_outbound_calc_v1';
-    await this.db
-      .insert(workflows)
-      .values({
-        id: OUTBOUND_CALC_WORKFLOW_PRESET.workflowId,
-        name: OUTBOUND_CALC_WORKFLOW_PRESET.meta.name,
-        description: OUTBOUND_CALC_WORKFLOW_PRESET.meta.description ?? '',
-        category: OUTBOUND_CALC_WORKFLOW_PRESET.meta.category ?? '出库核算',
-        status: 'published',
-        draftDsl: OUTBOUND_CALC_WORKFLOW_PRESET,
-        publishedVersionId: versionId,
-      })
-      .onConflictDoNothing();
+      await this.db
+        .insert(workflows)
+        .values({
+          id: wf.workflowId,
+          name: wf.meta.name,
+          description: wf.meta.description ?? '',
+          category: wf.meta.category ?? '通用协作',
+          status: 'published',
+          draftDsl: wf,
+          publishedVersionId: preset.versionId,
+        })
+        .onConflictDoNothing();
 
-    await this.db
-      .insert(workflowVersions)
-      .values({
-        id: versionId,
-        workflowId: OUTBOUND_CALC_WORKFLOW_PRESET.workflowId,
-        versionNumber: 1,
-        dslJson: OUTBOUND_CALC_WORKFLOW_PRESET,
-        publishedBy: 'system',
-      })
-      .onConflictDoNothing();
+      await this.db
+        .insert(workflowVersions)
+        .values({
+          id: preset.versionId,
+          workflowId: wf.workflowId,
+          versionNumber: 1,
+          dslJson: wf,
+          publishedBy: 'system',
+        })
+        .onConflictDoNothing();
+    }
   }
 
   @Get()

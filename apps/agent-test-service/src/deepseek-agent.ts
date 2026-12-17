@@ -23,14 +23,90 @@ export interface LlmAgentConfig {
   temperature?: number;
   maxTokens?: number;
   skills?: string[];
+  fallbackOutput?: Record<string, unknown>;
 }
 
-interface ChatMessage {
+export interface ChatMessage {
   role: 'system' | 'user' | 'assistant';
   content: string;
 }
 
 const MAX_CONTEXT_MESSAGES = 12;
+
+export async function streamOpenAIChatCompletion(params: {
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  messages: ChatMessage[];
+  temperature?: number;
+  maxTokens?: number;
+  onDelta?: (delta: string) => void;
+}): Promise<{ content: string; finishReason: string }> {
+  const cleanBase = params.baseUrl.trim().replace(/\/+$/, '');
+  const response = await fetch(`${cleanBase}/chat/completions`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${params.apiKey}`,
+    },
+    body: JSON.stringify({
+      model: params.model || 'deepseek-chat',
+      messages: params.messages,
+      stream: true,
+      ...(typeof params.temperature === 'number' ? { temperature: params.temperature } : {}),
+      ...(typeof params.maxTokens === 'number' ? { max_tokens: params.maxTokens } : {}),
+    }),
+  });
+
+  if (!response.ok || !response.body) {
+    const errText = await response.text().catch(() => '');
+    throw new Error(`LLM API HTTP ${response.status}: ${errText.slice(0, 300)}`);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let fullText = '';
+  let finishReason = 'stop';
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+
+    const lines = buffer.split('\n');
+    buffer = lines.pop() ?? '';
+
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line.startsWith('data:')) continue;
+      const dataStr = line.slice(5).trim();
+      if (!dataStr || dataStr === '[DONE]') continue;
+
+      try {
+        const chunk = JSON.parse(dataStr) as {
+          choices?: Array<{
+            delta?: { content?: string };
+            finish_reason?: string | null;
+          }>;
+        };
+        const choice = chunk.choices?.[0];
+        if (choice?.finish_reason) {
+          finishReason = choice.finish_reason;
+        }
+        const delta = choice?.delta?.content;
+        if (typeof delta === 'string' && delta.length > 0) {
+          fullText += delta;
+          params.onDelta?.(delta);
+        }
+      } catch {
+        // ignore malformed SSE chunk
+      }
+    }
+  }
+
+  return { content: fullText, finishReason };
+}
 
 function makeAgentMessage(contextId: string, taskId: string, parts: Part[]): Message {
   return {
@@ -118,6 +194,41 @@ export class DeepSeekLlmAgentExecutor implements AgentExecutor {
       .replace(/\/+$/, '');
 
     if (!apiKey) {
+      if (this.config.fallbackOutput) {
+        const fallback = this.config.fallbackOutput;
+        const summary =
+          typeof fallback.summary === 'string'
+            ? fallback.summary
+            : `[${this.config.agentId}] 已按预设能力规则完成处理。`;
+        eventBus.publish(
+          AgentEvent.statusUpdate({
+            taskId,
+            contextId,
+            status: {
+              state: TaskState.TASK_STATE_COMPLETED,
+              message: makeAgentMessage(contextId, taskId, [
+                {
+                  content: { $case: 'text', value: summary },
+                  filename: '',
+                  mediaType: 'text/plain',
+                  metadata: undefined,
+                },
+                {
+                  content: { $case: 'data', value: { ...fallback, summary } },
+                  filename: '',
+                  mediaType: 'application/json',
+                  metadata: undefined,
+                },
+              ]),
+              timestamp: now(),
+            },
+            metadata: undefined,
+          }),
+        );
+        eventBus.finished();
+        return;
+      }
+
       eventBus.publish(
         AgentEvent.statusUpdate({
           taskId,
@@ -160,89 +271,35 @@ export class DeepSeekLlmAgentExecutor implements AgentExecutor {
     ];
 
     try {
-      const response = await fetch(`${baseUrl}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          model: this.config.model || 'deepseek-chat',
-          messages,
-          stream: true,
-          ...(typeof this.config.temperature === 'number'
-            ? { temperature: this.config.temperature }
-            : {}),
-          ...(typeof this.config.maxTokens === 'number'
-            ? { max_tokens: this.config.maxTokens }
-            : {}),
-        }),
-      });
-
-      if (!response.ok || !response.body) {
-        const errText = await response.text().catch(() => '');
-        throw new Error(`LLM API HTTP ${response.status}: ${errText.slice(0, 300)}`);
-      }
-
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-      let fullText = '';
-      let finishReason: string | null = null;
-
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-
-        const lines = buffer.split('\n');
-        buffer = lines.pop() ?? '';
-
-        for (const rawLine of lines) {
-          const line = rawLine.trim();
-          if (!line.startsWith('data:')) continue;
-          const dataStr = line.slice(5).trim();
-          if (!dataStr || dataStr === '[DONE]') continue;
-
-          try {
-            const chunk = JSON.parse(dataStr) as {
-              choices?: Array<{
-                delta?: { content?: string };
-                finish_reason?: string | null;
-              }>;
-            };
-            const choice = chunk.choices?.[0];
-            if (choice?.finish_reason) {
-              finishReason = choice.finish_reason;
-            }
-            const delta = choice?.delta?.content;
-            if (typeof delta === 'string' && delta.length > 0) {
-              fullText += delta;
-              eventBus.publish(
-                AgentEvent.statusUpdate({
-                  taskId,
-                  contextId,
-                  status: {
-                    state: TaskState.TASK_STATE_WORKING,
-                    message: makeAgentMessage(contextId, taskId, [
-                      {
-                        content: { $case: 'text', value: delta },
-                        filename: '',
-                        mediaType: 'text/plain',
-                        metadata: undefined,
-                      },
-                    ]),
-                    timestamp: now(),
+      const { content: fullText, finishReason } = await streamOpenAIChatCompletion({
+        baseUrl,
+        apiKey,
+        model: this.config.model || 'deepseek-chat',
+        messages,
+        temperature: this.config.temperature,
+        maxTokens: this.config.maxTokens,
+        onDelta: (delta) => {
+          eventBus.publish(
+            AgentEvent.statusUpdate({
+              taskId,
+              contextId,
+              status: {
+                state: TaskState.TASK_STATE_WORKING,
+                message: makeAgentMessage(contextId, taskId, [
+                  {
+                    content: { $case: 'text', value: delta },
+                    filename: '',
+                    mediaType: 'text/plain',
+                    metadata: undefined,
                   },
-                  metadata: undefined,
-                }),
-              );
-            }
-          } catch {
-            // ignore malformed SSE chunk
-          }
-        }
-      }
+                ]),
+                timestamp: now(),
+              },
+              metadata: undefined,
+            }),
+          );
+        },
+      });
 
       const nextHistory: ChatMessage[] = [
         ...history,
@@ -260,7 +317,7 @@ export class DeepSeekLlmAgentExecutor implements AgentExecutor {
             : fullText.trim().slice(0, 500),
         content: fullText,
         model: this.config.model || 'deepseek-chat',
-        finishReason: finishReason ?? 'stop',
+        finishReason,
       };
 
       eventBus.publish(

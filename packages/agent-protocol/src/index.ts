@@ -8,6 +8,8 @@ export interface AgentDescriptor {
   capabilities: string[];
   streaming: boolean;
   endpointUrl?: string;
+  model?: string;
+  systemPrompt?: string;
 }
 
 export interface AgentArtifactPayload {
