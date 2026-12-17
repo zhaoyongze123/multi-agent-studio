@@ -1,12 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import {
   Activity,
+  AppWindow,
   Bot,
   Inbox,
   LayoutDashboard,
   MessageSquareCode,
   Moon,
   Settings,
+  Sparkles,
   Sun,
   Workflow as WorkflowIcon,
 } from 'lucide-react';
@@ -38,6 +40,7 @@ const NAV_GROUPS = [
     label: '工作空间',
     items: [
       { to: '/', label: '概览首页', icon: LayoutDashboard, end: true },
+      { to: '/apps', label: '用户端门户', icon: Sparkles },
       { to: '/workspace', label: '协作工作台', icon: MessageSquareCode },
       { to: '/inbox', label: '待办中心', icon: Inbox, showPendingBadge: true },
     ],
@@ -45,6 +48,7 @@ const NAV_GROUPS = [
   {
     label: '构建',
     items: [
+      { to: '/applications', label: '应用管理', icon: AppWindow },
       { to: '/workflows', label: '流程中心', icon: WorkflowIcon },
       { to: '/agents', label: 'Agent 资源库', icon: Bot },
     ],

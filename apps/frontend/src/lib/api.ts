@@ -1,5 +1,16 @@
 import { DashboardSnapshotSchema } from '@studio/contracts';
-import type { ExecutionEvent, HumanTaskDto, RunSnapshot } from '@studio/contracts';
+import type {
+  ApplicationDto,
+  ConversationDto,
+  CreateApplicationRequest,
+  CreateConversationRequest,
+  ExecutionEvent,
+  HumanTaskDto,
+  MessageDto,
+  RunSnapshot,
+  SendMessageRequest,
+  UpdateApplicationRequest,
+} from '@studio/contracts';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
 
 export interface WorkflowRecord {
@@ -113,5 +124,40 @@ export const studioApi = {
     fetchJson<{ ok: boolean }>(`/api/human-tasks/${taskId}/resolve`, {
       method: 'POST',
       body: JSON.stringify({ response }),
+    }),
+  listApplications: (status?: string) =>
+    fetchJson<{ applications: ApplicationDto[] }>(
+      status ? `/api/applications?status=${encodeURIComponent(status)}` : '/api/applications',
+    ),
+  getApplication: (id: string) => fetchJson<ApplicationDto>(`/api/applications/${id}`),
+  createApplication: (payload: CreateApplicationRequest) =>
+    fetchJson<ApplicationDto>('/api/applications', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateApplication: (id: string, payload: UpdateApplicationRequest) =>
+    fetchJson<ApplicationDto>(`/api/applications/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  listConversations: (appId: string) =>
+    fetchJson<{ conversations: ConversationDto[] }>(`/api/applications/${appId}/conversations`),
+  createConversation: (appId: string, payload: CreateConversationRequest = {}) =>
+    fetchJson<ConversationDto>(`/api/applications/${appId}/conversations`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getConversation: (conversationId: string) =>
+    fetchJson<{ conversation: ConversationDto; messages: MessageDto[] }>(
+      `/api/conversations/${conversationId}`,
+    ),
+  sendMessage: (conversationId: string, payload: SendMessageRequest) =>
+    fetchJson<{
+      userMessage: MessageDto;
+      assistantMessage: MessageDto;
+      run: { runId: string; dbosWorkflowId: string; workflowVersionId: string };
+    }>(`/api/conversations/${conversationId}/messages`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
     }),
 };
