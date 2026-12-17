@@ -5,7 +5,7 @@
 | 静态 | TypeScript、ESLint、lint:arch、lint:design、lint:governance | 每 PR 干净安装、共享包先构建 |
 | 单元 | Vitest | DSL、变量作用域、FEEL、事件 reducer、边界与负例 |
 | 集成 | 真实 PG + DBOS + A2A 测试服务 | 每 PR；可重复隔离数据库，断言数据库及独立业务结果 |
-| 浏览器 | Playwright Chromium | 编辑/保存/发布/运行/回放、失败恢复与截图 |
+| 浏览器 | Playwright Chromium | 编辑/保存/发布/归档/删除/运行/回放、权限 403 边界、失败恢复与多视口/暗黑截图（`1440x900` Light / `1024x768` Dark，断言 `scrollWidth <= innerWidth`） |
 | 可靠性 | 进程重启、并发、故障注入 | 涉及 Runtime/Session/事件/审批副作用必测 |
 | 安全 | 权限负例、secret scanning、依赖审查 | 涉及权限、输入、文件、部署必测 |
 | 性能 | 可复现数据集、query budget/渲染采样 | 变更热点路径须记录基线和回归 |
