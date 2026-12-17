@@ -2,6 +2,7 @@ import {
   Body,
   ConflictException,
   Controller,
+  ForbiddenException,
   Get,
   Inject,
   NotFoundException,
@@ -10,23 +11,61 @@ import {
   Query,
 } from '@nestjs/common';
 import { DBOS } from '@dbos-inc/dbos-sdk';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, ne } from 'drizzle-orm';
+import { CurrentActor, type RequestActor } from '../common/actor.guard.js';
 import type { StudioDb } from '../db/client.js';
 import { humanTasks, workflowRuns } from '../db/schema.js';
+import { RunsService } from './runs.service.js';
 import { STUDIO_DB } from './studio.tokens.js';
 
 @Controller('api/human-tasks')
 export class HumanTasksController {
-  constructor(@Inject(STUDIO_DB) private readonly db: StudioDb) {}
+  constructor(
+    @Inject(STUDIO_DB) private readonly db: StudioDb,
+    private readonly runsService: RunsService,
+  ) {}
 
   @Get()
-  async list(@Query('runId') runId?: string) {
-    const baseQuery = this.db.select().from(humanTasks);
-    const rows = await (runId ? baseQuery.where(eq(humanTasks.runId, runId)) : baseQuery)
+  async list(@Query('runId') runId: string | undefined, @CurrentActor() actor: RequestActor) {
+    if (runId) {
+      await this.runsService.assertRunAccess(runId, actor);
+      const rows = await this.db
+        .select()
+        .from(humanTasks)
+        .where(eq(humanTasks.runId, runId))
+        .orderBy(desc(humanTasks.createdAt))
+        .limit(50);
+      return {
+        tasks: rows.map((r) => ({
+          taskId: r.id,
+          runId: r.runId,
+          nodeId: r.nodeId,
+          nodeLabel: r.nodeLabel,
+          attempt: r.attempt,
+          status: r.status,
+          prompt: r.prompt,
+          formSchema: r.formSchema,
+          context: r.contextJson,
+          response: r.responseJson ?? undefined,
+          createdAt: r.createdAt.toISOString(),
+          resolvedAt: r.resolvedAt ? r.resolvedAt.toISOString() : undefined,
+        })),
+      };
+    }
+
+    if (actor.role === 'end_user') {
+      throw new ForbiddenException('end_user 无权查看全局人工待办列表');
+    }
+
+    const rows = await this.db
+      .select({ task: humanTasks })
+      .from(humanTasks)
+      .innerJoin(workflowRuns, eq(humanTasks.runId, workflowRuns.id))
+      .where(ne(workflowRuns.triggerSource, 'studio_test'))
       .orderBy(desc(humanTasks.createdAt))
       .limit(50);
     return {
-      tasks: rows.map((r) => ({
+      tasks: rows.map(({ task: r }) => ({
         taskId: r.id,
         runId: r.runId,
         nodeId: r.nodeId,
@@ -47,7 +86,18 @@ export class HumanTasksController {
   async resolve(
     @Param('taskId') taskId: string,
     @Body() body: { response: Record<string, unknown> },
+    @CurrentActor() actor: RequestActor,
   ) {
+    const [existingTask] = await this.db
+      .select()
+      .from(humanTasks)
+      .where(eq(humanTasks.id, taskId))
+      .limit(1);
+    if (!existingTask) {
+      throw new NotFoundException(`HumanTask ${taskId} not found`);
+    }
+    await this.runsService.assertRunAccess(existingTask.runId, actor);
+
     // Atomic claim to prevent concurrent double-submission
     const [claimed] = await this.db
       .update(humanTasks)

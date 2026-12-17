@@ -13,7 +13,7 @@ import {
   Post,
   Put,
 } from '@nestjs/common';
-import { desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne } from 'drizzle-orm';
 import {
   ALL_PRESET_APP_SEEDS,
   WorkflowDSLSchema,
@@ -197,6 +197,7 @@ export class WorkflowsController implements OnModuleInit {
   }
 
   @Post(':id/publish')
+  @RequireRoles('designer', 'admin')
   async publish(@Param('id') id: string, @CurrentActor() actor: RequestActor) {
     return this.db.transaction(async (tx) => {
       const [wf] = await tx.select().from(workflows).where(eq(workflows.id, id)).limit(1);
@@ -293,12 +294,15 @@ export class WorkflowsController implements OnModuleInit {
     const [runRef] = await this.db
       .select({ id: workflowRuns.id })
       .from(workflowRuns)
-      .where(eq(workflowRuns.workflowId, id))
+      .where(
+        and(eq(workflowRuns.workflowId, id), ne(workflowRuns.triggerSource, 'studio_test')),
+      )
       .limit(1);
     if (runRef) {
       throw new ConflictException('该流程存在历史执行记录，请使用归档下线以保留审计数据');
     }
 
+    await this.db.delete(workflowRuns).where(eq(workflowRuns.workflowId, id));
     await this.db.delete(workflows).where(eq(workflows.id, id));
     return { ok: true, deletedId: id };
   }

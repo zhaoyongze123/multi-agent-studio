@@ -10,8 +10,10 @@ import {
   Query,
   Res,
 } from '@nestjs/common';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, ne } from 'drizzle-orm';
 import type { Response } from 'express';
+import { CurrentActor, type RequestActor } from '../common/actor.guard.js';
+import { RequireRoles } from '../common/roles.decorator.js';
 import type { StudioDb } from '../db/client.js';
 import {
   artifacts,
@@ -32,6 +34,7 @@ export class RunsController {
   ) {}
 
   @Post('workflows/:id/runs')
+  @RequireRoles('designer', 'admin')
   async startRun(
     @Param('id') workflowId: string,
     @Body() body: { input?: Record<string, unknown>; versionId?: string },
@@ -45,6 +48,7 @@ export class RunsController {
   }
 
   @Post('workflows/:id/test-runs')
+  @RequireRoles('designer', 'admin')
   async startDraftTestRun(
     @Param('id') workflowId: string,
     @Body() body: { dsl: unknown; input?: Record<string, unknown> },
@@ -57,28 +61,30 @@ export class RunsController {
   }
 
   @Post('runs/:runId/cancel')
-  async cancelRun(@Param('runId') runId: string) {
-    return this.runsService.cancelWorkflowRun(runId);
+  async cancelRun(@Param('runId') runId: string, @CurrentActor() actor: RequestActor) {
+    return this.runsService.cancelWorkflowRun(runId, actor);
   }
 
   @Get('runs')
-  async listRuns() {
+  @RequireRoles('designer', 'operator', 'admin')
+  async listRuns(
+    @Query('includeTest') includeTest: string | undefined,
+    @CurrentActor() actor: RequestActor,
+  ) {
+    const canSeeTest =
+      includeTest === 'true' && (actor.role === 'designer' || actor.role === 'admin');
     const rows = await this.db
       .select()
       .from(workflowRuns)
+      .where(canSeeTest ? undefined : ne(workflowRuns.triggerSource, 'studio_test'))
       .orderBy(desc(workflowRuns.startedAt))
       .limit(50);
     return { runs: rows };
   }
 
   @Get('runs/:runId/snapshot')
-  async getSnapshot(@Param('runId') runId: string) {
-    const [run] = await this.db
-      .select()
-      .from(workflowRuns)
-      .where(eq(workflowRuns.id, runId))
-      .limit(1);
-    if (!run) throw new NotFoundException(`Run ${runId} not found`);
+  async getSnapshot(@Param('runId') runId: string, @CurrentActor() actor: RequestActor) {
+    const run = await this.runsService.assertRunAccess(runId, actor);
 
     const [version] = await this.db
       .select()
@@ -101,7 +107,8 @@ export class RunsController {
   }
 
   @Get('runs/:runId/artifacts')
-  async getArtifacts(@Param('runId') runId: string) {
+  async getArtifacts(@Param('runId') runId: string, @CurrentActor() actor: RequestActor) {
+    await this.runsService.assertRunAccess(runId, actor);
     const rows = await this.db.select().from(artifacts).where(eq(artifacts.runId, runId));
     return { artifacts: rows };
   }
@@ -110,8 +117,10 @@ export class RunsController {
   async downloadArtifact(
     @Param('runId') runId: string,
     @Param('artifactId') artifactId: string,
+    @CurrentActor() actor: RequestActor,
     @Res() res: Response,
   ) {
+    await this.runsService.assertRunAccess(runId, actor);
     const [row] = await this.db
       .select()
       .from(artifacts)
@@ -134,8 +143,10 @@ export class RunsController {
   @Get('runs/:runId/events/history')
   async getEventsHistory(
     @Param('runId') runId: string,
-    @Query('afterSeq') afterSeqRaw?: string,
+    @Query('afterSeq') afterSeqRaw: string | undefined,
+    @CurrentActor() actor: RequestActor,
   ) {
+    await this.runsService.assertRunAccess(runId, actor);
     const afterSeq = Number(afterSeqRaw ?? 0) || 0;
     const events = await this.eventStore.getEventsAfter(runId, afterSeq);
     return { events };
@@ -146,8 +157,10 @@ export class RunsController {
     @Param('runId') runId: string,
     @Query('afterSeq') afterSeqRaw: string | undefined,
     @Headers('last-event-id') lastEventId: string | undefined,
+    @CurrentActor() actor: RequestActor,
     @Res() res: Response,
   ) {
+    await this.runsService.assertRunAccess(runId, actor);
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Connection', 'keep-alive');

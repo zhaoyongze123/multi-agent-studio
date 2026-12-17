@@ -2,15 +2,18 @@ import crypto from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { DBOS } from '@dbos-inc/dbos-sdk';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { WorkflowDSLSchema, validateWorkflow, type WorkflowDSL } from '@studio/workflow-dsl';
+import { A2AAgentAdapter } from '../adapters/a2a-agent.adapter.js';
+import type { RequestActor } from '../common/actor.guard.js';
 import type { StudioDb } from '../db/client.js';
-import { workflowRuns, workflows, workflowVersions } from '../db/schema.js';
+import { conversations, workflowRuns, workflows, workflowVersions } from '../db/schema.js';
 import { EventStoreService } from '../runtime/event-store.service.js';
 import { executeStudioWorkflow } from '../runtime/workflow-interpreter.js';
 import { STUDIO_DB } from './studio.tokens.js';
@@ -35,7 +38,39 @@ export class RunsService {
   constructor(
     @Inject(STUDIO_DB) private readonly db: StudioDb,
     private readonly eventStore: EventStoreService,
+    private readonly agentAdapter: A2AAgentAdapter,
   ) {}
+
+  async assertRunAccess(runId: string, actor?: RequestActor) {
+    const [run] = await this.db
+      .select()
+      .from(workflowRuns)
+      .where(eq(workflowRuns.id, runId))
+      .limit(1);
+    if (!run) {
+      throw new NotFoundException(`Run ${runId} not found`);
+    }
+    if (!actor || actor.role !== 'end_user') {
+      return run;
+    }
+    if (run.triggerSource === 'studio_test' || !run.conversationId) {
+      throw new ForbiddenException('无权访问设计器测试或内部运行实例');
+    }
+    const [conv] = await this.db
+      .select()
+      .from(conversations)
+      .where(eq(conversations.id, run.conversationId))
+      .limit(1);
+    if (
+      !conv ||
+      (conv.createdBy !== actor.userId &&
+        conv.createdBy !== 'user' &&
+        conv.createdBy !== 'system')
+    ) {
+      throw new ForbiddenException('无权访问其他用户的会话运行实例');
+    }
+    return run;
+  }
 
   async startWorkflowRun(params: StartWorkflowRunParams) {
     const [wf] = await this.db
@@ -108,6 +143,11 @@ export class RunsService {
         issues: parsed.error.issues,
       });
     }
+    if (parsed.data.workflowId !== params.workflowId) {
+      throw new BadRequestException(
+        `DSL workflowId (${parsed.data.workflowId}) does not match route workflowId (${params.workflowId})`,
+      );
+    }
     const validation = validateWorkflow(parsed.data);
     if (!validation.valid) {
       throw new BadRequestException({
@@ -116,21 +156,23 @@ export class RunsService {
       });
     }
 
-    const [minVerRow] = await this.db
-      .select({
-        minNum: sql<number>`COALESCE(MIN(${workflowVersions.versionNumber}), 0)`,
-      })
-      .from(workflowVersions)
-      .where(eq(workflowVersions.workflowId, params.workflowId));
-    const currentMin = Number(minVerRow?.minNum ?? 0);
-    const testVersionNumber = currentMin < 0 ? currentMin - 1 : -1;
     const testVersionId = `ver_test_${crypto.randomUUID().slice(0, 12)}`;
-
-    await this.db.insert(workflowVersions).values({
-      id: testVersionId,
-      workflowId: params.workflowId,
-      versionNumber: testVersionNumber,
-      dslJson: parsed.data,
+    await this.db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${params.workflowId}))`);
+      const [minVerRow] = await tx
+        .select({
+          minNum: sql<number>`COALESCE(MIN(${workflowVersions.versionNumber}), 0)`,
+        })
+        .from(workflowVersions)
+        .where(eq(workflowVersions.workflowId, params.workflowId));
+      const currentMin = Number(minVerRow?.minNum ?? 0);
+      const testVersionNumber = currentMin < 0 ? currentMin - 1 : -1;
+      await tx.insert(workflowVersions).values({
+        id: testVersionId,
+        workflowId: params.workflowId,
+        versionNumber: testVersionNumber,
+        dslJson: parsed.data,
+      });
     });
 
     const runId = `run_${crypto.randomUUID().slice(0, 12)}`;
@@ -163,32 +205,62 @@ export class RunsService {
     return { runId, dbosWorkflowId, workflowVersionId: testVersionId };
   }
 
-  async cancelWorkflowRun(runId: string) {
-    const [run] = await this.db
-      .select()
-      .from(workflowRuns)
-      .where(eq(workflowRuns.id, runId))
-      .limit(1);
-    if (!run) {
-      throw new NotFoundException(`Run ${runId} not found`);
+  async cancelWorkflowRun(runId: string, actor?: RequestActor) {
+    await this.assertRunAccess(runId, actor);
+
+    const [cancellingRun] = await this.db
+      .update(workflowRuns)
+      .set({ status: 'cancelling' })
+      .where(
+        and(
+          eq(workflowRuns.id, runId),
+          inArray(workflowRuns.status, ['pending', 'running', 'waiting_human']),
+        ),
+      )
+      .returning();
+
+    if (!cancellingRun) {
+      const [current] = await this.db
+        .select()
+        .from(workflowRuns)
+        .where(eq(workflowRuns.id, runId))
+        .limit(1);
+      if (!current) {
+        throw new NotFoundException(`Run ${runId} not found`);
+      }
+      throw new ConflictException(`Run ${runId} is already in state (${current.status})`);
     }
 
-    if (
-      run.status === 'completed' ||
-      run.status === 'failed' ||
-      run.status === 'cancelled'
-    ) {
-      throw new ConflictException(`Run ${runId} is already in terminal state (${run.status})`);
-    }
+    await this.eventStore.appendEvent({
+      runId,
+      type: 'workflow.cancelling',
+      payload: { reason: '正在取消运行任务' },
+    });
 
-    if (run.dbosWorkflowId) {
-      await DBOS.cancelWorkflow(run.dbosWorkflowId).catch(() => undefined);
+    await this.agentAdapter.cancelRunTasks(runId).catch(() => undefined);
+
+    if (cancellingRun.dbosWorkflowId) {
+      try {
+        await DBOS.cancelWorkflow(cancellingRun.dbosWorkflowId);
+      } catch (err) {
+        const errorMsg = err instanceof Error ? err.message : String(err);
+        await this.db
+          .update(workflowRuns)
+          .set({ status: 'cancel_failed', error: errorMsg })
+          .where(and(eq(workflowRuns.id, runId), eq(workflowRuns.status, 'cancelling')));
+        await this.eventStore.appendEvent({
+          runId,
+          type: 'workflow.cancel_failed',
+          payload: { error: errorMsg },
+        });
+        throw err;
+      }
     }
 
     await this.db
       .update(workflowRuns)
       .set({ status: 'cancelled', finishedAt: new Date() })
-      .where(eq(workflowRuns.id, runId));
+      .where(and(eq(workflowRuns.id, runId), eq(workflowRuns.status, 'cancelling')));
 
     await this.eventStore.appendEvent({
       runId,

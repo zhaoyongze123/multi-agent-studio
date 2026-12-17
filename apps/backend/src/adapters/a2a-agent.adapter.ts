@@ -23,17 +23,52 @@ interface DiscoveredAgentEntry {
   systemPrompt?: string;
 }
 
+export class AgentInvocationCancelledError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AgentInvocationCancelledError';
+  }
+}
+
+export class AgentInvocationTimeoutError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AgentInvocationTimeoutError';
+  }
+}
+
+interface ActiveRunTask {
+  agentId: string;
+  taskId: string;
+  cancel: () => Promise<void>;
+}
+
 @Injectable()
 export class A2AAgentAdapter implements AgentAdapter {
   readonly source = 'a2a-test' as const;
   private readonly factory = new ClientFactory();
   private readonly cardResolver = new DefaultAgentCardResolver();
   private readonly ajv = new Ajv({ allErrors: true, strict: false });
+  private readonly activeTasksByRun = new Map<string, Set<ActiveRunTask>>();
 
   constructor(
     private readonly testServiceBaseUrl: string = process.env.A2A_TEST_SERVICE_URL ??
       'http://127.0.0.1:4100',
   ) {}
+
+  private serviceHeaders(extra?: Record<string, string>): Record<string, string> {
+    const token = process.env.AGENT_TEST_SERVICE_TOKEN?.trim();
+    return {
+      ...(extra ?? {}),
+      ...(token ? { 'x-internal-service-token': token } : {}),
+    };
+  }
+
+  async cancelRunTasks(runId: string): Promise<void> {
+    const tasks = this.activeTasksByRun.get(runId);
+    if (!tasks || tasks.size === 0) return;
+    await Promise.allSettled(Array.from(tasks).map((t) => t.cancel()));
+  }
 
   async listAgents(): Promise<AgentDescriptor[]> {
     const res = await fetch(`${this.testServiceBaseUrl}/agents`);
@@ -70,7 +105,7 @@ export class A2AAgentAdapter implements AgentAdapter {
   }> {
     const res = await fetch(`${this.testServiceBaseUrl}/llm-agents`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: this.serviceHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
     });
     const text = await res.text();
@@ -93,7 +128,7 @@ export class A2AAgentAdapter implements AgentAdapter {
   async deleteLlmAgent(agentId: string): Promise<void> {
     const res = await fetch(
       `${this.testServiceBaseUrl}/llm-agents/${encodeURIComponent(agentId)}`,
-      { method: 'DELETE' },
+      { method: 'DELETE', headers: this.serviceHeaders() },
     );
     if (!res.ok && res.status !== 404) {
       const text = await res.text();
@@ -155,76 +190,136 @@ export class A2AAgentAdapter implements AgentAdapter {
     let rawText = '';
     let structuredOutput: Record<string, unknown> | undefined;
     const artifacts: AgentArtifactPayload[] = [];
+    let abortReason: 'timeout' | 'cancelled' | null = null;
+    let rejectAbort: ((err: Error) => void) | null = null;
+    const abortPromise = new Promise<never>((_resolve, reject) => {
+      rejectAbort = reject;
+    });
+
+    const triggerAbort = async (reason: 'timeout' | 'cancelled') => {
+      if (abortReason) return;
+      abortReason = reason;
+      if (taskId) {
+        await client.cancelTask({ id: taskId, tenant: '', metadata: undefined }).catch(() => undefined);
+      }
+      rejectAbort?.(
+        reason === 'timeout'
+          ? new AgentInvocationTimeoutError(
+              `A2A agent ${request.agentId} timed out after ${request.timeoutMs}ms`,
+            )
+          : new AgentInvocationCancelledError(`A2A agent ${request.agentId} cancelled`),
+      );
+    };
+
+    const activeTask: ActiveRunTask = {
+      agentId: request.agentId,
+      get taskId() {
+        return taskId;
+      },
+      cancel: () => triggerAbort('cancelled'),
+    };
+    let runSet = this.activeTasksByRun.get(request.runId);
+    if (!runSet) {
+      runSet = new Set<ActiveRunTask>();
+      this.activeTasksByRun.set(request.runId, runSet);
+    }
+    runSet.add(activeTask);
+
+    const timeoutMs =
+      typeof request.timeoutMs === 'number' && request.timeoutMs > 0 ? request.timeoutMs : 0;
+    const timeoutHandle =
+      timeoutMs > 0
+        ? setTimeout(() => {
+            void triggerAbort('timeout');
+          }, timeoutMs)
+        : null;
 
     const stream = client.sendMessageStream(params);
-    for await (const chunk of stream) {
-      const payload = chunk.payload;
-      if (!payload) continue;
+    const iterator = stream[Symbol.asyncIterator]();
 
-      if (payload.$case === 'task') {
-        taskId = payload.value.id;
-        contextId = payload.value.contextId || contextId;
-      } else if (payload.$case === 'statusUpdate') {
-        const update = payload.value;
-        taskId = update.taskId || taskId;
-        contextId = update.contextId || contextId;
-        const state = update.status?.state;
-        const msg = update.status?.message;
+    try {
+      while (true) {
+        const nextResult = await Promise.race([iterator.next(), abortPromise]);
+        if (nextResult.done) break;
+        const chunk = nextResult.value;
+        const payload = chunk.payload;
+        if (!payload) continue;
 
-        if (msg) {
-          for (const part of msg.parts ?? []) {
-            if (part.content?.$case === 'text') {
-              rawText += part.content.value;
-              if (state === TaskState.TASK_STATE_WORKING) {
-                await onEvent?.({ type: 'delta', text: part.content.value });
-              }
-            } else if (part.content?.$case === 'data' && part.content.value) {
-              if (typeof part.content.value === 'object' && !Array.isArray(part.content.value)) {
-                structuredOutput = part.content.value as Record<string, unknown>;
+        if (payload.$case === 'task') {
+          taskId = payload.value.id;
+          contextId = payload.value.contextId || contextId;
+        } else if (payload.$case === 'statusUpdate') {
+          const update = payload.value;
+          taskId = update.taskId || taskId;
+          contextId = update.contextId || contextId;
+          const state = update.status?.state;
+          const msg = update.status?.message;
+
+          if (msg) {
+            for (const part of msg.parts ?? []) {
+              if (part.content?.$case === 'text') {
+                rawText += part.content.value;
+                if (state === TaskState.TASK_STATE_WORKING) {
+                  await onEvent?.({ type: 'delta', text: part.content.value });
+                }
+              } else if (part.content?.$case === 'data' && part.content.value) {
+                if (typeof part.content.value === 'object' && !Array.isArray(part.content.value)) {
+                  structuredOutput = part.content.value as Record<string, unknown>;
+                }
               }
             }
           }
-        }
 
-        if (state === TaskState.TASK_STATE_WORKING) {
-          await onEvent?.({ type: 'status', state: 'working' });
-        } else if (state === TaskState.TASK_STATE_COMPLETED) {
-          await onEvent?.({ type: 'status', state: 'completed' });
-        } else if (state === TaskState.TASK_STATE_FAILED) {
-          await onEvent?.({ type: 'status', state: 'failed' });
-          throw new Error(`A2A agent ${request.agentId} failed`);
-        }
-      } else if (payload.$case === 'artifactUpdate') {
-        const art = payload.value.artifact;
-        if (art) {
-          const textContent = (art.parts ?? [])
-            .map((p) => (p.content?.$case === 'text' ? p.content.value : ''))
-            .join('');
-          const version =
-            typeof art.metadata?.version === 'number' ? art.metadata.version : request.attempt;
-          const mimeType =
-            typeof art.metadata?.mimeType === 'string' ? art.metadata.mimeType : 'text/markdown';
-          const artifactPayload: AgentArtifactPayload = {
-            name: art.name || `artifact-${request.nodeId}.md`,
-            mimeType,
-            content: textContent,
-            version,
-          };
-          artifacts.push(artifactPayload);
-          await onEvent?.({ type: 'artifact', artifact: artifactPayload });
-        }
-      } else if (payload.$case === 'message') {
-        for (const part of payload.value.parts ?? []) {
-          if (part.content?.$case === 'text') {
-            rawText += part.content.value;
-          } else if (
-            part.content?.$case === 'data' &&
-            part.content.value &&
-            typeof part.content.value === 'object'
-          ) {
-            structuredOutput = part.content.value as Record<string, unknown>;
+          if (state === TaskState.TASK_STATE_WORKING) {
+            await onEvent?.({ type: 'status', state: 'working' });
+          } else if (state === TaskState.TASK_STATE_COMPLETED) {
+            await onEvent?.({ type: 'status', state: 'completed' });
+          } else if (state === TaskState.TASK_STATE_CANCELED) {
+            await onEvent?.({ type: 'status', state: 'failed' });
+            throw new AgentInvocationCancelledError(`A2A agent ${request.agentId} cancelled`);
+          } else if (state === TaskState.TASK_STATE_FAILED) {
+            await onEvent?.({ type: 'status', state: 'failed' });
+            throw new Error(`A2A agent ${request.agentId} failed: ${rawText.slice(0, 300)}`);
+          }
+        } else if (payload.$case === 'artifactUpdate') {
+          const art = payload.value.artifact;
+          if (art) {
+            const textContent = (art.parts ?? [])
+              .map((p) => (p.content?.$case === 'text' ? p.content.value : ''))
+              .join('');
+            const version =
+              typeof art.metadata?.version === 'number' ? art.metadata.version : request.attempt;
+            const mimeType =
+              typeof art.metadata?.mimeType === 'string' ? art.metadata.mimeType : 'text/markdown';
+            const artifactPayload: AgentArtifactPayload = {
+              name: art.name || `artifact-${request.nodeId}.md`,
+              mimeType,
+              content: textContent,
+              version,
+            };
+            artifacts.push(artifactPayload);
+            await onEvent?.({ type: 'artifact', artifact: artifactPayload });
+          }
+        } else if (payload.$case === 'message') {
+          for (const part of payload.value.parts ?? []) {
+            if (part.content?.$case === 'text') {
+              rawText += part.content.value;
+            } else if (
+              part.content?.$case === 'data' &&
+              part.content.value &&
+              typeof part.content.value === 'object'
+            ) {
+              structuredOutput = part.content.value as Record<string, unknown>;
+            }
           }
         }
+      }
+    } finally {
+      if (timeoutHandle) clearTimeout(timeoutHandle);
+      await iterator.return?.().catch(() => undefined);
+      runSet.delete(activeTask);
+      if (runSet.size === 0) {
+        this.activeTasksByRun.delete(request.runId);
       }
     }
 

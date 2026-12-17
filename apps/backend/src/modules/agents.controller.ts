@@ -9,13 +9,27 @@ import {
   Param,
   Post,
 } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { and, eq, notInArray } from 'drizzle-orm';
 import type pg from 'pg';
+import { z } from 'zod';
 import { A2AAgentAdapter } from '../adapters/a2a-agent.adapter.js';
 import { RequireRoles } from '../common/roles.decorator.js';
 import type { StudioDb } from '../db/client.js';
-import { agentRegistry } from '../db/schema.js';
+import { agentRegistry, sessionBindings } from '../db/schema.js';
 import { STUDIO_DB, STUDIO_PG_POOL } from './studio.tokens.js';
+
+const CreateLlmAgentSchema = z.object({
+  agentId: z.string().trim().regex(/^[a-zA-Z0-9_-]{2,64}$/, 'agentId 仅允许 2-64 位字母、数字、下划线或连字符'),
+  name: z.string().trim().min(1).max(120),
+  description: z.string().trim().max(1000).optional(),
+  baseUrl: z.string().trim().url().optional().or(z.literal('')),
+  apiKey: z.string().trim().max(512).optional(),
+  model: z.string().trim().min(1).max(120).optional(),
+  systemPrompt: z.string().max(16000).optional(),
+  temperature: z.number().min(0).max(2).optional(),
+  maxTokens: z.number().int().min(1).max(16384).optional(),
+  skills: z.array(z.string().trim().min(1).max(64)).max(32).optional(),
+});
 
 @Controller('api')
 export class AgentsController {
@@ -48,7 +62,12 @@ export class AgentsController {
     try {
       const agents = await this.a2aAdapter.listAgents();
       a2aAgentCount = agents.length;
-      a2aDetail = `已发现 ${agents.length} 个可用 Agent`;
+      if (agents.length === 0) {
+        a2aStatus = 'degraded';
+        a2aDetail = 'A2A 服务已连通但当前无可用 Agent';
+      } else {
+        a2aDetail = `已发现 ${agents.length} 个可用 Agent`;
+      }
     } catch (err) {
       a2aStatus = 'disconnected';
       a2aDetail = err instanceof Error ? err.message : 'A2A 服务不可达';
@@ -104,6 +123,19 @@ export class AgentsController {
             },
           });
       }
+      const liveIds = agents.map((ag) => ag.agentId);
+      if (liveIds.length > 0) {
+        await this.db
+          .delete(agentRegistry)
+          .where(
+            and(
+              eq(agentRegistry.source, 'a2a-test'),
+              notInArray(agentRegistry.agentId, liveIds),
+            ),
+          );
+      } else {
+        await this.db.delete(agentRegistry).where(eq(agentRegistry.source, 'a2a-test'));
+      }
       return { agents, source: 'live-a2a' };
     } catch (err) {
       console.error('[AgentsController.listAgents] live-a2a failed:', err);
@@ -114,28 +146,22 @@ export class AgentsController {
 
   @Post('agents/llm')
   @RequireRoles('designer', 'admin')
-  async createLlmAgent(
-    @Body()
-    body: {
-      agentId?: string;
-      name?: string;
-      description?: string;
-      baseUrl?: string;
-      apiKey?: string;
-      model?: string;
-      systemPrompt?: string;
-      temperature?: number;
-      maxTokens?: number;
-      skills?: string[];
-    },
-  ) {
-    if (!body?.agentId || !body?.name) {
-      throw new BadRequestException('agentId and name are required');
+  async createLlmAgent(@Body() rawBody: unknown) {
+    const parsed = CreateLlmAgentSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        message: 'Invalid LLM agent payload',
+        issues: parsed.error.issues,
+      });
     }
+    const body = parsed.data;
 
     let agent: Awaited<ReturnType<A2AAgentAdapter['registerLlmAgent']>>;
     try {
-      agent = await this.a2aAdapter.registerLlmAgent(body);
+      agent = await this.a2aAdapter.registerLlmAgent({
+        ...body,
+        ...(body.baseUrl ? { baseUrl: body.baseUrl } : { baseUrl: undefined }),
+      });
     } catch (err) {
       throw new BadGatewayException(
         `Failed to register LLM agent: ${err instanceof Error ? err.message : String(err)}`,
@@ -179,6 +205,7 @@ export class AgentsController {
       );
     }
     await this.db.delete(agentRegistry).where(eq(agentRegistry.agentId, agentId));
+    await this.db.delete(sessionBindings).where(eq(sessionBindings.agentId, agentId));
     return { ok: true, deletedId: agentId };
   }
 }

@@ -125,16 +125,40 @@ function makeAgentMessage(contextId: string, taskId: string, parts: Part[]): Mes
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+const MAX_IDEMPOTENCY_ENTRIES = 500;
+const IDEMPOTENCY_TTL_MS = 30 * 60 * 1000;
+
 export class CustomerBusinessAgentExecutor implements AgentExecutor {
   private readonly idempotencyCache = new Map<
     string,
-    { output: Record<string, unknown>; artifact?: { name: string; content: string; version: number } }
+    {
+      output: Record<string, unknown>;
+      artifact?: { name: string; content: string; version: number };
+      cachedAt: number;
+    }
+  >();
+  private readonly activeTasks = new Map<
+    string,
+    { controller: AbortController; contextId: string }
   >();
 
   constructor(
     private readonly agentId: string,
     private readonly baseUrl: string,
   ) {}
+
+  private pruneIdempotencyCache(nowMs: number): void {
+    for (const [key, entry] of this.idempotencyCache.entries()) {
+      if (nowMs - entry.cachedAt > IDEMPOTENCY_TTL_MS) {
+        this.idempotencyCache.delete(key);
+      }
+    }
+    while (this.idempotencyCache.size > MAX_IDEMPOTENCY_ENTRIES) {
+      const oldestKey = this.idempotencyCache.keys().next().value;
+      if (!oldestKey) break;
+      this.idempotencyCache.delete(oldestKey);
+    }
+  }
 
   async execute(requestContext: RequestContext, eventBus: ExecutionEventBus): Promise<void> {
     const { taskId, contextId, userMessage } = requestContext;
@@ -191,103 +215,125 @@ export class CustomerBusinessAgentExecutor implements AgentExecutor {
 
     const inputs = extractStructuredInput(userMessage);
 
-    let computed = this.idempotencyCache.get(idempotencyKey);
-    if (!computed) {
-      eventBus.publish(
-        AgentEvent.statusUpdate({
-          taskId,
-          contextId,
-          status: {
-            state: TaskState.TASK_STATE_WORKING,
-            message: makeAgentMessage(contextId, taskId, [
-              {
-                content: {
-                  $case: 'text',
-                  value: `[${this.agentId}] 第 ${attempt} 轮执行开始 (context=${contextId.slice(0, 14)})...\n`,
-                },
-                filename: '',
-                mediaType: 'text/plain',
-                metadata: undefined,
-              },
-            ]),
-            timestamp: now(),
-          },
-          metadata: undefined,
-        }),
-      );
+    const controller = new AbortController();
+    this.activeTasks.set(taskId, { controller, contextId });
+    this.pruneIdempotencyCache(Date.now());
 
-      await delay(delayMs);
-
-      computed = await this.runBusinessLogic({
-        runId,
-        attempt,
-        idempotencyKey,
-        inputs,
-        forceFail: metadata.forceFail === true,
-      });
-
-      const apiKey = (process.env.DEEPSEEK_API_KEY || '').trim();
-      const profile = TEST_AGENT_PROFILES.find((p) => p.id === this.agentId);
-      if (
-        apiKey &&
-        process.env.DISABLE_LLM_BUSINESS_AGENTS !== 'true' &&
-        profile?.systemPrompt
-      ) {
-        try {
-          const baseUrl =
-            (process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com').trim();
-          const { content } = await streamOpenAIChatCompletion({
-            baseUrl,
-            apiKey,
-            model: profile.model || 'deepseek-chat',
-            temperature: 0.3,
-            maxTokens: 180,
-            messages: [
-              { role: 'system', content: profile.systemPrompt },
-              {
-                role: 'user',
-                content: `当前为第 ${attempt} 轮执行，真实业务系统返回结果如下：\n${JSON.stringify(computed.output, null, 2)}\n请给出本轮专业中文汇报。`,
-              },
-            ],
-            onDelta: (delta) => {
-              eventBus.publish(
-                AgentEvent.statusUpdate({
-                  taskId,
-                  contextId,
-                  status: {
-                    state: TaskState.TASK_STATE_WORKING,
-                    message: makeAgentMessage(contextId, taskId, [
-                      {
-                        content: { $case: 'text', value: delta },
-                        filename: '',
-                        mediaType: 'text/plain',
-                        metadata: undefined,
-                      },
-                    ]),
-                    timestamp: now(),
+    try {
+      let computed = this.idempotencyCache.get(idempotencyKey);
+      if (!computed) {
+        eventBus.publish(
+          AgentEvent.statusUpdate({
+            taskId,
+            contextId,
+            status: {
+              state: TaskState.TASK_STATE_WORKING,
+              message: makeAgentMessage(contextId, taskId, [
+                {
+                  content: {
+                    $case: 'text',
+                    value: `[${this.agentId}] 第 ${attempt} 轮执行开始 (context=${contextId.slice(0, 14)})...\n`,
                   },
+                  filename: '',
+                  mediaType: 'text/plain',
                   metadata: undefined,
-                }),
-              );
+                },
+              ]),
+              timestamp: now(),
             },
-          });
-          if (content.trim()) {
-            computed = {
-              ...computed,
-              output: {
-                ...computed.output,
-                summary: content.trim(),
-                llmModel: profile.model || 'deepseek-chat',
-              },
-            };
-          }
-        } catch {
-          // Gracefully fall back to deterministic business summary on LLM error
+            metadata: undefined,
+          }),
+        );
+
+        await delay(delayMs);
+        if (controller.signal.aborted) {
+          throw new Error('Task cancelled');
         }
+
+        const logicResult = await this.runBusinessLogic({
+          runId,
+          attempt,
+          idempotencyKey,
+          inputs,
+          forceFail: metadata.forceFail === true,
+        });
+        let nextComputed = { ...logicResult, cachedAt: Date.now() };
+
+        const apiKey = (process.env.DEEPSEEK_API_KEY || '').trim();
+        const profile = TEST_AGENT_PROFILES.find((p) => p.id === this.agentId);
+        if (
+          apiKey &&
+          process.env.DISABLE_LLM_BUSINESS_AGENTS !== 'true' &&
+          profile?.systemPrompt
+        ) {
+          try {
+            const baseUrl =
+              (process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com').trim();
+            const { content } = await streamOpenAIChatCompletion({
+              baseUrl,
+              apiKey,
+              model: profile.model || 'deepseek-chat',
+              temperature: 0.3,
+              maxTokens: 180,
+              signal: controller.signal,
+              messages: [
+                { role: 'system', content: profile.systemPrompt },
+                {
+                  role: 'user',
+                  content: `当前为第 ${attempt} 轮执行，真实业务系统返回结果如下：\n${JSON.stringify(nextComputed.output, null, 2)}\n请给出本轮专业中文汇报。`,
+                },
+              ],
+              onDelta: (delta) => {
+                if (controller.signal.aborted) return;
+                eventBus.publish(
+                  AgentEvent.statusUpdate({
+                    taskId,
+                    contextId,
+                    status: {
+                      state: TaskState.TASK_STATE_WORKING,
+                      message: makeAgentMessage(contextId, taskId, [
+                        {
+                          content: { $case: 'text', value: delta },
+                          filename: '',
+                          mediaType: 'text/plain',
+                          metadata: undefined,
+                        },
+                      ]),
+                      timestamp: now(),
+                    },
+                    metadata: undefined,
+                  }),
+                );
+              },
+            });
+            if (content.trim()) {
+              nextComputed = {
+                ...nextComputed,
+                output: {
+                  ...nextComputed.output,
+                  summary: content.trim(),
+                  llmModel: profile.model || 'deepseek-chat',
+                },
+              };
+            }
+          } catch (llmErr) {
+            if (controller.signal.aborted) {
+              throw llmErr;
+            }
+            console.warn(
+              `[agent-test-service] LLM enrichment failed for ${this.agentId}, falling back to deterministic summary:`,
+              llmErr instanceof Error ? llmErr.message : String(llmErr),
+            );
+          }
+        }
+
+        computed = nextComputed;
+        this.idempotencyCache.set(idempotencyKey, computed);
       }
 
-      this.idempotencyCache.set(idempotencyKey, computed);
-    }
+      if (controller.signal.aborted) {
+        throw new Error('Task cancelled');
+      }
 
     if (computed.artifact) {
       eventBus.publish(
@@ -318,40 +364,64 @@ export class CustomerBusinessAgentExecutor implements AgentExecutor {
 
     await delay(Math.min(delayMs, 40));
 
-    eventBus.publish(
-      AgentEvent.statusUpdate({
-        taskId,
-        contextId,
-        status: {
-          state: TaskState.TASK_STATE_COMPLETED,
-          message: makeAgentMessage(contextId, taskId, [
-            {
-              content: { $case: 'data', value: computed.output },
-              filename: '',
-              mediaType: 'application/json',
-              metadata: undefined,
+      eventBus.publish(
+        AgentEvent.statusUpdate({
+          taskId,
+          contextId,
+          status: {
+            state: TaskState.TASK_STATE_COMPLETED,
+            message: makeAgentMessage(contextId, taskId, [
+              {
+                content: { $case: 'data', value: computed.output },
+                filename: '',
+                mediaType: 'application/json',
+                metadata: undefined,
+              },
+              {
+                content: { $case: 'text', value: JSON.stringify(computed.output) },
+                filename: '',
+                mediaType: 'text/plain',
+                metadata: undefined,
+              },
+            ]),
+            timestamp: now(),
+          },
+          metadata: undefined,
+        }),
+      );
+      eventBus.finished();
+    } catch (err) {
+      if (controller.signal.aborted) {
+        eventBus.publish(
+          AgentEvent.statusUpdate({
+            taskId,
+            contextId,
+            status: {
+              state: TaskState.TASK_STATE_CANCELED,
+              message: undefined,
+              timestamp: now(),
             },
-            {
-              content: { $case: 'text', value: JSON.stringify(computed.output) },
-              filename: '',
-              mediaType: 'text/plain',
-              metadata: undefined,
-            },
-          ]),
-          timestamp: now(),
-        },
-        metadata: undefined,
-      }),
-    );
-
-    eventBus.finished();
+            metadata: undefined,
+          }),
+        );
+        eventBus.finished();
+      } else {
+        throw err;
+      }
+    } finally {
+      this.activeTasks.delete(taskId);
+    }
   }
 
   async cancelTask(taskId: string, eventBus: ExecutionEventBus): Promise<void> {
+    const active = this.activeTasks.get(taskId);
+    if (active) {
+      active.controller.abort();
+    }
     eventBus.publish(
       AgentEvent.statusUpdate({
         taskId,
-        contextId: taskId,
+        contextId: active?.contextId ?? taskId,
         status: {
           state: TaskState.TASK_STATE_CANCELED,
           message: undefined,
