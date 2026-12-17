@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
+import type pg from 'pg';
 import type { SessionPolicy } from '@studio/workflow-dsl';
 import type { StudioDb } from '../db/client.js';
 import { sessionBindings } from '../db/schema.js';
@@ -9,7 +10,10 @@ import { sessionBindings } from '../db/schema.js';
 export class SessionManagerService {
   private readonly sessionLocks = new Map<string, Promise<void>>();
 
-  constructor(private readonly db: StudioDb) {}
+  constructor(
+    private readonly db: StudioDb,
+    private readonly pool: pg.Pool,
+  ) {}
 
   async resolveSessionCode(params: {
     runId: string;
@@ -25,10 +29,10 @@ export class SessionManagerService {
         scopeKey = `run:${params.runId}:node:${params.nodeId}:att:${params.attempt}`;
         break;
       case 'reuse_within_run':
-        scopeKey = `run:${params.runId}:agent:${params.agentId}`;
+        scopeKey = `run:${params.runId}:node:${params.nodeId}`;
         break;
       case 'reuse_by_key':
-        scopeKey = `key:${params.runId}:agent:${params.agentId}`;
+        scopeKey = `key:${params.runId}:node:${params.nodeId}:agent:${params.agentId}`;
         break;
       case 'inherit_workspace':
         scopeKey = params.workspaceSessionCode
@@ -84,21 +88,32 @@ export class SessionManagerService {
     this.sessionLocks.set(sessionCode, next);
     await prev;
 
-    await this.db
-      .update(sessionBindings)
-      .set({
-        lockedByRunId: runId,
-        lockExpiresAt: new Date(Date.now() + 120_000),
-      })
-      .where(eq(sessionBindings.sessionCode, sessionCode));
-
+    const lockClient = await this.pool.connect();
     try {
-      return await fn();
-    } finally {
+      // Cross-instance mutual exclusion via PostgreSQL advisory lock
+      await lockClient.query('SELECT pg_advisory_lock(hashtext($1))', [sessionCode]);
+
       await this.db
         .update(sessionBindings)
-        .set({ lockedByRunId: null, lockExpiresAt: null })
+        .set({
+          lockedByRunId: runId,
+          lockExpiresAt: new Date(Date.now() + 120_000),
+        })
         .where(eq(sessionBindings.sessionCode, sessionCode));
+
+      try {
+        return await fn();
+      } finally {
+        await this.db
+          .update(sessionBindings)
+          .set({ lockedByRunId: null, lockExpiresAt: null })
+          .where(eq(sessionBindings.sessionCode, sessionCode));
+        await lockClient
+          .query('SELECT pg_advisory_unlock(hashtext($1))', [sessionCode])
+          .catch(() => undefined);
+      }
+    } finally {
+      lockClient.release();
       release();
       if (this.sessionLocks.get(sessionCode) === next) {
         this.sessionLocks.delete(sessionCode);

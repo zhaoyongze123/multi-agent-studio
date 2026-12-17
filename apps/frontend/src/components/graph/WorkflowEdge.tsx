@@ -41,11 +41,11 @@ export const WorkflowEdge = React.memo(function WorkflowEdge({
   const isTraversed = mode !== 'design' && (edgeState?.traversedCount ?? 0) > 0;
   const strokeColor = data?.isRework
     ? isTraversed
-      ? '#f59e0b'
-      : '#cbd5e1'
+      ? 'var(--edge-rework)'
+      : 'var(--edge-idle-rework)'
     : isTraversed
-      ? '#2563eb'
-      : '#94a3b8';
+      ? 'var(--edge-active)'
+      : 'var(--edge-default)';
 
   return (
     <>

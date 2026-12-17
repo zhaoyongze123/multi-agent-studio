@@ -47,11 +47,23 @@ export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> 
 
 export const studioApi = {
   listWorkflows: () => fetchJson<{ workflows: WorkflowRecord[] }>('/api/workflows'),
-  saveWorkflow: (id: string, dsl: WorkflowDSL) =>
-    fetchJson<{ ok: boolean }>(`/api/workflows/${id}`, {
-      method: 'PUT',
+  getWorkflow: (id: string) =>
+    fetchJson<{ workflow: WorkflowRecord; versions: Array<{ id: string; versionNumber: number; createdAt: string }> }>(
+      `/api/workflows/${id}`,
+    ),
+  createWorkflow: (dsl: WorkflowDSL) =>
+    fetchJson<{ workflowId: string }>('/api/workflows', {
+      method: 'POST',
       body: JSON.stringify({ dsl }),
     }),
+  saveWorkflow: (id: string, dsl: WorkflowDSL) =>
+    fetchJson<{ ok: boolean; validation?: { valid: boolean; issues: Array<{ severity: string; code: string; nodeId?: string; message: string }> } }>(
+      `/api/workflows/${id}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ dsl }),
+      },
+    ),
   publishWorkflow: (id: string) =>
     fetchJson<{ versionId: string; versionNumber: number }>(`/api/workflows/${id}/publish`, {
       method: 'POST',

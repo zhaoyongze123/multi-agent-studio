@@ -17,6 +17,7 @@ import {
   WorkflowDSLSchema,
   validateWorkflow,
 } from '@studio/workflow-dsl';
+import { CurrentActor, type RequestActor } from '../common/actor.guard.js';
 import type { StudioDb } from '../db/client.js';
 import { workflows, workflowVersions } from '../db/schema.js';
 import { STUDIO_DB } from './studio.tokens.js';
@@ -148,45 +149,50 @@ export class WorkflowsController implements OnModuleInit {
   }
 
   @Post(':id/publish')
-  async publish(@Param('id') id: string) {
-    const [wf] = await this.db.select().from(workflows).where(eq(workflows.id, id)).limit(1);
-    if (!wf) throw new NotFoundException(`Workflow ${id} not found`);
+  async publish(@Param('id') id: string, @CurrentActor() actor: RequestActor) {
+    return this.db.transaction(async (tx) => {
+      const [wf] = await tx.select().from(workflows).where(eq(workflows.id, id)).limit(1);
+      if (!wf) throw new NotFoundException(`Workflow ${id} not found`);
 
-    const parsed = WorkflowDSLSchema.safeParse(wf.draftDsl);
-    if (!parsed.success) {
-      throw new BadRequestException('Draft DSL is invalid');
-    }
-    const validation = validateWorkflow(parsed.data);
-    if (!validation.valid) {
-      throw new BadRequestException({ message: 'Workflow validation failed', issues: validation.issues });
-    }
+      const parsed = WorkflowDSLSchema.safeParse(wf.draftDsl);
+      if (!parsed.success) {
+        throw new BadRequestException('Draft DSL is invalid');
+      }
+      const validation = validateWorkflow(parsed.data);
+      if (!validation.valid) {
+        throw new BadRequestException({
+          message: 'Workflow validation failed',
+          issues: validation.issues,
+        });
+      }
 
-    const existingVersions = await this.db
-      .select()
-      .from(workflowVersions)
-      .where(eq(workflowVersions.workflowId, id))
-      .orderBy(desc(workflowVersions.versionNumber));
+      const existingVersions = await tx
+        .select()
+        .from(workflowVersions)
+        .where(eq(workflowVersions.workflowId, id))
+        .orderBy(desc(workflowVersions.versionNumber));
 
-    const nextVersionNumber = (existingVersions[0]?.versionNumber ?? 0) + 1;
-    const versionId = `ver_${crypto.randomUUID().slice(0, 12)}`;
+      const nextVersionNumber = (existingVersions[0]?.versionNumber ?? 0) + 1;
+      const versionId = `ver_${crypto.randomUUID().slice(0, 12)}`;
 
-    await this.db.insert(workflowVersions).values({
-      id: versionId,
-      workflowId: id,
-      versionNumber: nextVersionNumber,
-      dslJson: parsed.data,
-      publishedBy: 'studio-user',
+      await tx.insert(workflowVersions).values({
+        id: versionId,
+        workflowId: id,
+        versionNumber: nextVersionNumber,
+        dslJson: parsed.data,
+        publishedBy: actor.userId,
+      });
+
+      await tx
+        .update(workflows)
+        .set({
+          status: 'published',
+          publishedVersionId: versionId,
+          updatedAt: new Date(),
+        })
+        .where(eq(workflows.id, id));
+
+      return { versionId, versionNumber: nextVersionNumber };
     });
-
-    await this.db
-      .update(workflows)
-      .set({
-        status: 'published',
-        publishedVersionId: versionId,
-        updatedAt: new Date(),
-      })
-      .where(eq(workflows.id, id));
-
-    return { versionId, versionNumber: nextVersionNumber };
   }
 }

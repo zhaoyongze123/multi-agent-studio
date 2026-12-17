@@ -4,77 +4,125 @@ import { expect, test } from '@playwright/test';
 
 const SCREENSHOT_DIR = path.resolve(import.meta.dirname, 'screenshots');
 
-test.describe('Multi-Agent Studio Customer Outbound Demo E2E', () => {
+test.describe('Multi-Agent Studio Productized E2E', () => {
   test.beforeAll(() => {
     fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
   });
 
-  test('full browser verification: Studio edit/save -> Agents -> Live rework & approval -> Inspector -> Replay -> Max-loop HITL', async ({
+  test('1. generic product capability: create workflow from scratch -> Studio node/agent/var/publish -> Workspace dynamic run', async ({
     page,
   }) => {
     await page.goto('/');
+    await expect(page.getByRole('heading', { name: '概览首页' })).toBeVisible();
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, '01-dashboard.png') });
 
-    // 1. Studio Editor: verify preset workflow loaded, select nd_calc, save, reload
-    await expect(page.getByTestId('workflow-node-nd_calc')).toBeVisible({ timeout: 10_000 });
-    await page.getByTestId('workflow-node-nd_calc').click();
+    // Navigate to Workflows Center and create a brand-new blank workflow
+    await page.getByTestId('nav-workflows').click();
+    await expect(page.getByRole('heading', { name: '流程中心' })).toBeVisible();
+    await page.getByTestId('create-workflow-btn').click();
+    await page.getByTestId('new-workflow-name-input').fill('通用智能体协作测试流程');
+    await page.getByTestId('confirm-create-workflow-btn').click();
+
+    // Now in Studio: add an Agent node from left Node Library
+    await expect(page.getByTestId('palette-add-agent')).toBeVisible();
+    await page.getByTestId('palette-add-agent').click();
     await expect(page.getByTestId('agent-inspector')).toBeVisible();
-    await expect(page.getByTestId('agent-inspector')).toContainText('data-calculation-agent');
+    await page.getByTestId('inspector-node-label').fill('通用核算节点');
 
-    await page.getByTestId('save-workflow-btn').click();
-    await expect(page.getByTestId('status-msg')).toContainText('草稿已保存');
-    await page.screenshot({ path: path.join(SCREENSHOT_DIR, '01-studio-editor.png') });
+    // Connect nd_start -> new agent node via handle drag, and new agent node -> nd_end via Inspector
+    const startSource = page.locator('[data-testid="workflow-node-nd_start"] .react-flow__handle-right');
+    const newAgentNode = page.locator('[data-testid^="workflow-node-nd_agent_"]').first();
+    const newAgentTarget = newAgentNode.locator('.react-flow__handle-left');
 
-    await page.reload();
-    await expect(page.getByTestId('workflow-node-nd_calc')).toBeVisible();
+    const connectHandles = async (
+      src: ReturnType<typeof page.locator>,
+      dst: ReturnType<typeof page.locator>,
+    ) => {
+      const sBox = await src.boundingBox();
+      const dBox = await dst.boundingBox();
+      if (!sBox || !dBox) throw new Error('Handle boundingBox not found');
+      await page.mouse.move(sBox.x + sBox.width / 2, sBox.y + sBox.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(dBox.x + dBox.width / 2, dBox.y + dBox.height / 2, { steps: 12 });
+      await page.mouse.up();
+    };
 
-    // 2. Agent Registry: verify 3 customer A2A agents
-    await page.getByTestId('tab-agents').click();
-    await expect(page.getByTestId('agent-card-data-calculation-agent')).toBeVisible();
-    await expect(page.getByTestId('agent-card-maintenance-agent')).toBeVisible();
-    await expect(page.getByTestId('agent-card-approval-agent')).toBeVisible();
-    await page.screenshot({ path: path.join(SCREENSHOT_DIR, '02-agents-registry.png') });
+    await connectHandles(startSource, newAgentTarget);
+    await newAgentNode.click();
+    await page.getByTestId('inspector-connect-target').click();
+    await page.getByRole('option', { name: /结果交付/ }).click();
 
-    // 3. Live Execution: BATCH-2026-001 (rework v1 -> v2 -> approval)
-    await page.getByTestId('tab-studio').click();
-    await page.getByTestId('batch-select').selectOption('BATCH-2026-001');
-    await page.getByTestId('start-run-btn').click();
+    await page.getByTestId('auto-layout-btn').click();
+    await page.getByTestId('publish-workflow-btn').click();
+    await expect(page.getByTestId('studio-status-msg')).toContainText('已发布版本');
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, '02-generic-studio.png') });
 
-    await expect(page.getByTestId('run-status')).toHaveText('completed', { timeout: 25_000 });
-    await expect(page.getByTestId('run-summary-bar')).toContainText('返工次数: 1');
-    await expect(page.getByTestId('run-summary-bar')).toContainText('APR-');
-    await page.screenshot({ path: path.join(SCREENSHOT_DIR, '03-live-execution-completed.png') });
+    // Run newly created workflow from Workspace dynamic form
+    await page.getByTestId('nav-workspace').click();
+    await page.getByTestId('workspace-workflow-select').click();
+    await page.getByRole('option', { name: '通用智能体协作测试流程' }).click();
+    await page.getByTestId('workspace-input-task').fill('验证通用流程动态表单与端到端执行');
+    await page.getByTestId('workspace-submit-btn').click();
 
-    // 4. Inspector: inspect 2 rounds of nd_calc (inputs, outputs, session, artifacts)
-    await page.getByTestId('workflow-node-nd_calc').click();
-    await expect(page.getByTestId('attempt-card-1')).toBeVisible();
-    await expect(page.getByTestId('attempt-card-2')).toBeVisible();
-    await expect(page.getByTestId('attempt-card-1')).toContainText('"dataRevision": 1');
-    await expect(page.getByTestId('attempt-card-2')).toContainText('"dataRevision": 2');
-    await page.screenshot({ path: path.join(SCREENSHOT_DIR, '04-inspector-rework-rounds.png') });
+    await expect(page.getByTestId('workspace-run-status')).toHaveText('completed', {
+      timeout: 20_000,
+    });
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, '03-generic-workspace.png') });
+  });
 
-    // 5. Replay Timeline: open run in Replay mode and scrub slider
-    await page.getByTestId('tab-replay').click();
-    const firstRunItem = page.locator('[data-testid^="run-item-"]').first();
-    await firstRunItem.click();
-    await expect(page.getByTestId('replay-slider')).toBeVisible();
-    const maxVal = Number(await page.getByTestId('replay-slider').getAttribute('max'));
-    expect(maxVal).toBeGreaterThan(5);
-    await page.getByTestId('replay-slider').fill(String(Math.floor(maxVal / 2)));
-    await page.getByTestId('replay-slider').dispatchEvent('change');
-    await page.screenshot({ path: path.join(SCREENSHOT_DIR, '05-replay-timeline.png') });
+  test('2. customer outbound calc & maintenance scenario: Workspace -> Live -> Inspector -> Replay -> Max-loop Inbox', async ({
+    page,
+  }) => {
+    await page.goto('/workspace');
 
-    // 6. Max-Loop Human Escalation: BATCH-MAX-LOOP -> waiting_human -> resolve -> completed
-    await page.getByTestId('batch-select').selectOption('BATCH-MAX-LOOP');
-    await page.getByTestId('start-run-btn').click();
+    // Select customer preset workflow via generic Workspace
+    await page.getByTestId('workspace-workflow-select').click();
+    await page.getByRole('option', { name: '出库数据计算与维护审批流程' }).click();
 
-    await expect(page.getByTestId('run-status')).toHaveText('waiting_human', { timeout: 25_000 });
-    await page.getByTestId('workflow-node-nd_human_escalate').click();
-    await expect(page.getByTestId('human-task-panel')).toBeVisible();
-    await page.screenshot({
-      path: path.join(SCREENSHOT_DIR, '06-max-loop-human-escalation.png'),
+    await page.getByTestId('workspace-input-batchId').fill('BATCH-2026-001');
+    await page.getByTestId('workspace-input-businessRule').fill('差异率 <= 2% 且无未核销异常行');
+    await page.getByTestId('workspace-input-applicant').fill('财务核算专员');
+    await page.getByTestId('workspace-submit-btn').click();
+
+    await expect(page.getByTestId('workspace-run-status')).toHaveText('completed', {
+      timeout: 25_000,
     });
 
-    await page.getByTestId('resolve-human-task-btn').click();
-    await expect(page.getByTestId('run-status')).toHaveText('completed', { timeout: 20_000 });
+    // Open Live Execution page (uses immutable executed version DSL)
+    await page.getByText('打开实时监控详情').click();
+    await expect(page.getByTestId('run-status')).toHaveText('completed');
+    await expect(page.getByTestId('run-summary-bar')).toContainText('返工次数: 1');
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, '04-live-execution.png') });
+
+    // Inspect nd_calc multi-round attempts
+    await page.getByTestId('workflow-node-nd_calc').click();
+    await expect(page.getByTestId('attempt-card-1')).toContainText('"dataRevision": 1');
+    await expect(page.getByTestId('attempt-card-2')).toContainText('"dataRevision": 2');
+
+    // Open Replay page and step via Radix Slider / button
+    await page.getByText('打开历史回放').click();
+    await expect(page.getByTestId('replay-slider')).toBeVisible();
+    await page.getByRole('button', { name: '上一步' }).click();
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, '05-replay-timeline.png') });
+
+    // Trigger BATCH-MAX-LOOP -> waiting_human -> resolve from Inbox
+    await page.getByTestId('nav-workspace').click();
+    await page.getByTestId('workspace-workflow-select').click();
+    await page.getByRole('option', { name: '出库数据计算与维护审批流程' }).click();
+    await page.getByTestId('workspace-input-batchId').fill('BATCH-MAX-LOOP');
+    await page.getByTestId('workspace-input-businessRule').fill('差异率 <= 2% 且无未核销异常行');
+    await page.getByTestId('workspace-submit-btn').click();
+
+    await expect(page.getByTestId('workspace-run-status')).toHaveText('waiting_human', {
+      timeout: 25_000,
+    });
+
+    await page.getByTestId('nav-inbox').click();
+    const resolveBtn = page.locator('[data-testid^="inbox-resolve-"]').first();
+    await expect(resolveBtn).toBeVisible();
+    const resolveTestId = await resolveBtn.getAttribute('data-testid');
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, '06-inbox-human-task.png') });
+    await resolveBtn.click();
+    await expect(page.getByTestId(resolveTestId!)).toBeHidden({ timeout: 15_000 });
   });
 });

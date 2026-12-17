@@ -1,7 +1,9 @@
 import { Module, type DynamicModule } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import type pg from 'pg';
 import { A2AAgentAdapter } from './adapters/a2a-agent.adapter.js';
 import { WorkbenchAgentAdapter } from './adapters/workbench-agent.adapter.js';
+import { ActorGuard } from './common/actor.guard.js';
 import type { StudioDb } from './db/client.js';
 import { AgentsController } from './modules/agents.controller.js';
 import { HumanTasksController } from './modules/human-tasks.controller.js';
@@ -36,8 +38,12 @@ export class AppModule {
         },
         {
           provide: SessionManagerService,
-          useFactory: (db: StudioDb) => new SessionManagerService(db),
-          inject: [STUDIO_DB],
+          useFactory: (db: StudioDb, pool: pg.Pool) => new SessionManagerService(db, pool),
+          inject: [STUDIO_DB, STUDIO_PG_POOL],
+        },
+        {
+          provide: APP_GUARD,
+          useClass: ActorGuard,
         },
         {
           provide: A2AAgentAdapter,

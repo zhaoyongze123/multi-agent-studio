@@ -10,9 +10,10 @@ import {
   type Connection,
 } from '@xyflow/react';
 import ELK from 'elkjs/lib/elk.bundled.js';
-import { LayoutGrid } from 'lucide-react';
+import { LayoutGrid, Trash2 } from 'lucide-react';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
 import { useRuntimeStore } from '../../stores/runtime-store.ts';
+import { Button } from '../ui/button.tsx';
 import { WorkflowEdge, type StudioFlowEdge } from './WorkflowEdge.tsx';
 import { WorkflowNodeCard, type StudioFlowNode } from './WorkflowNodeCard.tsx';
 
@@ -29,6 +30,7 @@ interface WorkflowCanvasProps {
 
 export function WorkflowCanvas({ dsl, invalidNodeIds, onDslChange }: WorkflowCanvasProps) {
   const mode = useRuntimeStore((s) => s.mode);
+  const selectedNodeId = useRuntimeStore((s) => s.selectedNodeId);
   const setSelectedNodeId = useRuntimeStore((s) => s.setSelectedNodeId);
   const isDesign = mode === 'design';
 
@@ -84,8 +86,9 @@ export function WorkflowCanvas({ dsl, invalidNodeIds, onDslChange }: WorkflowCan
   const onConnect = useCallback(
     (connection: Connection) => {
       if (!isDesign || !connection.source || !connection.target) return;
+      const newEdgeId = `e_${Date.now().toString(36)}`;
       const newEdge: StudioFlowEdge = {
-        id: `e_${Date.now()}`,
+        id: newEdgeId,
         type: 'studioEdge',
         source: connection.source,
         target: connection.target,
@@ -96,12 +99,28 @@ export function WorkflowCanvas({ dsl, invalidNodeIds, onDslChange }: WorkflowCan
         ...dsl,
         edges: [
           ...dsl.edges,
-          { id: newEdge.id, source: connection.source, target: connection.target },
+          { id: newEdgeId, source: connection.source, target: connection.target },
         ],
       });
     },
-    [dsl, isDesign, onDslChange],
+    [dsl, isDesign, onDslChange, setEdges],
   );
+
+  const handleDeleteSelectedNode = useCallback(() => {
+    if (!isDesign || !selectedNodeId || !onDslChange) return;
+    const target = dsl.nodes.find((n) => n.id === selectedNodeId);
+    if (!target || target.type === 'start') return;
+
+    const nextLayout = { ...dsl.layout };
+    delete nextLayout[selectedNodeId];
+    onDslChange({
+      ...dsl,
+      nodes: dsl.nodes.filter((n) => n.id !== selectedNodeId),
+      edges: dsl.edges.filter((e) => e.source !== selectedNodeId && e.target !== selectedNodeId),
+      layout: nextLayout,
+    });
+    setSelectedNodeId(null);
+  }, [dsl, isDesign, onDslChange, selectedNodeId, setSelectedNodeId]);
 
   const handleAutoLayout = useCallback(async () => {
     const graph = await elk.layout({
@@ -125,17 +144,38 @@ export function WorkflowCanvas({ dsl, invalidNodeIds, onDslChange }: WorkflowCan
     onDslChange?.({ ...dsl, layout: nextLayout });
   }, [dsl, edges, nodes, onDslChange]);
 
+  const selectedIsRemovable =
+    isDesign &&
+    selectedNodeId !== null &&
+    dsl.nodes.find((n) => n.id === selectedNodeId)?.type !== 'start';
+
   return (
     <div className="relative h-full w-full bg-[var(--background)]">
       {isDesign && (
-        <button
-          type="button"
-          onClick={handleAutoLayout}
-          className="absolute right-4 top-4 z-10 inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-xs font-medium shadow-xs hover:bg-[var(--muted)]"
-        >
-          <LayoutGrid className="h-3.5 w-3.5" />
-          ELK 自动布局
-        </button>
+        <div className="absolute right-4 top-4 z-10 flex items-center gap-2">
+          {selectedIsRemovable && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="delete-node-btn"
+              onClick={handleDeleteSelectedNode}
+            >
+              <Trash2 className="h-3.5 w-3.5 text-rose-500" />
+              删除节点
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            data-testid="auto-layout-btn"
+            onClick={handleAutoLayout}
+          >
+            <LayoutGrid className="h-3.5 w-3.5" />
+            ELK 自动布局
+          </Button>
+        </div>
       )}
       <ReactFlow
         nodes={nodes}
