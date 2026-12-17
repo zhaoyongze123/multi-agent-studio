@@ -17,16 +17,15 @@ const body = event.pull_request.body ?? '';
 const errors = [];
 
 function getSection(title) {
-  const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const match = body.match(new RegExp(`^##\\s+${escaped}[^\\n]*\\n([\\s\\S]*?)(?=^##\\s|$)`, 'm'));
-  return match?.[1]?.trim() ?? '';
+  const pattern = new RegExp('^##\\s+' + title + '[^\\n]*\\n([\\s\\S]*?)(?=^##\\s|$)', 'm');
+  return body.match(pattern)?.[1]?.trim() ?? '';
 }
 
 function tableRows(section) {
   return section
-    .split('\\n')
-    .filter((line) => /^\\s*\\|/.test(line))
-    .filter((line) => !/^\\s*\\|[-:|\\s]+\\|\\s*$/.test(line));
+    .split('\n')
+    .filter((line) => /^\s*\|/.test(line))
+    .filter((line) => !/^\s*\|[-:|\s]+\|\s*$/.test(line));
 }
 
 const reuse = getSection('复用审查');
@@ -65,8 +64,9 @@ if (!evidenceRows.length || !evidenceRows.some((line) => {
   errors.push('实际验收证据 must contain at least one populated evidence row.');
 }
 
-if (!/无|不适用|自研|例外/.test(exceptions)) {
-  errors.push('自研例外 must explicitly state "无/不适用" or describe the exception.');
+const conclusion = exceptions.match(/^\s*[-*]\s*结论\s*[:：]\s*(.+)$/m)?.[1]?.trim();
+if (!conclusion || /^(填写|待填写|TODO|TBD)/.test(conclusion)) {
+  errors.push('自研例外 must explicitly state a conclusion, for example "无" or "有，并说明证据".');
 }
 
 if (errors.length) {
