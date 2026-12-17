@@ -11,7 +11,8 @@
 6. **决策记录与运维**：`docs/adr/0001-tech-stack.md`、`docs/adr/0002-reuse-and-governance.md`、`docs/operations/dev-and-deployment.md`
 
 ## 多层治理与作用域（强制）
-- 前端：先读 [六层设计系统 L1–L6](docs/design-system/README.md)、[验收矩阵](docs/design-system/acceptance-matrix.md) 与对应 [领域专项](docs/design-system/domain-patterns/README.md)。
+- 前端：先读 [六层设计系统 L1–L6](docs/design-system/README.md)、[Pattern-first 复用规范](docs/design-system/reuse-policy.md)、[主题规范](docs/design-system/theme-spec.md)、[资产登记表](docs/design-system/asset-registry.json)、[验收矩阵](docs/design-system/acceptance-matrix.md) 与对应 [领域专项](docs/design-system/domain-patterns/README.md)。
+- Pattern-first 强制规则：先查 `asset-registry.json` 与 `shadcn-admin` / `shadcn/ui` Registry / AI Elements 成熟源码，再决定是否自研；禁止看截图手写同类通用布局、表格、侧栏或面板。
 - 后端：[职责与依赖](docs/architecture/backend-architecture.md)、[执行可靠性](docs/contracts/execution-reliability.md)、[安全与生产就绪](docs/standards/security-standards.md)。
 - 全仓：[测试规范](docs/standards/testing-standards.md)、[治理覆盖矩阵](docs/standards/governance-matrix.md)、[ADR 0003](docs/adr/0003-layered-governance.md)。
 - 局部规则：[frontend](apps/frontend/AGENTS.md)、[backend](apps/backend/AGENTS.md)、[packages](packages/AGENTS.md)、[test agent](apps/agent-test-service/AGENTS.md)。进入目录先读对应规则，局部规则不能放宽全局红线。

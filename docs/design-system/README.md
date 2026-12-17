@@ -17,5 +17,10 @@
 
 参考 OA 的治理结构；不移植 OA 业务、FlowGram 或 SQLite 约束。当前基线前端仍为 PoC：缺少正式路由、完整 shadcn 基础组件及复合组件体系。现有 lint:design 仅覆盖有限静态模式，不能替代真实浏览器与设计审查。
 
+## Pattern-first 设计资产治理
+- [复用优先级规范](reuse-policy.md)：明确上游页面模式 → 官方 Blocks/UI → L3 复合组件 → 领域自研的四级优先级。
+- [主题预设规范](theme-spec.md)：锁定 Tailwind CSS v4 `@theme inline` Neutral 预设、字体栈与业务语义 Token。
+- [外部资产登记表](asset-registry.json)：登记全部迁移与规划中的上游源码来源、版本与许可证。
+
 ## 页面级 UX 契约
 [Dashboard / 概览首页](page-specs/dashboard.md) 细化 L5–L6 的逐元素设计、数据和验收，不新增治理层。

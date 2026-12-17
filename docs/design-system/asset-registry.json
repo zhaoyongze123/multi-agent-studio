@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "version": "1.0.0",
+  "assets": [
+    {
+      "id": "shadcn-ui-primitives",
+      "upstream": "shadcn-ui/ui",
+      "sourcePath": "apps/v4/registry/new-york-v4/ui",
+      "revision": "shadcn-cli@4.24.1",
+      "license": "MIT",
+      "strategy": "registry-cli",
+      "status": "active",
+      "consumers": ["components/ui/*", "components/composite/*", "pages/*"]
+    },
+    {
+      "id": "shadcn-tailwind-v4-neutral-theme",
+      "upstream": "shadcn-ui/ui",
+      "sourcePath": "apps/v4/styles/new-york-v4",
+      "revision": "shadcn-cli@4.24.1",
+      "license": "MIT",
+      "strategy": "theme-preset",
+      "status": "active",
+      "consumers": ["apps/frontend/src/index.css"]
+    },
+    {
+      "id": "shadcn-admin-layout",
+      "upstream": "satnaing/shadcn-admin",
+      "sourcePath": "src/components/layout",
+      "revision": "planned-pr2",
+      "license": "MIT",
+      "strategy": "source-adaptation",
+      "status": "planned",
+      "consumers": ["AppShell", "AppSidebar", "Header", "ContentLayout"]
+    },
+    {
+      "id": "shadcn-sidebar-07",
+      "upstream": "shadcn-ui/ui",
+      "sourcePath": "sidebar-07",
+      "revision": "planned-pr2",
+      "license": "MIT",
+      "strategy": "registry-cli",
+      "status": "planned",
+      "consumers": ["AppSidebar"]
+    },
+    {
+      "id": "shadcn-admin-data-table",
+      "upstream": "satnaing/shadcn-admin",
+      "sourcePath": "src/components/data-table",
+      "revision": "planned-pr3",
+      "license": "MIT",
+      "strategy": "source-adaptation",
+      "status": "planned",
+      "consumers": ["WorkflowsPage", "AgentsPage", "ExecutionsPage"]
+    },
+    {
+      "id": "shadcn-ai-elements",
+      "upstream": "shadcn-ui/ui",
+      "sourcePath": "ai-elements",
+      "revision": "planned-pr4",
+      "license": "MIT",
+      "strategy": "registry-cli",
+      "status": "planned",
+      "consumers": ["WorkspacePage", "LiveExecutionPage", "ReplayPage"]
+    },
+    {
+      "id": "shadcn-resizable-panels",
+      "upstream": "shadcn-ui/ui",
+      "sourcePath": "resizable",
+      "revision": "planned-pr5",
+      "license": "MIT",
+      "strategy": "registry-cli",
+      "status": "planned",
+      "consumers": ["StudioPage", "WorkspacePage", "LiveExecutionPage", "ReplayPage"]
+    },
+    {
+      "id": "shadcn-admin-settings",
+      "upstream": "satnaing/shadcn-admin",
+      "sourcePath": "src/features/settings",
+      "revision": "planned-pr6",
+      "license": "MIT",
+      "strategy": "source-adaptation",
+      "status": "planned",
+      "consumers": ["SettingsPage"]
+    }
+  ]
+}
