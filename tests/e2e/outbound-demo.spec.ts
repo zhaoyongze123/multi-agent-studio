@@ -123,6 +123,8 @@ test.describe('Multi-Agent Studio Productized E2E', () => {
     const resolveBtn = page.locator('[data-testid^="inbox-resolve-"]').first();
     await expect(resolveBtn).toBeVisible();
     const resolveTestId = await resolveBtn.getAttribute('data-testid');
+    const taskId = resolveTestId!.replace('inbox-resolve-', '');
+    await page.getByTestId(`inbox-input-${taskId}-decision`).fill('人工核对差异后确认放行');
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '06-inbox-human-task.png') });
     await resolveBtn.click();
     await expect(page.getByTestId(resolveTestId!)).toBeHidden({ timeout: 15_000 });

@@ -10,11 +10,30 @@ export interface ArtifactViewerProps {
   artifacts: ArtifactRefDto[];
 }
 
+function formatPreview(art: ArtifactRefDto): string | undefined {
+  if (!art.previewText) return undefined;
+  if (art.mimeType.includes('json')) {
+    try {
+      return JSON.stringify(JSON.parse(art.previewText), null, 2);
+    } catch {
+      return art.previewText;
+    }
+  }
+  return art.previewText;
+}
+
+function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 /**
- * L3 ArtifactViewer: 统一产物预览、复制与受控下载组件。
+ * L3 ArtifactViewer: 统一产物预览、复制与真实服务端下载组件。
  */
 export function ArtifactViewer({ artifacts }: ArtifactViewerProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   if (artifacts.length === 0) {
     return (
@@ -26,48 +45,64 @@ export function ArtifactViewer({ artifacts }: ArtifactViewerProps) {
   }
 
   const handleCopy = async (art: ArtifactRefDto) => {
-    if (!art.previewText) return;
+    const text = formatPreview(art);
+    if (!text) return;
     try {
-      await navigator.clipboard.writeText(art.previewText);
+      await navigator.clipboard.writeText(text);
       setCopiedId(art.artifactId);
-      toast.success('已复制产物内容');
+      toast.success('已复制产物预览内容');
       setTimeout(() => setCopiedId(null), 1500);
     } catch {
       toast.error('复制失败');
     }
   };
 
-  const handleDownload = (art: ArtifactRefDto) => {
-    const content = art.previewText ?? '';
-    const blob = new Blob([content], { type: art.mimeType || 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = art.name || `${art.artifactId}.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const handleDownload = async (art: ArtifactRefDto) => {
+    if (downloadingId) return;
+    setDownloadingId(art.artifactId);
+    try {
+      const res = await fetch(
+        `/api/runs/${encodeURIComponent(art.runId)}/artifacts/${encodeURIComponent(art.artifactId)}/download`,
+      );
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}: 无法下载产物`);
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = art.name || `${art.artifactId}`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success(`已下载 ${art.name}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '下载产物失败');
+    } finally {
+      setDownloadingId(null);
+    }
   };
 
   return (
     <div className="space-y-2.5">
-      {artifacts.map((art) => (
-        <div
-          key={art.artifactId}
-          className="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-1.5 font-medium">
-              <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
-              <span className="truncate text-xs">
-                {art.name} (v{art.version})
-              </span>
-            </div>
-            <div className="flex shrink-0 items-center gap-1">
-              <Badge variant="default" className="font-mono text-[10px]">
-                {art.mimeType}
-              </Badge>
-              {art.previewText && (
-                <>
+      {artifacts.map((art) => {
+        const preview = formatPreview(art);
+        return (
+          <div
+            key={art.artifactId}
+            className="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-1.5 font-medium">
+                <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
+                <span className="truncate text-xs">
+                  {art.name} (v{art.version})
+                </span>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <Badge variant="default" className="font-mono text-[10px]">
+                  {art.mimeType} · {formatSize(art.sizeBytes)}
+                </Badge>
+                {preview && (
                   <Button
                     type="button"
                     variant="ghost"
@@ -81,27 +116,29 @@ export function ArtifactViewer({ artifacts }: ArtifactViewerProps) {
                       <Copy className="h-3.5 w-3.5" />
                     )}
                   </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => handleDownload(art)}
-                    aria-label="下载产物"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                  </Button>
-                </>
-              )}
+                )}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  disabled={downloadingId === art.artifactId}
+                  onClick={() => void handleDownload(art)}
+                  aria-label="下载原始产物"
+                  data-testid={`artifact-download-${art.artifactId}`}
+                >
+                  <Download className="h-3.5 w-3.5" />
+                </Button>
+              </div>
             </div>
-          </div>
 
-          {art.previewText && (
-            <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap rounded border border-[var(--border)] bg-[var(--card)] p-2 font-mono text-[11px] text-[var(--foreground)]">
-              {art.previewText}
-            </pre>
-          )}
-        </div>
-      ))}
+            {preview && (
+              <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap rounded border border-[var(--border)] bg-[var(--card)] p-2 font-mono text-[11px] text-[var(--foreground)]">
+                {preview}
+              </pre>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

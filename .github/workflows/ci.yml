@@ -41,7 +41,7 @@ jobs:
       - name: Run static gates, build, and unit tests
         run: pnpm check:all
 
-      - name: Build Storybook component contracts
+      - name: Build Storybook component catalog
         run: pnpm build:storybook
 
       - name: Create DBOS system database

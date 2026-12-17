@@ -13,7 +13,7 @@ import {
   Res,
 } from '@nestjs/common';
 import { DBOS } from '@dbos-inc/dbos-sdk';
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import type { Response } from 'express';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
 import type { StudioDb } from '../db/client.js';
@@ -131,6 +131,31 @@ export class RunsController {
   async getArtifacts(@Param('runId') runId: string) {
     const rows = await this.db.select().from(artifacts).where(eq(artifacts.runId, runId));
     return { artifacts: rows };
+  }
+
+  @Get('runs/:runId/artifacts/:artifactId/download')
+  async downloadArtifact(
+    @Param('runId') runId: string,
+    @Param('artifactId') artifactId: string,
+    @Res() res: Response,
+  ) {
+    const [row] = await this.db
+      .select()
+      .from(artifacts)
+      .where(and(eq(artifacts.id, artifactId), eq(artifacts.runId, runId)))
+      .limit(1);
+
+    if (!row) {
+      throw new NotFoundException(`Artifact ${artifactId} for run ${runId} not found`);
+    }
+
+    res.setHeader('Content-Type', row.mimeType || 'application/octet-stream');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename*=UTF-8''${encodeURIComponent(row.name)}`,
+    );
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(row.contentText);
   }
 
   @Get('runs/:runId/events/history')

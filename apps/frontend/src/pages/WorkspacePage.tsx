@@ -29,7 +29,11 @@ export function WorkspacePage() {
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const [submittingRun, setSubmittingRun] = useState(false);
 
-  const { setMode, setSnapshot, snapshot } = useRuntimeStore();
+  const setMode = useRuntimeStore((s) => s.setMode);
+  const setSnapshot = useRuntimeStore((s) => s.setSnapshot);
+  const runStatus = useRuntimeStore((s) => s.snapshot?.status);
+  const appliedSeq = useRuntimeStore((s) => s.snapshot?.appliedSeq ?? 0);
+  const artifactCount = useRuntimeStore((s) => s.snapshot?.artifacts.length ?? 0);
 
   useEffect(() => {
     setMode('live');
@@ -132,15 +136,15 @@ export function WorkspacePage() {
 
           {streamError && <ErrorState title="实时流连接异常" error={streamError} onRetry={retryStream} />}
 
-          {activeRunId && snapshot && (
+          {activeRunId && runStatus && (
             <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--background)] p-3 text-xs">
               <div className="flex items-center justify-between gap-2">
                 <span className="truncate font-mono text-[11px]">{activeRunId}</span>
-                <StatusBadge data-testid="workspace-run-status" status={snapshot.status} />
+                <StatusBadge data-testid="workspace-run-status" status={runStatus} />
               </div>
               <div className="flex items-center justify-between text-[11px] text-[var(--muted-foreground)]">
                 <span>
-                  事件 {snapshot.appliedSeq} 条 · 产物 {snapshot.artifacts.length} 份
+                  事件 {appliedSeq} 条 · 产物 {artifactCount} 份
                 </span>
                 <StatusBadge status={connectionState} />
               </div>
