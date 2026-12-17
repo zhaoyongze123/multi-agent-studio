@@ -14,6 +14,7 @@ export interface ExecutionInspectorProps {
   runId?: string | null;
   pendingHumanTasks: HumanTaskDto[];
   onResolveHumanTask?: (taskId: string, response: Record<string, unknown>) => Promise<void>;
+  className?: string;
 }
 
 /**
@@ -24,6 +25,7 @@ export function ExecutionInspector({
   runId,
   pendingHumanTasks,
   onResolveHumanTask,
+  className,
 }: ExecutionInspectorProps) {
   const selectedNodeId = useRuntimeStore((s) => s.selectedNodeId);
   const setSelectedNodeId = useRuntimeStore((s) => s.setSelectedNodeId);
@@ -49,7 +51,10 @@ export function ExecutionInspector({
   return (
     <aside
       data-testid="agent-inspector"
-      className="flex h-full w-[420px] shrink-0 flex-col border-l border-[var(--border)] bg-[var(--card)]"
+      className={
+        className ??
+        'flex h-full w-[420px] shrink-0 flex-col border-l border-[var(--border)] bg-[var(--card)]'
+      }
     >
       <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
         <div className="min-w-0">

@@ -66,11 +66,11 @@
       "id": "shadcn-resizable-panels",
       "upstream": "shadcn-ui/ui",
       "sourcePath": "resizable",
-      "revision": "planned-pr5",
+      "revision": "pr5-adapted",
       "license": "MIT",
       "strategy": "registry-cli",
-      "status": "planned",
-      "consumers": ["StudioPage", "WorkspacePage", "LiveExecutionPage", "ReplayPage"]
+      "status": "active",
+      "consumers": ["components/ui/resizable.tsx", "StudioPage", "LiveExecutionPage", "ReplayPage"]
     },
     {
       "id": "shadcn-admin-settings",

@@ -2,11 +2,17 @@ import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { History } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
+import { ExecutionTraceTree } from '../components/blocks/trace/ExecutionTraceTree.tsx';
 import { ErrorState } from '../components/composite/ErrorState.tsx';
 import { StatusBadge } from '../components/composite/StatusBadge.tsx';
 import { WorkflowCanvas } from '../components/graph/WorkflowCanvas.tsx';
 import { WorkspaceLayout } from '../components/layout/WorkspaceLayout.tsx';
 import { Button } from '../components/ui/button.tsx';
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from '../components/ui/resizable.tsx';
 import { Skeleton } from '../components/ui/skeleton.tsx';
 import { ExecutionInspector } from '../components/workflow/ExecutionInspector.tsx';
 import { useRunStream } from '../hooks/useRunStream.ts';
@@ -17,6 +23,7 @@ export function LiveExecutionPage() {
   const { runId } = useParams<{ runId: string }>();
   const queryClient = useQueryClient();
   const setMode = useRuntimeStore((s) => s.setMode);
+  const selectedNodeId = useRuntimeStore((s) => s.selectedNodeId);
   const runStatus = useRuntimeStore((s) => s.snapshot?.status);
   const appliedSeq = useRuntimeStore((s) => s.snapshot?.appliedSeq ?? 0);
   const artifactCount = useRuntimeStore((s) => s.snapshot?.artifacts.length ?? 0);
@@ -68,32 +75,51 @@ export function LiveExecutionPage() {
         </div>
       }
     >
-      <div className="flex-1 overflow-hidden">
-        {error ? (
-          <div className="p-6">
-            <ErrorState title="加载运行实例失败" error={error} onRetry={retry} />
-          </div>
-        ) : versionDsl ? (
-          <WorkflowCanvas dsl={versionDsl} />
-        ) : (
-          <div className="flex h-full flex-col gap-3 p-6">
-            <Skeleton className="h-full w-full" />
-          </div>
+      <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
+        {versionDsl && (
+          <>
+            <ResizablePanel defaultSize="20%" minSize="15%" maxSize="30%">
+              <ExecutionTraceTree dsl={versionDsl} />
+            </ResizablePanel>
+            <ResizableHandle withHandle />
+          </>
         )}
-      </div>
 
-      {versionDsl && (
-        <ExecutionInspector
-          dsl={versionDsl}
-          runId={runId}
-          pendingHumanTasks={humanTasksQuery.data?.tasks ?? []}
-          onResolveHumanTask={async (taskId, response) => {
-            await studioApi.resolveHumanTask(taskId, response);
-            await queryClient.invalidateQueries({ queryKey: ['human-tasks'] });
-            await queryClient.invalidateQueries({ queryKey: ['human-tasks', runId] });
-          }}
-        />
-      )}
+        <ResizablePanel defaultSize={versionDsl && selectedNodeId ? '50%' : versionDsl ? '80%' : '100%'} minSize="35%">
+          <div className="h-full w-full overflow-hidden">
+            {error ? (
+              <div className="p-6">
+                <ErrorState title="加载运行实例失败" error={error} onRetry={retry} />
+              </div>
+            ) : versionDsl ? (
+              <WorkflowCanvas dsl={versionDsl} />
+            ) : (
+              <div className="flex h-full flex-col gap-3 p-6">
+                <Skeleton className="h-full w-full" />
+              </div>
+            )}
+          </div>
+        </ResizablePanel>
+
+        {versionDsl && selectedNodeId && (
+          <>
+            <ResizableHandle withHandle />
+            <ResizablePanel defaultSize="30%" minSize="22%" maxSize="45%">
+              <ExecutionInspector
+                className="flex h-full w-full flex-col bg-[var(--card)]"
+                dsl={versionDsl}
+                runId={runId}
+                pendingHumanTasks={humanTasksQuery.data?.tasks ?? []}
+                onResolveHumanTask={async (taskId, response) => {
+                  await studioApi.resolveHumanTask(taskId, response);
+                  await queryClient.invalidateQueries({ queryKey: ['human-tasks'] });
+                  await queryClient.invalidateQueries({ queryKey: ['human-tasks', runId] });
+                }}
+              />
+            </ResizablePanel>
+          </>
+        )}
+      </ResizablePanelGroup>
     </WorkspaceLayout>
   );
 }
