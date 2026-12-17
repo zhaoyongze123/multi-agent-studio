@@ -137,6 +137,7 @@ export function RunActivityTimeline({
       <button
         type="button"
         data-testid="subagent-trace-toggle"
+        aria-expanded={expanded}
         onClick={() => setExpanded((v) => !v)}
         className="flex items-center gap-1.5 text-xs text-[var(--muted-foreground)] transition-colors hover:text-[var(--foreground)]"
       >

@@ -61,7 +61,9 @@ test('Admin /applications -> End-User Portal /apps -> Attachment Upload -> Tabbe
   const traceToggle = reportCard.getByTestId('subagent-trace-toggle');
   await expect(traceToggle).toContainText('已完成 3 个智能体协作步骤', { timeout: 15_000 });
   await expect(reportCard.getByTestId('business-result-card')).toBeVisible();
-  await traceToggle.click();
+  if ((await traceToggle.getAttribute('aria-expanded')) !== 'true') {
+    await traceToggle.click();
+  }
   await expect(reportCard.getByTestId('report-node-nd_calc')).toHaveCount(2);
   await expect(reportCard.getByTestId('report-node-nd_human')).toBeHidden();
 
@@ -105,11 +107,14 @@ test('Admin /applications -> End-User Portal /apps -> Attachment Upload -> Tabbe
   // 6d. Reload restores RunActivityTimeline from GET /api/runs/:runId/events/history
   await page.reload();
   const reloadedReport = page.locator('[data-testid^="agent-report-"]').last();
-  await expect(reloadedReport.getByTestId('subagent-trace-toggle')).toContainText(
+  const reloadedToggle = reloadedReport.getByTestId('subagent-trace-toggle');
+  await expect(reloadedToggle).toContainText(
     '已完成 3 个智能体协作步骤',
     { timeout: 15_000 },
   );
-  await reloadedReport.getByTestId('subagent-trace-toggle').click();
+  if ((await reloadedToggle.getAttribute('aria-expanded')) !== 'true') {
+    await reloadedToggle.click();
+  }
   await expect(reloadedReport.getByTestId('report-node-nd_calc')).toHaveCount(2);
   await page.getByTestId('toggle-topology-btn').click();
   await expect(workspace.locator('.react-flow')).toBeVisible({ timeout: 15_000 });
