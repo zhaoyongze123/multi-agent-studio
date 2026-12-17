@@ -14,10 +14,15 @@ test('Productization UX: Composer draft isolation, clipboard copy of real result
   const conv1Url = page.url();
 
   const chatInput = page.getByTestId('chat-input');
-  await chatInput.fill('草稿 A 第一行');
+  await expect(chatInput).toBeVisible({ timeout: 15_000 });
+  await expect(async () => {
+    await chatInput.click();
+    await chatInput.fill('草稿 A 第一行');
+    await expect(chatInput).toHaveValue('草稿 A 第一行');
+  }).toPass({ timeout: 10_000 });
   await chatInput.press('Shift+Enter');
-  await chatInput.type('草稿 A 第二行');
-  expect(await chatInput.inputValue()).toContain('\n');
+  await chatInput.pressSequentially('草稿 A 第二行');
+  await expect(chatInput).toHaveValue('草稿 A 第一行\n草稿 A 第二行');
 
   // Create second conversation and verify draft is isolated (empty)
   await page.getByTestId('new-conversation-btn').click();
