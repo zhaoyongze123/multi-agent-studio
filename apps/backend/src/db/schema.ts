@@ -203,3 +203,13 @@ export const messages = pgTable('messages', {
   metadata: jsonb('metadata'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
+
+export const users = pgTable('users', {
+  id: text('id').primaryKey(),
+  displayName: text('display_name').notNull(),
+  email: text('email').notNull().default(''),
+  role: text('role').notNull().default('end_user'),
+  status: text('status').notNull().default('active'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});

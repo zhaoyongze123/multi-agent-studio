@@ -4,12 +4,16 @@ import type {
   ConversationDto,
   CreateApplicationRequest,
   CreateConversationRequest,
+  CreateUserRequest,
+  CurrentUserDto,
   ExecutionEvent,
   HumanTaskDto,
   MessageDto,
   RunSnapshot,
   SendMessageRequest,
   UpdateApplicationRequest,
+  UpdateUserRequest,
+  UserDto,
 } from '@studio/contracts';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
 
@@ -57,10 +61,13 @@ export interface AgentItem {
 }
 
 export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const devRole =
+    typeof window !== 'undefined' ? window.sessionStorage.getItem('studio.devRole') : null;
   const res = await fetch(url, {
     ...init,
     headers: {
       'Content-Type': 'application/json',
+      ...(devRole ? { 'x-dev-role': devRole } : {}),
       ...(init?.headers ?? {}),
     },
   });
@@ -158,6 +165,30 @@ export const studioApi = {
       run: { runId: string; dbosWorkflowId: string; workflowVersionId: string };
     }>(`/api/conversations/${conversationId}/messages`, {
       method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  deleteWorkflow: (id: string) =>
+    fetchJson<{ ok: boolean; deletedId: string }>(`/api/workflows/${id}`, {
+      method: 'DELETE',
+    }),
+  archiveWorkflow: (id: string) =>
+    fetchJson<{ ok: boolean; status: string }>(`/api/workflows/${id}/archive`, {
+      method: 'POST',
+    }),
+  restoreWorkflow: (id: string) =>
+    fetchJson<{ ok: boolean; status: string }>(`/api/workflows/${id}/restore`, {
+      method: 'POST',
+    }),
+  getMe: () => fetchJson<CurrentUserDto>('/api/me'),
+  listUsers: () => fetchJson<{ users: UserDto[] }>('/api/admin/users'),
+  createUser: (payload: CreateUserRequest) =>
+    fetchJson<UserDto>('/api/admin/users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateUser: (id: string, payload: UpdateUserRequest) =>
+    fetchJson<UserDto>(`/api/admin/users/${id}`, {
+      method: 'PATCH',
       body: JSON.stringify(payload),
     }),
 };

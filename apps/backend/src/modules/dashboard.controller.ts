@@ -1,7 +1,9 @@
 import { Controller, ForbiddenException, Get, Header } from '@nestjs/common';
+import { RequireRoles } from '../common/roles.decorator.js';
 import { DashboardService } from './dashboard.service.js';
 
 @Controller('api/dashboard')
+@RequireRoles('designer', 'operator', 'admin')
 export class DashboardController {
   constructor(private readonly dashboard: DashboardService) {}
 

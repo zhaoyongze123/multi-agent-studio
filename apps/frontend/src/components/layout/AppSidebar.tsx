@@ -6,10 +6,8 @@ import {
   Inbox,
   LayoutDashboard,
   MessageSquareCode,
-  Moon,
   Settings,
-  Sparkles,
-  Sun,
+  Users,
   Workflow as WorkflowIcon,
 } from 'lucide-react';
 import { NavLink, useLocation } from 'react-router-dom';
@@ -28,25 +26,36 @@ import {
   SidebarRail,
   useSidebar,
 } from '@/components/ui/sidebar';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { studioApi } from '@/lib/api';
+import { UserAccountMenu } from './UserAccountMenu.tsx';
 
 interface AppSidebarProps {
   dark: boolean;
   onToggleDark: () => void;
 }
 
-const NAV_GROUPS = [
+const NAV_GROUPS: Array<{
+  label: string;
+  items: Array<{
+    to: string;
+    label: string;
+    icon: typeof LayoutDashboard;
+    end?: boolean;
+    showPendingBadge?: boolean;
+    adminOnly?: boolean;
+  }>;
+}> = [
   {
     label: '工作空间',
     items: [
       { to: '/', label: '概览首页', icon: LayoutDashboard, end: true },
-      { to: '/apps', label: '用户端门户', icon: Sparkles },
-      { to: '/workspace', label: '协作工作台', icon: MessageSquareCode },
       { to: '/inbox', label: '待办中心', icon: Inbox, showPendingBadge: true },
+      { to: '/workspace', label: '流程测试台', icon: MessageSquareCode },
     ],
   },
   {
-    label: '构建',
+    label: '应用与构建',
     items: [
       { to: '/applications', label: '应用管理', icon: AppWindow },
       { to: '/workflows', label: '流程中心', icon: WorkflowIcon },
@@ -54,9 +63,10 @@ const NAV_GROUPS = [
     ],
   },
   {
-    label: '运行',
+    label: '运行与治理',
     items: [
       { to: '/executions', label: '执行中心', icon: Activity },
+      { to: '/users', label: '用户与权限', icon: Users, adminOnly: true },
       { to: '/settings', label: '系统设置', icon: Settings },
     ],
   },
@@ -69,6 +79,7 @@ export function AppSidebar({ dark, onToggleDark }: AppSidebarProps) {
   const { pathname } = useLocation();
   const { state, isMobile } = useSidebar();
   const collapsed = state === 'collapsed' && !isMobile;
+  const { canManageUsers } = useCurrentUser();
 
   const tasksQuery = useQuery({
     queryKey: ['human-tasks'],
@@ -93,7 +104,9 @@ export function AppSidebar({ dark, onToggleDark }: AppSidebarProps) {
             <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                {group.items.map((item) => {
+                {group.items
+                  .filter((item) => !item.adminOnly || canManageUsers)
+                  .map((item) => {
                   const Icon = item.icon;
                   const active = item.end
                     ? pathname === item.to
@@ -123,22 +136,7 @@ export function AppSidebar({ dark, onToggleDark }: AppSidebarProps) {
       </SidebarContent>
 
       <SidebarFooter>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              type="button"
-              onClick={onToggleDark}
-              tooltip={dark ? '切换浅色模式' : '切换深色模式'}
-            >
-              {dark ? (
-                <Sun className="h-4 w-4 shrink-0" />
-              ) : (
-                <Moon className="h-4 w-4 shrink-0" />
-              )}
-              {!collapsed && <span>{dark ? '切换浅色模式' : '切换深色模式'}</span>}
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
+        <UserAccountMenu portal="studio" dark={dark} onToggleDark={onToggleDark} />
       </SidebarFooter>
 
       <SidebarRail />

@@ -60,6 +60,7 @@ test('Dashboard attention ordering, business labels, keyboard and narrow dark la
 
   await page.setViewportSize({ width: 900, height: 800 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.getByTestId('user-account-menu-trigger').click();
   await page.getByRole('button', { name: '切换深色模式' }).click();
   await expect(page.locator('html')).toHaveClass(/dark/);
   const content = page.getByRole('heading', { name: '概览首页' });

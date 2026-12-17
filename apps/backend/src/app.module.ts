@@ -16,6 +16,8 @@ import { HumanTasksController } from './modules/human-tasks.controller.js';
 import { RunsController } from './modules/runs.controller.js';
 import { RunsService } from './modules/runs.service.js';
 import { STUDIO_DB, STUDIO_PG_POOL } from './modules/studio.tokens.js';
+import { UsersController } from './modules/users.controller.js';
+import { UsersService } from './modules/users.service.js';
 import { WorkflowsController } from './modules/workflows.controller.js';
 import { EventStoreService } from './runtime/event-store.service.js';
 import { SessionManagerService } from './runtime/session-manager.service.js';
@@ -37,12 +39,14 @@ export class AppModule {
         DashboardController,
         ApplicationsController,
         ConversationsController,
+        UsersController,
       ],
       providers: [
         DashboardService,
         RunsService,
         ApplicationsService,
         ConversationsService,
+        UsersService,
         { provide: STUDIO_DB, useValue: options.db },
         { provide: STUDIO_PG_POOL, useValue: options.pool },
         {

@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createColumnHelper } from '@tanstack/react-table';
-import { History, Plus } from 'lucide-react';
+import { Archive, History, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { DataTableColumnHeader } from '../components/blocks/data-table/DataTableColumnHeader.tsx';
+import { ConfirmDialog } from '../components/composite/ConfirmDialog.tsx';
 import { DataTable } from '../components/composite/DataTable.tsx';
 import { EmptyState } from '../components/composite/EmptyState.tsx';
 import { FormDialog } from '../components/composite/FormDialog.tsx';
@@ -27,6 +28,43 @@ export function WorkflowsPage() {
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const [versionsWfId, setVersionsWfId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<WorkflowRecord | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  async function handleArchive(wf: WorkflowRecord) {
+    try {
+      await studioApi.archiveWorkflow(wf.id);
+      toast.success(`已归档流程「${wf.name}」`);
+      await queryClient.invalidateQueries({ queryKey: ['workflows'] });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '归档失败');
+    }
+  }
+
+  async function handleRestore(wf: WorkflowRecord) {
+    try {
+      await studioApi.restoreWorkflow(wf.id);
+      toast.success(`已恢复流程「${wf.name}」`);
+      await queryClient.invalidateQueries({ queryKey: ['workflows'] });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '恢复失败');
+    }
+  }
+
+  async function handleConfirmDelete() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await studioApi.deleteWorkflow(deleteTarget.id);
+      toast.success(`已删除流程「${deleteTarget.name}」`);
+      setDeleteTarget(null);
+      await queryClient.invalidateQueries({ queryKey: ['workflows'] });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '删除失败');
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   const workflowsQuery = useQuery({ queryKey: ['workflows'], queryFn: studioApi.listWorkflows });
   const versionDetailQuery = useQuery({
@@ -77,9 +115,43 @@ export function WorkflowsPage() {
               >
                 <History className="h-3.5 w-3.5" /> 版本
               </Button>
-              {wf.publishedVersionId && (
+              {wf.publishedVersionId && wf.status !== 'archived' && (
                 <Button asChild size="sm">
                   <Link to={`/workspace?workflowId=${wf.id}`}>运行</Link>
+                </Button>
+              )}
+              {wf.status === 'published' && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  data-testid={`archive-workflow-${wf.id}`}
+                  onClick={() => void handleArchive(wf)}
+                >
+                  <Archive className="h-3.5 w-3.5" /> 归档
+                </Button>
+              )}
+              {wf.status === 'archived' && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  data-testid={`restore-workflow-${wf.id}`}
+                  onClick={() => void handleRestore(wf)}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" /> 恢复
+                </Button>
+              )}
+              {wf.status !== 'published' && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  data-testid={`delete-workflow-${wf.id}`}
+                  onClick={() => setDeleteTarget(wf)}
+                  className="text-[var(--destructive)] hover:text-[var(--destructive)]"
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> 删除
                 </Button>
               )}
             </div>
@@ -215,6 +287,20 @@ export function WorkflowsPage() {
           </div>
         )}
       </FormDrawer>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+        title="确认删除流程"
+        description={`确定删除流程「${deleteTarget?.name ?? ''}」吗？若该流程已被应用或历史运行引用，系统将拒绝删除并提示改用归档。`}
+        confirmLabel="确认删除"
+        variant="destructive"
+        loading={deleting}
+        confirmTestId="confirm-delete-workflow"
+        onConfirm={() => handleConfirmDelete()}
+      />
     </ContentLayout>
   );
 }

@@ -79,3 +79,48 @@ export const SendMessageRequestSchema = z.object({
 });
 
 export type SendMessageRequest = z.infer<typeof SendMessageRequestSchema>;
+
+export const UserRoleSchema = z.enum(['end_user', 'designer', 'operator', 'admin']);
+export type UserRole = z.infer<typeof UserRoleSchema>;
+
+export const UserStatusSchema = z.enum(['active', 'disabled']);
+export type UserStatus = z.infer<typeof UserStatusSchema>;
+
+export const UserDtoSchema = z.object({
+  id: z.string().min(1),
+  displayName: z.string().min(1),
+  email: z.string(),
+  role: UserRoleSchema,
+  status: UserStatusSchema,
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export type UserDto = z.infer<typeof UserDtoSchema>;
+
+export const CurrentUserSchema = z.object({
+  user: UserDtoSchema,
+  canAccessStudio: z.boolean(),
+  canManageUsers: z.boolean(),
+});
+
+export type CurrentUserDto = z.infer<typeof CurrentUserSchema>;
+
+export const CreateUserRequestSchema = z.object({
+  id: z.string().min(1).max(120),
+  displayName: z.string().min(1).max(120),
+  email: z.string().max(200).default(''),
+  role: UserRoleSchema.default('end_user'),
+  status: UserStatusSchema.default('active'),
+});
+
+export type CreateUserRequest = z.infer<typeof CreateUserRequestSchema>;
+
+export const UpdateUserRequestSchema = z.object({
+  displayName: z.string().min(1).max(120).optional(),
+  email: z.string().max(200).optional(),
+  role: UserRoleSchema.optional(),
+  status: UserStatusSchema.optional(),
+});
+
+export type UpdateUserRequest = z.infer<typeof UpdateUserRequestSchema>;

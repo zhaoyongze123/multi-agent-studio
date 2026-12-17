@@ -1,14 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { GitBranch, MessageSquarePlus, Send } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { GitBranch, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ApplicationDto } from '@studio/contracts';
 import { EmptyState } from '@/components/composite/EmptyState';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { studioApi } from '@/lib/api';
-import { cn } from '@/lib/utils';
 import { useRuntimeStore } from '@/stores/runtime-store';
 import { AgentReportCard } from './AgentReportCard';
 import { ExecutionSidePanel } from './ExecutionSidePanel';
@@ -85,17 +83,6 @@ export function ConversationWorkspace({
     refetchInterval: activeRunId ? 2500 : false,
   });
 
-  async function handleNewConversation() {
-    const created = await studioApi.createConversation(application.id, {
-      title: '新对话',
-    });
-    setActiveConvId(created.id);
-    setActiveRunId(null);
-    setSelectedNodeId(null);
-    onConversationChange?.(created.id);
-    await queryClient.invalidateQueries({ queryKey: ['conversations', application.id] });
-  }
-
   async function handleSend() {
     const content = draft.trim();
     if (!content || sending) return;
@@ -148,52 +135,6 @@ export function ConversationWorkspace({
 
   return (
     <div className="flex min-h-0 flex-1 overflow-hidden bg-[var(--background)]">
-      {/* 左侧历史会话栏 */}
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-[var(--border)] bg-[var(--card)] md:flex">
-        <div className="flex items-center justify-between border-b border-[var(--border)] px-3 py-2.5">
-          <span className="truncate text-xs font-semibold text-[var(--foreground)]">
-            历史会话
-          </span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleNewConversation}
-            data-testid="new-conversation-btn"
-            className="h-7 gap-1 px-2 text-xs"
-          >
-            <MessageSquarePlus className="h-3.5 w-3.5" />
-            新对话
-          </Button>
-        </div>
-        <div className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
-          {conversationList.map((conv) => (
-            <button
-              key={conv.id}
-              type="button"
-              onClick={() => {
-                setActiveConvId(conv.id);
-                setSelectedNodeId(null);
-                onConversationChange?.(conv.id);
-              }}
-              className={cn(
-                'w-full truncate rounded-md px-2.5 py-2 text-left text-xs transition-colors',
-                activeConvId === conv.id
-                  ? 'bg-[var(--accent)] font-medium text-[var(--accent-foreground)]'
-                  : 'text-[var(--muted-foreground)] hover:bg-[var(--muted)] hover:text-[var(--foreground)]',
-              )}
-            >
-              {conv.title}
-            </button>
-          ))}
-          {conversationList.length === 0 && (
-            <p className="px-2 py-4 text-center text-xs text-[var(--muted-foreground)]">
-              暂无历史对话，发送首条消息即可开始
-            </p>
-          )}
-        </div>
-      </aside>
-
       {/* 中间对话区 */}
       <section className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-2.5">
@@ -214,49 +155,48 @@ export function ConversationWorkspace({
               <GitBranch className="h-3.5 w-3.5" />
               {panelOpen ? '收起拓扑' : '执行拓扑'}
             </Button>
-            <Button asChild variant="ghost" size="sm" className="h-7 text-xs">
-              <Link to="/apps">全部应用</Link>
-            </Button>
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-          {messages.length === 0 ? (
-            <div className="flex h-full items-center justify-center">
-              <EmptyState
-                title={`开始使用 ${application.name}`}
-                description={application.description || '输入您的业务需求，多智能体团队将协同处理并实时汇报进度。'}
-              />
-            </div>
-          ) : (
-            messages.map((msg) =>
-              msg.role === 'user' ? (
-                <div key={msg.id} className="flex justify-end">
-                  <div className="max-w-[78%] rounded-lg bg-[var(--primary)] px-3.5 py-2.5 text-sm text-[var(--primary-foreground)]">
-                    {msg.content}
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          <div className="mx-auto flex w-full max-w-3xl flex-col space-y-4">
+            {messages.length === 0 ? (
+              <div className="flex py-16 items-center justify-center">
+                <EmptyState
+                  title={`开始使用 ${application.name}`}
+                  description={application.description || '输入您的业务需求，多智能体团队将协同处理并实时汇报进度。'}
+                />
+              </div>
+            ) : (
+              messages.map((msg) =>
+                msg.role === 'user' ? (
+                  <div key={msg.id} className="flex justify-end">
+                    <div className="max-w-[78%] rounded-lg bg-[var(--primary)] px-3.5 py-2.5 text-sm text-[var(--primary-foreground)]">
+                      {msg.content}
+                    </div>
                   </div>
-                </div>
-              ) : (
-                <div key={msg.id} className="max-w-[92%]">
-                  <AgentReportCard
-                    runId={msg.runId}
-                    fallbackContent={msg.content}
-                    isActiveRun={Boolean(msg.runId && msg.runId === activeRunId)}
-                    selectedNodeId={selectedNodeId}
-                    pendingHumanTasks={humanTasksQuery.data?.tasks ?? []}
-                    onSelectNode={handleSelectNode}
-                    onSelectArtifact={handleSelectNode}
-                    onOpenTopology={handleOpenTopology}
-                    onResolveHumanTask={handleResolveHumanTask}
-                  />
-                </div>
-              ),
-            )
-          )}
+                ) : (
+                  <div key={msg.id} className="max-w-[92%]">
+                    <AgentReportCard
+                      runId={msg.runId}
+                      fallbackContent={msg.content}
+                      isActiveRun={Boolean(msg.runId && msg.runId === activeRunId)}
+                      selectedNodeId={selectedNodeId}
+                      pendingHumanTasks={humanTasksQuery.data?.tasks ?? []}
+                      onSelectNode={handleSelectNode}
+                      onSelectArtifact={handleSelectNode}
+                      onOpenTopology={handleOpenTopology}
+                      onResolveHumanTask={handleResolveHumanTask}
+                    />
+                  </div>
+                ),
+              )
+            )}
+          </div>
         </div>
 
         <div className="border-t border-[var(--border)] bg-[var(--card)] p-3">
-          <div className="flex items-end gap-2">
+          <div className="mx-auto flex w-full max-w-3xl items-end gap-2">
             <Textarea
               value={draft}
               onChange={(e) => setDraft(e.target.value)}

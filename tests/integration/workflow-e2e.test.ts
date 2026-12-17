@@ -488,4 +488,84 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
     }
   });
 
+  it('enforces workflow archive, restore, and safe-delete 409 dependency checks', async () => {
+    const wfId = `wf_life_${Date.now()}`;
+    const dsl = {
+      schemaVersion: '1.0',
+      workflowId: wfId,
+      meta: { name: '生命周期测试流程', description: 'test', category: '测试' },
+      inputs: [],
+      nodes: [
+        { id: 'nd_start', type: 'start', label: '开始', position: { x: 0, y: 0 }, config: { inputSchema: [] } },
+        { id: 'nd_end', type: 'end', label: '结束', position: { x: 240, y: 0 }, config: { outputBindings: {} } },
+      ],
+      edges: [{ id: 'e_1', source: 'nd_start', target: 'nd_end', kind: 'control' }],
+    };
+
+    const createRes = await fetch(`${baseUrl}/api/workflows`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dsl }),
+    });
+    expect(createRes.status).toBe(201);
+
+    // Publish -> cannot delete directly (409)
+    const pubRes = await fetch(`${baseUrl}/api/workflows/${wfId}/publish`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    expect(pubRes.status).toBe(201);
+
+    const delPublished = await fetch(`${baseUrl}/api/workflows/${wfId}`, { method: 'DELETE' });
+    expect(delPublished.status).toBe(409);
+
+    // Archive -> Restore -> Archive -> Safe Delete
+    const archRes = await fetch(`${baseUrl}/api/workflows/${wfId}/archive`, { method: 'POST' });
+    expect(archRes.status).toBe(201);
+
+    const restoreRes = await fetch(`${baseUrl}/api/workflows/${wfId}/restore`, { method: 'POST' });
+    expect(restoreRes.status).toBe(201);
+    const restoreBody = (await restoreRes.json()) as { status: string };
+    expect(restoreBody.status).toBe('published');
+
+    await fetch(`${baseUrl}/api/workflows/${wfId}/archive`, { method: 'POST' });
+    const delArchived = await fetch(`${baseUrl}/api/workflows/${wfId}`, { method: 'DELETE' });
+    expect(delArchived.status).toBe(200);
+  });
+
+  it('enforces 4-role RBAC on /api/me, /api/admin/users, /api/dashboard, and mutating routes', async () => {
+    const meUserRes = await fetch(`${baseUrl}/api/me`, {
+      headers: { 'x-dev-role': 'end_user' },
+    });
+    expect(meUserRes.status).toBe(200);
+    const meUser = (await meUserRes.json()) as { canAccessStudio: boolean; canManageUsers: boolean };
+    expect(meUser.canAccessStudio).toBe(false);
+    expect(meUser.canManageUsers).toBe(false);
+
+    const dashForbidden = await fetch(`${baseUrl}/api/dashboard`, {
+      headers: { 'x-dev-role': 'end_user' },
+    });
+    expect(dashForbidden.status).toBe(403);
+
+    const usersForbidden = await fetch(`${baseUrl}/api/admin/users`, {
+      headers: { 'x-dev-role': 'designer' },
+    });
+    expect(usersForbidden.status).toBe(403);
+
+    const wfCreateForbidden = await fetch(`${baseUrl}/api/workflows`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-dev-role': 'end_user' },
+      body: JSON.stringify({ dsl: {} }),
+    });
+    expect(wfCreateForbidden.status).toBe(403);
+
+    const usersAdminRes = await fetch(`${baseUrl}/api/admin/users`, {
+      headers: { 'x-dev-role': 'admin' },
+    });
+    expect(usersAdminRes.status).toBe(200);
+    const usersData = (await usersAdminRes.json()) as { users: Array<{ id: string; role: string }> };
+    expect(usersData.users.some((u) => u.id === 'local-dev-user')).toBe(true);
+  });
+
 });

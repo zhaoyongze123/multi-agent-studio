@@ -14,7 +14,8 @@ function resolveRouteCrumb(pathname: string): { group: string; page: string } {
   if (pathname.startsWith('/executions/')) return { group: '运行', page: '实时执行监控' };
   if (pathname.startsWith('/executions')) return { group: '运行', page: '执行中心' };
   if (pathname.startsWith('/replay')) return { group: '运行', page: '历史执行回放' };
-  if (pathname.startsWith('/settings')) return { group: '运行', page: '系统设置' };
+  if (pathname.startsWith('/users')) return { group: '运行与治理', page: '用户与权限' };
+  if (pathname.startsWith('/settings')) return { group: '运行与治理', page: '系统设置' };
   return { group: '工作空间', page: 'Multi-Agent Studio' };
 }
 
