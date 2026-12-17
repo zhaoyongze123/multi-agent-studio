@@ -156,6 +156,17 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
     );
     expect(replayed.status).toBe('completed');
     expect(replayed.nodes.nd_calc?.attempts).toHaveLength(2);
+
+    // Verify real artifact download endpoint
+    expect(completedSnap.snapshot.artifacts.length).toBeGreaterThan(0);
+    const firstArt = completedSnap.snapshot.artifacts[0]!;
+    const dlRes = await fetch(
+      `${baseUrl}/api/runs/${runId}/artifacts/${firstArt.artifactId}/download`,
+    );
+    expect(dlRes.status).toBe(200);
+    expect(dlRes.headers.get('content-disposition')).toContain('attachment');
+    const dlBody = await dlRes.text();
+    expect(dlBody.length).toBeGreaterThan(0);
   });
 
   it('suspends for human intervention when max rework loops are exceeded (BATCH-MAX-LOOP)', async () => {
@@ -186,20 +197,32 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
     expect(waitingSnap.snapshot.nodes.nd_maintain?.attempts).toHaveLength(3);
     expect(waitingSnap.snapshot.nodes.nd_human_escalate?.status).toBe('waiting_human');
 
-    const tasksRes = await fetch(`${baseUrl}/api/human-tasks`);
+    const tasksRes = await fetch(`${baseUrl}/api/human-tasks?runId=${runId}`);
     const tasksBody = (await tasksRes.json()) as { tasks: Array<HumanTaskDto & { id?: string }> };
+    expect(tasksBody.tasks.every((t) => t.runId === runId)).toBe(true);
     const pendingTask = tasksBody.tasks.find((t) => t.runId === runId && t.status === 'pending');
     expect(pendingTask).toBeDefined();
     const taskId = (pendingTask as { id?: string; taskId?: string }).id ?? pendingTask!.taskId;
 
-    const resolveRes = await fetch(`${baseUrl}/api/human-tasks/${taskId}/resolve`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        response: { decision: '人工线下调账后放行', comment: '已确认仓管补录差异' },
+    // Concurrent resolve protection: only 1 succeeds (201), the other receives 409 Conflict
+    const [resA, resB] = await Promise.all([
+      fetch(`${baseUrl}/api/human-tasks/${taskId}/resolve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          response: { decision: '人工线下调账后放行', comment: '已确认仓管补录差异' },
+        }),
       }),
-    });
-    expect(resolveRes.status).toBe(201);
+      fetch(`${baseUrl}/api/human-tasks/${taskId}/resolve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          response: { decision: '重复提交测试', comment: '并发请求' },
+        }),
+      }),
+    ]);
+    const statuses = [resA.status, resB.status].sort((a, b) => a - b);
+    expect(statuses).toEqual([201, 409]);
 
     const completedSnap = await pollUntil(
       async () => {

@@ -4,6 +4,7 @@ import type { VariableDef } from '@studio/workflow-dsl';
 import { Button } from '../ui/button.tsx';
 import { Checkbox } from '../ui/checkbox.tsx';
 import { Input } from '../ui/input.tsx';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select.tsx';
 import { Textarea } from '../ui/textarea.tsx';
 
 export interface DynamicSchemaFormProps {
@@ -25,7 +26,11 @@ function buildInitialValues(
   for (const field of fields) {
     const val = provided?.[field.key];
     if (field.type === 'boolean') {
-      out[field.key] = Boolean(val ?? false);
+      if (field.required) {
+        out[field.key] = val === true ? 'true' : val === false ? 'false' : '';
+      } else {
+        out[field.key] = Boolean(val ?? false);
+      }
     } else if (field.type === 'object' || field.type === 'array') {
       if (typeof val === 'string') {
         out[field.key] = val;
@@ -81,7 +86,15 @@ export function DynamicSchemaForm({
     for (const field of fields) {
       const value = raw[field.key];
       if (field.type === 'boolean') {
-        parsed[field.key] = Boolean(value);
+        if (field.required) {
+          if (value !== 'true' && value !== 'false') {
+            setError(field.key, { message: `请明确选择 ${field.description ?? field.key}` });
+            return;
+          }
+          parsed[field.key] = value === 'true';
+        } else {
+          parsed[field.key] = Boolean(value);
+        }
       } else if (field.type === 'number') {
         const str = String(value ?? '').trim();
         if (!str) {
@@ -134,7 +147,32 @@ export function DynamicSchemaForm({
         const fieldError = errors[field.key]?.message as string | undefined;
         return (
           <div key={field.key} className="space-y-1">
-            {field.type === 'boolean' ? (
+            {field.type === 'boolean' && field.required ? (
+              <Controller
+                name={field.key}
+                control={control}
+                render={({ field: ctrl }) => (
+                  <div className="space-y-1">
+                    <label className="block text-xs font-medium text-[var(--foreground)]">
+                      {field.description ? `${field.key}（${field.description}）` : field.key}
+                      <span className="ml-0.5 text-[var(--destructive)]">*</span>
+                    </label>
+                    <Select
+                      value={String(ctrl.value ?? '')}
+                      onValueChange={(v) => ctrl.onChange(v)}
+                    >
+                      <SelectTrigger data-testid={`${testIdPrefix}-${field.key}`}>
+                        <SelectValue placeholder="请明确选择..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="true">是（通过）</SelectItem>
+                        <SelectItem value="false">否（拒绝）</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+              />
+            ) : field.type === 'boolean' ? (
               <Controller
                 name={field.key}
                 control={control}

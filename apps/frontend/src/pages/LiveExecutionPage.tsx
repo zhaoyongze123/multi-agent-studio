@@ -17,7 +17,9 @@ export function LiveExecutionPage() {
   const { runId } = useParams<{ runId: string }>();
   const queryClient = useQueryClient();
   const setMode = useRuntimeStore((s) => s.setMode);
-  const snapshot = useRuntimeStore((s) => s.snapshot);
+  const runStatus = useRuntimeStore((s) => s.snapshot?.status);
+  const appliedSeq = useRuntimeStore((s) => s.snapshot?.appliedSeq ?? 0);
+  const artifactCount = useRuntimeStore((s) => s.snapshot?.artifacts.length ?? 0);
 
   useEffect(() => {
     setMode('live');
@@ -33,9 +35,8 @@ export function LiveExecutionPage() {
   const { dsl: versionDsl, connectionState, error, retry } = useRunStream(runId);
 
   const reworkEdgeIds = (versionDsl?.edges ?? []).filter((e) => e.isRework).map((e) => e.id);
-  const reworkCount = reworkEdgeIds.reduce(
-    (sum, id) => sum + (snapshot?.edges[id]?.traversedCount ?? 0),
-    0,
+  const reworkCount = useRuntimeStore((s) =>
+    reworkEdgeIds.reduce((sum, id) => sum + (s.snapshot?.edges[id]?.traversedCount ?? 0), 0),
   );
 
   return (
@@ -49,12 +50,12 @@ export function LiveExecutionPage() {
             <span className="font-mono font-semibold">{runId}</span>
             <StatusBadge
               data-testid="run-status"
-              status={snapshot?.status ?? 'pending'}
+              status={runStatus ?? 'pending'}
             />
             <StatusBadge status={connectionState} />
-            <span>事件序号: {snapshot?.appliedSeq ?? 0}</span>
+            <span>事件序号: {appliedSeq}</span>
             <span>返工次数: {reworkCount}</span>
-            <span>产物: {snapshot?.artifacts.length ?? 0} 份</span>
+            <span>产物: {artifactCount} 份</span>
           </div>
 
           {runId && (

@@ -40,20 +40,6 @@ export function HumanTaskForm({
     return FALLBACK_FIELDS;
   }, [task.formSchema]);
 
-  const defaultValues = useMemo<Record<string, unknown>>(() => {
-    const out: Record<string, unknown> = {};
-    for (const f of fields) {
-      if (f.type === 'boolean') {
-        out[f.key] = true;
-      } else if (f.key === 'decision') {
-        out[f.key] = '人工确认通过并放行';
-      } else if (f.key === 'comment') {
-        out[f.key] = '已核对业务上下文';
-      }
-    }
-    return out;
-  }, [fields]);
-
   const handleSubmit = async (values: Record<string, unknown>) => {
     if (submitting) return;
     setSubmitting(true);
@@ -83,7 +69,6 @@ export function HumanTaskForm({
       <div className="mt-3">
         <DynamicSchemaForm
           fields={fields}
-          defaultValues={defaultValues}
           submitLabel="确认处理并恢复流程"
           submitVariant="success"
           submitting={submitting}
