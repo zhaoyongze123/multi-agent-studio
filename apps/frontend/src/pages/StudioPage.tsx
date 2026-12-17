@@ -7,6 +7,11 @@ import { ConfirmDialog } from '../components/composite/ConfirmDialog.tsx';
 import { ErrorState } from '../components/composite/ErrorState.tsx';
 import { WorkflowCanvas } from '../components/graph/WorkflowCanvas.tsx';
 import { WorkspaceLayout } from '../components/layout/WorkspaceLayout.tsx';
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from '../components/ui/resizable.tsx';
 import { Skeleton } from '../components/ui/skeleton.tsx';
 import { NodeConfigForm } from '../components/workflow/NodeConfigForm.tsx';
 import { NodePalette, type PaletteNodeType } from '../features/studio/NodePalette.tsx';
@@ -18,7 +23,9 @@ import { useRuntimeStore } from '../stores/runtime-store.ts';
 export function StudioPage() {
   const { workflowId } = useParams<{ workflowId: string }>();
   const queryClient = useQueryClient();
-  const { setMode, setSelectedNodeId } = useRuntimeStore();
+  const setMode = useRuntimeStore((s) => s.setMode);
+  const setSelectedNodeId = useRuntimeStore((s) => s.setSelectedNodeId);
+  const selectedNodeId = useRuntimeStore((s) => s.selectedNodeId);
 
   const [dsl, setDsl] = useState<WorkflowDSL | null>(null);
   const [undoStack, setUndoStack] = useState<WorkflowDSL[]>([]);
@@ -181,119 +188,135 @@ export function StudioPage() {
         />
       }
     >
-      <NodePalette
-        issues={validation?.issues ?? []}
-        onAddNode={handleAddNode}
-        onSelectIssueNode={(nodeId) => setSelectedNodeId(nodeId)}
-      />
+      <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
+        <ResizablePanel defaultSize="18%" minSize="14%" maxSize="28%">
+          <NodePalette
+            issues={validation?.issues ?? []}
+            onAddNode={handleAddNode}
+            onSelectIssueNode={(nodeId) => setSelectedNodeId(nodeId)}
+          />
+        </ResizablePanel>
 
-      <div className="flex-1 overflow-hidden">
-        <WorkflowCanvas
-          dsl={dsl}
-          invalidNodeIds={invalidNodeIds}
-          onDslChange={handleDslChangeFromCanvas}
-        />
-      </div>
+        <ResizableHandle withHandle />
 
-      <NodeConfigForm
-        dsl={dsl}
-        agents={agentsQuery.data?.agents ?? []}
-        onUpdateNodeLabel={(nodeId, label) => {
-          commitDsl({
-            ...dsl,
-            nodes: dsl.nodes.map((n) => (n.id === nodeId ? { ...n, label } : n)),
-          });
-        }}
-        onUpdateAgentBinding={(nodeId, agentId) => {
-          commitDsl({
-            ...dsl,
-            nodes: dsl.nodes.map((n) =>
-              n.id === nodeId && n.type === 'agent'
-                ? {
-                    ...n,
-                    config: {
-                      ...n.config,
-                      agentRef: { ...n.config.agentRef, workbenchAgentId: agentId },
-                    },
+        <ResizablePanel defaultSize={selectedNodeId ? '52%' : '82%'} minSize="35%">
+          <div className="h-full w-full overflow-hidden">
+            <WorkflowCanvas
+              dsl={dsl}
+              invalidNodeIds={invalidNodeIds}
+              onDslChange={handleDslChangeFromCanvas}
+            />
+          </div>
+        </ResizablePanel>
+
+        {selectedNodeId && (
+          <>
+            <ResizableHandle withHandle />
+            <ResizablePanel defaultSize="30%" minSize="22%" maxSize="45%">
+              <NodeConfigForm
+                className="flex h-full w-full flex-col bg-[var(--card)]"
+                dsl={dsl}
+                agents={agentsQuery.data?.agents ?? []}
+                onUpdateNodeLabel={(nodeId, label) => {
+                  commitDsl({
+                    ...dsl,
+                    nodes: dsl.nodes.map((n) => (n.id === nodeId ? { ...n, label } : n)),
+                  });
+                }}
+                onUpdateAgentBinding={(nodeId, agentId) => {
+                  commitDsl({
+                    ...dsl,
+                    nodes: dsl.nodes.map((n) =>
+                      n.id === nodeId && n.type === 'agent'
+                        ? {
+                            ...n,
+                            config: {
+                              ...n.config,
+                              agentRef: { ...n.config.agentRef, workbenchAgentId: agentId },
+                            },
+                          }
+                        : n,
+                    ),
+                  });
+                }}
+                onUpdateSessionPolicy={(nodeId, sessionPolicy) => {
+                  commitDsl({
+                    ...dsl,
+                    nodes: dsl.nodes.map((n) =>
+                      n.id === nodeId && n.type === 'agent'
+                        ? { ...n, config: { ...n.config, sessionPolicy } }
+                        : n,
+                    ),
+                  });
+                }}
+                onUpdateConditionConfig={(nodeId, config) => {
+                  commitDsl({
+                    ...dsl,
+                    nodes: dsl.nodes.map((n) =>
+                      n.id === nodeId && n.type === 'condition' ? { ...n, config } : n,
+                    ),
+                  });
+                }}
+                onUpdateLoopMaxIterations={(nodeId, maxIterations) => {
+                  commitDsl({
+                    ...dsl,
+                    nodes: dsl.nodes.map((n) =>
+                      n.id === nodeId && n.type === 'loop'
+                        ? { ...n, config: { ...n.config, maxIterations } }
+                        : n,
+                    ),
+                  });
+                }}
+                onUpdateNodeInstruction={(nodeId, templateText, refs) => {
+                  commitDsl({
+                    ...dsl,
+                    nodes: dsl.nodes.map((n) =>
+                      n.id === nodeId && n.type === 'agent'
+                        ? {
+                            ...n,
+                            config: {
+                              ...n.config,
+                              instructionTemplate: {
+                                kind: 'template',
+                                template: templateText,
+                                refs,
+                              },
+                            },
+                          }
+                        : n,
+                    ),
+                  });
+                }}
+                onAddEdge={(sourceId, targetId, sourcePort, label) => {
+                  if (
+                    dsl.edges.some(
+                      (e) =>
+                        e.source === sourceId &&
+                        e.target === targetId &&
+                        (e.sourcePort ?? '') === (sourcePort ?? ''),
+                    )
+                  ) {
+                    return;
                   }
-                : n,
-            ),
-          });
-        }}
-        onUpdateSessionPolicy={(nodeId, sessionPolicy) => {
-          commitDsl({
-            ...dsl,
-            nodes: dsl.nodes.map((n) =>
-              n.id === nodeId && n.type === 'agent'
-                ? { ...n, config: { ...n.config, sessionPolicy } }
-                : n,
-            ),
-          });
-        }}
-        onUpdateConditionConfig={(nodeId, config) => {
-          commitDsl({
-            ...dsl,
-            nodes: dsl.nodes.map((n) =>
-              n.id === nodeId && n.type === 'condition' ? { ...n, config } : n,
-            ),
-          });
-        }}
-        onUpdateLoopMaxIterations={(nodeId, maxIterations) => {
-          commitDsl({
-            ...dsl,
-            nodes: dsl.nodes.map((n) =>
-              n.id === nodeId && n.type === 'loop'
-                ? { ...n, config: { ...n.config, maxIterations } }
-                : n,
-            ),
-          });
-        }}
-        onUpdateNodeInstruction={(nodeId, templateText, refs) => {
-          commitDsl({
-            ...dsl,
-            nodes: dsl.nodes.map((n) =>
-              n.id === nodeId && n.type === 'agent'
-                ? {
-                    ...n,
-                    config: {
-                      ...n.config,
-                      instructionTemplate: {
-                        kind: 'template',
-                        template: templateText,
-                        refs,
+                  commitDsl({
+                    ...dsl,
+                    edges: [
+                      ...dsl.edges,
+                      {
+                        id: `e_${Date.now().toString(36)}`,
+                        source: sourceId,
+                        target: targetId,
+                        ...(sourcePort ? { sourcePort } : {}),
+                        ...(label ? { label } : {}),
                       },
-                    },
-                  }
-                : n,
-            ),
-          });
-        }}
-        onAddEdge={(sourceId, targetId, sourcePort, label) => {
-          if (
-            dsl.edges.some(
-              (e) =>
-                e.source === sourceId &&
-                e.target === targetId &&
-                (e.sourcePort ?? '') === (sourcePort ?? ''),
-            )
-          ) {
-            return;
-          }
-          commitDsl({
-            ...dsl,
-            edges: [
-              ...dsl.edges,
-              {
-                id: `e_${Date.now().toString(36)}`,
-                source: sourceId,
-                target: targetId,
-                ...(sourcePort ? { sourcePort } : {}),
-                ...(label ? { label } : {}),
-              },
-            ],
-          });
-        }}
-      />
+                    ],
+                  });
+                }}
+              />
+            </ResizablePanel>
+          </>
+        )}
+      </ResizablePanelGroup>
 
       <ConfirmDialog
         open={Boolean(pendingDeleteDsl)}

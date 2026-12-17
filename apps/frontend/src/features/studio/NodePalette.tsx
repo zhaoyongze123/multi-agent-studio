@@ -23,7 +23,7 @@ export interface NodePaletteProps {
  */
 export function NodePalette({ issues, onAddNode, onSelectIssueNode }: NodePaletteProps) {
   return (
-    <aside className="flex w-52 shrink-0 flex-col border-r border-[var(--border)] bg-[var(--card)] p-3">
+    <aside className="flex h-full w-full flex-col bg-[var(--card)] p-3">
       <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
         节点资源库
       </div>
