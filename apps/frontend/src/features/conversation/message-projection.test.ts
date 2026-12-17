@@ -178,14 +178,32 @@ describe('projectMessageParts', () => {
     expect(artifacts[1]?.isFinal).toBe(true);
   });
 
-  it('extractBusinessCopyText returns real business summary instead of initial placeholder', () => {
+  it('extractBusinessCopyText returns complete structured business result without truncating >6 fields or nested arrays', () => {
     const placeholder = '已收到您的任务，正在协调「出库数据计算与维护助手」多智能体团队为您处理并实时汇报进度。';
-    const text = extractBusinessCopyText(
-      { result: { summary: '批次 BATCH-2026-001 核验通过并已发起审批 APR-001' } },
-      null,
-      placeholder,
-    );
-    expect(text).toBe('批次 BATCH-2026-001 核验通过并已发起审批 APR-001');
+    const richOutput = {
+      summary: '批次 BATCH-2026-001 核验通过并已发起审批 APR-001',
+      metrics: {
+        f1: 1,
+        f2: 2,
+        f3: 3,
+        f4: 4,
+        f5: 5,
+        f6: 6,
+        f7: 7,
+        f8: 8,
+        nested: { warehouse: '上海临港仓', reviewer: '风控组' },
+      },
+      rows: [
+        { sku: 'SKU-01', qty: 320 },
+        { sku: 'SKU-02', qty: 180 },
+      ],
+    };
+    const text = extractBusinessCopyText(richOutput, null, placeholder);
+    expect(text).toContain('批次 BATCH-2026-001 核验通过并已发起审批 APR-001');
+    expect(text).toContain('f7');
+    expect(text).toContain('f8');
+    expect(text).toContain('上海临港仓');
+    expect(text).toContain('SKU-02');
     expect(text).not.toContain('已收到您的任务');
   });
 });

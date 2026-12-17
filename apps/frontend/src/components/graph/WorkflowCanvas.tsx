@@ -12,6 +12,7 @@ import {
 } from '@xyflow/react';
 import { Copy, LayoutGrid, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
+import type { RunSnapshot } from '@studio/contracts';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
 import {
   connectEdgeCommand,
@@ -35,6 +36,7 @@ interface WorkflowCanvasProps {
   invalidNodeIds?: Set<string>;
   onDslChange?: (nextDsl: WorkflowDSL) => void;
   compact?: boolean;
+  snapshotOverride?: RunSnapshot | null;
   onNodeSelect?: (nodeId: string) => void;
   onNodeDoubleClick?: (nodeId: string) => void;
   onEdgeSelect?: (edgeId: string) => void;
@@ -108,6 +110,7 @@ export function WorkflowCanvas({
   invalidNodeIds,
   onDslChange,
   compact = false,
+  snapshotOverride,
   onNodeSelect,
   onNodeDoubleClick,
   onEdgeSelect,
@@ -170,9 +173,16 @@ export function WorkflowCanvas({
           hasValidationError: invalidNodeIds?.has(n.id) ?? false,
           layoutDirection: compact ? 'TB' : 'LR',
           compact,
+          ...(snapshotOverride !== undefined
+            ? {
+                hasRuntimeOverride: true,
+                overrideRunId: snapshotOverride?.runId,
+                runtimeOverride: snapshotOverride?.nodes[n.id],
+              }
+            : {}),
         },
       })),
-    [compact, compactPositions, dsl, invalidNodeIds],
+    [compact, compactPositions, dsl, invalidNodeIds, snapshotOverride],
   );
 
   const initialEdges = useMemo<StudioFlowEdge[]>(
@@ -184,7 +194,9 @@ export function WorkflowCanvas({
         target: e.target,
         sourceHandle: e.sourcePort ?? undefined,
         targetHandle: e.targetPort ?? undefined,
-        animated: mode === 'live' && Boolean(snapshotEdges?.[e.id]?.active),
+        animated:
+          mode === 'live' &&
+          Boolean((snapshotOverride?.edges ?? snapshotEdges)?.[e.id]?.active),
         data: {
           label: e.label,
           isRework: e.isRework,
@@ -192,7 +204,7 @@ export function WorkflowCanvas({
           labelPosition: elkLabelPositions[e.id],
         },
       })),
-    [dsl.edges, elkEdgePaths, elkLabelPositions, mode, snapshotEdges],
+    [dsl.edges, elkEdgePaths, elkLabelPositions, mode, snapshotEdges, snapshotOverride],
   );
 
   const [nodes, setNodes, rawOnNodesChange] = useNodesState<StudioFlowNode>(initialNodes);

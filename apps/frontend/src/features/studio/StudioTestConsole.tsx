@@ -76,13 +76,15 @@ export function StudioTestConsole({
     return dsl.inputs;
   }, [dsl]);
 
+  const isCancelling = cancelling || snapshot?.status === 'cancelling';
   const isRunning = Boolean(
     testRunId &&
       (!snapshot ||
         snapshot.runId !== testRunId ||
         snapshot.status === 'pending' ||
         snapshot.status === 'running' ||
-        snapshot.status === 'waiting_human'),
+        snapshot.status === 'waiting_human' ||
+        snapshot.status === 'cancelling'),
   );
 
   const activities = useMemo(
@@ -156,12 +158,12 @@ export function StudioTestConsole({
               type="button"
               variant="outline"
               size="sm"
-              disabled={cancelling}
+              disabled={isCancelling}
               onClick={() => void handleCancel()}
               className="h-7 gap-1 text-xs text-[var(--destructive)]"
             >
               <Square className="h-3 w-3" />
-              停止
+              {isCancelling ? '取消中...' : '停止'}
             </Button>
           )}
           <Button
@@ -218,6 +220,11 @@ export function StudioTestConsole({
         </div>
 
         <div className="space-y-3 overflow-y-auto p-4 md:col-span-8">
+          {(snapshot?.status === 'failed' || snapshot?.status === 'cancel_failed') && snapshot.error && (
+            <div className="rounded-md border border-[var(--destructive)]/40 bg-[var(--destructive)]/5 px-3 py-2 text-xs text-[var(--destructive)]">
+              {snapshot.error}
+            </div>
+          )}
           {!testRunId ? (
             <div className="flex h-full items-center justify-center text-xs text-[var(--muted-foreground)]">
               在左侧填写测试参数后点击「运行草稿测试」，画布将实时高亮展示节点执行与输出。

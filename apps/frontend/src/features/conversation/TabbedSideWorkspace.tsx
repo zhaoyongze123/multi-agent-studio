@@ -49,6 +49,7 @@ export const FIXED_WORKSPACE_TABS: WorkspaceTab[] = [
 export interface TabbedSideWorkspaceProps {
   conversationId: string | null;
   runId: string | null;
+  liveRunId?: string | null;
   dsl: WorkflowDSL | null;
   connectionState: StreamConnectionState;
   streamError: Error | null;
@@ -152,6 +153,7 @@ function AttachmentPreviewPane({
 export function TabbedSideWorkspace({
   conversationId,
   runId,
+  liveRunId,
   dsl,
   connectionState,
   streamError,
@@ -174,20 +176,23 @@ export function TabbedSideWorkspace({
   const setMode = useRuntimeStore((s) => s.setMode);
   const setSelectedNodeId = useRuntimeStore((s) => s.setSelectedNodeId);
 
+  const isHistoricalTopology = Boolean(runId && runId !== (liveRunId ?? null));
   const isTerminal =
     snapshot?.status === 'completed' ||
     snapshot?.status === 'failed' ||
     snapshot?.status === 'cancelled';
 
   useEffect(() => {
-    setMode(isTerminal ? 'replay' : 'live');
-  }, [isTerminal, setMode]);
+    if (!isHistoricalTopology) {
+      setMode(isTerminal ? 'replay' : 'live');
+    }
+  }, [isHistoricalTopology, isTerminal, setMode]);
 
   const humanTasksQuery = useQuery({
     queryKey: ['human-tasks', runId],
     queryFn: () => studioApi.listHumanTasks(runId!),
-    enabled: Boolean(runId),
-    refetchInterval: runId && !isTerminal ? 2500 : false,
+    enabled: Boolean(runId) && !isHistoricalTopology,
+    refetchInterval: runId && !isHistoricalTopology && !isTerminal ? 2500 : false,
   });
 
   async function handleResolveHumanTask(
@@ -200,11 +205,22 @@ export function TabbedSideWorkspace({
   }
 
   const activeTab = tabs.find((t) => t.id === activeTabId) ?? tabs[0]!;
+  const topologyRunQuery = useQuery({
+    queryKey: ['run-snapshot', runId],
+    queryFn: () => studioApi.getRunSnapshot(runId!),
+    enabled: isHistoricalTopology,
+  });
+
+  const baseSnapshot = isHistoricalTopology
+    ? (topologyRunQuery.data?.snapshot ?? null)
+    : snapshot;
+  const baseDsl = isHistoricalTopology ? (topologyRunQuery.data?.dsl ?? null) : dsl;
+
   const tabRunId =
     activeTab.kind === 'node' || activeTab.kind === 'artifact'
       ? (activeTab.runId ?? runId)
       : runId;
-  const isHistoricalTab = Boolean(tabRunId && tabRunId !== runId);
+  const isHistoricalTab = Boolean(tabRunId && tabRunId !== (liveRunId ?? null));
 
   const tabRunQuery = useQuery({
     queryKey: ['run-snapshot', tabRunId],
@@ -218,12 +234,12 @@ export function TabbedSideWorkspace({
     enabled: isHistoricalTab,
   });
 
-  const inspectedSnapshot = isHistoricalTab ? (tabRunQuery.data?.snapshot ?? null) : snapshot;
-  const inspectedDsl = isHistoricalTab ? (tabRunQuery.data?.dsl ?? dsl) : dsl;
+  const inspectedSnapshot = isHistoricalTab ? (tabRunQuery.data?.snapshot ?? null) : baseSnapshot;
+  const inspectedDsl = isHistoricalTab ? (tabRunQuery.data?.dsl ?? baseDsl) : baseDsl;
   const inspectedHumanTasks = isHistoricalTab
     ? (tabHumanTasksQuery.data?.tasks ?? [])
     : (humanTasksQuery.data?.tasks ?? []);
-  const runArtifacts = snapshot?.artifacts ?? [];
+  const runArtifacts = baseSnapshot?.artifacts ?? [];
   const inspectedArtifacts = inspectedSnapshot?.artifacts ?? [];
 
   useEffect(() => {
@@ -287,8 +303,8 @@ export function TabbedSideWorkspace({
         </Tabs>
 
         <div className="flex shrink-0 items-center gap-1">
-          {snapshot && <StatusBadge status={snapshot.status} />}
-          {connectionState === 'reconnecting' && (
+          {baseSnapshot && <StatusBadge status={baseSnapshot.status} />}
+          {!isHistoricalTopology && connectionState === 'reconnecting' && (
             <span className="text-[11px] text-[var(--muted-foreground)]">重连中...</span>
           )}
           <Button
@@ -330,25 +346,34 @@ export function TabbedSideWorkspace({
                 description="发送任务消息后，可在此查看多智能体执行拓扑并点击节点下钻详情。"
               />
             </div>
-          ) : streamError ? (
+          ) : !isHistoricalTopology && streamError ? (
             <div className="p-4">
               <ErrorState title="执行流加载失败" error={streamError} onRetry={onRetryStream} />
             </div>
-          ) : !dsl ? (
+          ) : isHistoricalTopology && topologyRunQuery.isError ? (
+            <div className="p-4">
+              <ErrorState
+                title="历史执行拓扑加载失败"
+                error={topologyRunQuery.error}
+                onRetry={() => void topologyRunQuery.refetch()}
+              />
+            </div>
+          ) : !baseDsl ? (
             <div className="flex h-full items-center justify-center p-4 text-xs text-[var(--muted-foreground)]">
               正在加载执行拓扑...
             </div>
           ) : (
             <WorkflowCanvas
-              dsl={dsl}
+              dsl={baseDsl}
               compact
+              snapshotOverride={isHistoricalTopology ? baseSnapshot : undefined}
               onNodeSelect={(nodeId) => {
                 if (runId) {
                   focusExecutionTarget(runId, { kind: 'node', id: nodeId });
                 }
               }}
               onNodeDoubleClick={(nodeId) => {
-                const label = dsl.nodes.find((n) => n.id === nodeId)?.label ?? nodeId;
+                const label = baseDsl.nodes.find((n) => n.id === nodeId)?.label ?? nodeId;
                 onOpenNodeTab(nodeId, label);
               }}
               onEdgeSelect={(edgeId) => {

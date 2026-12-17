@@ -252,6 +252,11 @@ function AssistantMessageRow() {
   );
 }
 
+interface ComposerDraft {
+  text: string;
+  files: File[];
+}
+
 function ComposerDock({
   activeConvId,
   showSuggestions,
@@ -259,7 +264,8 @@ function ComposerDock({
   sending,
   isRunActive,
   cancelling,
-  onRegisterRestoreText,
+  isCancellingState,
+  onRegisterRestoreDraft,
 }: {
   activeConvId: string | null;
   showSuggestions: boolean;
@@ -267,34 +273,58 @@ function ComposerDock({
   sending: boolean;
   isRunActive: boolean;
   cancelling: boolean;
-  onRegisterRestoreText: (fn: (text: string) => void) => void;
+  isCancellingState: boolean;
+  onRegisterRestoreDraft: (fn: (draft: ComposerDraft) => void) => void;
 }) {
   const aui = useAui();
   const composerText = useAuiState((s) => s.composer.text);
+  const composerAttachments = useAuiState((s) => s.composer.attachments);
   const canSend = composerText.trim().length > 0 && !sending && !isRunActive;
-  const draftsByConvRef = useRef<Record<string, string>>({});
+  const draftsByConvRef = useRef<Record<string, ComposerDraft>>({});
   const prevConvKeyRef = useRef<string>(activeConvId ?? '__new__');
-  const latestTextRef = useRef<string>(composerText);
-  latestTextRef.current = composerText;
+  const latestDraftRef = useRef<ComposerDraft>({ text: composerText, files: [] });
+  latestDraftRef.current = {
+    text: composerText,
+    files: composerAttachments
+      .map((a) => a.file)
+      .filter((f): f is File => Boolean(f)),
+  };
 
   useEffect(() => {
-    onRegisterRestoreText((text: string) => {
-      aui.composer().setText(text);
+    onRegisterRestoreDraft((draft: ComposerDraft) => {
+      aui.composer().setText(draft.text);
+      for (const file of draft.files) {
+        void aui.composer().addAttachment(file).catch(() => undefined);
+      }
     });
-  }, [aui, onRegisterRestoreText]);
+  }, [aui, onRegisterRestoreDraft]);
 
   useEffect(() => {
     const nextKey = activeConvId ?? '__new__';
     const prevKey = prevConvKeyRef.current;
     if (prevKey !== nextKey) {
-      draftsByConvRef.current[prevKey] = latestTextRef.current;
+      draftsByConvRef.current[prevKey] = {
+        text: latestDraftRef.current.text,
+        files: [...latestDraftRef.current.files],
+      };
       prevConvKeyRef.current = nextKey;
-      const savedDraft = draftsByConvRef.current[nextKey] ?? '';
-      if (savedDraft !== latestTextRef.current) {
-        aui.composer().setText(savedDraft);
+      const savedDraft = draftsByConvRef.current[nextKey] ?? { text: '', files: [] };
+      if (savedDraft.text !== latestDraftRef.current.text) {
+        aui.composer().setText(savedDraft.text);
       }
+      void aui
+        .composer()
+        .clearAttachments()
+        .then(async () => {
+          for (const file of savedDraft.files) {
+            await aui.composer().addAttachment(file).catch(() => undefined);
+          }
+        })
+        .catch(() => undefined);
     }
   }, [activeConvId, aui]);
+
+  const stopDisabled = cancelling || isCancellingState;
 
   return (
     <div className="border-t border-[var(--border)] bg-[var(--background)] px-4 py-3">
@@ -315,9 +345,9 @@ function ComposerDock({
           </div>
         )}
 
-        <ComposerPrimitive.Root className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-2.5 shadow-xs transition-colors">
+        <ComposerPrimitive.Root className="rounded-2xl border border-[var(--border)] bg-[var(--card)] px-3 py-2.5 shadow-xs transition-colors focus-within:border-[var(--primary)]/50">
           <ComposerPrimitive.AttachmentDropzone className="space-y-2">
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-1.5 empty:hidden">
               <ComposerPrimitive.Attachments>
                 {({ attachment }) => (
                   <ComposerAttachmentItem key={attachment.id} attachmentId={attachment.id} />
@@ -325,59 +355,67 @@ function ComposerDock({
               </ComposerPrimitive.Attachments>
             </div>
 
-            <div className="flex items-end gap-2">
-              <ComposerPrimitive.AddAttachment asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  disabled={sending}
-                  data-testid="chat-add-attachment-btn"
-                  aria-label="上传附件"
-                  title="上传附件"
-                  className="h-8 w-8 shrink-0 text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-                >
-                  <Paperclip className="h-4 w-4" />
-                </Button>
-              </ComposerPrimitive.AddAttachment>
+            <ComposerPrimitive.Input
+              data-testid="chat-input"
+              rows={2}
+              placeholder="输入业务任务指令，可拖拽文件到此区域..."
+              className="min-h-[44px] max-h-40 w-full resize-none border-0 bg-transparent px-0.5 py-1 text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none"
+            />
 
-              <ComposerPrimitive.Input
-                data-testid="chat-input"
-                rows={1}
-                placeholder="输入业务任务指令，可拖拽或点击回形针上传文件（Enter 发送，Shift+Enter 换行）..."
-                className="min-h-[36px] max-h-36 flex-1 resize-none border-0 bg-transparent px-1 py-1.5 text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none"
-              />
-
-              <ThreadPrimitive.If running>
-                <ComposerPrimitive.Cancel asChild>
+            <div className="flex items-center justify-between gap-2 border-t border-[var(--border)]/60 pt-2">
+              <div className="flex items-center gap-2">
+                <ComposerPrimitive.AddAttachment asChild>
                   <Button
                     type="button"
-                    variant="destructive"
+                    variant="ghost"
                     size="sm"
-                    disabled={cancelling}
-                    data-testid="cancel-run-btn"
-                    className="h-8 shrink-0 gap-1 rounded-xl px-3"
+                    disabled={sending}
+                    data-testid="chat-add-attachment-btn"
+                    aria-label="上传附件"
+                    title="上传附件"
+                    className="h-7 gap-1 px-2 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                   >
-                    <Square className="h-3.5 w-3.5" />
-                    停止
+                    <Paperclip className="h-3.5 w-3.5" />
+                    添加附件
                   </Button>
-                </ComposerPrimitive.Cancel>
-              </ThreadPrimitive.If>
+                </ComposerPrimitive.AddAttachment>
+                <span className="hidden text-[11px] text-[var(--muted-foreground)] sm:inline">
+                  Enter 发送 · Shift+Enter 换行
+                </span>
+              </div>
 
-              <ThreadPrimitive.If running={false}>
-                <ComposerPrimitive.Send asChild>
-                  <Button
-                    type="submit"
-                    size="sm"
-                    disabled={!canSend}
-                    data-testid="chat-send-btn"
-                    className="h-8 shrink-0 gap-1 rounded-xl px-3"
-                  >
-                    <Send className="h-3.5 w-3.5" />
-                    发送
-                  </Button>
-                </ComposerPrimitive.Send>
-              </ThreadPrimitive.If>
+              <div className="flex items-center gap-1.5">
+                <ThreadPrimitive.If running>
+                  <ComposerPrimitive.Cancel asChild>
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="sm"
+                      disabled={stopDisabled}
+                      data-testid="cancel-run-btn"
+                      className="h-7 shrink-0 gap-1 rounded-lg px-2.5 text-xs"
+                    >
+                      <Square className="h-3 w-3" />
+                      {stopDisabled ? '取消中...' : '停止'}
+                    </Button>
+                  </ComposerPrimitive.Cancel>
+                </ThreadPrimitive.If>
+
+                <ThreadPrimitive.If running={false}>
+                  <ComposerPrimitive.Send asChild>
+                    <Button
+                      type="submit"
+                      size="sm"
+                      disabled={!canSend}
+                      data-testid="chat-send-btn"
+                      className="h-7 shrink-0 gap-1 rounded-lg px-3 text-xs"
+                    >
+                      <Send className="h-3 w-3" />
+                      发送
+                    </Button>
+                  </ComposerPrimitive.Send>
+                </ThreadPrimitive.If>
+              </div>
             </div>
           </ComposerPrimitive.AttachmentDropzone>
         </ComposerPrimitive.Root>
@@ -400,7 +438,8 @@ export function ConversationWorkspace({
   const [activeConvId, setActiveConvId] = useState<string | null>(
     initialConversationId ?? null,
   );
-  const [activeRunId, setActiveRunId] = useState<string | null>(null);
+  const [liveRunId, setLiveRunId] = useState<string | null>(null);
+  const [inspectedRunId, setInspectedRunId] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
   const [maximized, setMaximized] = useState(false);
   const [tabs, setTabs] = useState<WorkspaceTab[]>(FIXED_WORKSPACE_TABS);
@@ -420,23 +459,24 @@ export function ConversationWorkspace({
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
-  const composerRestoreRef = useRef<((text: string) => void) | null>(null);
-  const registerRestoreText = useCallback((fn: (text: string) => void) => {
+  const composerRestoreRef = useRef<((draft: ComposerDraft) => void) | null>(null);
+  const registerRestoreDraft = useCallback((fn: (draft: ComposerDraft) => void) => {
     composerRestoreRef.current = fn;
   }, []);
 
   const setSelectedNodeId = useRuntimeStore((s) => s.setSelectedNodeId);
   const focusExecutionTarget = useRuntimeStore((s) => s.focusExecutionTarget);
   const liveSnapshot = useRuntimeStore((s) => s.snapshot);
-  const stream = useRunStream(activeRunId);
+  const stream = useRunStream(liveRunId);
 
   const isRunActive = Boolean(
-    activeRunId &&
+    liveRunId &&
       (!liveSnapshot ||
-        liveSnapshot.runId !== activeRunId ||
+        liveSnapshot.runId !== liveRunId ||
         liveSnapshot.status === 'pending' ||
         liveSnapshot.status === 'running' ||
-        liveSnapshot.status === 'waiting_human'),
+        liveSnapshot.status === 'waiting_human' ||
+        liveSnapshot.status === 'cancelling'),
   );
 
   const defaultSuggestions = [
@@ -474,7 +514,9 @@ export function ConversationWorkspace({
 
   useEffect(() => {
     const latestWithRun = [...messages].reverse().find((m) => m.runId);
-    setActiveRunId(latestWithRun?.runId ?? null);
+    const nextRunId = latestWithRun?.runId ?? null;
+    setLiveRunId(nextRunId);
+    setInspectedRunId(nextRunId);
   }, [activeConvId, messages.length]);
 
   useEffect(() => {
@@ -484,10 +526,10 @@ export function ConversationWorkspace({
   }, [activeConvId, setSelectedNodeId]);
 
   const humanTasksQuery = useQuery({
-    queryKey: ['human-tasks', activeRunId],
-    queryFn: () => studioApi.listHumanTasks(activeRunId!),
-    enabled: Boolean(activeRunId),
-    refetchInterval: activeRunId ? 2500 : false,
+    queryKey: ['human-tasks', liveRunId],
+    queryFn: () => studioApi.listHumanTasks(liveRunId!),
+    enabled: Boolean(liveRunId),
+    refetchInterval: liveRunId ? 2500 : false,
   });
 
   const ensureConversationId = useCallback(
@@ -550,17 +592,17 @@ export function ConversationWorkspace({
   );
 
   const handleCancelRun = useCallback(async () => {
-    if (!activeRunId || cancelling) return;
+    if (!liveRunId || cancelling) return;
     setCancelling(true);
     try {
-      await studioApi.cancelRun(activeRunId);
+      await studioApi.cancelRun(liveRunId);
       toast.success('已取消当前执行任务');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : '取消任务失败');
     } finally {
       setCancelling(false);
     }
-  }, [activeRunId, cancelling]);
+  }, [liveRunId, cancelling]);
 
   const runtime = useExternalStoreRuntime<MessageDto>({
     isRunning: sending || isRunActive,
@@ -580,6 +622,7 @@ export function ConversationWorkspace({
       const cached = queryClient.getQueryData<{
         run?: { outputJson?: Record<string, unknown> | null };
         snapshot?: RunSnapshot | null;
+        dsl?: WorkflowDSL | null;
       }>(['run-snapshot', m.runId]);
       const snap =
         liveSnapshot?.runId === m.runId ? liveSnapshot : (cached?.snapshot ?? null);
@@ -587,6 +630,7 @@ export function ConversationWorkspace({
         cached?.run?.outputJson,
         snap,
         m.content,
+        cached?.dsl ?? stream.dsl,
       );
       return {
         id: m.id,
@@ -624,7 +668,8 @@ export function ConversationWorkspace({
           content: text,
           ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
         });
-        setActiveRunId(res.run.runId);
+        setLiveRunId(res.run.runId);
+        setInspectedRunId(res.run.runId);
         setPanelOpen(true);
         setActiveTabId('topology');
         await Promise.all([
@@ -632,7 +677,10 @@ export function ConversationWorkspace({
           queryClient.invalidateQueries({ queryKey: ['conversations', application.id] }),
         ]);
       } catch (err) {
-        composerRestoreRef.current?.(text);
+        const failedFiles = (append.attachments ?? [])
+          .map((att) => att.file)
+          .filter((f): f is File => Boolean(f));
+        composerRestoreRef.current?.({ text, files: failedFiles });
         toast.error(err instanceof Error ? err.message : '发送消息失败，已恢复输入内容');
       } finally {
         sendingRef.current = false;
@@ -648,7 +696,7 @@ export function ConversationWorkspace({
   ) {
     await studioApi.resolveHumanTask(taskId, response);
     toast.success('人工确认已提交');
-    await queryClient.invalidateQueries({ queryKey: ['human-tasks', activeRunId] });
+    await queryClient.invalidateQueries({ queryKey: ['human-tasks', liveRunId] });
   }
 
   function upsertAndFocusTab(newTab: WorkspaceTab) {
@@ -668,8 +716,8 @@ export function ConversationWorkspace({
   }
 
   function handleOpenNodeTab(nodeId: string, runId?: string, label?: string) {
-    const targetRunId = runId ?? activeRunId ?? 'current';
-    if (!runId || runId === activeRunId) {
+    const targetRunId = runId ?? inspectedRunId ?? liveRunId ?? 'current';
+    if (targetRunId === liveRunId) {
       setSelectedNodeId(nodeId);
     }
     upsertAndFocusTab({
@@ -683,21 +731,21 @@ export function ConversationWorkspace({
   }
 
   function handleFocusNodeFromChat(nodeId: string, runId: string, attempt?: number) {
-    setActiveRunId(runId);
+    setInspectedRunId(runId);
     focusExecutionTarget(runId, { kind: 'node', id: nodeId, attempt });
     setActiveTabId('topology');
     setPanelOpen(true);
   }
 
   function handleFocusEdgeFromChat(edgeId: string, runId: string) {
-    setActiveRunId(runId);
+    setInspectedRunId(runId);
     focusExecutionTarget(runId, { kind: 'edge', id: edgeId });
     setActiveTabId('topology');
     setPanelOpen(true);
   }
 
   function handleOpenArtifactTab(artifact: ArtifactRefDto, runId?: string) {
-    const targetRunId = runId ?? artifact.runId ?? activeRunId ?? undefined;
+    const targetRunId = runId ?? artifact.runId ?? inspectedRunId ?? liveRunId ?? undefined;
     upsertAndFocusTab({
       id: `artifact:${artifact.artifactId}`,
       kind: 'artifact',
@@ -719,7 +767,7 @@ export function ConversationWorkspace({
   }
 
   function handleOpenTopology(runId: string) {
-    setActiveRunId(runId);
+    setInspectedRunId(runId);
     setActiveTabId('topology');
     setPanelOpen(true);
   }
@@ -732,7 +780,7 @@ export function ConversationWorkspace({
   const contextValue = useMemo<ConversationWorkspaceContextValue>(
     () => ({
       messageById,
-      activeRunId,
+      activeRunId: liveRunId,
       streamDsl: stream.dsl,
       pendingHumanTasks: humanTasksQuery.data?.tasks ?? [],
       onFocusNode: handleFocusNodeFromChat,
@@ -745,7 +793,7 @@ export function ConversationWorkspace({
     }),
     [
       messageById,
-      activeRunId,
+      liveRunId,
       stream.dsl,
       humanTasksQuery.data?.tasks,
       handleFocusNodeFromChat,
@@ -853,7 +901,8 @@ export function ConversationWorkspace({
           sending={sending}
           isRunActive={isRunActive}
           cancelling={cancelling}
-          onRegisterRestoreText={registerRestoreText}
+          isCancellingState={liveSnapshot?.status === 'cancelling'}
+          onRegisterRestoreDraft={registerRestoreDraft}
         />
       </ThreadPrimitive.Root>
     </AssistantRuntimeProvider>
@@ -863,7 +912,8 @@ export function ConversationWorkspace({
   const sideWorkspace = (
     <TabbedSideWorkspace
       conversationId={activeConvId}
-      runId={activeRunId}
+      runId={inspectedRunId}
+      liveRunId={liveRunId}
       dsl={stream.dsl}
       connectionState={stream.connectionState}
       streamError={stream.error}
@@ -874,7 +924,7 @@ export function ConversationWorkspace({
       maximized={maximized}
       onSelectTab={setActiveTabId}
       onCloseTab={handleCloseTab}
-      onOpenNodeTab={(nodeId, label) => handleOpenNodeTab(nodeId, undefined, label)}
+      onOpenNodeTab={(nodeId, label) => handleOpenNodeTab(nodeId, inspectedRunId ?? undefined, label)}
       onOpenArtifactTab={(art) => handleOpenArtifactTab(art)}
       onOpenAttachmentTab={handleOpenAttachmentTab}
       onToggleMaximize={() => setMaximized((m) => !m)}
