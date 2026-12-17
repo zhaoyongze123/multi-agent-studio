@@ -15,6 +15,10 @@ export type RunActivityKind =
   | 'artifact'
   | 'workflow';
 
+export type RunActivityPart =
+  | { kind: 'text'; id: string; text: string }
+  | { kind: 'activity'; id: string; activity: RunActivity };
+
 export interface RunActivity {
   id: string;
   runId: string;
@@ -36,6 +40,7 @@ export interface RunActivity {
   finishedAt?: string;
   durationMs?: number;
   content?: string;
+  parts?: RunActivityPart[];
   summary?: string;
   error?: string;
   toolName?: string;
@@ -88,9 +93,9 @@ export function projectRunActivities(params: {
   const { runId, events, dsl, pendingHumanTasks = [], snapshot } = params;
   if (!runId) return [];
 
-  const sortedEvents = [...events]
-    .filter((e) => e.runId === runId)
-    .sort((a, b) => a.seq - b.seq);
+  const sortedEvents = Array.from(
+    new Map(events.filter((e) => e.runId === runId).map((e) => [e.seq, e])).values(),
+  ).sort((a, b) => a.seq - b.seq);
 
   if (sortedEvents.length === 0 && snapshot) {
     return fallbackFromSnapshot(runId, snapshot, dsl, pendingHumanTasks);
@@ -98,6 +103,7 @@ export function projectRunActivities(params: {
 
   const activities: RunActivity[] = [];
   const byId = new Map<string, RunActivity>();
+  const openText = new Map<string, Extract<RunActivityPart, { kind: 'text' }>>();
 
   const upsert = (activity: RunActivity): RunActivity => {
     const existing = byId.get(activity.id);
@@ -108,6 +114,20 @@ export function projectRunActivities(params: {
     byId.set(activity.id, activity);
     activities.push(activity);
     return activity;
+  };
+
+  // Preserve the existing flat activity API for focus and legacy consumers; parts
+  // reference the same projected activities, never a second execution state.
+  const attachPart = (activity: RunActivity) => {
+    if (!activity.nodeId) return;
+    const ownerId = `${runId}:node:${activity.nodeId}:${activity.attempt ?? 1}`;
+    openText.delete(ownerId);
+    const owner = byId.get(ownerId);
+    if (!owner) return; // Legacy orphan events remain visible at the top level.
+    const parts = (owner.parts ??= []);
+    if (!parts.some((part) => part.id === activity.id)) {
+      parts.push({ kind: 'activity', id: activity.id, activity });
+    }
   };
 
   for (const ev of sortedEvents) {
@@ -170,6 +190,16 @@ export function projectRunActivities(params: {
             content: delta,
           });
         }
+        const owner = byId.get(id)!;
+        if (delta) {
+          let part = openText.get(id);
+          if (!part) {
+            part = { kind: 'text', id: `${id}:text:${ev.seq}`, text: '' };
+            (owner.parts ??= []).push(part);
+            openText.set(id, part);
+          }
+          part.text += delta;
+        }
         break;
       }
 
@@ -177,6 +207,7 @@ export function projectRunActivities(params: {
         if (!nodeId) break;
         const id = `${runId}:node:${nodeId}:${attempt}`;
         const existing = byId.get(id);
+        openText.delete(id);
         if (existing) {
           existing.status = 'retrying';
           existing.lastSeq = ev.seq;
@@ -195,6 +226,7 @@ export function projectRunActivities(params: {
         const summary = extractSummary(output);
         const durationMs =
           typeof ev.payload.durationMs === 'number' ? ev.payload.durationMs : undefined;
+        openText.delete(id);
         if (existing) {
           existing.status = 'succeeded';
           existing.lastSeq = ev.seq;
@@ -211,6 +243,7 @@ export function projectRunActivities(params: {
         const existing = byId.get(id);
         const errText =
           typeof ev.payload.error === 'string' ? ev.payload.error : '节点执行失败';
+        openText.delete(id);
         if (existing) {
           existing.status = 'failed';
           existing.lastSeq = ev.seq;
@@ -227,7 +260,7 @@ export function projectRunActivities(params: {
         const toolName =
           typeof ev.payload.toolName === 'string' ? ev.payload.toolName : 'tool';
         const meta = getNodeMeta(dsl, nodeId);
-        upsert({
+        const tool = upsert({
           id: `${runId}:tool:${nodeId}:${attempt}:${callId}`,
           runId,
           kind: 'tool',
@@ -241,6 +274,7 @@ export function projectRunActivities(params: {
           lastSeq: ev.seq,
           startedAt: ev.timestamp,
         });
+        attachPart(tool);
         break;
       }
 
@@ -252,8 +286,9 @@ export function projectRunActivities(params: {
           ? byId.get(`${runId}:tool:${nodeId}:${attempt}:${callId}`)
           : [...activities]
               .reverse()
-              .find((a) => a.kind === 'tool' && a.nodeId === nodeId && a.status === 'running');
+              .find((a) => a.kind === 'tool' && a.nodeId === nodeId && a.attempt === attempt && a.status === 'running');
         if (target) {
+          openText.delete(`${runId}:node:${nodeId}:${attempt}`);
           target.status = ev.payload.failed ? 'failed' : 'completed';
           target.lastSeq = ev.seq;
           target.finishedAt = ev.timestamp;
@@ -303,7 +338,7 @@ export function projectRunActivities(params: {
         const art = ev.payload.artifact as ArtifactRefDto | undefined;
         if (!art?.artifactId) break;
         const meta = nodeId ? getNodeMeta(dsl, nodeId) : { name: '智能体' };
-        upsert({
+        const artifactActivity = upsert({
           id: `${runId}:artifact:${art.artifactId}`,
           runId,
           kind: 'artifact',
@@ -316,6 +351,7 @@ export function projectRunActivities(params: {
           startedAt: ev.timestamp,
           artifact: art,
         });
+        attachPart(artifactActivity);
         break;
       }
 
