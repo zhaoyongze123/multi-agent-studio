@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
+import { TaskProgressList } from '../components/blocks/ai-elements/TaskProgressList.tsx';
 import { DynamicSchemaForm } from '../components/composite/DynamicSchemaForm.tsx';
 import { EmptyState } from '../components/composite/EmptyState.tsx';
 import { ErrorState } from '../components/composite/ErrorState.tsx';
@@ -156,6 +157,8 @@ export function WorkspacePage() {
               </Link>
             </div>
           )}
+
+          {activeRunId && displayDsl && <TaskProgressList dsl={displayDsl} />}
         </div>
       </aside>
 

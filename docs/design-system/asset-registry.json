@@ -56,11 +56,11 @@
       "id": "shadcn-ai-elements",
       "upstream": "shadcn-ui/ui",
       "sourcePath": "ai-elements",
-      "revision": "planned-pr4",
+      "revision": "pr4-adapted",
       "license": "MIT",
       "strategy": "registry-cli",
-      "status": "planned",
-      "consumers": ["WorkspacePage", "LiveExecutionPage", "ReplayPage"]
+      "status": "active",
+      "consumers": ["TaskProgressList", "WorkspacePage"]
     },
     {
       "id": "shadcn-resizable-panels",
