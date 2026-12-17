@@ -29,6 +29,35 @@ interface WorkflowCanvasProps {
   onDslChange?: (nextDsl: WorkflowDSL) => void;
   compact?: boolean;
   onNodeSelect?: (nodeId: string) => void;
+  onNodeDoubleClick?: (nodeId: string) => void;
+  onEdgeSelect?: (edgeId: string) => void;
+}
+
+function FocusViewportController() {
+  const { fitView } = useReactFlow();
+  const focus = useRuntimeStore((s) => s.focus);
+
+  useEffect(() => {
+    if (!focus) return;
+    const targetNodeId =
+      focus.target.kind === 'node'
+        ? focus.target.id
+        : focus.target.kind === 'activity'
+          ? focus.target.nodeId
+          : undefined;
+    if (!targetNodeId) return;
+    const timer = setTimeout(() => {
+      void fitView({
+        nodes: [{ id: targetNodeId }],
+        duration: 250,
+        padding: 0.7,
+        maxZoom: 1.15,
+      });
+    }, 40);
+    return () => clearTimeout(timer);
+  }, [focus, fitView]);
+
+  return null;
 }
 
 function CompactAutoFit({
@@ -66,6 +95,8 @@ export function WorkflowCanvas({
   onDslChange,
   compact = false,
   onNodeSelect,
+  onNodeDoubleClick,
+  onEdgeSelect,
 }: WorkflowCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mode = useRuntimeStore((s) => s.mode);
@@ -74,6 +105,9 @@ export function WorkflowCanvas({
   const isDesign = mode === 'design';
   const [compactPositions, setCompactPositions] = useState<
     Record<string, { x: number; y: number }>
+  >({});
+  const [elkEdgePaths, setElkEdgePaths] = useState<
+    Record<string, Array<{ x: number; y: number }>>
   >({});
   const [layoutVersion, setLayoutVersion] = useState(0);
 
@@ -86,6 +120,7 @@ export function WorkflowCanvas({
         layoutOptions: {
           'elk.algorithm': 'layered',
           'elk.direction': 'DOWN',
+          'elk.edgeRouting': 'ORTHOGONAL',
           'elk.spacing.nodeNode': '40',
           'elk.layered.spacing.nodeNodeBetweenLayers': '52',
         },
@@ -104,7 +139,27 @@ export function WorkflowCanvas({
             next[child.id] = { x: Math.round(child.x), y: Math.round(child.y) };
           }
         }
+        const nextEdges: Record<string, Array<{ x: number; y: number }>> = {};
+        for (const edge of graph.edges ?? []) {
+          const extEdge = edge as {
+            id: string;
+            sections?: Array<{
+              startPoint: { x: number; y: number };
+              bendPoints?: Array<{ x: number; y: number }>;
+              endPoint: { x: number; y: number };
+            }>;
+          };
+          const section = extEdge.sections?.[0];
+          if (section) {
+            nextEdges[extEdge.id] = [
+              section.startPoint,
+              ...(section.bendPoints ?? []),
+              section.endPoint,
+            ];
+          }
+        }
         setCompactPositions(next);
+        setElkEdgePaths(nextEdges);
         setLayoutVersion((v) => v + 1);
       })
       .catch(() => {});
@@ -143,9 +198,10 @@ export function WorkflowCanvas({
         data: {
           label: e.label,
           isRework: e.isRework,
+          elkPoints: compact ? elkEdgePaths[e.id] : undefined,
         },
       })),
-    [dsl],
+    [compact, dsl, elkEdgePaths],
   );
 
   const [nodes, setNodes, onNodesChange] = useNodesState<StudioFlowNode>(initialNodes);
@@ -231,6 +287,7 @@ export function WorkflowCanvas({
       layoutOptions: {
         'elk.algorithm': 'layered',
         'elk.direction': 'RIGHT',
+        'elk.edgeRouting': 'ORTHOGONAL',
         'elk.spacing.nodeNode': '64',
         'elk.layered.spacing.nodeNodeBetweenLayers': '96',
       },
@@ -295,6 +352,12 @@ export function WorkflowCanvas({
           setSelectedNodeId(node.id);
           onNodeSelect?.(node.id);
         }}
+        onNodeDoubleClick={(_e, node) => {
+          onNodeDoubleClick?.(node.id);
+        }}
+        onEdgeClick={(_e, edge) => {
+          onEdgeSelect?.(edge.id);
+        }}
         onPaneClick={() => setSelectedNodeId(null)}
         fitView
         fitViewOptions={{ padding: compact ? 0.12 : 0.2 }}
@@ -302,6 +365,7 @@ export function WorkflowCanvas({
         <Background gap={20} size={1} />
         <Controls showInteractive={!compact} />
         {!compact && <MiniMap pannable zoomable />}
+        <FocusViewportController />
         {compact && (
           <CompactAutoFit containerRef={containerRef} layoutVersion={layoutVersion} />
         )}

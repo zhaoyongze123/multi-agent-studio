@@ -75,18 +75,41 @@ export function reduceExecutionEvent(prev: RunSnapshot, event: ExecutionEvent): 
     case 'workflow.completed':
       next.status = 'completed';
       next.finishedAt = event.timestamp;
+      if (event.payload.output && typeof event.payload.output === 'object') {
+        next.output = event.payload.output as Record<string, unknown>;
+      }
+      for (const [k, edge] of Object.entries(next.edges)) {
+        if (edge.active) {
+          next.edges[k] = { ...edge, active: false };
+        }
+      }
       break;
     case 'workflow.failed':
       next.status = 'failed';
       next.finishedAt = event.timestamp;
       next.error = typeof event.payload.error === 'string' ? event.payload.error : 'Workflow failed';
+      for (const [k, edge] of Object.entries(next.edges)) {
+        if (edge.active) {
+          next.edges[k] = { ...edge, active: false };
+        }
+      }
       break;
     case 'workflow.cancelled':
       next.status = 'cancelled';
       next.finishedAt = event.timestamp;
+      for (const [k, edge] of Object.entries(next.edges)) {
+        if (edge.active) {
+          next.edges[k] = { ...edge, active: false };
+        }
+      }
       break;
     case 'edge.traversed': {
       const edgeId = typeof event.payload.edgeId === 'string' ? event.payload.edgeId : undefined;
+      for (const [k, edge] of Object.entries(next.edges)) {
+        if (edge.active && k !== edgeId) {
+          next.edges[k] = { ...edge, active: false };
+        }
+      }
       if (edgeId) {
         const prevEdge = next.edges[edgeId] ?? { edgeId, traversedCount: 0, active: false };
         next.edges[edgeId] = {

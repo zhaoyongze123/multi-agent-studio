@@ -45,16 +45,19 @@ export const OUTBOUND_CALC_WORKFLOW_PRESET: WorkflowDSL = {
       key: 'calcResult',
       type: 'object',
       source: { kind: 'ref', scope: 'node', sourceId: 'nd_calc', path: ['output'] },
+      presentation: { label: '出库数据计算结果', component: 'metric' },
     },
     {
       key: 'maintainResult',
       type: 'object',
       source: { kind: 'ref', scope: 'node', sourceId: 'nd_maintain', path: ['output'] },
+      presentation: { label: '维护核验结论', component: 'summary' },
     },
     {
       key: 'approvalResult',
       type: 'object',
       source: { kind: 'ref', scope: 'node', sourceId: 'nd_approval', path: ['output'] },
+      presentation: { label: '审批单回执', component: 'metric' },
     },
   ],
   flowStateSchema: [

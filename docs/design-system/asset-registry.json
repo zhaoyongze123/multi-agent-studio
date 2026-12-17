@@ -95,12 +95,17 @@
     {
       "id": "assistant-ui-react",
       "upstream": "assistant-ui/assistant-ui",
-      "sourcePath": "@assistant-ui/react@0.15.40",
+      "sourcePath": "@assistant-ui/react@0.15.40 (ThreadPrimitive, ComposerPrimitive, AttachmentPrimitive, ActionBarPrimitive, MessagePrimitive.Parts, AttachmentAdapter, useExternalStoreRuntime)",
       "revision": "0.15.40",
       "license": "MIT",
       "strategy": "npm-package",
       "status": "active",
-      "consumers": ["features/conversation/ConversationWorkspace.tsx"]
+      "consumers": ["features/conversation/ConversationWorkspace.tsx"],
+      "retiredCustom": [
+        "components/blocks/ai-elements/MessageScroller.tsx",
+        "components/blocks/ai-elements/PromptInput.tsx",
+        "components/blocks/ai-elements/SubagentTrace.tsx"
+      ]
     },
     {
       "id": "sheetjs-xlsx",

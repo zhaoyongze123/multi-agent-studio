@@ -67,7 +67,23 @@ export const WorkflowNodeCard = React.memo(function WorkflowNodeCard({
 }: NodeProps<StudioFlowNode>) {
   const mode = useRuntimeStore((s) => s.mode);
   const runtime = useRuntimeStore((s) => s.snapshot?.nodes[id]);
+  const snapshotRunId = useRuntimeStore((s) => s.snapshot?.runId);
+  const focus = useRuntimeStore((s) => s.focus);
   const dslNode = data.dslNode;
+
+  const isFocused = Boolean(
+    mode !== 'design' &&
+      focus &&
+      (!snapshotRunId || focus.runId === snapshotRunId) &&
+      ((focus.target.kind === 'node' && focus.target.id === id) ||
+        (focus.target.kind === 'activity' && focus.target.nodeId === id)),
+  );
+  const hasOtherFocus = Boolean(
+    mode !== 'design' &&
+      focus &&
+      (!snapshotRunId || focus.runId === snapshotRunId) &&
+      !isFocused,
+  );
 
   const status: NodeExecutionStatus = mode === 'design' ? 'pending' : (runtime?.status ?? 'pending');
   const latestAttempt = runtime?.attempts[runtime.attempts.length - 1];
@@ -91,9 +107,12 @@ export const WorkflowNodeCard = React.memo(function WorkflowNodeCard({
     <div
       data-testid={`workflow-node-${id}`}
       data-layout-direction={layoutDirection}
+      data-focused={isFocused ? 'true' : 'false'}
       className={`relative rounded-xl border shadow-sm transition-all ${
         isCompact ? 'w-[196px] px-3 py-2' : 'min-w-[210px] max-w-[240px] px-3.5 py-2.5'
-      } ${STATUS_STYLES[status]} ${selected ? 'ring-2 ring-[var(--primary)]' : ''} ${
+      } ${STATUS_STYLES[status]} ${
+        isFocused || selected ? 'ring-2 ring-[var(--primary)] shadow-md' : ''
+      } ${hasOtherFocus ? 'opacity-60' : ''} ${
         data.hasValidationError && mode === 'design' ? 'border-rose-500 ring-2 ring-rose-500/30' : ''
       }`}
     >

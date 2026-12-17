@@ -1,0 +1,322 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  Bot,
+  ChevronDown,
+  ChevronRight,
+  ExternalLink,
+  FileText,
+  GitBranch,
+  Loader2,
+  UserCheck,
+  Wrench,
+} from 'lucide-react';
+import type { ArtifactRefDto } from '@studio/contracts';
+import { HumanTaskForm } from '@/components/composite/HumanTaskForm';
+import { StatusBadge } from '@/components/composite/StatusBadge';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { useRuntimeStore } from '@/stores/runtime-store';
+import type { RunActivity } from '../run-activity-projection';
+
+export interface RunActivityTimelineProps {
+  runId: string;
+  activities: RunActivity[];
+  isRunning: boolean;
+  onSelectAgentActivity: (activity: RunActivity) => void;
+  onInspectNode: (nodeId: string, label?: string) => void;
+  onSelectHandoff: (edgeId: string) => void;
+  onSelectArtifact: (artifact: ArtifactRefDto) => void;
+  onResolveHumanTask?: (taskId: string, response: Record<string, unknown>) => Promise<void>;
+}
+
+/**
+ * 事件驱动的多智能体协作时间线：
+ * - 运行中自动展开，完成后默认折叠但保留完整历史（含多轮返工、工具调用、交接、人工介入、产物）
+ * - 与右侧流程图双向联动：Graph 选中节点/连线时自动展开并滚动定位到对应活动项
+ */
+export function RunActivityTimeline({
+  runId,
+  activities,
+  isRunning,
+  onSelectAgentActivity,
+  onInspectNode,
+  onSelectHandoff,
+  onSelectArtifact,
+  onResolveHumanTask,
+}: RunActivityTimelineProps) {
+  const focus = useRuntimeStore((s) => s.focus);
+  const hasPendingHuman = activities.some(
+    (a) => a.kind === 'human' && a.humanTask?.status === 'pending',
+  );
+  const [expanded, setExpanded] = useState(isRunning || hasPendingHuman);
+  const itemRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  useEffect(() => {
+    if (isRunning || hasPendingHuman) {
+      setExpanded(true);
+    }
+  }, [isRunning, hasPendingHuman]);
+
+  useEffect(() => {
+    if (!focus || focus.runId !== runId) return;
+    const match = activities.find((act) => {
+      if (focus.target.kind === 'activity') return act.id === focus.target.id;
+      if (focus.target.kind === 'node') {
+        if (act.kind !== 'agent' || act.nodeId !== focus.target.id) return false;
+        return focus.target.attempt ? act.attempt === focus.target.attempt : true;
+      }
+      if (focus.target.kind === 'edge') {
+        return act.kind === 'handoff' && act.edgeId === focus.target.id;
+      }
+      return false;
+    });
+    if (match) {
+      setExpanded(true);
+      requestAnimationFrame(() => {
+        itemRefs.current[match.id]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+    }
+  }, [focus, runId, activities]);
+
+  if (activities.length === 0) return null;
+
+  const agentSteps = activities.filter((a) => a.kind === 'agent');
+  const uniqueAgentCount = new Set(agentSteps.map((a) => a.nodeId)).size;
+  const countLabel =
+    uniqueAgentCount > 0 ? `${uniqueAgentCount} 个智能体协作步骤` : `${activities.length} 项协作活动`;
+
+  const isActivityFocused = (act: RunActivity): boolean => {
+    if (!focus || focus.runId !== runId) return false;
+    if (focus.target.kind === 'activity') return act.id === focus.target.id;
+    if (focus.target.kind === 'node') {
+      if (act.kind !== 'agent' || act.nodeId !== focus.target.id) return false;
+      return focus.target.attempt ? act.attempt === focus.target.attempt : true;
+    }
+    if (focus.target.kind === 'edge') {
+      return act.kind === 'handoff' && act.edgeId === focus.target.id;
+    }
+    return false;
+  };
+
+  return (
+    <div data-testid={`run-activity-timeline-${runId}`} className="space-y-2 pt-1">
+      <button
+        type="button"
+        data-testid="subagent-trace-toggle"
+        onClick={() => setExpanded((v) => !v)}
+        className="flex items-center gap-1.5 text-xs text-[var(--muted-foreground)] transition-colors hover:text-[var(--foreground)]"
+      >
+        {expanded ? (
+          <ChevronDown className="h-3.5 w-3.5" />
+        ) : (
+          <ChevronRight className="h-3.5 w-3.5" />
+        )}
+        {isRunning ? (
+          <span className="inline-flex items-center gap-1.5">
+            <Loader2 className="h-3 w-3 animate-spin" />
+            正在协同处理（{countLabel}）
+          </span>
+        ) : (
+          <span>已完成 {countLabel}</span>
+        )}
+      </button>
+
+      {expanded && (
+        <div className="space-y-2 border-l border-[var(--border)] pl-3">
+          {activities.map((act) => {
+            const focused = isActivityFocused(act);
+
+            if (act.kind === 'agent') {
+              const bodyText = act.error || act.summary || act.content?.trim();
+              return (
+                <div
+                  key={act.id}
+                  ref={(el) => {
+                    itemRefs.current[act.id] = el;
+                  }}
+                  data-testid={`report-node-${act.nodeId ?? act.id}`}
+                  data-activity-id={act.id}
+                  data-activity-focused={focused ? 'true' : 'false'}
+                  onClick={() => onSelectAgentActivity(act)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelectAgentActivity(act);
+                    }
+                  }}
+                  className={cn(
+                    'cursor-pointer rounded-lg border px-3 py-2.5 text-xs transition-all',
+                    focused
+                      ? 'border-[var(--primary)] bg-[var(--primary)]/5 ring-1 ring-[var(--primary)]/40'
+                      : 'border-[var(--border)] bg-[var(--card)]/70 hover:border-[var(--primary)]/50',
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Bot className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
+                      <span className="truncate font-medium text-[var(--foreground)]">
+                        {act.actor.name}
+                      </span>
+                      {act.attempt && (
+                        <span className="rounded bg-[var(--muted)] px-1.5 py-0.5 text-[10px] text-[var(--muted-foreground)]">
+                          第 {act.attempt} 轮
+                        </span>
+                      )}
+                      <StatusBadge status={act.status} />
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {act.durationMs !== undefined && (
+                        <span className="text-[11px] text-[var(--muted-foreground)]">
+                          {(act.durationMs / 1000).toFixed(2)}s
+                        </span>
+                      )}
+                      {act.nodeId && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          data-testid={`inspect-node-${act.nodeId}-${act.attempt ?? 1}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onInspectNode(act.nodeId!, act.actor.name);
+                          }}
+                          className="h-6 gap-1 px-1.5 text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                        >
+                          <ExternalLink className="h-3 w-3" />
+                          查看详情
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                  {bodyText && (
+                    <p
+                      className={cn(
+                        'mt-1.5 whitespace-pre-wrap text-xs leading-relaxed',
+                        act.error ? 'text-[var(--destructive)]' : 'text-[var(--muted-foreground)]',
+                      )}
+                    >
+                      {bodyText}
+                    </p>
+                  )}
+                </div>
+              );
+            }
+
+            if (act.kind === 'tool') {
+              return (
+                <div
+                  key={act.id}
+                  ref={(el) => {
+                    itemRefs.current[act.id] = el;
+                  }}
+                  data-activity-id={act.id}
+                  className="flex items-center justify-between gap-2 rounded-md border border-[var(--border)]/70 bg-[var(--background)] px-2.5 py-1.5 text-[11px]"
+                >
+                  <span className="inline-flex min-w-0 items-center gap-1.5 text-[var(--muted-foreground)]">
+                    <Wrench className="h-3 w-3 shrink-0" />
+                    <span className="truncate font-mono text-[var(--foreground)]">
+                      {act.toolName}
+                    </span>
+                    {act.summary && <span className="truncate">· {act.summary}</span>}
+                  </span>
+                  <StatusBadge status={act.status} />
+                </div>
+              );
+            }
+
+            if (act.kind === 'handoff') {
+              return (
+                <div
+                  key={act.id}
+                  ref={(el) => {
+                    itemRefs.current[act.id] = el;
+                  }}
+                  data-testid={`activity-handoff-${act.edgeId ?? act.id}`}
+                  data-activity-id={act.id}
+                  data-activity-focused={focused ? 'true' : 'false'}
+                  onClick={() => act.edgeId && onSelectHandoff(act.edgeId)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if ((e.key === 'Enter' || e.key === ' ') && act.edgeId) {
+                      e.preventDefault();
+                      onSelectHandoff(act.edgeId);
+                    }
+                  }}
+                  className={cn(
+                    'flex cursor-pointer items-center justify-between gap-2 rounded-md border px-2.5 py-1 text-[11px] transition-colors',
+                    focused
+                      ? 'border-[var(--primary)] bg-[var(--primary)]/5 text-[var(--foreground)]'
+                      : 'border-dashed border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--primary)]/50',
+                  )}
+                >
+                  <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
+                    <GitBranch className="h-3 w-3 shrink-0" />
+                    <span className="truncate">{act.actor.name}</span>
+                    {act.edgeLabel && (
+                      <span className="rounded bg-[var(--muted)] px-1.5 py-0.5 text-[10px]">
+                        {act.edgeLabel}
+                      </span>
+                    )}
+                  </span>
+                  {act.isRework && (
+                    <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-300">
+                      返工
+                    </span>
+                  )}
+                </div>
+              );
+            }
+
+            if (act.kind === 'human') {
+              return (
+                <div
+                  key={act.id}
+                  ref={(el) => {
+                    itemRefs.current[act.id] = el;
+                  }}
+                  data-activity-id={act.id}
+                  className="space-y-2"
+                >
+                  {act.humanTask && act.humanTask.status === 'pending' && onResolveHumanTask ? (
+                    <HumanTaskForm
+                      task={act.humanTask}
+                      onResolve={onResolveHumanTask}
+                      testIdPrefix={`chat-human-${act.humanTask.taskId}`}
+                    />
+                  ) : (
+                    <div className="flex items-center justify-between rounded-md border border-[var(--border)] bg-[var(--card)]/60 px-2.5 py-1.5 text-xs">
+                      <span className="inline-flex items-center gap-1.5">
+                        <UserCheck className="h-3.5 w-3.5 text-[var(--primary)]" />
+                        {act.actor.name}
+                      </span>
+                      <StatusBadge status={act.status} />
+                    </div>
+                  )}
+                </div>
+              );
+            }
+
+            if (act.kind === 'artifact' && act.artifact) {
+              return (
+                <button
+                  key={act.id}
+                  type="button"
+                  onClick={() => onSelectArtifact(act.artifact!)}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] px-2.5 py-1 text-[11px] text-[var(--foreground)] hover:border-[var(--primary)]/50"
+                >
+                  <FileText className="h-3 w-3 text-[var(--primary)]" />
+                  <span>{act.artifact.name}</span>
+                </button>
+              );
+            }
+
+            return null;
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
