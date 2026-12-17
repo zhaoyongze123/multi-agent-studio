@@ -115,6 +115,10 @@ export const studioApi = {
       method: 'POST',
       body: JSON.stringify({ input }),
     }),
+  cancelRun: (runId: string) =>
+    fetchJson<{ ok: boolean; runId: string; status: 'cancelled' }>(`/api/runs/${runId}/cancel`, {
+      method: 'POST',
+    }),
   listRuns: () => fetchJson<{ runs: RunRecord[] }>('/api/runs'),
   getRunSnapshot: (runId: string) =>
     fetchJson<{

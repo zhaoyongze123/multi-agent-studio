@@ -1,6 +1,16 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Bot, Check, ChevronDown, ChevronRight, Copy, GitBranch } from 'lucide-react';
+import {
+  AlertCircle,
+  Bot,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  GitBranch,
+  Loader2,
+  Wrench,
+} from 'lucide-react';
 import type { ArtifactRefDto, HumanTaskDto, RunSnapshot } from '@studio/contracts';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
 import { AttachmentChips } from '@/components/blocks/ai-elements/AttachmentChips';
@@ -14,8 +24,10 @@ import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { studioApi } from '@/lib/api';
 import { useRuntimeStore } from '@/stores/runtime-store';
+import { projectMessageParts, type MessagePart } from './message-projection';
 
 export interface AgentReportCardProps {
+  messageId?: string;
   runId: string | null;
   dsl?: WorkflowDSL | null;
   fallbackContent?: string;
@@ -28,51 +40,20 @@ export interface AgentReportCardProps {
   onResolveHumanTask?: (taskId: string, response: Record<string, unknown>) => Promise<void>;
 }
 
-const REPORTABLE_TYPES = new Set(['agent', 'supervisor', 'human']);
-
-function buildBusinessNarrative(
-  snapshot: RunSnapshot | null,
-  steps: SubagentTraceStep[],
-  fallbackContent?: string,
-): string {
-  const completedOutputs: string[] = [];
-  const streamingParts: string[] = [];
-
-  for (const step of steps) {
-    const runtime = snapshot?.nodes[step.nodeId];
-    const latest = runtime?.attempts[runtime.attempts.length - 1];
-    const out = latest?.output;
-    if (out) {
-      if (typeof out.summary === 'string' && out.summary.trim()) {
-        completedOutputs.push(out.summary.trim());
-      } else if (typeof out.message === 'string' && out.message.trim()) {
-        completedOutputs.push(out.message.trim());
-      } else if (typeof out.feedback === 'string' && out.feedback.trim()) {
-        completedOutputs.push(out.feedback.trim());
-      }
-    } else if (runtime?.status === 'running' && latest?.streamingText?.trim()) {
-      streamingParts.push(latest.streamingText.trim());
-    }
-  }
-
-  if (completedOutputs.length > 0) {
-    const primary = completedOutputs[completedOutputs.length - 1]!;
-    if (completedOutputs.length === 1) return primary;
-    const details = completedOutputs
-      .slice(0, -1)
-      .map((line) => `- ${line}`)
-      .join('\n');
-    return `${primary}\n\n${details}`;
-  }
-
-  if (streamingParts.length > 0) {
-    return streamingParts.join('\n\n');
-  }
-
-  return fallbackContent || '正在协调多智能体团队为您处理任务...';
+function getCopyableText(parts: MessagePart[]): string {
+  const resultPart = parts.find((p) => p.kind === 'result');
+  if (resultPart) return resultPart.headline;
+  const subagents = parts
+    .filter((p): p is Extract<MessagePart, { kind: 'subagent' }> => p.kind === 'subagent')
+    .map((s) => s.summary || s.streamingText)
+    .filter(Boolean);
+  if (subagents.length > 0) return subagents.join('\n\n');
+  const textPart = parts.find((p) => p.kind === 'text');
+  return textPart ? textPart.text : '';
 }
 
 export function AgentReportCardView({
+  messageId = 'msg',
   runId,
   snapshot,
   dsl,
@@ -84,6 +65,7 @@ export function AgentReportCardView({
   onOpenTopology,
   onResolveHumanTask,
 }: {
+  messageId?: string;
   runId: string | null;
   snapshot: RunSnapshot | null;
   dsl: WorkflowDSL | null;
@@ -98,6 +80,13 @@ export function AgentReportCardView({
   const [copied, setCopied] = useState(false);
   const [showIntermediate, setShowIntermediate] = useState(false);
 
+  const parts = projectMessageParts({
+    message: { id: messageId, content: fallbackContent ?? '', runId },
+    snapshot,
+    dsl,
+    pendingHumanTasks,
+  });
+
   if (!runId) {
     return (
       <div className="py-1">
@@ -106,40 +95,44 @@ export function AgentReportCardView({
     );
   }
 
-  const reportableNodes = (dsl?.nodes ?? []).filter((n) => REPORTABLE_TYPES.has(n.type));
-  // 仅纳入实际执行过或运行中的节点，避免未触发的条件分支拉低完成率
-  const executedSteps: SubagentTraceStep[] = (
-    reportableNodes.length > 0
-      ? reportableNodes
-          .filter((n) => snapshot?.nodes[n.id] !== undefined)
-          .map((n) => ({
-            nodeId: n.id,
-            label: n.label,
-            type: n.type,
-            status: snapshot?.nodes[n.id]?.status ?? 'pending',
-          }))
-      : Object.entries(snapshot?.nodes ?? {})
-          .filter(([id]) => id !== 'nd_start' && id !== 'nd_end')
-          .map(([id, runtime]) => ({
-            nodeId: id,
-            label: id,
-            type: 'agent',
-            status: runtime.status,
-          }))
+  const textParts = parts.filter(
+    (p): p is Extract<MessagePart, { kind: 'text' }> => p.kind === 'text',
   );
-
-  const narrative = buildBusinessNarrative(snapshot, executedSteps, fallbackContent);
-  const isAnimating = snapshot?.status === 'running' || snapshot?.status === 'pending';
-  const artifacts = snapshot?.artifacts ?? [];
-  const finalArtifact = artifacts.length > 0 ? artifacts[artifacts.length - 1] : undefined;
-  const intermediateArtifacts = artifacts.length > 1 ? artifacts.slice(0, -1) : [];
-
-  const runTasks = pendingHumanTasks.filter(
-    (t) => t.runId === runId && t.status === 'pending',
+  const subagentParts = parts.filter(
+    (p): p is Extract<MessagePart, { kind: 'subagent' }> => p.kind === 'subagent',
   );
+  const toolParts = parts.filter(
+    (p): p is Extract<MessagePart, { kind: 'tool' }> => p.kind === 'tool',
+  );
+  const resultPart = parts.find(
+    (p): p is Extract<MessagePart, { kind: 'result' }> => p.kind === 'result',
+  );
+  const errorPart = parts.find(
+    (p): p is Extract<MessagePart, { kind: 'error' }> => p.kind === 'error',
+  );
+  const humanTaskParts = parts.filter(
+    (p): p is Extract<MessagePart, { kind: 'human_task' }> => p.kind === 'human_task',
+  );
+  const artifactParts = parts.filter(
+    (p): p is Extract<MessagePart, { kind: 'artifact' }> => p.kind === 'artifact',
+  );
+  const finalArtifact = artifactParts.find((a) => a.isFinal)?.artifact;
+  const intermediateArtifacts = artifactParts.filter((a) => !a.isFinal).map((a) => a.artifact);
+
+  const traceSteps: SubagentTraceStep[] = subagentParts.map((s) => ({
+    nodeId: s.nodeId,
+    label: s.label,
+    type: s.nodeType,
+    status: s.status,
+  }));
+
+  const isRunning =
+    !snapshot || snapshot.status === 'running' || snapshot.status === 'pending';
 
   async function handleCopy() {
-    await navigator.clipboard.writeText(narrative);
+    const text = getCopyableText(parts);
+    if (!text) return;
+    await navigator.clipboard.writeText(text);
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   }
@@ -181,12 +174,87 @@ export function AgentReportCardView({
         </div>
       </div>
 
-      {/* 自然语言流式结果 */}
-      <MarkdownContent content={narrative} isAnimating={isAnimating} />
+      {/* 1. 主协作引导文本（尚无最终结果或运行中展示） */}
+      {!resultPart &&
+        textParts.map((tp) => (
+          <MarkdownContent key={tp.id} content={tp.text} isAnimating={tp.isStreaming} />
+        ))}
 
-      {/* 最终交付产物优先突出，过程产物折叠收口 */}
+      {/* 2. 并行/独立子 Agent 实时流式汇报（运行中或存在多轮独立输出时逐个独立呈现） */}
+      {(isRunning || !resultPart) &&
+        subagentParts.map((sub) => {
+          const body = sub.streamingText || sub.summary;
+          if (!body && sub.status !== 'running') return null;
+          return (
+            <div
+              key={sub.id}
+              className="rounded-lg border border-[var(--border)] bg-[var(--card)]/70 px-3 py-2 text-xs"
+            >
+              <div className="mb-1 flex items-center gap-1.5 font-medium text-[var(--foreground)]">
+                {sub.status === 'running' && (
+                  <Loader2 className="h-3 w-3 animate-spin text-[var(--primary)]" />
+                )}
+                <span>{sub.label}</span>
+                {sub.attemptCount > 1 && (
+                  <span className="text-[11px] text-[var(--muted-foreground)]">
+                    · 第 {sub.attemptCount} 轮
+                  </span>
+                )}
+              </div>
+              {body && <MarkdownContent content={body} isAnimating={sub.status === 'running'} />}
+            </div>
+          );
+        })}
+
+      {/* 3. 活跃工具调用提示 */}
+      {toolParts.some((t) => t.status === 'running') && (
+        <div className="flex flex-wrap gap-1.5">
+          {toolParts
+            .filter((t) => t.status === 'running')
+            .map((t) => (
+              <span
+                key={t.id}
+                className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--muted)]/50 px-2 py-0.5 text-[11px] text-[var(--muted-foreground)]"
+              >
+                <Wrench className="h-3 w-3" />
+                {t.nodeLabel} · {t.toolName}
+              </span>
+            ))}
+        </div>
+      )}
+
+      {/* 4. 最终业务结果（结构化业务指标 + 自然语言结论） */}
+      {resultPart && (
+        <div className="space-y-2.5">
+          <MarkdownContent content={resultPart.headline} />
+          {resultPart.metrics.length > 0 && (
+            <div className="grid grid-cols-2 gap-2 rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 sm:grid-cols-3">
+              {resultPart.metrics.map((m) => (
+                <div key={m.key} className="min-w-0">
+                  <div className="truncate text-[11px] text-[var(--muted-foreground)]">
+                    {m.label}
+                  </div>
+                  <div className="truncate text-sm font-semibold text-[var(--foreground)]">
+                    {m.value}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 5. 异常说明 */}
+      {errorPart && (
+        <div className="flex items-start gap-2 rounded-lg border border-[var(--destructive)]/40 bg-[var(--destructive)]/10 px-3 py-2 text-xs text-[var(--destructive)]">
+          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>{errorPart.message}</span>
+        </div>
+      )}
+
+      {/* 6. 最终交付产物优先突出，过程产物折叠收口 */}
       {finalArtifact && (
-        <div className="space-y-1.5 pt-1">
+        <div className="space-y-1.5 pt-0.5">
           <AttachmentChips
             items={[
               {
@@ -237,21 +305,21 @@ export function AgentReportCardView({
         </div>
       )}
 
-      {/* 轻量可折叠子 Agent 协作轨迹 */}
+      {/* 7. 轻量可折叠子 Agent 协作轨迹 */}
       <SubagentTrace
-        steps={executedSteps}
+        steps={traceSteps}
         runStatus={snapshot?.status}
         selectedNodeId={selectedNodeId}
         onSelectNode={(nodeId) => {
-          const label = executedSteps.find((s) => s.nodeId === nodeId)?.label;
+          const label = traceSteps.find((s) => s.nodeId === nodeId)?.label;
           onSelectNode(nodeId, runId, label);
         }}
       />
 
-      {/* 内联人工介入 */}
-      {runTasks.length > 0 && onResolveHumanTask && (
+      {/* 8. 内联人工介入 */}
+      {humanTaskParts.length > 0 && onResolveHumanTask && (
         <div className="space-y-2 rounded-lg border border-[var(--border)] bg-[var(--muted)]/40 p-3">
-          {runTasks.map((task) => (
+          {humanTaskParts.map(({ task }) => (
             <HumanTaskForm
               key={task.taskId}
               task={task}
@@ -265,7 +333,7 @@ export function AgentReportCardView({
 }
 
 /**
- * 自然语言优先的多智能体对话汇报卡片：
+ * 基于 Message Parts Projection 的多智能体对话汇报组件：
  * - 当前活跃 Run 直接订阅 useRuntimeStore 实时快照
  * - 历史消息按需拉取只读快照，实现与 TabbedSideWorkspace 的双向联动
  */
@@ -286,6 +354,7 @@ export function AgentReportCard(props: AgentReportCardProps) {
 
   return (
     <AgentReportCardView
+      messageId={props.messageId}
       runId={props.runId}
       snapshot={snapshot}
       dsl={dsl}

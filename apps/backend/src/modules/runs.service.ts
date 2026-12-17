@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import {
   BadRequestException,
+  ConflictException,
   Inject,
   Injectable,
   NotFoundException,
@@ -79,5 +80,41 @@ export class RunsService {
     });
 
     return { runId, dbosWorkflowId, workflowVersionId: targetVersionId };
+  }
+
+  async cancelWorkflowRun(runId: string) {
+    const [run] = await this.db
+      .select()
+      .from(workflowRuns)
+      .where(eq(workflowRuns.id, runId))
+      .limit(1);
+    if (!run) {
+      throw new NotFoundException(`Run ${runId} not found`);
+    }
+
+    if (
+      run.status === 'completed' ||
+      run.status === 'failed' ||
+      run.status === 'cancelled'
+    ) {
+      throw new ConflictException(`Run ${runId} is already in terminal state (${run.status})`);
+    }
+
+    if (run.dbosWorkflowId) {
+      await DBOS.cancelWorkflow(run.dbosWorkflowId).catch(() => undefined);
+    }
+
+    await this.db
+      .update(workflowRuns)
+      .set({ status: 'cancelled', finishedAt: new Date() })
+      .where(eq(workflowRuns.id, runId));
+
+    await this.eventStore.appendEvent({
+      runId,
+      type: 'workflow.cancelled',
+      payload: { reason: '用户主动取消任务' },
+    });
+
+    return { ok: true, runId, status: 'cancelled' as const };
   }
 }

@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ArtifactRefDto, AttachmentRefDto } from '@studio/contracts';
-import { MarkdownContent } from '@/components/blocks/ai-elements/MarkdownContent';
 import { EmptyState } from '@/components/composite/EmptyState';
 import { ErrorState } from '@/components/composite/ErrorState';
 import { StatusBadge } from '@/components/composite/StatusBadge';
@@ -21,6 +20,7 @@ import { WorkflowCanvas } from '@/components/graph/WorkflowCanvas';
 import { Button } from '@/components/ui/button';
 import { ArtifactViewer } from '@/components/workflow/ArtifactViewer';
 import { ExecutionInspector } from '@/components/workflow/ExecutionInspector';
+import { FilePreviewRenderer } from '@/components/workflow/FilePreviewRenderer';
 import type { StreamConnectionState } from '@/hooks/useRunStream';
 import { studioApi } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -131,8 +131,12 @@ function AttachmentPreviewPane({
           下载
         </Button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-4">
-        <MarkdownContent content={att.contentText} />
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-4">
+        <FilePreviewRenderer
+          name={att.name}
+          mimeType={att.mimeType}
+          contentText={att.contentText}
+        />
       </div>
     </div>
   );
@@ -391,6 +395,7 @@ export function TabbedSideWorkspace({
               <ExecutionInspector
                 dsl={dsl}
                 runId={runId}
+                viewMode="business"
                 pendingHumanTasks={humanTasksQuery.data?.tasks ?? []}
                 onResolveHumanTask={handleResolveHumanTask}
                 className="flex h-full w-full flex-col bg-[var(--card)]"
@@ -400,7 +405,7 @@ export function TabbedSideWorkspace({
         )}
 
         {activeTab.kind === 'artifact' && (
-          <div className="h-full overflow-y-auto p-4">
+          <div className="flex h-full min-h-0 flex-col overflow-y-auto p-4">
             <ArtifactViewer
               artifacts={runArtifacts.filter((a) => a.artifactId === activeTab.artifactId)}
             />

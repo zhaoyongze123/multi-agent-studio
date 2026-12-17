@@ -5,6 +5,7 @@ import type { ArtifactRefDto } from '@studio/contracts';
 import { EmptyState } from '../composite/EmptyState.tsx';
 import { Badge } from '../ui/badge.tsx';
 import { Button } from '../ui/button.tsx';
+import { FilePreviewRenderer } from './FilePreviewRenderer.tsx';
 
 export interface ArtifactViewerProps {
   artifacts: ArtifactRefDto[];
@@ -131,10 +132,19 @@ export function ArtifactViewer({ artifacts }: ArtifactViewerProps) {
               </div>
             </div>
 
-            {preview && (
-              <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap rounded border border-[var(--border)] bg-[var(--card)] p-2 font-mono text-[11px] text-[var(--foreground)]">
-                {preview}
-              </pre>
+            {(preview ||
+              art.mimeType.includes('pdf') ||
+              art.mimeType.startsWith('image/') ||
+              art.mimeType.includes('spreadsheet') ||
+              art.mimeType.includes('excel')) && (
+              <div className="mt-2.5 flex min-h-0 flex-1 flex-col">
+                <FilePreviewRenderer
+                  name={art.name}
+                  mimeType={art.mimeType}
+                  contentText={preview}
+                  binaryUrl={`/api/runs/${encodeURIComponent(art.runId)}/artifacts/${encodeURIComponent(art.artifactId)}/download`}
+                />
+              </div>
             )}
           </div>
         );

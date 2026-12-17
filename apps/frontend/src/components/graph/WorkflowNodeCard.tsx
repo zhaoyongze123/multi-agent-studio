@@ -17,6 +17,8 @@ import { StatusBadge } from '../composite/StatusBadge.tsx';
 export type StudioFlowNodeData = {
   dslNode: WorkflowNode;
   hasValidationError?: boolean;
+  layoutDirection?: 'LR' | 'TB';
+  compact?: boolean;
 };
 
 export type StudioFlowNode = Node<StudioFlowNodeData, 'studioNode'>;
@@ -71,6 +73,10 @@ export const WorkflowNodeCard = React.memo(function WorkflowNodeCard({
   const latestAttempt = runtime?.attempts[runtime.attempts.length - 1];
   const attemptCount = runtime?.attempts.length ?? 0;
 
+  const layoutDirection = data.layoutDirection ?? 'LR';
+  const isCompact = data.compact ?? false;
+  const isVertical = layoutDirection === 'TB';
+
   const sourcePorts =
     dslNode.type === 'condition'
       ? [
@@ -84,16 +90,17 @@ export const WorkflowNodeCard = React.memo(function WorkflowNodeCard({
   return (
     <div
       data-testid={`workflow-node-${id}`}
-      className={`min-w-[210px] max-w-[240px] rounded-xl border px-3.5 py-2.5 shadow-sm transition-all ${
-        STATUS_STYLES[status]
-      } ${selected ? 'ring-2 ring-[var(--primary)]' : ''} ${
+      data-layout-direction={layoutDirection}
+      className={`relative rounded-xl border shadow-sm transition-all ${
+        isCompact ? 'w-[196px] px-3 py-2' : 'min-w-[210px] max-w-[240px] px-3.5 py-2.5'
+      } ${STATUS_STYLES[status]} ${selected ? 'ring-2 ring-[var(--primary)]' : ''} ${
         data.hasValidationError && mode === 'design' ? 'border-rose-500 ring-2 ring-rose-500/30' : ''
       }`}
     >
       {dslNode.type !== 'start' && (
         <Handle
           type="target"
-          position={Position.Left}
+          position={isVertical ? Position.Top : Position.Left}
           className="!h-2.5 !w-2.5 !border-2 !border-[var(--card)] !bg-slate-400"
         />
       )}
@@ -101,7 +108,7 @@ export const WorkflowNodeCard = React.memo(function WorkflowNodeCard({
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-[var(--muted-foreground)]">
           {renderTypeIcon(dslNode.type)}
-          <span>{dslNode.type}</span>
+          {!isCompact && <span>{dslNode.type}</span>}
         </div>
         {mode !== 'design' && status !== 'pending' && <StatusBadge status={status} />}
       </div>
@@ -110,31 +117,50 @@ export const WorkflowNodeCard = React.memo(function WorkflowNodeCard({
         {dslNode.label}
       </div>
 
-      {dslNode.type === 'agent' && (
+      {dslNode.type === 'agent' && !isCompact && (
         <div className="mt-1 truncate text-xs text-[var(--muted-foreground)]">
           {dslNode.config.agentRef.workbenchAgentId || '未绑定 Agent'}
         </div>
       )}
 
-      {sourcePorts && (
-        <div className="mt-2 space-y-1 border-t border-[var(--border)] pt-1.5">
-          {sourcePorts.map((port) => (
-            <div
-              key={port.id}
-              className="relative flex items-center justify-end pr-2 text-[10px] text-[var(--muted-foreground)]"
-            >
-              <span className="truncate">{port.label}</span>
-              <Handle
-                id={port.id}
-                type="source"
-                position={Position.Right}
-                style={{ right: -19 }}
-                className="!h-2.5 !w-2.5 !border-2 !border-[var(--card)] !bg-[var(--primary)]"
-              />
-            </div>
-          ))}
-        </div>
-      )}
+      {sourcePorts &&
+        (isVertical ? (
+          <div className="mt-2 flex items-center justify-around gap-1.5 border-t border-[var(--border)] pt-1.5">
+            {sourcePorts.map((port) => (
+              <div
+                key={port.id}
+                className="relative flex flex-1 items-center justify-center rounded bg-[var(--muted)]/60 px-1.5 py-0.5 text-[10px] text-[var(--muted-foreground)]"
+              >
+                <span className="truncate">{port.label}</span>
+                <Handle
+                  id={port.id}
+                  type="source"
+                  position={Position.Bottom}
+                  style={{ bottom: -17 }}
+                  className="!h-2.5 !w-2.5 !border-2 !border-[var(--card)] !bg-[var(--primary)]"
+                />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="mt-2 space-y-1 border-t border-[var(--border)] pt-1.5">
+            {sourcePorts.map((port) => (
+              <div
+                key={port.id}
+                className="relative flex items-center justify-end pr-2 text-[10px] text-[var(--muted-foreground)]"
+              >
+                <span className="truncate">{port.label}</span>
+                <Handle
+                  id={port.id}
+                  type="source"
+                  position={Position.Right}
+                  style={{ right: -19 }}
+                  className="!h-2.5 !w-2.5 !border-2 !border-[var(--card)] !bg-[var(--primary)]"
+                />
+              </div>
+            ))}
+          </div>
+        ))}
 
       {mode !== 'design' && attemptCount > 0 && (
         <div className="mt-2 flex items-center justify-between border-t border-[var(--border)] pt-1.5 text-[11px] text-[var(--muted-foreground)]">
@@ -148,7 +174,7 @@ export const WorkflowNodeCard = React.memo(function WorkflowNodeCard({
       {dslNode.type !== 'end' && !sourcePorts && (
         <Handle
           type="source"
-          position={Position.Right}
+          position={isVertical ? Position.Bottom : Position.Right}
           className="!h-2.5 !w-2.5 !border-2 !border-[var(--card)] !bg-[var(--primary)]"
         />
       )}

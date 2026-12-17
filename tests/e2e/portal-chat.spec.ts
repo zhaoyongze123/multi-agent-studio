@@ -26,11 +26,18 @@ test('Admin /applications -> End-User Portal /apps -> Attachment Upload -> Tabbe
   await expect(page).toHaveURL(/\/apps\/app_outbound_calc\/chat\/conv_/, {
     timeout: 15_000,
   });
-  await page.getByTestId('chat-file-input').setInputFiles({
-    name: 'batch-notes.md',
-    mimeType: 'text/markdown',
-    buffer: Buffer.from('# 出库核对说明\n请重点核验 SKU-01 数量。', 'utf8'),
-  });
+  await page.getByTestId('chat-file-input').setInputFiles([
+    {
+      name: 'batch-notes.md',
+      mimeType: 'text/markdown',
+      buffer: Buffer.from('# 出库核对说明\n请重点核验 SKU-01 数量。', 'utf8'),
+    },
+    {
+      name: 'metrics.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from('SKU,实发,开票\nSKU-01,320,320\n', 'utf8'),
+    },
+  ]);
   await expect(page.locator('[data-testid^="composer-attachment-"]').first()).toBeVisible();
   await page.getByTestId('chat-input').fill('请核算出库批次 BATCH-2026-001 的数据并完成维护检查');
   await page.getByTestId('chat-send-btn').click();
@@ -41,6 +48,10 @@ test('Admin /applications -> End-User Portal /apps -> Attachment Upload -> Tabbe
   const workspace = page.getByTestId('execution-side-panel');
   await expect(workspace).toBeVisible();
   await expect(workspace.locator('.react-flow')).toBeVisible({ timeout: 15_000 });
+  await expect(workspace.getByTestId('workflow-node-nd_calc')).toHaveAttribute(
+    'data-layout-direction',
+    'TB',
+  );
 
   // Wait for completion and verify SubagentTrace excludes unexecuted idle human branch
   const traceToggle = reportCard.getByTestId('subagent-trace-toggle');
@@ -49,15 +60,28 @@ test('Admin /applications -> End-User Portal /apps -> Attachment Upload -> Tabbe
   await expect(reportCard.getByTestId('report-node-nd_calc')).toBeVisible();
   await expect(reportCard.getByTestId('report-node-nd_human')).toBeHidden();
 
-  // 5. Clicking attachment chip in Chat opens dynamic attachment preview tab
-  const msgAttachmentChip = page.locator('[data-testid^="msg-attachment-"]').last();
-  await expect(msgAttachmentChip).toBeVisible();
-  await msgAttachmentChip.click();
+  // 5. Clicking attachment chips in Chat opens dynamic attachment preview tab (Markdown & CSV Table + Source toggle)
+  const msgAttachmentChips = page.locator('[data-testid^="msg-attachment-"]');
+  await expect(msgAttachmentChips).toHaveCount(2);
+  await page.getByRole('button', { name: 'batch-notes.md' }).click();
   await expect(workspace.getByText('出库核对说明')).toBeVisible({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'metrics.csv' }).click();
+  await expect(workspace.locator('table')).toBeVisible({ timeout: 15_000 });
+  await expect(workspace.getByText('SKU-01')).toBeVisible();
+  await workspace.getByTestId('file-source-mode-btn').click();
+  await expect(workspace.getByText('SKU,实发,开票')).toBeVisible();
+  await workspace.getByTestId('file-preview-mode-btn').click();
 
-  // 6. Bidirectional link: clicking a Subagent node chip opens run-scoped dynamic node tab & ExecutionInspector
-  await reportCard.getByTestId('report-node-nd_calc').click();
-  await expect(page.getByTestId('agent-inspector')).toBeVisible({ timeout: 15_000 });
+  // 6. Bidirectional link: clicking a Subagent node chip opens run-scoped dynamic node tab & Business View ExecutionInspector
+  const calcNodeChip = reportCard.getByTestId('report-node-nd_calc');
+  if (!(await calcNodeChip.isVisible())) {
+    await reportCard.getByTestId('subagent-trace-toggle').click();
+  }
+  await calcNodeChip.click();
+  const inspector = page.getByTestId('agent-inspector');
+  await expect(inspector).toBeVisible({ timeout: 15_000 });
+  await expect(inspector).toHaveAttribute('data-view-mode', 'business');
+  await expect(inspector).not.toContainText('Session:');
   await page.screenshot({ path: 'tests/e2e/screenshots/portal-chat-desktop.png' });
 
   // 7. Switch fixed tab, close dynamic tab, maximize & restore workspace, collapse & reopen

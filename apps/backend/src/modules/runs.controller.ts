@@ -44,6 +44,11 @@ export class RunsController {
     });
   }
 
+  @Post('runs/:runId/cancel')
+  async cancelRun(@Param('runId') runId: string) {
+    return this.runsService.cancelWorkflowRun(runId);
+  }
+
   @Get('runs')
   async listRuns() {
     const rows = await this.db
