@@ -63,6 +63,12 @@ const RULES = [
     scope: 'pages',
     hint: 'Use shared useRunStream() hook instead of instantiating EventSource directly in pages.',
   },
+  {
+    id: 'page-custom-nav',
+    regex: /<nav\b/,
+    scope: 'pages',
+    hint: 'Do not define custom <nav> inside pages; use AppShell / Sidebar navigation.',
+  },
 ];
 
 function walkFiles(dir) {
@@ -86,6 +92,15 @@ function isAllowlisted(relPath, ruleId) {
 
 const files = walkFiles(SRC_DIR);
 const failures = [];
+
+const componentsJsonPath = path.join(FRONTEND_ROOT, 'components.json');
+if (!fs.existsSync(componentsJsonPath)) {
+  failures.push({
+    file: 'components.json',
+    rule: 'missing-components-json',
+    hint: 'apps/frontend/components.json is required for shadcn/ui Registry management.',
+  });
+}
 
 for (const file of files) {
   const rel = path.relative(FRONTEND_ROOT, file);

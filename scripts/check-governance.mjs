@@ -11,6 +11,8 @@ const required = [
   'docs/design-system/interaction-design.md', 'docs/design-system/page-patterns.md',
   'docs/design-system/component-contracts.md', 'docs/design-system/ui-design-spec.md',
   'docs/design-system/motion-system.md', 'docs/design-system/acceptance-matrix.md',
+  'docs/design-system/reuse-policy.md', 'docs/design-system/theme-spec.md',
+  'docs/design-system/asset-registry.json', 'apps/frontend/components.json',
   'docs/design-system/domain-patterns/README.md',
   'docs/design-system/domain-patterns/graph-editor.md',
   'docs/design-system/domain-patterns/variable-and-instruction.md',
@@ -49,6 +51,27 @@ for (const ref of ['docs/design-system/README.md', 'docs/architecture/backend-ar
   'docs/contracts/execution-reliability.md', 'docs/standards/governance-matrix.md']) {
   if (!rootRules.includes(ref)) errors.push('Root rules must index ' + ref);
 }
+if (!errors.length) {
+  try {
+    const registry = JSON.parse(
+      fs.readFileSync(path.join(root, 'docs/design-system/asset-registry.json'), 'utf8'),
+    );
+    if (!Array.isArray(registry.assets) || registry.assets.length === 0) {
+      errors.push('asset-registry.json must contain a non-empty assets array');
+    } else {
+      for (const item of registry.assets) {
+        for (const key of ['id', 'upstream', 'license', 'strategy', 'status']) {
+          if (!item[key]) {
+            errors.push(`asset-registry.json entry missing required field "${key}"`);
+          }
+        }
+      }
+    }
+  } catch (err) {
+    errors.push('Invalid JSON in docs/design-system/asset-registry.json: ' + String(err));
+  }
+}
+
 if (errors.length) {
   console.error(errors.join('\n'));
   process.exit(1);
