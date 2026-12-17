@@ -46,11 +46,11 @@
       "id": "shadcn-admin-data-table",
       "upstream": "satnaing/shadcn-admin",
       "sourcePath": "src/components/data-table",
-      "revision": "planned-pr3",
+      "revision": "pr3-adapted",
       "license": "MIT",
       "strategy": "source-adaptation",
-      "status": "planned",
-      "consumers": ["WorkflowsPage", "AgentsPage", "ExecutionsPage"]
+      "status": "active",
+      "consumers": ["components/blocks/data-table/*", "DataTable", "WorkflowsPage", "ExecutionsPage"]
     },
     {
       "id": "shadcn-ai-elements",

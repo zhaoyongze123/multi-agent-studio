@@ -4,6 +4,7 @@ import { createColumnHelper } from '@tanstack/react-table';
 import { History, Plus } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
+import { DataTableColumnHeader } from '../components/blocks/data-table/DataTableColumnHeader.tsx';
 import { DataTable } from '../components/composite/DataTable.tsx';
 import { EmptyState } from '../components/composite/EmptyState.tsx';
 import { FormDialog } from '../components/composite/FormDialog.tsx';
@@ -39,7 +40,7 @@ export function WorkflowsPage() {
   const columns = useMemo(
     () => [
       columnHelper.accessor('name', {
-        header: '流程名称',
+        header: ({ column }) => <DataTableColumnHeader column={column} title="流程名称" />,
         cell: (info) => (
           <div>
             <div className="font-medium text-[var(--foreground)]">{info.getValue()}</div>
@@ -54,7 +55,8 @@ export function WorkflowsPage() {
         cell: (info) => <Badge>{info.getValue() || '通用'}</Badge>,
       }),
       columnHelper.accessor('status', {
-        header: '状态',
+        header: ({ column }) => <DataTableColumnHeader column={column} title="状态" />,
+        filterFn: (row, id, value: string[]) => value.includes(row.getValue(id)),
         cell: (info) => <StatusBadge status={info.getValue()} />,
       }),
       columnHelper.display({
@@ -125,6 +127,17 @@ export function WorkflowsPage() {
         onRetry={() => void workflowsQuery.refetch()}
         searchable
         searchPlaceholder="搜索流程..."
+        enableColumnVisibility
+        facetedFilters={[
+          {
+            columnId: 'status',
+            title: '状态',
+            options: [
+              { label: '已发布', value: 'published' },
+              { label: '草稿', value: 'draft' },
+            ],
+          },
+        ]}
         emptyTitle="暂无业务流程"
         emptyDescription="点击右上角“新建流程”创建您的第一个多智能体协作流程。"
       />

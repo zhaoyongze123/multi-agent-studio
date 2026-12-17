@@ -2,14 +2,22 @@ import { useState, type ReactNode } from 'react';
 import {
   flexRender,
   getCoreRowModel,
+  getFacetedRowModel,
+  getFacetedUniqueValues,
   getFilteredRowModel,
   getPaginationRowModel,
+  getSortedRowModel,
   useReactTable,
   type ColumnDef,
+  type ColumnFiltersState,
+  type SortingState,
+  type VisibilityState,
 } from '@tanstack/react-table';
-import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
-import { Button } from '../ui/button.tsx';
-import { Input } from '../ui/input.tsx';
+import { DataTablePagination } from '../blocks/data-table/DataTablePagination.tsx';
+import {
+  DataTableToolbar,
+  type FacetedFilterConfig,
+} from '../blocks/data-table/DataTableToolbar.tsx';
 import { Skeleton } from '../ui/skeleton.tsx';
 import {
   Table,
@@ -31,6 +39,8 @@ export interface DataTableProps<TData> {
   onRetry?: () => void;
   searchable?: boolean;
   searchPlaceholder?: string;
+  facetedFilters?: FacetedFilterConfig[];
+  enableColumnVisibility?: boolean;
   toolbarExtra?: ReactNode;
   emptyTitle?: string;
   emptyDescription?: string;
@@ -40,7 +50,7 @@ export interface DataTableProps<TData> {
 }
 
 /**
- * L3 DataTable: 统一封装 TanStack Table + 语义化 shadcn <Table> + 搜索、分页、加载骨架屏、空态与错误态。
+ * L3 DataTable: 统一封装 TanStack Table v8 + shadcn-admin DataTable Toolbar/Filter/Pagination + 语义化 <Table>。
  */
 export function DataTable<TData>({
   data,
@@ -50,6 +60,8 @@ export function DataTable<TData>({
   onRetry,
   searchable = false,
   searchPlaceholder = '搜索...',
+  facetedFilters = [],
+  enableColumnVisibility = false,
   toolbarExtra,
   emptyTitle = '暂无数据',
   emptyDescription,
@@ -58,15 +70,24 @@ export function DataTable<TData>({
   'data-testid': testId,
 }: DataTableProps<TData>) {
   const [globalFilter, setGlobalFilter] = useState('');
+  const [sorting, setSorting] = useState<SortingState>([]);
+  const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
+  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
 
   const table = useReactTable({
     data,
     columns,
-    state: { globalFilter },
+    state: { globalFilter, sorting, columnFilters, columnVisibility },
     onGlobalFilterChange: setGlobalFilter,
+    onSortingChange: setSorting,
+    onColumnFiltersChange: setColumnFilters,
+    onColumnVisibilityChange: setColumnVisibility,
     getCoreRowModel: getCoreRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
+    getSortedRowModel: getSortedRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
+    getFacetedRowModel: getFacetedRowModel(),
+    getFacetedUniqueValues: getFacetedUniqueValues(),
     initialState: {
       pagination: { pageSize },
     },
@@ -76,25 +97,22 @@ export function DataTable<TData>({
     return <ErrorState error={error} onRetry={onRetry} />;
   }
 
+  const showToolbar =
+    searchable || facetedFilters.length > 0 || enableColumnVisibility || Boolean(toolbarExtra);
+
   return (
     <div className="space-y-3" data-testid={testId}>
-      {(searchable || toolbarExtra) && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {searchable ? (
-            <div className="relative w-64">
-              <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[var(--muted-foreground)]" />
-              <Input
-                value={globalFilter}
-                onChange={(e) => setGlobalFilter(e.target.value)}
-                placeholder={searchPlaceholder}
-                className="pl-8"
-              />
-            </div>
-          ) : (
-            <div />
-          )}
-          {toolbarExtra && <div className="flex items-center gap-2">{toolbarExtra}</div>}
-        </div>
+      {showToolbar && (
+        <DataTableToolbar
+          table={table}
+          searchable={searchable}
+          searchPlaceholder={searchPlaceholder}
+          globalFilter={globalFilter}
+          onGlobalFilterChange={setGlobalFilter}
+          facetedFilters={facetedFilters}
+          enableColumnVisibility={enableColumnVisibility}
+          toolbarExtra={toolbarExtra}
+        />
       )}
 
       {isLoading ? (
@@ -139,34 +157,7 @@ export function DataTable<TData>({
             </TableBody>
           </Table>
 
-          {table.getPageCount() > 1 && (
-            <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
-              <span>
-                共 {table.getFilteredRowModel().rows.length} 条 · 第{' '}
-                {table.getState().pagination.pageIndex + 1} / {table.getPageCount()} 页
-              </span>
-              <div className="flex items-center gap-1.5">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => table.previousPage()}
-                  disabled={!table.getCanPreviousPage()}
-                >
-                  <ChevronLeft className="h-3.5 w-3.5" /> 上一页
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => table.nextPage()}
-                  disabled={!table.getCanNextPage()}
-                >
-                  下一页 <ChevronRight className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            </div>
-          )}
+          <DataTablePagination table={table} />
         </>
       )}
     </div>
