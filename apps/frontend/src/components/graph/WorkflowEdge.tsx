@@ -12,6 +12,7 @@ export type StudioFlowEdgeData = {
   label?: string;
   isRework?: boolean;
   elkPoints?: Array<{ x: number; y: number }>;
+  labelPosition?: { x: number; y: number };
 };
 
 export type StudioFlowEdge = Edge<StudioFlowEdgeData, 'studioEdge'>;
@@ -65,7 +66,7 @@ export const WorkflowEdge = React.memo(function WorkflowEdge({
   const snapshotRunId = useRuntimeStore((s) => s.snapshot?.runId);
   const focus = useRuntimeStore((s) => s.focus);
 
-  const [edgePath, labelX, labelY] =
+  const [edgePath, computedLabelX, computedLabelY] =
     data?.elkPoints && data.elkPoints.length >= 2
       ? buildRoundedOrthogonalPath(data.elkPoints)
       : getSmoothStepPath({
@@ -77,6 +78,14 @@ export const WorkflowEdge = React.memo(function WorkflowEdge({
           targetPosition,
           borderRadius: 12,
         });
+  const labelX =
+    data?.elkPoints && data.elkPoints.length >= 2 && data.labelPosition
+      ? data.labelPosition.x
+      : computedLabelX;
+  const labelY =
+    data?.elkPoints && data.elkPoints.length >= 2 && data.labelPosition
+      ? data.labelPosition.y
+      : computedLabelY;
 
   const isTraversed = mode !== 'design' && (edgeState?.traversedCount ?? 0) > 0;
   const isActive = mode === 'live' && Boolean(edgeState?.active);
