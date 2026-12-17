@@ -16,7 +16,7 @@ import type { RunSnapshot } from '@studio/contracts';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
 import {
   connectEdgeCommand,
-  deleteEdgeCommand,
+  deleteElementsCommand,
   deleteNodeCommand,
   duplicateNodeCommand,
   moveNodesCommand,
@@ -133,20 +133,40 @@ export function WorkflowCanvas({
     Record<string, { x: number; y: number }>
   >({});
   const [layoutVersion, setLayoutVersion] = useState(0);
+  const preserveRoutesOnceRef = useRef(false);
+  const measuredDimensionsRef = useRef<Record<string, NodeDimension>>({});
+  const [measuredKey, setMeasuredKey] = useState('');
 
-  const topologyKey = useMemo(
-    () =>
-      `${dsl.workflowId}:${dsl.nodes.map((n) => n.id).join(',')}:${dsl.edges
-        .map((e) => `${e.id}:${e.source}->${e.target}:${e.sourcePort ?? ''}`)
-        .join(',')}`,
-    [dsl.workflowId, dsl.nodes, dsl.edges],
-  );
+  const topologyKey = useMemo(() => {
+    const nodeSig = dsl.nodes
+      .map((n) => {
+        const branches =
+          n.type === 'condition'
+            ? `${n.config.branches.map((b) => b.id).join('+')}+${n.config.defaultBranchId}`
+            : n.type === 'parallel'
+              ? n.config.branches.join('+')
+              : '';
+        return `${n.id}:${n.label}:${branches}`;
+      })
+      .join(',');
+    const edgeSig = dsl.edges
+      .map(
+        (e) =>
+          `${e.id}:${e.source}->${e.target}:${e.sourcePort ?? ''}:${e.targetPort ?? ''}:${e.label?.length ?? 0}`,
+      )
+      .join(',');
+    return `${dsl.workflowId}|${nodeSig}|${edgeSig}|${measuredKey}`;
+  }, [dsl.workflowId, dsl.nodes, dsl.edges, measuredKey]);
 
-  // Compute unified ELK layout in compact mode only when topology changes (never on streaming state ticks)
+  // Compute unified ELK layout in compact mode using real measured dimensions whenever topology or node dimensions change
   useEffect(() => {
     if (!compact) return;
     let cancelled = false;
-    void computeElkLayout(dsl, { direction: 'DOWN', compact: true })
+    void computeElkLayout(dsl, {
+      direction: 'DOWN',
+      compact: true,
+      measuredDimensions: measuredDimensionsRef.current,
+    })
       .then((res) => {
         if (cancelled) return;
         setCompactPositions(res.nodePositions);
@@ -159,6 +179,17 @@ export function WorkflowCanvas({
       cancelled = true;
     };
   }, [compact, topologyKey]);
+
+  // Invalidate stale ELK edge routes when DSL mutates in design mode (undo/redo, config changes, etc.)
+  useEffect(() => {
+    if (compact || !isDesign) return;
+    if (preserveRoutesOnceRef.current) {
+      preserveRoutesOnceRef.current = false;
+      return;
+    }
+    setElkEdgePaths({});
+    setElkLabelPositions({});
+  }, [compact, dsl, isDesign]);
 
   const initialNodes = useMemo<StudioFlowNode[]>(
     () =>
@@ -218,29 +249,47 @@ export function WorkflowCanvas({
     setEdges(initialEdges);
   }, [initialEdges, setEdges]);
 
-  const handleNodesDelete = useCallback(
-    (deletedNodes: StudioFlowNode[]) => {
-      if (!isDesign || !onDslChange || deletedNodes.length === 0) return;
-      let nextDsl = dsl;
-      for (const node of deletedNodes) {
-        nextDsl = deleteNodeCommand(nextDsl, node.id).nextDsl;
+  useEffect(() => {
+    if (!compact) return;
+    const nextDims: Record<string, NodeDimension> = {};
+    const parts: string[] = [];
+    for (const n of nodes) {
+      if (n.measured?.width && n.measured?.height) {
+        const w = Math.round(n.measured.width);
+        const h = Math.round(n.measured.height);
+        nextDims[n.id] = { width: w, height: h };
+        parts.push(`${n.id}:${w}x${h}`);
       }
-      if (nextDsl !== dsl) {
-        onDslChange(nextDsl);
-      }
-    },
-    [dsl, isDesign, onDslChange],
-  );
+    }
+    const nextKey = parts.join(',');
+    if (nextKey && nextKey !== measuredKey) {
+      measuredDimensionsRef.current = nextDims;
+      setMeasuredKey(nextKey);
+    }
+  }, [compact, measuredKey, nodes]);
 
-  const handleEdgesDelete = useCallback(
-    (deletedEdges: StudioFlowEdge[]) => {
-      if (!isDesign || !onDslChange || deletedEdges.length === 0) return;
-      let nextDsl = dsl;
-      for (const edge of deletedEdges) {
-        nextDsl = deleteEdgeCommand(nextDsl, edge.id);
-      }
-      if (nextDsl !== dsl) {
-        onDslChange(nextDsl);
+  const handleAtomicDelete = useCallback(
+    ({
+      nodes: deletedNodes,
+      edges: deletedEdges,
+    }: {
+      nodes: StudioFlowNode[];
+      edges: StudioFlowEdge[];
+    }) => {
+      if (!isDesign || !onDslChange) return;
+      if (deletedNodes.length === 0 && deletedEdges.length === 0) return;
+      const res = deleteElementsCommand(
+        dsl,
+        deletedNodes.map((n) => n.id),
+        deletedEdges.map((e) => e.id),
+      );
+      if (res.nextDsl !== dsl) {
+        onDslChange(res.nextDsl);
+        if (res.impactedReferenceNodeIds.length > 0) {
+          toast.warning(
+            `已清理被删除节点的连线，请注意下游节点（${res.impactedReferenceNodeIds.join('、')}）可能存在失效变量引用`,
+          );
+        }
       }
     },
     [dsl, isDesign, onDslChange],
@@ -329,6 +378,7 @@ export function WorkflowCanvas({
       compact: false,
       measuredDimensions,
     });
+    preserveRoutesOnceRef.current = true;
     setElkEdgePaths(res.edgeRoutes);
     setElkLabelPositions(res.edgeLabelPositions);
     onDslChange?.(moveNodesCommand(dsl, res.nodePositions));
@@ -391,8 +441,7 @@ export function WorkflowCanvas({
         edgeTypes={edgeTypes}
         onNodesChange={rawOnNodesChange}
         onEdgesChange={isDesign ? rawOnEdgesChange : undefined}
-        onNodesDelete={isDesign ? handleNodesDelete : undefined}
-        onEdgesDelete={isDesign ? handleEdgesDelete : undefined}
+        onDelete={isDesign ? handleAtomicDelete : undefined}
         onNodeDragStop={handleNodeDragStop}
         onConnect={onConnect}
         onReconnect={isDesign ? onReconnect : undefined}

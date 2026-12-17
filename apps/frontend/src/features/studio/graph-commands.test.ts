@@ -65,4 +65,22 @@ describe('graph-commands', () => {
       delCalc.nextDsl.edges.some((e) => e.source === 'nd_calc' || e.target === 'nd_calc'),
     ).toBe(false);
   });
+
+  it('analyzes node deletion references and executes atomic deleteElementsCommand', async () => {
+    const { analyzeNodeDeletionImpact, deleteElementsCommand } = await import('./graph-commands');
+    const impact = analyzeNodeDeletionImpact(OUTBOUND_CALC_WORKFLOW_PRESET, 'nd_calc');
+    expect(impact.referencingNodeIds.length).toBeGreaterThan(0);
+    expect(impact.referencingEdges.length).toBeGreaterThan(0);
+
+    const atomic = deleteElementsCommand(
+      OUTBOUND_CALC_WORKFLOW_PRESET,
+      ['nd_calc'],
+      [OUTBOUND_CALC_WORKFLOW_PRESET.edges[0]!.id],
+    );
+    expect(atomic.removedNodeIds).toEqual(['nd_calc']);
+    expect(atomic.nextDsl.nodes.some((n) => n.id === 'nd_calc')).toBe(false);
+    expect(
+      atomic.nextDsl.edges.some((e) => e.source === 'nd_calc' || e.target === 'nd_calc'),
+    ).toBe(false);
+  });
 });
