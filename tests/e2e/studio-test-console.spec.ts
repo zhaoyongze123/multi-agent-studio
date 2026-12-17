@@ -26,4 +26,6 @@ test('AgentsPage LLM creation + Studio in-place draft Test Console', async ({ pa
   await expect(consoleEl.getByText('已完成', { exact: true })).toBeVisible({ timeout: 25_000 });
   await expect(consoleEl.getByTestId('business-result-card')).toBeVisible();
   await expect(consoleEl.getByTestId('subagent-trace-toggle')).toBeVisible();
+
+  await page.request.delete('/api/agents/llm/e2e-deepseek-agent');
 });
