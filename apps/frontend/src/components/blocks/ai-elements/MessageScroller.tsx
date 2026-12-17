@@ -10,31 +10,50 @@ export interface MessageScrollerProps {
 }
 
 /**
- * AI Elements MessageScroller: 自动跟随最新流式输出，并在用户上滑阅读历史时暂停自动滚动、提供一键回到底部按钮。
+ * AI Elements MessageScroller: 监听内容高度变化（流式输出）与消息数量变化，自动跟随底部并在上滑时提供回到底部按钮。
  */
 export function MessageScroller({ children, scrollKey, className }: MessageScrollerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const atBottomRef = useRef(true);
   const [atBottom, setAtBottom] = useState(true);
 
   function checkScroll() {
     const el = containerRef.current;
     if (!el) return;
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
-    setAtBottom(distance < 48);
+    const nextAtBottom = distance < 48;
+    atBottomRef.current = nextAtBottom;
+    setAtBottom(nextAtBottom);
   }
 
   function scrollToBottom() {
     const el = containerRef.current;
     if (!el) return;
     el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    atBottomRef.current = true;
     setAtBottom(true);
   }
 
   useEffect(() => {
-    if (atBottom && containerRef.current) {
+    if (atBottomRef.current && containerRef.current) {
       containerRef.current.scrollTop = containerRef.current.scrollHeight;
     }
-  }, [scrollKey, atBottom]);
+  }, [scrollKey]);
+
+  useEffect(() => {
+    const contentEl = contentRef.current;
+    const scrollEl = containerRef.current;
+    if (!contentEl || !scrollEl || typeof ResizeObserver === 'undefined') return;
+
+    const observer = new ResizeObserver(() => {
+      if (atBottomRef.current) {
+        scrollEl.scrollTop = scrollEl.scrollHeight;
+      }
+    });
+    observer.observe(contentEl);
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <div className={cn('relative min-h-0 flex-1', className)}>
@@ -43,7 +62,7 @@ export function MessageScroller({ children, scrollKey, className }: MessageScrol
         onScroll={checkScroll}
         className="h-full overflow-y-auto px-4 py-5"
       >
-        <div className="mx-auto flex w-full max-w-3xl flex-col space-y-5">
+        <div ref={contentRef} className="mx-auto flex w-full max-w-3xl flex-col space-y-6">
           {children}
         </div>
       </div>

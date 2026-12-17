@@ -40,6 +40,7 @@
     "react-resizable-panels": "^4.27.4",
     "react-router-dom": "^7.6.0",
     "sonner": "^2.0.8",
+    "streamdown": "^2.8.3",
     "tailwind-merge": "^3.3.0",
     "zustand": "^5.1.0"
   },

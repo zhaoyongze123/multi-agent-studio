@@ -81,6 +81,16 @@
       "strategy": "source-adaptation",
       "status": "active",
       "consumers": ["SettingsLayout", "SettingsPage"]
+    },
+    {
+      "id": "vercel-streamdown",
+      "upstream": "vercel/streamdown",
+      "sourcePath": "streamdown@2.8.3",
+      "revision": "2.8.3",
+      "license": "Apache-2.0",
+      "strategy": "npm-package",
+      "status": "active",
+      "consumers": ["components/blocks/ai-elements/MarkdownContent.tsx"]
     }
   ]
 }

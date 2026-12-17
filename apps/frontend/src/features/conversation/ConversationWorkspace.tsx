@@ -17,6 +17,8 @@ import {
   ResizablePanel,
   ResizablePanelGroup,
 } from '@/components/ui/resizable';
+import { SidebarTrigger } from '@/components/ui/sidebar';
+import { useRunStream } from '@/hooks/useRunStream';
 import { studioApi } from '@/lib/api';
 import { useRuntimeStore } from '@/stores/runtime-store';
 import { AgentReportCard } from './AgentReportCard';
@@ -27,10 +29,6 @@ import {
 } from './TabbedSideWorkspace';
 
 const PANEL_WIDTH_STORAGE_KEY = 'studio.workspace.panelSize';
-const DEFAULT_SUGGESTIONS = [
-  '请核算出库批次 BATCH-2026-001 的数据并完成维护检查',
-  '汇总当前出库异常单据并生成核验报告',
-];
 
 function readSavedPanelPercent(): number {
   if (typeof window === 'undefined') return 42;
@@ -73,6 +71,12 @@ export function ConversationWorkspace({
 
   const selectedNodeId = useRuntimeStore((s) => s.selectedNodeId);
   const setSelectedNodeId = useRuntimeStore((s) => s.setSelectedNodeId);
+  const stream = useRunStream(activeRunId);
+
+  const defaultSuggestions = [
+    `请使用「${application.name}」执行一次标准业务任务`,
+    `请基于我上传的附件说明，完成任务分析与结果汇总`,
+  ];
 
   useEffect(() => {
     if (initialConversationId) {
@@ -211,12 +215,14 @@ export function ConversationWorkspace({
   }
 
   function handleOpenNodeTab(nodeId: string, runId?: string, label?: string) {
+    const targetRunId = runId ?? activeRunId ?? 'current';
     if (runId) setActiveRunId(runId);
     setSelectedNodeId(nodeId);
     upsertAndFocusTab({
-      id: `node:${nodeId}`,
+      id: `node:${targetRunId}:${nodeId}`,
       kind: 'node',
       nodeId,
+      runId: targetRunId,
       title: label ?? nodeId,
       closable: true,
     });
@@ -251,8 +257,9 @@ export function ConversationWorkspace({
 
   const chatPane = (
     <section className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-2.5">
-        <div className="min-w-0">
+      <div className="flex h-11 shrink-0 items-center justify-between border-b border-[var(--border)] px-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <SidebarTrigger />
           <h1 className="truncate text-sm font-semibold text-[var(--foreground)]">
             {application.name}
           </h1>
@@ -312,7 +319,7 @@ export function ConversationWorkspace({
           messages.map((msg) =>
             msg.role === 'user' ? (
               <div key={msg.id} className="flex flex-col items-end gap-1.5">
-                <div className="max-w-[78%] rounded-xl bg-[var(--primary)] px-4 py-2.5 text-sm text-[var(--primary-foreground)]">
+                <div className="max-w-[78%] rounded-2xl bg-[var(--muted)] px-4 py-2.5 text-sm text-[var(--foreground)]">
                   {msg.content}
                 </div>
                 {msg.attachments.length > 0 && (
@@ -358,7 +365,7 @@ export function ConversationWorkspace({
         onRemoveAttachment={(id) =>
           setPendingAttachments((prev) => prev.filter((a) => a.id !== id))
         }
-        suggestions={messages.length === 0 ? DEFAULT_SUGGESTIONS : []}
+        suggestions={messages.length === 0 ? defaultSuggestions : []}
         onPickSuggestion={(text) => setDraft(text)}
       />
     </section>
@@ -368,6 +375,10 @@ export function ConversationWorkspace({
     <TabbedSideWorkspace
       conversationId={activeConvId}
       runId={activeRunId}
+      dsl={stream.dsl}
+      connectionState={stream.connectionState}
+      streamError={stream.error}
+      onRetryStream={stream.retry}
       attachments={conversationAttachments}
       tabs={tabs}
       activeTabId={activeTabId}

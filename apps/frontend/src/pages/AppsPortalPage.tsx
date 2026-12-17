@@ -7,6 +7,7 @@ import { StatusBadge } from '@/components/composite/StatusBadge';
 import { ContentLayout } from '@/components/layout/ContentLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { SidebarTrigger } from '@/components/ui/sidebar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { studioApi } from '@/lib/api';
 
@@ -19,7 +20,11 @@ export function AppsPortalPage() {
   const apps = appsQuery.data?.applications ?? [];
 
   return (
-    <ContentLayout title="应用广场">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-[var(--border)] px-4">
+        <SidebarTrigger />
+      </div>
+      <ContentLayout title="应用广场">
       {appsQuery.isLoading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Skeleton className="h-44 w-full rounded-lg" />
@@ -64,6 +69,7 @@ export function AppsPortalPage() {
           ))}
         </div>
       )}
-    </ContentLayout>
+      </ContentLayout>
+    </div>
   );
 }
