@@ -156,7 +156,7 @@ export function AgentReportCardView({
         <MarkdownContent content={fallbackContent} isAnimating />
       )}
 
-      {snapshot?.status === 'failed' && snapshot.error && (
+      {(snapshot?.status === 'failed' || snapshot?.status === 'cancel_failed') && snapshot.error && (
         <div className="flex items-start gap-2 rounded-lg border border-[var(--destructive)]/40 bg-[var(--destructive)]/5 px-3 py-2 text-xs text-[var(--destructive)]">
           <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>{snapshot.error}</span>

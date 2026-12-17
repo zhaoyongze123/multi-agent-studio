@@ -1,55 +1,49 @@
 import type { RunSnapshot } from '@studio/contracts';
+import type { WorkflowDSL } from '@studio/workflow-dsl';
+import {
+  buildBusinessPresentation,
+  formatBusinessPresentationAsMarkdown,
+} from './business-presentation';
 
 /**
- * 提取用户实际可见的业务结果文本，供 ActionBar 复制按钮使用（避免复制初始占位消息）。
+ * 提取用户实际可见的完整业务结果文本，与 BusinessResultCard 共享同一呈现模型（避免只复制摘要或复制占位语句）。
  */
 export function extractBusinessCopyText(
   output: Record<string, unknown> | null | undefined,
   snapshot: RunSnapshot | null | undefined,
   fallbackContent?: string,
+  dsl?: WorkflowDSL | null,
 ): string {
   const resolved = output ?? snapshot?.output ?? null;
-  if (resolved && typeof resolved === 'object') {
-    for (const key of ['summary', 'content', 'headline', 'conclusion', 'message', 'report']) {
-      const val = resolved[key];
-      if (typeof val === 'string' && val.trim()) {
-        return val.trim();
-      }
+  if (resolved && typeof resolved === 'object' && Object.keys(resolved).length > 0) {
+    const presentation = buildBusinessPresentation(resolved, dsl, snapshot?.artifacts ?? []);
+    const markdown = formatBusinessPresentationAsMarkdown(presentation);
+    if (markdown) {
+      return markdown;
     }
-    const nestedTexts: string[] = [];
-    for (const val of Object.values(resolved)) {
-      if (val && typeof val === 'object' && !Array.isArray(val)) {
-        const rec = val as Record<string, unknown>;
-        for (const key of ['summary', 'content', 'headline', 'conclusion']) {
-          if (typeof rec[key] === 'string' && (rec[key] as string).trim()) {
-            nestedTexts.push((rec[key] as string).trim());
-            break;
-          }
-        }
-      }
-    }
-    if (nestedTexts.length > 0) {
-      return nestedTexts.join('\n\n');
-    }
-    if (Object.keys(resolved).length > 0) {
-      return JSON.stringify(resolved, null, 2);
-    }
+    return JSON.stringify(resolved, null, 2);
   }
 
   if (snapshot?.nodes) {
-    const nodeSummaries: string[] = [];
-    for (const node of Object.values(snapshot.nodes)) {
-      const latest = node.attempts[node.attempts.length - 1];
-      if (!latest) continue;
-      const out = latest.output;
-      if (out && typeof out.summary === 'string' && out.summary.trim()) {
-        nodeSummaries.push(out.summary.trim());
-      } else if (latest.streamingText.trim()) {
-        nodeSummaries.push(latest.streamingText.trim());
+    const nodeEntries = Object.values(snapshot.nodes)
+      .filter((n) => n.attempts.length > 0)
+      .sort((a, b) => {
+        const aTime = a.attempts[a.attempts.length - 1]?.finishedAt ?? a.attempts[a.attempts.length - 1]?.startedAt ?? '';
+        const bTime = b.attempts[b.attempts.length - 1]?.finishedAt ?? b.attempts[b.attempts.length - 1]?.startedAt ?? '';
+        return aTime.localeCompare(bTime);
+      });
+    const lastNode = nodeEntries[nodeEntries.length - 1];
+    const latest = lastNode?.attempts[lastNode.attempts.length - 1];
+    if (latest) {
+      if (latest.output && Object.keys(latest.output).length > 0) {
+        const markdown = formatBusinessPresentationAsMarkdown(
+          buildBusinessPresentation(latest.output, dsl, snapshot.artifacts ?? []),
+        );
+        if (markdown) return markdown;
       }
-    }
-    if (nodeSummaries.length > 0) {
-      return nodeSummaries[nodeSummaries.length - 1]!;
+      if (latest.streamingText.trim()) {
+        return latest.streamingText.trim();
+      }
     }
   }
 

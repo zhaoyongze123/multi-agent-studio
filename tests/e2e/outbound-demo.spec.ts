@@ -25,8 +25,11 @@ test.describe('Multi-Agent Studio Productized E2E', () => {
     await page.getByTestId('new-workflow-name-input').fill(wfName);
     await page.getByTestId('confirm-create-workflow-btn').click();
 
-    // Now in Studio: add an Agent node from left Node Library
+    // Now in Studio: wait for agents catalog to load, then add an Agent node from left Node Library
     await expect(page.getByTestId('palette-add-agent')).toBeVisible();
+    await page.waitForResponse((res) => res.url().includes('/api/agents') && res.ok(), {
+      timeout: 10_000,
+    }).catch(() => undefined);
     await page.getByTestId('palette-add-agent').click();
     await expect(page.getByTestId('agent-inspector')).toBeVisible();
     await page.getByTestId('inspector-node-label').fill('通用核算节点');

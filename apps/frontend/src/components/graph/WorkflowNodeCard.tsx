@@ -10,7 +10,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import type { WorkflowNode } from '@studio/workflow-dsl';
-import type { NodeExecutionStatus } from '@studio/contracts';
+import type { NodeExecutionStatus, RunSnapshot } from '@studio/contracts';
 import { useRuntimeStore } from '../../stores/runtime-store.ts';
 import { StatusBadge } from '../composite/StatusBadge.tsx';
 
@@ -19,6 +19,7 @@ export type StudioFlowNodeData = {
   hasValidationError?: boolean;
   layoutDirection?: 'LR' | 'TB';
   compact?: boolean;
+  runtimeOverride?: RunSnapshot['nodes'][string];
 };
 
 export type StudioFlowNode = Node<StudioFlowNodeData, 'studioNode'>;
@@ -66,7 +67,8 @@ export const WorkflowNodeCard = React.memo(function WorkflowNodeCard({
   selected,
 }: NodeProps<StudioFlowNode>) {
   const mode = useRuntimeStore((s) => s.mode);
-  const runtime = useRuntimeStore((s) => s.snapshot?.nodes[id]);
+  const storeRuntime = useRuntimeStore((s) => s.snapshot?.nodes[id]);
+  const runtime = data.runtimeOverride ?? storeRuntime;
   const snapshotRunId = useRuntimeStore((s) => s.snapshot?.runId);
   const focus = useRuntimeStore((s) => s.focus);
   const dslNode = data.dslNode;

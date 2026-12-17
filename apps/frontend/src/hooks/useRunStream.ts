@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ExecutionEvent } from '@studio/contracts';
+import {
+  reduceExecutionEvent,
+  type ExecutionEvent,
+  type RunSnapshot,
+} from '@studio/contracts';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
 import { studioApi, type RunRecord } from '../lib/api.ts';
 import { useRuntimeStore } from '../stores/runtime-store.ts';
@@ -16,6 +20,20 @@ export type StreamConnectionState =
 const TERMINAL_STATUSES = new Set(['completed', 'failed', 'cancelled']);
 const MAX_RETRY_DELAY_MS = 10_000;
 const MAX_SNAPSHOT_RETRIES = 5;
+
+export function catchUpSnapshotWithEvents(
+  snapshot: RunSnapshot | null,
+  events: ExecutionEvent[],
+): RunSnapshot | null {
+  if (!snapshot || events.length === 0) return snapshot;
+  let next = snapshot;
+  for (const ev of events) {
+    if (ev.seq > (next.appliedSeq ?? 0)) {
+      next = reduceExecutionEvent(next, ev);
+    }
+  }
+  return next;
+}
 
 export function mergeExecutionEvents(
   existing: ExecutionEvent[] | undefined,
@@ -133,16 +151,23 @@ export function useRunStream(runId: string | null | undefined) {
           ['run-events', runId],
           (prev) => mergeExecutionEvents(prev, historyRes.events),
         );
+        const caughtUpSnapshot = catchUpSnapshotWithEvents(
+          snapRes.snapshot,
+          mergedEvents ?? [],
+        );
         const maxEventSeq = mergedEvents?.[mergedEvents.length - 1]?.seq ?? 0;
-        const afterSeq = Math.max(maxEventSeq, snapRes.snapshot?.appliedSeq ?? 0);
+        const afterSeq = Math.max(maxEventSeq, caughtUpSnapshot?.appliedSeq ?? 0);
         lastSeqRef.current = afterSeq;
 
         setDsl(snapRes.dsl);
         setRunRecord(snapRes.run);
-        setSnapshot(snapRes.snapshot);
-        queryClient.setQueryData(['run-snapshot', runId], snapRes);
+        setSnapshot(caughtUpSnapshot);
+        queryClient.setQueryData(['run-snapshot', runId], {
+          ...snapRes,
+          snapshot: caughtUpSnapshot,
+        });
 
-        if (TERMINAL_STATUSES.has(snapRes.snapshot?.status ?? '')) {
+        if (TERMINAL_STATUSES.has(caughtUpSnapshot?.status ?? '')) {
           setConnectionState('closed');
           return;
         }
