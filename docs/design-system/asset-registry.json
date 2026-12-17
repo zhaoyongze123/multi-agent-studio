@@ -26,21 +26,21 @@
       "id": "shadcn-admin-layout",
       "upstream": "satnaing/shadcn-admin",
       "sourcePath": "src/components/layout",
-      "revision": "planned-pr2",
+      "revision": "pr2-adapted",
       "license": "MIT",
       "strategy": "source-adaptation",
-      "status": "planned",
+      "status": "active",
       "consumers": ["AppShell", "AppSidebar", "Header", "ContentLayout"]
     },
     {
       "id": "shadcn-sidebar-07",
       "upstream": "shadcn-ui/ui",
       "sourcePath": "sidebar-07",
-      "revision": "planned-pr2",
+      "revision": "shadcn-cli@4.24.1",
       "license": "MIT",
       "strategy": "registry-cli",
-      "status": "planned",
-      "consumers": ["AppSidebar"]
+      "status": "active",
+      "consumers": ["components/ui/sidebar.tsx", "AppSidebar"]
     },
     {
       "id": "shadcn-admin-data-table",

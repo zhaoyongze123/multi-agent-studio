@@ -1,0 +1,38 @@
+import { ChevronRight } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
+import { Separator } from '@/components/ui/separator';
+import { SidebarTrigger } from '@/components/ui/sidebar';
+
+function resolveRouteCrumb(pathname: string): { group: string; page: string } {
+  if (pathname === '/') return { group: '工作空间', page: '概览首页' };
+  if (pathname.startsWith('/workspace')) return { group: '工作空间', page: '协作工作台' };
+  if (pathname.startsWith('/inbox')) return { group: '工作空间', page: '待办中心' };
+  if (pathname.startsWith('/workflows')) return { group: '构建', page: '流程中心' };
+  if (pathname.startsWith('/studio')) return { group: '构建', page: '流程设计器' };
+  if (pathname.startsWith('/agents')) return { group: '构建', page: 'Agent 资源库' };
+  if (pathname.startsWith('/executions/')) return { group: '运行', page: '实时执行监控' };
+  if (pathname.startsWith('/executions')) return { group: '运行', page: '执行中心' };
+  if (pathname.startsWith('/replay')) return { group: '运行', page: '历史执行回放' };
+  if (pathname.startsWith('/settings')) return { group: '运行', page: '系统设置' };
+  return { group: '工作空间', page: 'Multi-Agent Studio' };
+}
+
+/**
+ * 基于 shadcn-admin 的全局应用顶栏（SidebarTrigger + 路由面包屑）。
+ */
+export function Header() {
+  const { pathname } = useLocation();
+  const crumb = resolveRouteCrumb(pathname);
+
+  return (
+    <header className="flex h-11 shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--background)] px-4">
+      <SidebarTrigger />
+      <Separator orientation="vertical" className="mr-1 h-4" />
+      <div className="flex items-center gap-1.5 text-xs">
+        <span className="text-[var(--muted-foreground)]">{crumb.group}</span>
+        <ChevronRight className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
+        <span className="font-medium text-[var(--foreground)]">{crumb.page}</span>
+      </div>
+    </header>
+  );
+}
