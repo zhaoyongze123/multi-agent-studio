@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, count, desc, eq, gte, inArray, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, inArray, ne, sql } from 'drizzle-orm';
 import { DashboardSnapshotSchema, type DashboardSnapshot } from '@studio/contracts';
 import type { StudioDb } from '../db/client.js';
 import { humanTasks, workflowRuns, workflows, workflowVersions } from '../db/schema.js';
@@ -29,9 +29,20 @@ export class DashboardService {
       const [pending] = await tx.select({ value: count() }).from(humanTasks)
         .where(eq(humanTasks.status, 'pending'));
       const [active] = await tx.select({ value: count() }).from(workflowRuns)
-        .where(inArray(workflowRuns.status, ['pending', 'running', 'waiting_human']));
+        .where(
+          and(
+            ne(workflowRuns.triggerSource, 'studio_test'),
+            inArray(workflowRuns.status, ['pending', 'running', 'waiting_human']),
+          ),
+        );
       const [failed] = await tx.select({ value: count() }).from(workflowRuns)
-        .where(and(eq(workflowRuns.status, 'failed'), gte(workflowRuns.startedAt, since)));
+        .where(
+          and(
+            ne(workflowRuns.triggerSource, 'studio_test'),
+            eq(workflowRuns.status, 'failed'),
+            gte(workflowRuns.startedAt, since),
+          ),
+        );
       const [published] = await tx.select({ value: count() }).from(workflows)
         .innerJoin(workflowVersions, publishedJoin)
         .where(eq(workflows.status, 'published'));
@@ -58,6 +69,7 @@ export class DashboardService {
         finishedAt: workflowRuns.finishedAt,
       }).from(workflowRuns)
         .leftJoin(workflowVersions, runVersionJoin)
+        .where(ne(workflowRuns.triggerSource, 'studio_test'))
         .orderBy(desc(workflowRuns.startedAt), asc(workflowRuns.id))
         .limit(6);
 
@@ -83,6 +95,8 @@ export class DashboardService {
         pendingTasks: tasks.map((task) => ({ ...task, createdAt: task.createdAt.toISOString() })),
         recentRuns: runs.map((run) => ({
           ...run,
+          versionNumber:
+            run.versionNumber && run.versionNumber > 0 ? run.versionNumber : null,
           startedAt: run.startedAt.toISOString(),
           finishedAt: run.finishedAt?.toISOString() ?? null,
         })),

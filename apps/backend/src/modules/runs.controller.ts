@@ -44,6 +44,18 @@ export class RunsController {
     });
   }
 
+  @Post('workflows/:id/test-runs')
+  async startDraftTestRun(
+    @Param('id') workflowId: string,
+    @Body() body: { dsl: unknown; input?: Record<string, unknown> },
+  ) {
+    return this.runsService.startDraftTestRun({
+      workflowId,
+      dsl: body.dsl,
+      input: body.input,
+    });
+  }
+
   @Post('runs/:runId/cancel')
   async cancelRun(@Param('runId') runId: string) {
     return this.runsService.cancelWorkflowRun(runId);

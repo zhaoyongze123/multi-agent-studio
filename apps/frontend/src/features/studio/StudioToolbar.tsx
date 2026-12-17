@@ -1,4 +1,4 @@
-import { Play, Redo2, Save, Undo2, UploadCloud } from 'lucide-react';
+import { FlaskConical, Play, Redo2, Save, Undo2, UploadCloud } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { StatusBadge } from '../../components/composite/StatusBadge.tsx';
 import { Button } from '../../components/ui/button.tsx';
@@ -13,11 +13,13 @@ export interface StudioToolbarProps {
   canRedo: boolean;
   saving?: boolean;
   publishing?: boolean;
+  testOpen?: boolean;
   statusMsg?: string;
   onUndo: () => void;
   onRedo: () => void;
   onSave: () => void;
   onPublish: () => void;
+  onToggleTest?: () => void;
 }
 
 /**
@@ -32,11 +34,13 @@ export function StudioToolbar({
   canRedo,
   saving = false,
   publishing = false,
+  testOpen = false,
   statusMsg,
   onUndo,
   onRedo,
   onSave,
   onPublish,
+  onToggleTest,
 }: StudioToolbarProps) {
   return (
     <header className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--border)] bg-[var(--card)] px-4">
@@ -94,7 +98,18 @@ export function StudioToolbar({
         >
           <UploadCloud className="h-3.5 w-3.5" /> {publishing ? '发布中...' : '发布'}
         </Button>
-        <Button asChild size="sm">
+        {onToggleTest && (
+          <Button
+            type="button"
+            variant={testOpen ? 'default' : 'outline'}
+            size="sm"
+            data-testid="studio-test-btn"
+            onClick={onToggleTest}
+          >
+            <FlaskConical className="h-3.5 w-3.5" /> 测试
+          </Button>
+        )}
+        <Button asChild size="sm" variant="outline">
           <Link to={`/workspace?workflowId=${workflowId}`}>
             <Play className="h-3.5 w-3.5" /> 去运行
           </Link>
