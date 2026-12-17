@@ -218,3 +218,130 @@ export function deleteEdgeCommand(dsl: WorkflowDSL, edgeId: string): WorkflowDSL
     edges: dsl.edges.filter((e) => e.id !== edgeId),
   };
 }
+
+export interface NodeDeletionImpact {
+  referencingNodeIds: string[];
+  referencingEdges: WorkflowEdge[];
+  hasDslOutputRefs: boolean;
+  hasSupervisorRefs: boolean;
+}
+
+function collectRefSourceIds(val: unknown, out: Set<string>): void {
+  if (!val || typeof val !== 'object') return;
+  if (Array.isArray(val)) {
+    for (const item of val) collectRefSourceIds(item, out);
+    return;
+  }
+  const rec = val as Record<string, unknown>;
+  if (rec.kind === 'ref' && rec.scope === 'node' && typeof rec.sourceId === 'string') {
+    out.add(rec.sourceId);
+    return;
+  }
+  for (const child of Object.values(rec)) {
+    collectRefSourceIds(child, out);
+  }
+}
+
+export function analyzeNodeDeletionImpact(
+  dsl: WorkflowDSL,
+  nodeId: string,
+): NodeDeletionImpact {
+  const referencingNodeIds: string[] = [];
+  const hasSupervisorRefs = false;
+
+  for (const node of dsl.nodes) {
+    if (node.id === nodeId) continue;
+    const refs = new Set<string>();
+    if (node.type === 'agent') {
+      collectRefSourceIds(node.config.inputBindings, refs);
+      collectRefSourceIds(node.config.instructionTemplate, refs);
+      collectRefSourceIds(node.config.artifactBindings, refs);
+    } else if (node.type === 'supervisor') {
+      collectRefSourceIds(node.config, refs);
+    } else if (node.type === 'condition') {
+      collectRefSourceIds(node.config.branches, refs);
+      for (const b of node.config.branches) {
+        if (b.condition.expression.includes(nodeId)) refs.add(nodeId);
+      }
+    } else if (node.type === 'end') {
+      collectRefSourceIds(node.config.outputs, refs);
+      collectRefSourceIds(node.config.deliverArtifacts, refs);
+    }
+    if (refs.has(nodeId)) {
+      referencingNodeIds.push(node.id);
+    }
+  }
+
+  const outRefs = new Set<string>();
+  collectRefSourceIds(dsl.outputs, outRefs);
+
+  return {
+    referencingNodeIds,
+    referencingEdges: dsl.edges.filter((e) => e.source === nodeId || e.target === nodeId),
+    hasDslOutputRefs: outRefs.has(nodeId),
+    hasSupervisorRefs,
+  };
+}
+
+export function deleteElementsCommand(
+  dsl: WorkflowDSL,
+  nodeIds: string[],
+  edgeIds: string[],
+): {
+  nextDsl: WorkflowDSL;
+  removedNodeIds: string[];
+  removedEdgeIds: string[];
+  impactedReferenceNodeIds: string[];
+} {
+  const removableNodeIds = nodeIds.filter((id) => {
+    const n = dsl.nodes.find((node) => node.id === id);
+    return Boolean(n && n.type !== 'start');
+  });
+  const nodeIdSet = new Set(removableNodeIds);
+  const explicitEdgeSet = new Set(edgeIds);
+
+  if (nodeIdSet.size === 0 && explicitEdgeSet.size === 0) {
+    return {
+      nextDsl: dsl,
+      removedNodeIds: [],
+      removedEdgeIds: [],
+      impactedReferenceNodeIds: [],
+    };
+  }
+
+  const impactedRefs = new Set<string>();
+  for (const nid of removableNodeIds) {
+    for (const refId of analyzeNodeDeletionImpact(dsl, nid).referencingNodeIds) {
+      if (!nodeIdSet.has(refId)) {
+        impactedRefs.add(refId);
+      }
+    }
+  }
+
+  const nextLayout = { ...dsl.layout };
+  for (const nid of removableNodeIds) {
+    delete nextLayout[nid];
+  }
+
+  const nextNodes = dsl.nodes.filter((n) => !nodeIdSet.has(n.id));
+
+  const removedEdgeIds: string[] = [];
+  const nextEdges = dsl.edges.filter((e) => {
+    const shouldRemove =
+      explicitEdgeSet.has(e.id) || nodeIdSet.has(e.source) || nodeIdSet.has(e.target);
+    if (shouldRemove) removedEdgeIds.push(e.id);
+    return !shouldRemove;
+  });
+
+  return {
+    removedNodeIds: removableNodeIds,
+    removedEdgeIds,
+    impactedReferenceNodeIds: Array.from(impactedRefs),
+    nextDsl: {
+      ...dsl,
+      nodes: nextNodes,
+      edges: nextEdges,
+      layout: nextLayout,
+    },
+  };
+}

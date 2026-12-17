@@ -149,41 +149,51 @@ export const WorkflowNodeCard = React.memo(function WorkflowNodeCard({
 
       {sourcePorts &&
         (isVertical ? (
-          <div className="mt-2 flex items-center justify-around gap-1.5 border-t border-[var(--border)] pt-1.5">
-            {sourcePorts.map((port) => (
-              <div
+          <>
+            <div className="mt-2 flex items-center justify-around gap-1.5 border-t border-[var(--border)] pt-1.5">
+              {sourcePorts.map((port) => (
+                <div
+                  key={port.id}
+                  className="flex flex-1 items-center justify-center rounded bg-[var(--muted)]/60 px-1.5 py-0.5 text-[10px] text-[var(--muted-foreground)]"
+                >
+                  <span className="truncate">{port.label}</span>
+                </div>
+              ))}
+            </div>
+            {sourcePorts.map((port, idx) => (
+              <Handle
                 key={port.id}
-                className="relative flex flex-1 items-center justify-center rounded bg-[var(--muted)]/60 px-1.5 py-0.5 text-[10px] text-[var(--muted-foreground)]"
-              >
-                <span className="truncate">{port.label}</span>
-                <Handle
-                  id={port.id}
-                  type="source"
-                  position={Position.Bottom}
-                  style={{ bottom: -17 }}
-                  className="!h-2.5 !w-2.5 !border-2 !border-[var(--card)] !bg-[var(--primary)]"
-                />
-              </div>
+                id={port.id}
+                type="source"
+                position={Position.Bottom}
+                style={{ left: `${((idx + 0.5) / sourcePorts.length) * 100}%` }}
+                className="!h-2.5 !w-2.5 !border-2 !border-[var(--card)] !bg-[var(--primary)]"
+              />
             ))}
-          </div>
+          </>
         ) : (
-          <div className="mt-2 space-y-1 border-t border-[var(--border)] pt-1.5">
-            {sourcePorts.map((port) => (
-              <div
+          <>
+            <div className="mt-2 space-y-1 border-t border-[var(--border)] pt-1.5">
+              {sourcePorts.map((port) => (
+                <div
+                  key={port.id}
+                  className="flex items-center justify-end pr-2 text-[10px] text-[var(--muted-foreground)]"
+                >
+                  <span className="truncate">{port.label}</span>
+                </div>
+              ))}
+            </div>
+            {sourcePorts.map((port, idx) => (
+              <Handle
                 key={port.id}
-                className="relative flex items-center justify-end pr-2 text-[10px] text-[var(--muted-foreground)]"
-              >
-                <span className="truncate">{port.label}</span>
-                <Handle
-                  id={port.id}
-                  type="source"
-                  position={Position.Right}
-                  style={{ right: -19 }}
-                  className="!h-2.5 !w-2.5 !border-2 !border-[var(--card)] !bg-[var(--primary)]"
-                />
-              </div>
+                id={port.id}
+                type="source"
+                position={Position.Right}
+                style={{ top: `${((idx + 0.5) / sourcePorts.length) * 100}%` }}
+                className="!h-2.5 !w-2.5 !border-2 !border-[var(--card)] !bg-[var(--primary)]"
+              />
             ))}
-          </div>
+          </>
         ))}
 
       {mode !== 'design' && attemptCount > 0 && (

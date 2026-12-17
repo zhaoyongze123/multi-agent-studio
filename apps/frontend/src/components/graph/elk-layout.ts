@@ -55,10 +55,31 @@ function getSourcePortIds(node: WorkflowNode): string[] {
   return ['__out__'];
 }
 
+export function getPortPosition(
+  index: number,
+  count: number,
+  width: number,
+  height: number,
+  direction: 'RIGHT' | 'DOWN',
+  kind: 'source' | 'target',
+): { x: number; y: number } {
+  const ratio = (index + 0.5) / Math.max(1, count);
+  if (direction === 'DOWN') {
+    return {
+      x: Math.round(width * ratio),
+      y: kind === 'target' ? 0 : Math.round(height),
+    };
+  }
+  return {
+    x: kind === 'target' ? 0 : Math.round(width),
+    y: Math.round(height * ratio),
+  };
+}
+
 /**
  * 统一 ELK 布局适配器（参照 React Flow ELK Multiple Handles 官方模式）：
  * - 同时服务管理端横向（RIGHT）与用户端纵向（DOWN）视图
- * - 消费 React Flow 实际测量节点尺寸，注册唯一 Port ID 与 FIXED_ORDER 约束
+ * - 消费 React Flow 实际测量节点尺寸，注册唯一 Port ID 与 FIXED_POS 精确几何坐标
  * - 输出节点坐标、正交边折点（sections）及标签坐标
  */
 export async function computeElkLayout(
@@ -75,23 +96,33 @@ export async function computeElkLayout(
       measured && measured.width > 0 && measured.height > 0
         ? measured
         : getFallbackDimensions(node, compact, direction);
+    const width = Math.round(dims.width);
+    const height = Math.round(dims.height);
 
     const ports: Array<{
       id: string;
+      x: number;
+      y: number;
       layoutOptions: Record<string, string>;
     }> = [];
 
     if (node.type !== 'start') {
+      const pos = getPortPosition(0, 1, width, height, direction, 'target');
       ports.push({
         id: `${node.id}:__in__`,
+        x: pos.x,
+        y: pos.y,
         layoutOptions: { 'elk.port.side': inSide },
       });
     }
 
     const outPorts = getSourcePortIds(node);
     outPorts.forEach((portId, idx) => {
+      const pos = getPortPosition(idx, outPorts.length, width, height, direction, 'source');
       ports.push({
         id: `${node.id}:${portId}`,
+        x: pos.x,
+        y: pos.y,
         layoutOptions: {
           'elk.port.side': outSide,
           'elk.port.index': String(idx),
@@ -101,10 +132,10 @@ export async function computeElkLayout(
 
     return {
       id: node.id,
-      width: Math.round(dims.width),
-      height: Math.round(dims.height),
+      width,
+      height,
       layoutOptions: {
-        'elk.portConstraints': 'FIXED_ORDER',
+        'elk.portConstraints': 'FIXED_POS',
       },
       ports,
     };
