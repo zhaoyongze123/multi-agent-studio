@@ -28,6 +28,88 @@ interface StepNodeResult {
   traversedEdgeId?: string;
 }
 
+async function invokeAgentWithPersistence(params: {
+  runId: string;
+  nodeId: string;
+  attempt: number;
+  branchKey?: string;
+  agentId: string;
+  sessionCode: string;
+  idempotencyKey: string;
+  instruction: string;
+  inputs: Record<string, unknown>;
+  artifacts: AgentArtifactPayload[];
+  outputSchema: Extract<WorkflowNode, { type: 'agent' }>['config']['outputSchema'];
+  timeoutMs: number;
+  createdArtifacts: ArtifactRefDto[];
+}) {
+  const { db, eventStore, sessionManager, agentAdapter } = getRuntimeBridge();
+  return sessionManager.withSessionLock(params.sessionCode, params.runId, async () => {
+    return agentAdapter.invoke(
+      {
+        idempotencyKey: params.idempotencyKey,
+        runId: params.runId,
+        nodeId: params.nodeId,
+        attempt: params.attempt,
+        agentId: params.agentId,
+        sessionCode: params.sessionCode,
+        instruction: params.instruction,
+        inputs: params.inputs,
+        artifacts: params.artifacts,
+        outputSchema: params.outputSchema,
+        timeoutMs: params.timeoutMs,
+      },
+      async (ev) => {
+        if (ev.type === 'delta') {
+          await eventStore.appendEvent({
+            runId: params.runId,
+            nodeId: params.nodeId,
+            attempt: params.attempt,
+            branchKey: params.branchKey,
+            type: 'node.output.delta',
+            payload: { delta: ev.text },
+          });
+        } else if (ev.type === 'artifact') {
+          const artId = crypto.randomUUID();
+          const dto: ArtifactRefDto = {
+            artifactId: artId,
+            runId: params.runId,
+            nodeId: params.nodeId,
+            attempt: params.attempt,
+            name: ev.artifact.name,
+            mimeType: ev.artifact.mimeType,
+            sizeBytes: Buffer.byteLength(ev.artifact.content, 'utf8'),
+            version: ev.artifact.version ?? params.attempt,
+            previewText: ev.artifact.content,
+          };
+          params.createdArtifacts.push(dto);
+
+          await db.insert(artifacts).values({
+            id: artId,
+            runId: params.runId,
+            nodeId: params.nodeId,
+            attempt: params.attempt,
+            name: dto.name,
+            mimeType: dto.mimeType,
+            sizeBytes: dto.sizeBytes,
+            version: dto.version,
+            contentText: ev.artifact.content,
+          });
+
+          await eventStore.appendEvent({
+            runId: params.runId,
+            nodeId: params.nodeId,
+            attempt: params.attempt,
+            branchKey: params.branchKey,
+            type: 'artifact.created',
+            payload: { artifact: dto },
+          });
+        }
+      },
+    );
+  });
+}
+
 async function executeAgentNodeStep(params: {
   runId: string;
   node: Extract<WorkflowNode, { type: 'agent' }>;
@@ -35,7 +117,7 @@ async function executeAgentNodeStep(params: {
   branchKey?: string;
   ctx: RuntimeVariableContext;
 }): Promise<StepNodeResult> {
-  const { db, eventStore, sessionManager, agentAdapter } = getRuntimeBridge();
+  const { db, eventStore, sessionManager } = getRuntimeBridge();
   const { runId, node, attempt, branchKey, ctx } = params;
   const startedAt = Date.now();
   const nodeExecId = crypto.randomUUID();
@@ -111,69 +193,20 @@ async function executeAgentNodeStep(params: {
   const createdArtifacts: ArtifactRefDto[] = [];
 
   try {
-    const result = await sessionManager.withSessionLock(sessionCode, runId, async () => {
-      return agentAdapter.invoke(
-        {
-          idempotencyKey,
-          runId,
-          nodeId: node.id,
-          attempt,
-          agentId,
-          sessionCode,
-          instruction,
-          inputs: resolvedInputs,
-          artifacts: inputArtifacts,
-          outputSchema: node.config.outputSchema,
-          timeoutMs: node.config.executionPolicy.timeoutMs,
-        },
-        async (ev) => {
-          if (ev.type === 'delta') {
-            await eventStore.appendEvent({
-              runId,
-              nodeId: node.id,
-              attempt,
-              branchKey,
-              type: 'node.output.delta',
-              payload: { delta: ev.text },
-            });
-          } else if (ev.type === 'artifact') {
-            const artId = crypto.randomUUID();
-            const dto: ArtifactRefDto = {
-              artifactId: artId,
-              runId,
-              nodeId: node.id,
-              attempt,
-              name: ev.artifact.name,
-              mimeType: ev.artifact.mimeType,
-              sizeBytes: Buffer.byteLength(ev.artifact.content, 'utf8'),
-              version: ev.artifact.version ?? attempt,
-              previewText: ev.artifact.content,
-            };
-            createdArtifacts.push(dto);
-
-            await db.insert(artifacts).values({
-              id: artId,
-              runId,
-              nodeId: node.id,
-              attempt,
-              name: dto.name,
-              mimeType: dto.mimeType,
-              sizeBytes: dto.sizeBytes,
-              version: dto.version,
-              contentText: ev.artifact.content,
-            });
-
-            await eventStore.appendEvent({
-              runId,
-              nodeId: node.id,
-              attempt,
-              branchKey,
-              type: 'artifact.created',
-              payload: { artifact: dto },
-            });
-          }
-        },
-      );
+    const result = await invokeAgentWithPersistence({
+      runId,
+      nodeId: node.id,
+      attempt,
+      branchKey,
+      agentId,
+      sessionCode,
+      idempotencyKey,
+      instruction,
+      inputs: resolvedInputs,
+      artifacts: inputArtifacts,
+      outputSchema: node.config.outputSchema,
+      timeoutMs: node.config.executionPolicy.timeoutMs,
+      createdArtifacts,
     });
 
     const durationMs = Date.now() - startedAt;
@@ -215,6 +248,232 @@ async function executeAgentNodeStep(params: {
       nodeId: node.id,
       attempt,
       branchKey,
+      type: 'node.failed',
+      payload: { error: message },
+    });
+    throw err;
+  }
+}
+
+async function executeSupervisorNodeStep(params: {
+  runId: string;
+  node: Extract<WorkflowNode, { type: 'supervisor' }>;
+  attempt: number;
+  ctx: RuntimeVariableContext;
+}): Promise<StepNodeResult> {
+  const { db, eventStore, sessionManager } = getRuntimeBridge();
+  const { runId, node, attempt, ctx } = params;
+  const startedAt = Date.now();
+  const nodeExecId = crypto.randomUUID();
+  const supervisorAgentId = node.config.supervisorAgentRef.workbenchAgentId;
+  const sessionCode = await sessionManager.resolveSessionCode({
+    runId,
+    nodeId: node.id,
+    attempt,
+    agentId: supervisorAgentId,
+    policy: {
+      mode: 'reuse_within_run',
+      concurrencyMode: 'queue',
+      isolationBoundary: 'run',
+    },
+  });
+  const goal =
+    node.config.goalTemplate.kind === 'template'
+      ? renderInstructionTemplate(node.config.goalTemplate, ctx)
+      : String(resolveBinding(node.config.goalTemplate, ctx) ?? '');
+
+  await db.insert(nodeExecutions).values({
+    id: nodeExecId,
+    runId,
+    nodeId: node.id,
+    attempt,
+    status: 'running',
+    sessionCode,
+    inputJson: {
+      goal,
+      supervisorAgentId,
+      memberAgents: node.config.memberAgents.map((m) => m.agentRef.workbenchAgentId),
+    },
+  });
+
+  await eventStore.appendEvent({
+    runId,
+    nodeId: node.id,
+    attempt,
+    type: 'node.started',
+    payload: {
+      sessionCode,
+      input: { goal, supervisorAgentId },
+    },
+  });
+
+  const baseIdempotencyKey = `${runId}:${node.id}:${attempt}`;
+  await db.insert(nodeAttempts).values({
+    id: crypto.randomUUID(),
+    nodeExecutionId: nodeExecId,
+    techAttempt: 1,
+    status: 'running',
+    idempotencyKey: baseIdempotencyKey,
+  });
+
+  const createdArtifacts: ArtifactRefDto[] = [];
+  const memberCallCounts = new Map<string, number>();
+  const delegations: Array<{
+    turn: number;
+    memberAgentId: string;
+    instruction: string;
+    output: Record<string, unknown>;
+  }> = [];
+
+  try {
+    let finalOutput: Record<string, unknown> = {};
+    for (let turn = 1; turn <= node.config.maxTurns; turn += 1) {
+      const supInstruction = [
+        goal,
+        `可用协作成员: ${node.config.memberAgents
+          .map((m) => `${m.agentRef.workbenchAgentId} (${m.roleDesc})`)
+          .join('; ')}`,
+        delegations.length > 0
+          ? `已完成委派记录: ${JSON.stringify(delegations)}`
+          : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const supResult = await invokeAgentWithPersistence({
+        runId,
+        nodeId: node.id,
+        attempt,
+        agentId: supervisorAgentId,
+        sessionCode,
+        idempotencyKey: `${baseIdempotencyKey}:sup:${turn}`,
+        instruction: supInstruction,
+        inputs: {
+          goal,
+          turn,
+          delegations,
+          members: node.config.memberAgents,
+        },
+        artifacts: [],
+        outputSchema: node.config.outputSchema,
+        timeoutMs: node.config.executionPolicy.timeoutMs,
+        createdArtifacts,
+      });
+
+      finalOutput = { ...supResult.output, delegations };
+      const delegateTo =
+        typeof supResult.output.delegateTo === 'string'
+          ? supResult.output.delegateTo
+          : undefined;
+      const done = supResult.output.done === true || !delegateTo;
+
+      if (done) {
+        break;
+      }
+
+      const memberSpec = node.config.memberAgents.find(
+        (m) => m.agentRef.workbenchAgentId === delegateTo,
+      );
+      if (!memberSpec) {
+        break;
+      }
+
+      const used = memberCallCounts.get(delegateTo) ?? 0;
+      if (memberSpec.maxCalls !== undefined && used >= memberSpec.maxCalls) {
+        break;
+      }
+      memberCallCounts.set(delegateTo, used + 1);
+
+      const memberInstruction =
+        typeof supResult.output.taskInstruction === 'string' &&
+        supResult.output.taskInstruction.length > 0
+          ? supResult.output.taskInstruction
+          : goal;
+
+      await eventStore.appendEvent({
+        runId,
+        nodeId: node.id,
+        attempt,
+        type: 'node.output.delta',
+        payload: { delta: `\n[Supervisor -> ${delegateTo}] ${memberInstruction}\n` },
+      });
+
+      const memberSession = await sessionManager.resolveSessionCode({
+        runId,
+        nodeId: `${node.id}:${delegateTo}`,
+        attempt,
+        agentId: delegateTo,
+        policy: {
+      mode: 'reuse_within_run',
+      concurrencyMode: 'queue',
+      isolationBoundary: 'run',
+    },
+      });
+      const memberResult = await invokeAgentWithPersistence({
+        runId,
+        nodeId: node.id,
+        attempt,
+        agentId: delegateTo,
+        sessionCode: memberSession,
+        idempotencyKey: `${baseIdempotencyKey}:mem:${turn}:${delegateTo}`,
+        instruction: memberInstruction,
+        inputs: {
+          goal,
+          supervisorTurn: turn,
+          delegationInstruction: memberInstruction,
+        },
+        artifacts: [],
+        outputSchema: [],
+        timeoutMs: node.config.executionPolicy.timeoutMs,
+        createdArtifacts,
+      });
+
+      delegations.push({
+        turn,
+        memberAgentId: delegateTo,
+        instruction: memberInstruction,
+        output: memberResult.output,
+      });
+      finalOutput = { ...supResult.output, delegations };
+    }
+
+    const durationMs = Date.now() - startedAt;
+    await db
+      .update(nodeExecutions)
+      .set({
+        status: 'succeeded',
+        outputJson: finalOutput,
+        finishedAt: new Date(),
+      })
+      .where(eq(nodeExecutions.id, nodeExecId));
+
+    await eventStore.appendEvent({
+      runId,
+      nodeId: node.id,
+      attempt,
+      type: 'node.completed',
+      payload: {
+        output: finalOutput,
+        durationMs,
+      },
+    });
+
+    return { output: finalOutput, artifacts: createdArtifacts };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    await db
+      .update(nodeExecutions)
+      .set({
+        status: 'failed',
+        error: message,
+        finishedAt: new Date(),
+      })
+      .where(eq(nodeExecutions.id, nodeExecId));
+
+    await eventStore.appendEvent({
+      runId,
+      nodeId: node.id,
+      attempt,
       type: 'node.failed',
       payload: { error: message },
     });
@@ -700,6 +959,32 @@ async function runInterpreterImpl(payload: RunWorkflowPayload): Promise<Record<s
         );
 
         return finalOutput;
+      }
+
+      if (node.type === 'supervisor') {
+        const res = await DBOS.runStep(
+          () => executeSupervisorNodeStep({ runId, node, attempt, ctx }),
+          { name: `supervisor-${node.id}-${attempt}` },
+        );
+        ctx.nodes[node.id] = {
+          output: res.output,
+          artifacts: res.artifacts as unknown as Array<Record<string, unknown>>,
+        };
+
+        const nextEdge = (outEdgesMap.get(node.id) ?? [])[0];
+        if (nextEdge) {
+          await DBOS.runStep(
+            () =>
+              emitLifecycleEventStep({
+                runId,
+                type: 'edge.traversed',
+                payload: { edgeId: nextEdge.id },
+              }),
+            { name: `edge-${nextEdge.id}-${attempt}` },
+          );
+        }
+        currentNodeId = nextEdge?.target;
+        continue;
       }
 
       throw new Error(`Unsupported node type in PoC interpreter: ${node.type}`);

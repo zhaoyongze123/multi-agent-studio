@@ -299,4 +299,193 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
     }
   });
 
+  it('creates conversation, persists user/assistant messages, and triggers real run bound to application', async () => {
+    const appsRes = await fetch(`${baseUrl}/api/applications?status=published`);
+    expect(appsRes.status).toBe(200);
+    const appsData = (await appsRes.json()) as {
+      applications: Array<{ id: string; workflowId: string; status: string }>;
+    };
+    const defaultApp = appsData.applications.find((a) => a.id === 'app_outbound_calc');
+    expect(defaultApp).toBeDefined();
+    expect(defaultApp?.status).toBe('published');
+
+    const convRes = await fetch(`${baseUrl}/api/applications/app_outbound_calc/conversations`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: '集成测试会话' }),
+    });
+    expect(convRes.status).toBe(201);
+    const conv = (await convRes.json()) as { id: string; applicationId: string; title: string };
+    expect(conv.applicationId).toBe('app_outbound_calc');
+
+    const pool = createDbPool(DB_URL);
+    let createdRunId: string | undefined;
+    try {
+      const msgRes = await fetch(`${baseUrl}/api/conversations/${conv.id}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          content: '请核算出库批次 BATCH-2026-PORTAL',
+          input: { batchId: 'BATCH-2026-PORTAL' },
+        }),
+      });
+      expect(msgRes.status).toBe(201);
+      const sent = (await msgRes.json()) as {
+        userMessage: { id: string; role: string; content: string; runId: string | null };
+        assistantMessage: { id: string; role: string; runId: string | null };
+        run: { runId: string };
+      };
+      createdRunId = sent.run.runId;
+      expect(sent.userMessage.role).toBe('user');
+      expect(sent.userMessage.runId).toBeNull();
+      expect(sent.assistantMessage.role).toBe('assistant');
+      expect(sent.assistantMessage.runId).toBe(sent.run.runId);
+
+      const historyRes = await fetch(`${baseUrl}/api/conversations/${conv.id}`);
+      expect(historyRes.status).toBe(200);
+      const history = (await historyRes.json()) as {
+        conversation: { id: string };
+        messages: Array<{ id: string; role: string; runId: string | null }>;
+      };
+      expect(history.messages).toHaveLength(2);
+      expect(history.messages[1]?.runId).toBe(sent.run.runId);
+
+      const runRow = await pool.query(
+        'SELECT application_id, conversation_id, trigger_source FROM workflow_runs WHERE id = $1',
+        [sent.run.runId],
+      );
+      expect(runRow.rows[0]).toEqual({
+        application_id: 'app_outbound_calc',
+        conversation_id: conv.id,
+        trigger_source: 'portal',
+      });
+
+      // Wait for the triggered run to settle before cleaning up workflow_runs
+      for (let i = 0; i < 40; i += 1) {
+        const snapRes = await fetch(`${baseUrl}/api/runs/${sent.run.runId}/snapshot`);
+        const body = (await snapRes.json()) as { snapshot: { status: string } };
+        if (
+          body.snapshot.status === 'completed' ||
+          body.snapshot.status === 'failed' ||
+          body.snapshot.status === 'waiting_human'
+        ) {
+          break;
+        }
+        await sleep(250);
+      }
+    } finally {
+      if (createdRunId) {
+        await pool.query('DELETE FROM workflow_runs WHERE id = $1', [createdRunId]);
+      }
+      await pool.query('DELETE FROM conversations WHERE id = $1', [conv.id]);
+      await pool.end();
+    }
+  });
+
+  it('executes a supervisor node workflow end-to-end without unsupported node errors', async () => {
+    const wfId = `wf_sup_${Date.now()}`;
+    const dsl = {
+      schemaVersion: '1.0',
+      workflowId: wfId,
+      meta: {
+        name: 'Supervisor 集成测试流程',
+        description: '验证 Supervisor 节点执行与结果汇聚',
+        category: '测试',
+      },
+      inputs: [{ key: 'requirement', type: 'string', required: false }],
+      nodes: [
+        {
+          id: 'nd_start',
+          type: 'start',
+          label: '开始',
+          position: { x: 0, y: 0 },
+          config: { inputSchema: [] },
+        },
+        {
+          id: 'nd_sup',
+          type: 'supervisor',
+          label: '主管协作节点',
+          position: { x: 240, y: 0 },
+          config: {
+            supervisorAgentRef: { workbenchAgentId: 'data-calculation-agent' },
+            memberAgents: [
+              {
+                agentRef: { workbenchAgentId: 'maintenance-agent' },
+                roleDesc: '执行业务核验',
+                maxCalls: 2,
+              },
+            ],
+            goalTemplate: { kind: 'literal', value: '完成任务规划与汇报' },
+            maxTurns: 2,
+            outputSchema: [],
+            executionPolicy: { timeoutMs: 30000, maxRetries: 0 },
+          },
+        },
+        {
+          id: 'nd_end',
+          type: 'end',
+          label: '结束',
+          position: { x: 480, y: 0 },
+          config: {
+            outputBindings: {
+              summary: { kind: 'node_output', nodeId: 'nd_sup', path: '' },
+            },
+          },
+        },
+      ],
+      edges: [
+        { id: 'e_1', source: 'nd_start', target: 'nd_sup', kind: 'control' },
+        { id: 'e_2', source: 'nd_sup', target: 'nd_end', kind: 'control' },
+      ],
+    };
+
+    const pool = createDbPool(DB_URL);
+    try {
+      const createRes = await fetch(`${baseUrl}/api/workflows`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dsl }),
+      });
+      expect(createRes.status).toBe(201);
+
+      const pubRes = await fetch(`${baseUrl}/api/workflows/${wfId}/publish`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      expect(pubRes.status).toBe(201);
+
+      const runRes = await fetch(`${baseUrl}/api/workflows/${wfId}/runs`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ input: { requirement: '测试 Supervisor 委派' } }),
+      });
+      expect(runRes.status).toBe(201);
+      const { runId } = (await runRes.json()) as { runId: string };
+
+      let finalSnap:
+        | { status: string; nodes: Record<string, { status: string }> }
+        | undefined;
+      for (let i = 0; i < 40; i += 1) {
+        const snapRes = await fetch(`${baseUrl}/api/runs/${runId}/snapshot`);
+        const body = (await snapRes.json()) as {
+          snapshot: { status: string; nodes: Record<string, { status: string }> };
+        };
+        if (body.snapshot.status === 'completed' || body.snapshot.status === 'failed') {
+          finalSnap = body.snapshot;
+          break;
+        }
+        await sleep(250);
+      }
+
+      expect(finalSnap?.status).toBe('completed');
+      expect(finalSnap?.nodes.nd_sup?.status).toBe('succeeded');
+    } finally {
+      await pool.query('DELETE FROM workflow_runs WHERE workflow_id = $1', [wfId]);
+      await pool.query('DELETE FROM workflow_versions WHERE workflow_id = $1', [wfId]);
+      await pool.query('DELETE FROM workflows WHERE id = $1', [wfId]);
+      await pool.end();
+    }
+  });
+
 });
