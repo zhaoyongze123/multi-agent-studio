@@ -1,17 +1,22 @@
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, UserCheck } from 'lucide-react';
+import { CheckCircle2, ExternalLink, UserCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { EmptyState } from '../components/composite/EmptyState.tsx';
 import { ErrorState } from '../components/composite/ErrorState.tsx';
 import { HumanTaskForm } from '../components/composite/HumanTaskForm.tsx';
 import { StatusBadge } from '../components/composite/StatusBadge.tsx';
 import { ContentLayout } from '../components/layout/ContentLayout.tsx';
-import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card.tsx';
+import { MasterDetailLayout } from '../components/patterns/MasterDetailLayout.tsx';
+import { Button } from '../components/ui/button.tsx';
 import { Skeleton } from '../components/ui/skeleton.tsx';
 import { studioApi } from '../lib/api.ts';
+import { cn } from '../lib/utils.ts';
 
 export function InboxPage() {
   const queryClient = useQueryClient();
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+
   const tasksQuery = useQuery({
     queryKey: ['human-tasks'],
     queryFn: () => studioApi.listHumanTasks(),
@@ -22,8 +27,25 @@ export function InboxPage() {
   const pendingTasks = tasks.filter((t) => t.status === 'pending');
   const resolvedTasks = tasks.filter((t) => t.status !== 'pending');
 
+  useEffect(() => {
+    if (selectedTaskId && tasks.some((t) => t.taskId === selectedTaskId)) {
+      return;
+    }
+    setSelectedTaskId(pendingTasks[0]?.taskId ?? resolvedTasks[0]?.taskId ?? null);
+  }, [pendingTasks, resolvedTasks, selectedTaskId, tasks]);
+
+  const selectedTask = tasks.find((t) => t.taskId === selectedTaskId) ?? null;
+
   return (
-    <ContentLayout title="待办中心" maxWidth="4xl">
+    <ContentLayout
+      title="待办中心"
+      badge={
+        pendingTasks.length > 0 ? (
+          <StatusBadge status="waiting_human" label={`${pendingTasks.length} 项待处理`} />
+        ) : undefined
+      }
+      maxWidth="6xl"
+    >
       {tasksQuery.isError && (
         <ErrorState error={tasksQuery.error} onRetry={() => void tasksQuery.refetch()} />
       )}
@@ -33,65 +55,124 @@ export function InboxPage() {
           <Skeleton className="h-32 w-full" />
           <Skeleton className="h-32 w-full" />
         </div>
+      ) : tasks.length === 0 ? (
+        <EmptyState
+          icon={<CheckCircle2 className="h-6 w-6 text-emerald-500" />}
+          title="当前没有待处理的人工任务"
+          description="当工作流运行到人工确认或超限异常介入节点时，待办将自动出现在这里。"
+        />
       ) : (
-        <div className="space-y-3">
-          {pendingTasks.length === 0 ? (
-            <EmptyState
-              icon={<CheckCircle2 className="h-6 w-6 text-emerald-500" />}
-              title="当前没有待处理的人工任务"
-              description="当工作流运行到人工确认或超限异常介入节点时，待办将自动出现在这里。"
-            />
-          ) : (
-            pendingTasks.map((task) => (
-              <Card key={task.taskId} data-testid={`inbox-task-${task.taskId}`}>
-                <CardHeader>
-                  <CardTitle className="flex items-center justify-between">
-                    <span className="flex items-center gap-2">
-                      <UserCheck className="h-4 w-4 text-orange-500" />
-                      {task.nodeLabel}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <StatusBadge status={task.status} />
-                      <Link
-                        to={`/executions/${task.runId}`}
-                        className="font-mono text-[11px] font-normal text-[var(--primary)] hover:underline"
-                      >
+        <MasterDetailLayout
+          master={
+            <div className="space-y-3">
+              {pendingTasks.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="px-1 text-[11px] font-medium text-[var(--muted-foreground)]">
+                    待处理 ({pendingTasks.length})
+                  </div>
+                  {pendingTasks.map((task) => (
+                    <button
+                      key={task.taskId}
+                      type="button"
+                      data-testid={`inbox-task-${task.taskId}`}
+                      onClick={() => setSelectedTaskId(task.taskId)}
+                      className={cn(
+                        'w-full rounded-lg border p-2.5 text-left text-xs transition-colors',
+                        selectedTask?.taskId === task.taskId
+                          ? 'border-[var(--primary)] bg-[var(--accent)]'
+                          : 'border-[var(--border)] bg-[var(--background)] hover:bg-[var(--muted)]/50',
+                      )}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-1.5 font-medium">
+                          <UserCheck className="h-3.5 w-3.5 text-[var(--warning)]" />
+                          {task.nodeLabel}
+                        </span>
+                        <StatusBadge status={task.status} />
+                      </div>
+                      <div className="mt-1 truncate font-mono text-[10px] text-[var(--muted-foreground)]">
                         {task.runId}
-                      </Link>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {resolvedTasks.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="px-1 text-[11px] font-medium text-[var(--muted-foreground)]">
+                    已处理记录
+                  </div>
+                  {resolvedTasks.slice(0, 10).map((task) => (
+                    <button
+                      key={task.taskId}
+                      type="button"
+                      onClick={() => setSelectedTaskId(task.taskId)}
+                      className={cn(
+                        'w-full rounded-lg border p-2.5 text-left text-xs transition-colors',
+                        selectedTask?.taskId === task.taskId
+                          ? 'border-[var(--primary)] bg-[var(--accent)]'
+                          : 'border-[var(--border)] bg-[var(--background)] hover:bg-[var(--muted)]/50',
+                      )}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate font-medium">{task.nodeLabel}</span>
+                        <StatusBadge status={task.status} />
+                      </div>
+                      <div className="mt-1 truncate font-mono text-[10px] text-[var(--muted-foreground)]">
+                        {task.runId}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          }
+          detail={
+            selectedTask ? (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-sm font-semibold">{selectedTask.nodeLabel}</h2>
+                      <StatusBadge status={selectedTask.status} />
                     </div>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
+                    <div className="mt-0.5 font-mono text-[11px] text-[var(--muted-foreground)]">
+                      Run: {selectedTask.runId} · 第 {selectedTask.attempt} 轮
+                    </div>
+                  </div>
+                  <Button asChild variant="outline" size="sm">
+                    <Link to={`/executions/${selectedTask.runId}`}>
+                      查看执行详情 <ExternalLink className="h-3.5 w-3.5" />
+                    </Link>
+                  </Button>
+                </div>
+
+                {selectedTask.status === 'pending' ? (
                   <HumanTaskForm
-                    task={task}
+                    task={selectedTask}
                     onResolve={async (taskId, response) => {
                       await studioApi.resolveHumanTask(taskId, response);
                       await queryClient.invalidateQueries({ queryKey: ['human-tasks'] });
                       await queryClient.invalidateQueries({ queryKey: ['runs'] });
                     }}
                   />
-                </CardContent>
-              </Card>
-            ))
-          )}
-        </div>
-      )}
-
-      {resolvedTasks.length > 0 && (
-        <div className="space-y-2">
-          <h2 className="text-xs font-semibold text-[var(--muted-foreground)]">已处理记录</h2>
-          {resolvedTasks.slice(0, 8).map((task) => (
-            <div
-              key={task.taskId}
-              className="flex items-center justify-between rounded-lg border border-[var(--border)] bg-[var(--card)] px-4 py-2.5 text-xs"
-            >
-              <span>
-                {task.nodeLabel} · <span className="font-mono text-[11px]">{task.runId}</span>
-              </span>
-              <StatusBadge status={task.status} />
-            </div>
-          ))}
-        </div>
+                ) : (
+                  <div className="space-y-2 text-xs">
+                    <p className="text-[var(--muted-foreground)]">{selectedTask.prompt}</p>
+                    {selectedTask.response && (
+                      <pre className="overflow-auto rounded-lg border border-[var(--border)] bg-[var(--muted)]/50 p-3 font-mono text-[11px]">
+                        {JSON.stringify(selectedTask.response, null, 2)}
+                      </pre>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <EmptyState title="请选择一条人工任务" />
+            )
+          }
+        />
       )}
     </ContentLayout>
   );
