@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "version": "1.0.0",
+  "scope": "apps/frontend",
+  "defaultPolicy": "reuse-before-build",
+  "description": "前端通用能力的唯一归属表。具体版本以 pnpm-lock.yaml 为准；自研仅限领域语义与薄适配层。",
+  "capabilities": [
+    {
+      "id": "server-state",
+      "owner": "TanStack Query",
+      "packages": ["@tanstack/react-query"],
+      "responsibility": "服务端业务数据、请求缓存、加载/错误状态、失效与重新获取。",
+      "allowedCustomCode": ["query keys", "query functions", "API/DTO adapter", "业务缓存失效策略"],
+      "forbiddenCustomCode": ["第二套服务端请求缓存", "将服务端事实复制到可独立写入的 Zustand store"]
+    },
+    {
+      "id": "shared-client-state",
+      "owner": "Zustand",
+      "packages": ["zustand"],
+      "responsibility": "跨组件共享的客户端交互状态和实时运行快照。",
+      "allowedCustomCode": ["产品特有的 store shape", "业务 actions", "selectors"],
+      "forbiddenCustomCode": ["重复全局 store", "复制 TanStack Query 服务端缓存"]
+    },
+    {
+      "id": "local-ui-state",
+      "owner": "React",
+      "packages": ["react"],
+      "responsibility": "单组件内部短生命周期、无需跨组件共享的 UI 状态。",
+      "allowedCustomCode": ["useState/useReducer", "组件局部交互状态"],
+      "forbiddenCustomCode": ["用全局 store 管理纯局部状态", "为局部状态引入新的状态管理框架"]
+    },
+    {
+      "id": "chat-runtime",
+      "owner": "assistant-ui",
+      "packages": ["@assistant-ui/react"],
+      "assetIds": ["assistant-ui-react"],
+      "responsibility": "Chat/Thread/Composer/Message 的通用交互、消息生命周期呈现及滚动行为。",
+      "allowedCustomCode": ["ExternalStoreRuntime adapter", "业务消息数据映射", "产品专属消息部件"],
+      "forbiddenCustomCode": ["第二套通用 Chat runtime", "重复实现已提供的 Composer/Thread/Message/滚动交互"]
+    },
+    {
+      "id": "ai-presentation",
+      "owner": "shadcn/ui AI Elements",
+      "packages": ["shadcn registry source"],
+      "assetIds": ["shadcn-ai-elements"],
+      "responsibility": "AI 场景的视觉组件和交互模式；不拥有第二套消息运行时。",
+      "allowedCustomCode": ["Agent 领域卡片", "业务专属的 Task/Trace 组合"],
+      "forbiddenCustomCode": ["第二套 Chat runtime", "仅改名包装但不复用上游实现"]
+    },
+    {
+      "id": "markdown",
+      "owner": "Streamdown",
+      "packages": ["streamdown"],
+      "assetIds": ["vercel-streamdown"],
+      "responsibility": "Markdown 与流式 Markdown 内容渲染。",
+      "allowedCustomCode": ["主题样式", "业务容器", "安全配置"],
+      "forbiddenCustomCode": ["自研 Markdown parser", "正则替代 Markdown 解析"]
+    },
+    {
+      "id": "execution-stream",
+      "owner": "现有 useRunStream + 后端 SSE 契约",
+      "packages": [],
+      "responsibility": "接收 ExecutionEvent、按事件序号处理实时执行流并恢复历史事件。",
+      "allowedCustomCode": ["事件去重/游标适配", "断线恢复适配", "事件到领域活动的投影"],
+      "forbiddenCustomCode": ["第二套 SSE 传输客户端", "前端定时器模拟执行事件", "跳过事件序号直接假定时间线完整"]
+    },
+    {
+      "id": "workflow-graph",
+      "owner": "React Flow",
+      "packages": ["@xyflow/react"],
+      "responsibility": "流程画布、节点/边渲染、选择、拖拽、连线和视口交互。",
+      "allowedCustomCode": ["Workflow DSL 与 Node/Edge 的映射", "领域 Graph Commands", "业务节点/边 renderer"],
+      "forbiddenCustomCode": ["自研通用画布/拖拽/连线引擎", "React Flow 本地状态成为 DSL 之外的第二事实来源"]
+    },
+    {
+      "id": "graph-layout",
+      "owner": "ELK",
+      "packages": ["elkjs"],
+      "responsibility": "自动布局、端口约束、边路由和折点计算。",
+      "allowedCustomCode": ["ELK graph 输入/输出 adapter", "业务布局参数"],
+      "forbiddenCustomCode": ["固定坐标通用布局", "自研通用避障/返工绕线路由算法"]
+    },
+    {
+      "id": "base-ui",
+      "owner": "shadcn/ui + Radix UI",
+      "packages": ["shadcn/ui registry source", "radix-ui primitives"],
+      "responsibility": "基础交互控件、Tabs、Dialog、Popover、Dropdown、Tooltip、Resizable 等。",
+      "allowedCustomCode": ["主题与样式", "业务复合组件", "受控属性 adapter"],
+      "forbiddenCustomCode": ["页面内重复实现通用控件", "引入重叠组件库"]
+    },
+    {
+      "id": "tables",
+      "owner": "TanStack Table + shadcn Table",
+      "packages": ["@tanstack/react-table"],
+      "responsibility": "表格状态、排序、筛选、分页及表格基础呈现。",
+      "allowedCustomCode": ["列定义", "业务筛选器", "数据 adapter"],
+      "forbiddenCustomCode": ["第二套通用表格状态引擎", "重复实现排序/筛选/分页核心逻辑"]
+    },
+    {
+      "id": "forms",
+      "owner": "React Hook Form + Zod",
+      "packages": ["react-hook-form", "zod"],
+      "responsibility": "表单状态、校验和字段错误处理。",
+      "allowedCustomCode": ["动态 Schema adapter", "业务字段组件", "FEEL/DSL 联动"],
+      "forbiddenCustomCode": ["自研通用表单状态引擎", "重复实现通用字段校验框架"]
+    },
+    {
+      "id": "file-preview",
+      "owner": "现有 FilePreviewRenderer + 格式专用成熟库",
+      "packages": ["streamdown", "xlsx", "pdfjs-dist"],
+      "assetIds": ["vercel-streamdown", "sheetjs-xlsx", "mozilla-pdfjs"],
+      "responsibility": "按文件类型调用成熟渲染/解析库，统一预览入口。",
+      "allowedCustomCode": ["MIME/文件类型路由", "预览容器", "业务权限和错误状态"],
+      "forbiddenCustomCode": ["自研 PDF/Excel/Markdown 解析器", "将二进制文件强行转成纯文本处理"]
+    },
+    {
+      "id": "domain-adapters",
+      "owner": "本产品领域代码",
+      "packages": [],
+      "responsibility": "实现通用框架不提供的 Multi-Agent、Workflow DSL、Workbench 和企业业务语义。",
+      "allowedCustomCode": ["ExecutionEvent 到 Activity/Message Parts 投影", "Workflow DSL 领域命令", "Chat 与 Graph 联动", "Workflow Output 业务呈现", "Workbench/A2A adapter"],
+      "forbiddenCustomCode": ["重写通用 UI/状态管理/消息运行时/图形引擎", "绕过既有后端契约编造接口"]
+    }
+  ]
+}
