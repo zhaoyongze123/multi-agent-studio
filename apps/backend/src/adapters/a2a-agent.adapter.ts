@@ -19,6 +19,8 @@ interface DiscoveredAgentEntry {
   description: string;
   cardUrl: string;
   baseUrl: string;
+  model?: string;
+  systemPrompt?: string;
 }
 
 @Injectable()
@@ -51,6 +53,8 @@ export class A2AAgentAdapter implements AgentAdapter {
         capabilities: (card.skills ?? []).map((s) => s.name),
         streaming: Boolean(card.capabilities?.streaming),
         endpointUrl: entry.baseUrl,
+        ...(entry.model ? { model: entry.model } : {}),
+        ...(entry.systemPrompt ? { systemPrompt: entry.systemPrompt } : {}),
       });
     }
     return descriptors;

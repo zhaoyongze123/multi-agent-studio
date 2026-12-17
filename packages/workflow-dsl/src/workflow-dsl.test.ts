@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ALL_PRESET_APP_SEEDS,
   DEV_QA_WORKFLOW_PRESET,
-  OUTBOUND_CALC_WORKFLOW_PRESET,
   WorkflowDSLSchema,
   validateWorkflow,
 } from './index.js';
@@ -14,11 +14,14 @@ describe('workflow-dsl', () => {
     expect(result.issues).toHaveLength(0);
   });
 
-  it('validates the customer outbound-calc-maintenance workflow successfully', () => {
-    const parsed = WorkflowDSLSchema.parse(OUTBOUND_CALC_WORKFLOW_PRESET);
-    const result = validateWorkflow(parsed);
-    expect(result.valid).toBe(true);
-    expect(result.issues).toHaveLength(0);
+  it('validates all 3 enterprise preset workflows successfully', () => {
+    expect(ALL_PRESET_APP_SEEDS).toHaveLength(3);
+    for (const preset of ALL_PRESET_APP_SEEDS) {
+      const parsed = WorkflowDSLSchema.parse(preset.workflow);
+      const result = validateWorkflow(parsed);
+      expect(result.valid).toBe(true);
+      expect(result.issues).toHaveLength(0);
+    }
   });
 
   it('rejects unbounded cycles without isRework', () => {

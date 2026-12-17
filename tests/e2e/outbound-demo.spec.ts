@@ -78,6 +78,19 @@ test.describe('Multi-Agent Studio Productized E2E', () => {
       timeout: 20_000,
     });
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '03-generic-workspace.png') });
+
+    // Clean up temporary E2E workflow
+    const wfListRes = await page.request.get('/api/workflows');
+    if (wfListRes.ok()) {
+      const wfListBody = (await wfListRes.json()) as {
+        workflows: Array<{ id: string; name: string }>;
+      };
+      const created = wfListBody.workflows.find((w) => w.name === wfName);
+      if (created) {
+        await page.request.post(`/api/workflows/${created.id}/archive`);
+        await page.request.delete(`/api/workflows/${created.id}`);
+      }
+    }
   });
 
   test('2. customer outbound calc & maintenance scenario: Workspace -> Live -> Inspector -> Replay -> Max-loop Inbox', async ({

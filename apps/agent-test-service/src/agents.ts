@@ -12,6 +12,7 @@ import {
   type ExecutionEventBus,
   type RequestContext,
 } from '@a2a-js/sdk/server';
+import { streamOpenAIChatCompletion } from './deepseek-agent.js';
 import type { OutboundBatchState } from './mock-systems.js';
 
 export interface TestAgentProfile {
@@ -19,6 +20,8 @@ export interface TestAgentProfile {
   name: string;
   description: string;
   skills: string[];
+  model?: string;
+  systemPrompt?: string;
 }
 
 export const TEST_AGENT_PROFILES: TestAgentProfile[] = [
@@ -27,18 +30,27 @@ export const TEST_AGENT_PROFILES: TestAgentProfile[] = [
     name: '数据计算 Agent',
     description: '从出库业务系统获取最新批次明细，执行实发/开票汇总、金额与差异率计算',
     skills: ['出库取数', '差异率核算', '计算明细生成'],
+    model: 'deepseek-chat',
+    systemPrompt:
+      '你是企业供应链与财务出库核算专家（数据计算 Agent）。核心能力：1）从出库业务台账读取最新批次明细；2）汇总实发数量、开票数量与合计金额，精确计算差异率；3）识别实发与开票不一致的异常 SKU。请基于传入的真实核算 JSON 数据，用 2-3 句简明专业的中文输出本轮核算汇报（点明数据版本、核心指标与异常情况），不要输出多余 Markdown 标题。',
   },
   {
     id: 'maintenance-agent',
     name: '维护核验 Agent',
     description: '独立核验计算结果与业务规则，发现异常时触发出库台账维护并给出返工反馈',
     skills: ['业务规则核验', '台账维护同步', '返工意见生成'],
+    model: 'deepseek-chat',
+    systemPrompt:
+      '你是企业出库数据独立稽核专家（维护核验 Agent）。核心能力：1）独立复核计算结果是否满足差异率 <= 2% 且无异常行的业务规则；2）发现超标异常时触发出库台账同步维护；3）给出明确的核验结论（通过或退回重算）及具体整改反馈。请基于核验结果 JSON 用 2-3 句中文输出清晰结论，不要编造数字。',
   },
   {
     id: 'approval-agent',
     name: '发起审批 Agent',
     description: '基于核验通过的批次数据以幂等方式向审批系统发起正式审批单',
     skills: ['幂等发起审批', '审批单归档'],
+    model: 'deepseek-chat',
+    systemPrompt:
+      '你是企业财务审批流程专员（发起审批 Agent）。核心能力：1）复核已通过维护核验的批次结果；2）以幂等方式向审批系统提交正式审批单；3）归档审批回执。请基于真实审批回执 JSON 用 2 句中文输出正式审批汇报（包含批次号、审批单号与状态）。',
   },
 ];
 
@@ -213,6 +225,67 @@ export class CustomerBusinessAgentExecutor implements AgentExecutor {
         inputs,
         forceFail: metadata.forceFail === true,
       });
+
+      const apiKey = (process.env.DEEPSEEK_API_KEY || '').trim();
+      const profile = TEST_AGENT_PROFILES.find((p) => p.id === this.agentId);
+      if (
+        apiKey &&
+        process.env.DISABLE_LLM_BUSINESS_AGENTS !== 'true' &&
+        profile?.systemPrompt
+      ) {
+        try {
+          const baseUrl =
+            (process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com').trim();
+          const { content } = await streamOpenAIChatCompletion({
+            baseUrl,
+            apiKey,
+            model: profile.model || 'deepseek-chat',
+            temperature: 0.3,
+            maxTokens: 180,
+            messages: [
+              { role: 'system', content: profile.systemPrompt },
+              {
+                role: 'user',
+                content: `当前为第 ${attempt} 轮执行，真实业务系统返回结果如下：\n${JSON.stringify(computed.output, null, 2)}\n请给出本轮专业中文汇报。`,
+              },
+            ],
+            onDelta: (delta) => {
+              eventBus.publish(
+                AgentEvent.statusUpdate({
+                  taskId,
+                  contextId,
+                  status: {
+                    state: TaskState.TASK_STATE_WORKING,
+                    message: makeAgentMessage(contextId, taskId, [
+                      {
+                        content: { $case: 'text', value: delta },
+                        filename: '',
+                        mediaType: 'text/plain',
+                        metadata: undefined,
+                      },
+                    ]),
+                    timestamp: now(),
+                  },
+                  metadata: undefined,
+                }),
+              );
+            },
+          });
+          if (content.trim()) {
+            computed = {
+              ...computed,
+              output: {
+                ...computed.output,
+                summary: content.trim(),
+                llmModel: profile.model || 'deepseek-chat',
+              },
+            };
+          }
+        } catch {
+          // Gracefully fall back to deterministic business summary on LLM error
+        }
+      }
+
       this.idempotencyCache.set(idempotencyKey, computed);
     }
 

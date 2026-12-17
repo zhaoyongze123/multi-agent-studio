@@ -12,7 +12,7 @@ import {
   UpdateApplicationRequestSchema,
   type ApplicationDto,
 } from '@studio/contracts';
-import { OUTBOUND_CALC_WORKFLOW_PRESET } from '@studio/workflow-dsl';
+import { ALL_PRESET_APP_SEEDS } from '@studio/workflow-dsl';
 import type { StudioDb } from '../db/client.js';
 import { applications, workflows, workflowVersions } from '../db/schema.js';
 import { STUDIO_DB } from './studio.tokens.js';
@@ -41,45 +41,46 @@ export class ApplicationsService implements OnModuleInit {
   }
 
   async seedDefaultApplication(): Promise<void> {
-    const versionId = 'ver_outbound_calc_v1';
-    await this.db
-      .insert(workflows)
-      .values({
-        id: OUTBOUND_CALC_WORKFLOW_PRESET.workflowId,
-        name: OUTBOUND_CALC_WORKFLOW_PRESET.meta.name,
-        description: OUTBOUND_CALC_WORKFLOW_PRESET.meta.description ?? '',
-        category: OUTBOUND_CALC_WORKFLOW_PRESET.meta.category ?? '出库核算',
-        status: 'published',
-        draftDsl: OUTBOUND_CALC_WORKFLOW_PRESET,
-        publishedVersionId: versionId,
-      })
-      .onConflictDoNothing();
+    for (const preset of ALL_PRESET_APP_SEEDS) {
+      const wf = preset.workflow;
+      await this.db
+        .insert(workflows)
+        .values({
+          id: wf.workflowId,
+          name: wf.meta.name,
+          description: wf.meta.description ?? '',
+          category: wf.meta.category ?? '通用协作',
+          status: 'published',
+          draftDsl: wf,
+          publishedVersionId: preset.versionId,
+        })
+        .onConflictDoNothing();
 
-    await this.db
-      .insert(workflowVersions)
-      .values({
-        id: versionId,
-        workflowId: OUTBOUND_CALC_WORKFLOW_PRESET.workflowId,
-        versionNumber: 1,
-        dslJson: OUTBOUND_CALC_WORKFLOW_PRESET,
-        publishedBy: 'system',
-      })
-      .onConflictDoNothing();
+      await this.db
+        .insert(workflowVersions)
+        .values({
+          id: preset.versionId,
+          workflowId: wf.workflowId,
+          versionNumber: 1,
+          dslJson: wf,
+          publishedBy: 'system',
+        })
+        .onConflictDoNothing();
 
-    await this.db
-      .insert(applications)
-      .values({
-        id: 'app_outbound_calc',
-        name: '出库数据计算与维护助手',
-        description:
-          '面向业务用户的多智能体协作应用：自动取数计算、独立维护核验、循环返工与审批发起。',
-        icon: 'calculator',
-        workflowId: OUTBOUND_CALC_WORKFLOW_PRESET.workflowId,
-        publishedVersionId: versionId,
-        status: 'published',
-        ownerId: 'system',
-      })
-      .onConflictDoNothing();
+      await this.db
+        .insert(applications)
+        .values({
+          id: preset.appId,
+          name: preset.name,
+          description: preset.description,
+          icon: preset.icon,
+          workflowId: wf.workflowId,
+          publishedVersionId: preset.versionId,
+          status: 'published',
+          ownerId: 'system',
+        })
+        .onConflictDoNothing();
+    }
   }
 
   async list(status?: string): Promise<ApplicationDto[]> {

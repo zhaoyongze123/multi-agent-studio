@@ -46,6 +46,7 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
   const agentBaseUrl = `http://127.0.0.1:${TEST_AGENT_PORT}`;
 
   beforeAll(async () => {
+    process.env.DISABLE_LLM_BUSINESS_AGENTS = 'true';
     const agentApp = createTestAgentApp(TEST_AGENT_PORT);
     await new Promise<void>((resolve) => {
       agentServer = agentApp.listen(TEST_AGENT_PORT, '127.0.0.1', () => resolve());

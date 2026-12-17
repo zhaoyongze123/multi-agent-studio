@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Role, TaskState, type Part } from '@a2a-js/sdk';
 import type { AgentExecutionEvent, ExecutionEventBus, RequestContext } from '@a2a-js/sdk/server';
+import { TEST_AGENT_PROFILES } from './agents.js';
 import { DeepSeekLlmAgentExecutor } from './deepseek-agent.js';
+import { PRESET_LLM_AGENT_CONFIGS } from './main.js';
 
 function createMockEventBus(): { events: AgentExecutionEvent[]; bus: ExecutionEventBus } {
   const events: AgentExecutionEvent[] = [];
@@ -106,5 +108,17 @@ describe('DeepSeekLlmAgentExecutor', () => {
       model: 'deepseek-chat',
       finishReason: 'stop',
     });
+  });
+
+  it('defines non-empty capability systemPrompts for all preset business and specialist agents', () => {
+    for (const profile of TEST_AGENT_PROFILES) {
+      expect(profile.systemPrompt?.trim().length).toBeGreaterThan(20);
+      expect(profile.model).toBe('deepseek-chat');
+    }
+    expect(PRESET_LLM_AGENT_CONFIGS.length).toBeGreaterThanOrEqual(6);
+    for (const cfg of PRESET_LLM_AGENT_CONFIGS) {
+      expect(cfg.systemPrompt.trim().length).toBeGreaterThan(20);
+      expect(cfg.model).toBe('deepseek-chat');
+    }
   });
 });
