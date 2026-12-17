@@ -7,6 +7,7 @@ function resolveRouteCrumb(pathname: string): { group: string; page: string } {
   if (pathname === '/') return { group: '工作空间', page: '概览首页' };
   if (pathname.startsWith('/workspace')) return { group: '工作空间', page: '协作工作台' };
   if (pathname.startsWith('/inbox')) return { group: '工作空间', page: '待办中心' };
+  if (pathname.startsWith('/applications')) return { group: '构建', page: '应用管理' };
   if (pathname.startsWith('/workflows')) return { group: '构建', page: '流程中心' };
   if (pathname.startsWith('/studio')) return { group: '构建', page: '流程设计器' };
   if (pathname.startsWith('/agents')) return { group: '构建', page: 'Agent 资源库' };

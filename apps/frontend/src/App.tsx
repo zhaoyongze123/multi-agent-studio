@@ -2,8 +2,12 @@ import { useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { AppShell } from './components/layout/AppShell.tsx';
+import { PortalShell } from './components/layout/PortalShell.tsx';
 import { TooltipProvider } from './components/ui/tooltip.tsx';
 import { AgentsPage } from './pages/AgentsPage.tsx';
+import { AppChatPage } from './pages/AppChatPage.tsx';
+import { ApplicationsPage } from './pages/ApplicationsPage.tsx';
+import { AppsPortalPage } from './pages/AppsPortalPage.tsx';
 import { DashboardPage } from './pages/DashboardPage.tsx';
 import { ExecutionsPage } from './pages/ExecutionsPage.tsx';
 import { InboxPage } from './pages/InboxPage.tsx';
@@ -25,9 +29,15 @@ export function App() {
     <TooltipProvider>
       <BrowserRouter>
         <Routes>
+          <Route element={<PortalShell dark={dark} onToggleDark={() => setDark((d) => !d)} />}>
+            <Route path="/apps" element={<AppsPortalPage />} />
+            <Route path="/apps/:appId/chat" element={<AppChatPage />} />
+            <Route path="/apps/:appId/chat/:conversationId" element={<AppChatPage />} />
+          </Route>
           <Route element={<AppShell dark={dark} onToggleDark={() => setDark((d) => !d)} />}>
             <Route path="/" element={<DashboardPage />} />
             <Route path="/workspace" element={<WorkspacePage />} />
+            <Route path="/applications" element={<ApplicationsPage />} />
             <Route path="/workflows" element={<WorkflowsPage />} />
             <Route path="/studio/:workflowId" element={<StudioPage />} />
             <Route path="/executions" element={<ExecutionsPage />} />
