@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -14,6 +14,14 @@ import {
 } from '../components/ui/resizable.tsx';
 import { Skeleton } from '../components/ui/skeleton.tsx';
 import { NodeConfigForm } from '../components/workflow/NodeConfigForm.tsx';
+import { EdgeInspector } from '../features/studio/EdgeInspector.tsx';
+import {
+  addNodeCommand,
+  connectEdgeCommand,
+  deleteEdgeCommand,
+  updateEdgeCommand,
+  updateNodeCommand,
+} from '../features/studio/graph-commands.ts';
 import { NodePalette, type PaletteNodeType } from '../features/studio/NodePalette.tsx';
 import { StudioTestConsole } from '../features/studio/StudioTestConsole.tsx';
 import { StudioToolbar } from '../features/studio/StudioToolbar.tsx';
@@ -29,8 +37,10 @@ export function StudioPage() {
   const selectedNodeId = useRuntimeStore((s) => s.selectedNodeId);
 
   const [dsl, setDsl] = useState<WorkflowDSL | null>(null);
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [undoStack, setUndoStack] = useState<WorkflowDSL[]>([]);
   const [redoStack, setRedoStack] = useState<WorkflowDSL[]>([]);
+  const lastCoalesceRef = useRef<{ key: string; ts: number }>({ key: '', ts: 0 });
   const [statusMsg, setStatusMsg] = useState('');
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -55,15 +65,30 @@ export function StudioPage() {
     }
   }, [wfQuery.data, dsl]);
 
-  const commitDsl = (next: WorkflowDSL) => {
-    if (dsl) {
-      setUndoStack((prev) => [...prev.slice(-19), dsl]);
-      setRedoStack([]);
-    }
-    setDsl(next);
-  };
+  const commitDsl = useCallback(
+    (next: WorkflowDSL, coalesceKey?: string) => {
+      const now = Date.now();
+      const shouldCoalesce =
+        Boolean(coalesceKey) &&
+        lastCoalesceRef.current.key === coalesceKey &&
+        now - lastCoalesceRef.current.ts < 350;
+
+      if (dsl && !shouldCoalesce) {
+        setUndoStack((prev) => [...prev.slice(-19), dsl]);
+        setRedoStack([]);
+      }
+      lastCoalesceRef.current = coalesceKey
+        ? { key: coalesceKey, ts: now }
+        : { key: '', ts: 0 };
+      setDsl(next);
+    },
+    [dsl],
+  );
 
   const handleDslChangeFromCanvas = (next: WorkflowDSL) => {
+    if (selectedEdgeId && !next.edges.some((e) => e.id === selectedEdgeId)) {
+      setSelectedEdgeId(null);
+    }
     if (dsl && next.nodes.length < dsl.nodes.length) {
       const removedIds = new Set(
         dsl.nodes.filter((n) => !next.nodes.some((nn) => nn.id === n.id)).map((n) => n.id),
@@ -79,21 +104,49 @@ export function StudioPage() {
     commitDsl(next);
   };
 
-  const handleUndo = () => {
+  const handleUndo = useCallback(() => {
     const prev = undoStack[undoStack.length - 1];
     if (!prev || !dsl) return;
     setUndoStack((s) => s.slice(0, -1));
     setRedoStack((s) => [...s, dsl]);
     setDsl(prev);
-  };
+  }, [dsl, undoStack]);
 
-  const handleRedo = () => {
+  const handleRedo = useCallback(() => {
     const next = redoStack[redoStack.length - 1];
     if (!next || !dsl) return;
     setRedoStack((s) => s.slice(0, -1));
     setUndoStack((s) => [...s, dsl]);
     setDsl(next);
-  };
+  }, [dsl, redoStack]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const mod = e.metaKey || e.ctrlKey;
+      if (!mod) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable ||
+          Boolean(target.closest('.cm-editor')))
+      ) {
+        return;
+      }
+      const key = e.key.toLowerCase();
+      if (key === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        handleUndo();
+      } else if ((key === 'z' && e.shiftKey) || key === 'y') {
+        e.preventDefault();
+        handleRedo();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleUndo, handleRedo]);
 
   const validation = useMemo(() => (dsl ? validateWorkflow(dsl) : null), [dsl]);
   const invalidNodeIds = useMemo(
@@ -111,14 +164,13 @@ export function StudioPage() {
     const defaultAgentId = agentsQuery.data?.agents[0]?.agentId ?? '';
     const newNode = createNodeByType(type, defaultAgentId);
     const offset = dsl.nodes.length * 40;
-    commitDsl({
-      ...dsl,
-      nodes: [...dsl.nodes, newNode],
-      layout: {
-        ...dsl.layout,
-        [newNode.id]: { x: 240 + (offset % 320), y: 120 + (offset % 180) },
-      },
-    });
+    commitDsl(
+      addNodeCommand(dsl, newNode, {
+        x: 240 + (offset % 320),
+        y: 120 + (offset % 180),
+      }),
+    );
+    setSelectedEdgeId(null);
     setSelectedNodeId(newNode.id);
   };
 
@@ -203,7 +255,7 @@ export function StudioPage() {
 
         <ResizableHandle withHandle />
 
-        <ResizablePanel defaultSize={selectedNodeId ? '52%' : '82%'} minSize="35%">
+        <ResizablePanel defaultSize={selectedNodeId || selectedEdgeId ? '52%' : '82%'} minSize="35%">
           {testOpen ? (
             <ResizablePanelGroup orientation="vertical" className="h-full w-full">
               <ResizablePanel defaultSize="60%" minSize="35%">
@@ -212,6 +264,11 @@ export function StudioPage() {
                     dsl={dsl}
                     invalidNodeIds={invalidNodeIds}
                     onDslChange={handleDslChangeFromCanvas}
+                    onNodeSelect={() => setSelectedEdgeId(null)}
+                    onEdgeSelect={(edgeId) => {
+                      setSelectedEdgeId(edgeId);
+                      setSelectedNodeId(null);
+                    }}
                   />
                 </div>
               </ResizablePanel>
@@ -222,7 +279,10 @@ export function StudioPage() {
                   dsl={dsl}
                   valid={Boolean(validation?.valid)}
                   onClose={() => setTestOpen(false)}
-                  onSelectNode={(nodeId) => setSelectedNodeId(nodeId)}
+                  onSelectNode={(nodeId) => {
+                    setSelectedEdgeId(null);
+                    setSelectedNodeId(nodeId);
+                  }}
                 />
               </ResizablePanel>
             </ResizablePanelGroup>
@@ -232,6 +292,11 @@ export function StudioPage() {
                 dsl={dsl}
                 invalidNodeIds={invalidNodeIds}
                 onDslChange={handleDslChangeFromCanvas}
+                onNodeSelect={() => setSelectedEdgeId(null)}
+                onEdgeSelect={(edgeId) => {
+                  setSelectedEdgeId(edgeId);
+                  setSelectedNodeId(null);
+                }}
               />
             </div>
           )}
@@ -246,16 +311,15 @@ export function StudioPage() {
                 dsl={dsl}
                 agents={agentsQuery.data?.agents ?? []}
                 onUpdateNodeLabel={(nodeId, label) => {
-                  commitDsl({
-                    ...dsl,
-                    nodes: dsl.nodes.map((n) => (n.id === nodeId ? { ...n, label } : n)),
-                  });
+                  commitDsl(
+                    updateNodeCommand(dsl, nodeId, (n) => ({ ...n, label })),
+                    `label:${nodeId}`,
+                  );
                 }}
                 onUpdateAgentBinding={(nodeId, agentId) => {
-                  commitDsl({
-                    ...dsl,
-                    nodes: dsl.nodes.map((n) =>
-                      n.id === nodeId && n.type === 'agent'
+                  commitDsl(
+                    updateNodeCommand(dsl, nodeId, (n) =>
+                      n.type === 'agent'
                         ? {
                             ...n,
                             config: {
@@ -265,41 +329,35 @@ export function StudioPage() {
                           }
                         : n,
                     ),
-                  });
+                  );
                 }}
                 onUpdateSessionPolicy={(nodeId, sessionPolicy) => {
-                  commitDsl({
-                    ...dsl,
-                    nodes: dsl.nodes.map((n) =>
-                      n.id === nodeId && n.type === 'agent'
-                        ? { ...n, config: { ...n.config, sessionPolicy } }
-                        : n,
+                  commitDsl(
+                    updateNodeCommand(dsl, nodeId, (n) =>
+                      n.type === 'agent' ? { ...n, config: { ...n.config, sessionPolicy } } : n,
                     ),
-                  });
+                  );
                 }}
                 onUpdateConditionConfig={(nodeId, config) => {
-                  commitDsl({
-                    ...dsl,
-                    nodes: dsl.nodes.map((n) =>
-                      n.id === nodeId && n.type === 'condition' ? { ...n, config } : n,
+                  commitDsl(
+                    updateNodeCommand(dsl, nodeId, (n) =>
+                      n.type === 'condition' ? { ...n, config } : n,
                     ),
-                  });
+                  );
                 }}
                 onUpdateLoopMaxIterations={(nodeId, maxIterations) => {
-                  commitDsl({
-                    ...dsl,
-                    nodes: dsl.nodes.map((n) =>
-                      n.id === nodeId && n.type === 'loop'
+                  commitDsl(
+                    updateNodeCommand(dsl, nodeId, (n) =>
+                      n.type === 'loop'
                         ? { ...n, config: { ...n.config, maxIterations } }
                         : n,
                     ),
-                  });
+                  );
                 }}
                 onUpdateNodeInstruction={(nodeId, templateText, refs) => {
-                  commitDsl({
-                    ...dsl,
-                    nodes: dsl.nodes.map((n) =>
-                      n.id === nodeId && n.type === 'agent'
+                  commitDsl(
+                    updateNodeCommand(dsl, nodeId, (n) =>
+                      n.type === 'agent'
                         ? {
                             ...n,
                             config: {
@@ -313,33 +371,45 @@ export function StudioPage() {
                           }
                         : n,
                     ),
-                  });
+                    `instruction:${nodeId}`,
+                  );
                 }}
                 onAddEdge={(sourceId, targetId, sourcePort, label) => {
-                  if (
-                    dsl.edges.some(
-                      (e) =>
-                        e.source === sourceId &&
-                        e.target === targetId &&
-                        (e.sourcePort ?? '') === (sourcePort ?? ''),
-                    )
-                  ) {
-                    return;
-                  }
-                  commitDsl({
-                    ...dsl,
-                    edges: [
-                      ...dsl.edges,
-                      {
-                        id: `e_${Date.now().toString(36)}`,
-                        source: sourceId,
-                        target: targetId,
-                        ...(sourcePort ? { sourcePort } : {}),
-                        ...(label ? { label } : {}),
-                      },
-                    ],
+                  const res = connectEdgeCommand(dsl, {
+                    source: sourceId,
+                    target: targetId,
+                    sourcePort,
+                    label,
                   });
+                  if (res.ok) {
+                    commitDsl(res.nextDsl);
+                  } else {
+                    toast.error(res.reason);
+                  }
                 }}
+              />
+            </ResizablePanel>
+          </>
+        )}
+
+        {!selectedNodeId && selectedEdgeId && (
+          <>
+            <ResizableHandle withHandle />
+            <ResizablePanel defaultSize="26%" minSize="20%" maxSize="40%">
+              <EdgeInspector
+                dsl={dsl}
+                edgeId={selectedEdgeId}
+                onUpdateEdge={(edgeId, patch) => {
+                  commitDsl(
+                    updateEdgeCommand(dsl, edgeId, patch),
+                    patch.label !== undefined ? `edge-label:${edgeId}` : undefined,
+                  );
+                }}
+                onDeleteEdge={(edgeId) => {
+                  commitDsl(deleteEdgeCommand(dsl, edgeId));
+                  setSelectedEdgeId(null);
+                }}
+                onClose={() => setSelectedEdgeId(null)}
               />
             </ResizablePanel>
           </>

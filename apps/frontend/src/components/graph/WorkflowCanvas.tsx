@@ -4,24 +4,31 @@ import {
   Controls,
   MiniMap,
   ReactFlow,
-  addEdge,
   useEdgesState,
   useNodesState,
   useReactFlow,
   type Connection,
+  type Edge,
 } from '@xyflow/react';
-import ELK from 'elkjs/lib/elk.bundled.js';
-import { LayoutGrid, Trash2 } from 'lucide-react';
+import { Copy, LayoutGrid, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
+import {
+  connectEdgeCommand,
+  deleteEdgeCommand,
+  deleteNodeCommand,
+  duplicateNodeCommand,
+  moveNodesCommand,
+  reconnectEdgeCommand,
+} from '../../features/studio/graph-commands.ts';
 import { useRuntimeStore } from '../../stores/runtime-store.ts';
 import { Button } from '../ui/button.tsx';
+import { computeElkLayout, type NodeDimension } from './elk-layout.ts';
 import { WorkflowEdge, type StudioFlowEdge } from './WorkflowEdge.tsx';
 import { WorkflowNodeCard, type StudioFlowNode } from './WorkflowNodeCard.tsx';
 
 const nodeTypes = { studioNode: WorkflowNodeCard };
 const edgeTypes = { studioEdge: WorkflowEdge };
-
-const elk = new ELK();
 
 interface WorkflowCanvasProps {
   dsl: WorkflowDSL;
@@ -63,28 +70,35 @@ function FocusViewportController() {
 function CompactAutoFit({
   containerRef,
   layoutVersion,
+  userInteractedRef,
 }: {
   containerRef: React.RefObject<HTMLDivElement | null>;
   layoutVersion: number;
+  userInteractedRef: React.RefObject<boolean>;
 }) {
   const { fitView } = useReactFlow();
 
   useEffect(() => {
+    if (userInteractedRef.current) return;
     const timer = setTimeout(() => {
-      void fitView({ padding: 0.14, duration: 150 });
+      if (!userInteractedRef.current) {
+        void fitView({ padding: 0.14, duration: 150 });
+      }
     }, 30);
     return () => clearTimeout(timer);
-  }, [fitView, layoutVersion]);
+  }, [fitView, layoutVersion, userInteractedRef]);
 
   useEffect(() => {
     const el = containerRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => {
-      void fitView({ padding: 0.14, duration: 120 });
+      if (!userInteractedRef.current) {
+        void fitView({ padding: 0.14, duration: 120 });
+      }
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [containerRef, fitView]);
+  }, [containerRef, fitView, userInteractedRef]);
 
   return null;
 }
@@ -99,74 +113,49 @@ export function WorkflowCanvas({
   onEdgeSelect,
 }: WorkflowCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const userInteractedRef = useRef(false);
   const mode = useRuntimeStore((s) => s.mode);
   const selectedNodeId = useRuntimeStore((s) => s.selectedNodeId);
   const setSelectedNodeId = useRuntimeStore((s) => s.setSelectedNodeId);
+  const snapshotEdges = useRuntimeStore((s) => s.snapshot?.edges);
   const isDesign = mode === 'design';
+
   const [compactPositions, setCompactPositions] = useState<
     Record<string, { x: number; y: number }>
   >({});
   const [elkEdgePaths, setElkEdgePaths] = useState<
     Record<string, Array<{ x: number; y: number }>>
   >({});
+  const [elkLabelPositions, setElkLabelPositions] = useState<
+    Record<string, { x: number; y: number }>
+  >({});
   const [layoutVersion, setLayoutVersion] = useState(0);
 
+  const topologyKey = useMemo(
+    () =>
+      `${dsl.workflowId}:${dsl.nodes.map((n) => n.id).join(',')}:${dsl.edges
+        .map((e) => `${e.id}:${e.source}->${e.target}:${e.sourcePort ?? ''}`)
+        .join(',')}`,
+    [dsl.workflowId, dsl.nodes, dsl.edges],
+  );
+
+  // Compute unified ELK layout in compact mode only when topology changes (never on streaming state ticks)
   useEffect(() => {
     if (!compact) return;
     let cancelled = false;
-    void elk
-      .layout({
-        id: 'compact-root',
-        layoutOptions: {
-          'elk.algorithm': 'layered',
-          'elk.direction': 'DOWN',
-          'elk.edgeRouting': 'ORTHOGONAL',
-          'elk.spacing.nodeNode': '40',
-          'elk.layered.spacing.nodeNodeBetweenLayers': '52',
-        },
-        children: dsl.nodes.map((n) => ({ id: n.id, width: 196, height: 72 })),
-        edges: dsl.edges.map((e) => ({
-          id: e.id,
-          sources: [e.source],
-          targets: [e.target],
-        })),
-      })
-      .then((graph) => {
+    void computeElkLayout(dsl, { direction: 'DOWN', compact: true })
+      .then((res) => {
         if (cancelled) return;
-        const next: Record<string, { x: number; y: number }> = {};
-        for (const child of graph.children ?? []) {
-          if (child.x !== undefined && child.y !== undefined) {
-            next[child.id] = { x: Math.round(child.x), y: Math.round(child.y) };
-          }
-        }
-        const nextEdges: Record<string, Array<{ x: number; y: number }>> = {};
-        for (const edge of graph.edges ?? []) {
-          const extEdge = edge as {
-            id: string;
-            sections?: Array<{
-              startPoint: { x: number; y: number };
-              bendPoints?: Array<{ x: number; y: number }>;
-              endPoint: { x: number; y: number };
-            }>;
-          };
-          const section = extEdge.sections?.[0];
-          if (section) {
-            nextEdges[extEdge.id] = [
-              section.startPoint,
-              ...(section.bendPoints ?? []),
-              section.endPoint,
-            ];
-          }
-        }
-        setCompactPositions(next);
-        setElkEdgePaths(nextEdges);
+        setCompactPositions(res.nodePositions);
+        setElkEdgePaths(res.edgeRoutes);
+        setElkLabelPositions(res.edgeLabelPositions);
         setLayoutVersion((v) => v + 1);
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [compact, dsl]);
+  }, [compact, topologyKey]);
 
   const initialNodes = useMemo<StudioFlowNode[]>(
     () =>
@@ -195,17 +184,19 @@ export function WorkflowCanvas({
         target: e.target,
         sourceHandle: e.sourcePort ?? undefined,
         targetHandle: e.targetPort ?? undefined,
+        animated: mode === 'live' && Boolean(snapshotEdges?.[e.id]?.active),
         data: {
           label: e.label,
           isRework: e.isRework,
-          elkPoints: compact ? elkEdgePaths[e.id] : undefined,
+          elkPoints: elkEdgePaths[e.id],
+          labelPosition: elkLabelPositions[e.id],
         },
       })),
-    [compact, dsl, elkEdgePaths],
+    [dsl.edges, elkEdgePaths, elkLabelPositions, mode, snapshotEdges],
   );
 
-  const [nodes, setNodes, onNodesChange] = useNodesState<StudioFlowNode>(initialNodes);
-  const [edges, setEdges, onEdgesChange] = useEdgesState<StudioFlowEdge>(initialEdges);
+  const [nodes, setNodes, rawOnNodesChange] = useNodesState<StudioFlowNode>(initialNodes);
+  const [edges, setEdges, rawOnEdgesChange] = useEdgesState<StudioFlowEdge>(initialEdges);
 
   useEffect(() => {
     setNodes(initialNodes);
@@ -215,104 +206,148 @@ export function WorkflowCanvas({
     setEdges(initialEdges);
   }, [initialEdges, setEdges]);
 
+  const handleNodesDelete = useCallback(
+    (deletedNodes: StudioFlowNode[]) => {
+      if (!isDesign || !onDslChange || deletedNodes.length === 0) return;
+      let nextDsl = dsl;
+      for (const node of deletedNodes) {
+        nextDsl = deleteNodeCommand(nextDsl, node.id).nextDsl;
+      }
+      if (nextDsl !== dsl) {
+        onDslChange(nextDsl);
+      }
+    },
+    [dsl, isDesign, onDslChange],
+  );
+
+  const handleEdgesDelete = useCallback(
+    (deletedEdges: StudioFlowEdge[]) => {
+      if (!isDesign || !onDslChange || deletedEdges.length === 0) return;
+      let nextDsl = dsl;
+      for (const edge of deletedEdges) {
+        nextDsl = deleteEdgeCommand(nextDsl, edge.id);
+      }
+      if (nextDsl !== dsl) {
+        onDslChange(nextDsl);
+      }
+    },
+    [dsl, isDesign, onDslChange],
+  );
+
   const handleNodeDragStop = useCallback(() => {
     if (!isDesign || !onDslChange) return;
-    const nextLayout = { ...dsl.layout };
+    const positions: Record<string, { x: number; y: number }> = {};
     for (const n of nodes) {
-      nextLayout[n.id] = { x: Math.round(n.position.x), y: Math.round(n.position.y) };
+      positions[n.id] = { x: Math.round(n.position.x), y: Math.round(n.position.y) };
     }
-    onDslChange({ ...dsl, layout: nextLayout });
+    setElkEdgePaths({});
+    setElkLabelPositions({});
+    onDslChange(moveNodesCommand(dsl, positions));
   }, [dsl, isDesign, nodes, onDslChange]);
 
   const onConnect = useCallback(
     (connection: Connection) => {
       if (!isDesign || !connection.source || !connection.target) return;
-      const newEdgeId = `e_${Date.now().toString(36)}`;
-      const sourcePort = connection.sourceHandle ?? undefined;
-      const targetPort = connection.targetHandle ?? undefined;
-      const sourceNode = dsl.nodes.find((n) => n.id === connection.source);
-      const branchLabel =
-        sourceNode?.type === 'condition' && sourcePort
-          ? (sourceNode.config.branches.find((b) => b.id === sourcePort)?.label ??
-            (sourcePort === sourceNode.config.defaultBranchId ? '默认分支' : undefined))
-          : undefined;
-
-      const newEdge: StudioFlowEdge = {
-        id: newEdgeId,
-        type: 'studioEdge',
+      const result = connectEdgeCommand(dsl, {
         source: connection.source,
         target: connection.target,
-        sourceHandle: sourcePort,
-        targetHandle: targetPort,
-        data: { label: branchLabel },
-      };
-      setEdges((eds) => addEdge(newEdge, eds));
-      onDslChange?.({
-        ...dsl,
-        edges: [
-          ...dsl.edges,
-          {
-            id: newEdgeId,
-            source: connection.source,
-            target: connection.target,
-            ...(sourcePort ? { sourcePort } : {}),
-            ...(targetPort ? { targetPort } : {}),
-            ...(branchLabel ? { label: branchLabel } : {}),
-          },
-        ],
+        sourcePort: connection.sourceHandle ?? undefined,
+        targetPort: connection.targetHandle ?? undefined,
       });
+      if (!result.ok) {
+        toast.error(result.reason);
+        return;
+      }
+      setElkEdgePaths({});
+      setElkLabelPositions({});
+      onDslChange?.(result.nextDsl);
     },
-    [dsl, isDesign, onDslChange, setEdges],
+    [dsl, isDesign, onDslChange],
+  );
+
+  const onReconnect = useCallback(
+    (oldEdge: Edge, newConnection: Connection) => {
+      if (!isDesign || !newConnection.source || !newConnection.target) return;
+      const result = reconnectEdgeCommand(dsl, oldEdge.id, {
+        source: newConnection.source,
+        target: newConnection.target,
+        sourcePort: newConnection.sourceHandle ?? undefined,
+        targetPort: newConnection.targetHandle ?? undefined,
+      });
+      if (!result.ok) {
+        toast.error(result.reason);
+        return;
+      }
+      setElkEdgePaths({});
+      setElkLabelPositions({});
+      onDslChange?.(result.nextDsl);
+    },
+    [dsl, isDesign, onDslChange],
   );
 
   const handleDeleteSelectedNode = useCallback(() => {
     if (!isDesign || !selectedNodeId || !onDslChange) return;
-    const target = dsl.nodes.find((n) => n.id === selectedNodeId);
-    if (!target || target.type === 'start') return;
-
-    const nextLayout = { ...dsl.layout };
-    delete nextLayout[selectedNodeId];
-    onDslChange({
-      ...dsl,
-      nodes: dsl.nodes.filter((n) => n.id !== selectedNodeId),
-      edges: dsl.edges.filter((e) => e.source !== selectedNodeId && e.target !== selectedNodeId),
-      layout: nextLayout,
-    });
+    const res = deleteNodeCommand(dsl, selectedNodeId);
+    if (!res.removedNode) return;
+    onDslChange(res.nextDsl);
     setSelectedNodeId(null);
   }, [dsl, isDesign, onDslChange, selectedNodeId, setSelectedNodeId]);
 
-  const handleAutoLayout = useCallback(async () => {
-    const graph = await elk.layout({
-      id: 'root',
-      layoutOptions: {
-        'elk.algorithm': 'layered',
-        'elk.direction': 'RIGHT',
-        'elk.edgeRouting': 'ORTHOGONAL',
-        'elk.spacing.nodeNode': '64',
-        'elk.layered.spacing.nodeNodeBetweenLayers': '96',
-      },
-      children: nodes.map((n) => ({ id: n.id, width: 228, height: 96 })),
-      edges: edges.map((e) => ({ id: e.id, sources: [e.source], targets: [e.target] })),
-    });
+  const handleDuplicateSelectedNode = useCallback(() => {
+    if (!isDesign || !selectedNodeId || !onDslChange) return;
+    const res = duplicateNodeCommand(dsl, selectedNodeId);
+    if (!res) return;
+    onDslChange(res.nextDsl);
+    setSelectedNodeId(res.duplicatedNodeId);
+    onNodeSelect?.(res.duplicatedNodeId);
+  }, [dsl, isDesign, onDslChange, onNodeSelect, selectedNodeId, setSelectedNodeId]);
 
-    const nextLayout = { ...dsl.layout };
-    for (const child of graph.children ?? []) {
-      if (child.x !== undefined && child.y !== undefined) {
-        nextLayout[child.id] = { x: Math.round(child.x), y: Math.round(child.y) };
+  const handleAutoLayout = useCallback(async () => {
+    const measuredDimensions: Record<string, NodeDimension> = {};
+    for (const n of nodes) {
+      if (n.measured?.width && n.measured?.height) {
+        measuredDimensions[n.id] = {
+          width: n.measured.width,
+          height: n.measured.height,
+        };
       }
     }
-    onDslChange?.({ ...dsl, layout: nextLayout });
-  }, [dsl, edges, nodes, onDslChange]);
+    const res = await computeElkLayout(dsl, {
+      direction: 'RIGHT',
+      compact: false,
+      measuredDimensions,
+    });
+    setElkEdgePaths(res.edgeRoutes);
+    setElkLabelPositions(res.edgeLabelPositions);
+    onDslChange?.(moveNodesCommand(dsl, res.nodePositions));
+  }, [dsl, nodes, onDslChange]);
 
-  const selectedIsRemovable =
+  const selectedNode = selectedNodeId
+    ? dsl.nodes.find((n) => n.id === selectedNodeId)
+    : undefined;
+  const selectedIsRemovable = isDesign && selectedNode !== undefined && selectedNode.type !== 'start';
+  const selectedIsDuplicable =
     isDesign &&
-    selectedNodeId !== null &&
-    dsl.nodes.find((n) => n.id === selectedNodeId)?.type !== 'start';
+    selectedNode !== undefined &&
+    selectedNode.type !== 'start' &&
+    selectedNode.type !== 'end';
 
   return (
     <div ref={containerRef} className="relative h-full w-full bg-[var(--background)]">
       {isDesign && !compact && (
         <div className="absolute right-4 top-4 z-10 flex items-center gap-2">
+          {selectedIsDuplicable && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="duplicate-node-btn"
+              onClick={handleDuplicateSelectedNode}
+            >
+              <Copy className="h-3.5 w-3.5" />
+              复制节点
+            </Button>
+          )}
           {selectedIsRemovable && (
             <Button
               type="button"
@@ -330,7 +365,7 @@ export function WorkflowCanvas({
             variant="outline"
             size="sm"
             data-testid="auto-layout-btn"
-            onClick={handleAutoLayout}
+            onClick={() => void handleAutoLayout()}
           >
             <LayoutGrid className="h-3.5 w-3.5" />
             ELK 自动布局
@@ -342,12 +377,19 @@ export function WorkflowCanvas({
         edges={edges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
-        onNodesChange={onNodesChange}
-        onEdgesChange={isDesign ? onEdgesChange : undefined}
+        onNodesChange={rawOnNodesChange}
+        onEdgesChange={isDesign ? rawOnEdgesChange : undefined}
+        onNodesDelete={isDesign ? handleNodesDelete : undefined}
+        onEdgesDelete={isDesign ? handleEdgesDelete : undefined}
         onNodeDragStop={handleNodeDragStop}
         onConnect={onConnect}
+        onReconnect={isDesign ? onReconnect : undefined}
+        edgesReconnectable={isDesign}
         nodesDraggable={isDesign}
         nodesConnectable={isDesign}
+        onMoveStart={(_ev, _viewport) => {
+          if (_ev) userInteractedRef.current = true;
+        }}
         onNodeClick={(_e, node) => {
           setSelectedNodeId(node.id);
           onNodeSelect?.(node.id);
@@ -367,7 +409,11 @@ export function WorkflowCanvas({
         {!compact && <MiniMap pannable zoomable />}
         <FocusViewportController />
         {compact && (
-          <CompactAutoFit containerRef={containerRef} layoutVersion={layoutVersion} />
+          <CompactAutoFit
+            containerRef={containerRef}
+            layoutVersion={layoutVersion}
+            userInteractedRef={userInteractedRef}
+          />
         )}
       </ReactFlow>
     </div>
