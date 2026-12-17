@@ -1,0 +1,78 @@
+#!/usr/bin/env node
+import fs from 'node:fs';
+
+const eventPath = process.env.GITHUB_EVENT_PATH;
+if (!eventPath || !fs.existsSync(eventPath)) {
+  console.log('[pr-governance] Skipped outside GitHub Actions pull_request event.');
+  process.exit(0);
+}
+
+const event = JSON.parse(fs.readFileSync(eventPath, 'utf8'));
+if (!event.pull_request) {
+  console.log('[pr-governance] Skipped: this event has no pull request payload.');
+  process.exit(0);
+}
+
+const body = event.pull_request.body ?? '';
+const errors = [];
+
+function getSection(title) {
+  const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = body.match(new RegExp(`^##\\s+${escaped}[^\\n]*\\n([\\s\\S]*?)(?=^##\\s|$)`, 'm'));
+  return match?.[1]?.trim() ?? '';
+}
+
+function tableRows(section) {
+  return section
+    .split('\\n')
+    .filter((line) => /^\\s*\\|/.test(line))
+    .filter((line) => !/^\\s*\\|[-:|\\s]+\\|\\s*$/.test(line));
+}
+
+const reuse = getSection('复用审查');
+const exceptions = getSection('自研例外');
+const evidence = getSection('实际验收证据');
+
+for (const [title, section] of [
+  ['复用审查', reuse],
+  ['自研例外', exceptions],
+  ['实际验收证据', evidence],
+]) {
+  if (!section) errors.push('PR body must contain a non-empty section: ' + title);
+  if (/待填写|请填写|TODO|TBD/.test(section)) {
+    errors.push('PR section "' + title + '" still contains an unfilled placeholder.');
+  }
+}
+
+const reuseRows = tableRows(reuse).slice(1);
+if (!reuseRows.length) {
+  errors.push('复用审查 must contain at least one completed capability row.');
+} else {
+  const hasEvidence = reuseRows.some((line) => {
+    const cells = line.split('|').slice(1, -1).map((cell) => cell.trim());
+    return cells.length >= 4 && cells.filter(Boolean).length >= 4;
+  });
+  if (!hasEvidence) {
+    errors.push('复用审查 must identify the capability, existing code, upstream/version/API, chosen approach and evidence.');
+  }
+}
+
+const evidenceRows = tableRows(evidence).slice(1);
+if (!evidenceRows.length || !evidenceRows.some((line) => {
+  const cells = line.split('|').slice(1, -1).map((cell) => cell.trim());
+  return cells.length >= 2 && cells.filter(Boolean).length >= 2;
+})) {
+  errors.push('实际验收证据 must contain at least one populated evidence row.');
+}
+
+if (!/无|不适用|自研|例外/.test(exceptions)) {
+  errors.push('自研例外 must explicitly state "无/不适用" or describe the exception.');
+}
+
+if (errors.length) {
+  console.error('[pr-governance] Reuse audit is incomplete:');
+  for (const error of errors) console.error('- ' + error);
+  process.exit(1);
+}
+
+console.log('[pr-governance] PR reuse audit and acceptance evidence are present.');
