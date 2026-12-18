@@ -24,6 +24,10 @@ services:
       - '4100:4100'
     environment:
       PORT: 4100
+      AGENT_TEST_RUNTIME: ${AGENT_TEST_RUNTIME:-direct-model}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-chat}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
     profiles: ['app']
 
   backend:

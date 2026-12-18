@@ -21,3 +21,18 @@
 
 - 使用根目录 [docker-compose.yml](file:///Users/mac/项目/意谱科技/workbench-app-source/multi-agent-studio/docker-compose.yml) 启动 `postgres:17-alpine` 与 `backend` 容器；生产环境严禁启用 `agent-test-service`（`--profile app` 仅按需开启）。
 - 健康检查：`GET /api/health` 校验数据库连通性并返回 `{ ok: true, db: 'connected' }`。
+
+## 4. 独立真实 Agent SDK 模式（本地或隔离演示）
+
+在本地未跟踪的 `.env` 中配置，切勿提交真实 Key：
+
+```dotenv
+AGENT_TEST_RUNTIME=agents-sdk
+DEEPSEEK_BASE_URL=https://api.deepseek.com
+DEEPSEEK_MODEL=deepseek-chat
+DEEPSEEK_API_KEY=你的本地密钥
+```
+
+运行 `pnpm dev:test-agent`（或重启已有演示环境），通过 `GET http://127.0.0.1:4100/health` 确认 `runtime: agents-sdk`；Studio 从既有 A2A Agent 目录刷新后，使用 `sdk-outbound-analysis-agent`、`sdk-risk-review-agent` 和 `sdk-supervisor-agent` 配置流程。向分析 Agent 提供测试批次，例如 `BATCH-2026-001`，检查流式文本、真实工具状态和报告产物。主管只输出编排决策，Studio 负责实际派发。
+
+将 `AGENT_TEST_RUNTIME` 改回 `direct-model` 并重启即可恢复原测试模式。真实 DeepSeek 调用消耗供应商额度；仅发送模拟数据，不得使用客户真实数据。此服务绝不进入生产部署。

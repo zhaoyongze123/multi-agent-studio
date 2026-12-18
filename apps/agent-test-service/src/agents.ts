@@ -155,6 +155,7 @@ export class CustomerBusinessAgentExecutor implements AgentExecutor {
   constructor(
     private readonly agentId: string,
     private readonly baseUrl: string,
+    private readonly enableModelNarration = true,
   ) {}
 
   private pruneIdempotencyCache(nowMs: number): void {
@@ -319,7 +320,12 @@ export class CustomerBusinessAgentExecutor implements AgentExecutor {
 
         const apiKey = (process.env.DEEPSEEK_API_KEY || '').trim();
         const profile = TEST_AGENT_PROFILES.find((p) => p.id === this.agentId);
-        if (apiKey && process.env.DISABLE_LLM_BUSINESS_AGENTS !== 'true' && profile?.systemPrompt) {
+        if (
+          this.enableModelNarration &&
+          apiKey &&
+          process.env.DISABLE_LLM_BUSINESS_AGENTS !== 'true' &&
+          profile?.systemPrompt
+        ) {
           try {
             const baseUrl = (process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com').trim();
             const { content } = await streamOpenAIChatCompletion({

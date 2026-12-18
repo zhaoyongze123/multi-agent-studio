@@ -128,6 +128,16 @@
       "consumers": ["apps/agent-test-service/src/deepseek-agent.ts"]
     },
     {
+      "id": "openai-agents-sdk",
+      "upstream": "openai/openai-agents-js",
+      "sourcePath": "@openai/agents-core + @openai/agents-openai",
+      "revision": "0.23.2",
+      "license": "MIT",
+      "strategy": "npm-package",
+      "status": "active",
+      "consumers": ["apps/agent-test-service/src/runtime/agent-sdk-runtime.ts"]
+    },
+    {
       "id": "mozilla-pdfjs",
       "upstream": "mozilla/pdf.js",
       "sourcePath": "pdfjs-dist@6.5.438",

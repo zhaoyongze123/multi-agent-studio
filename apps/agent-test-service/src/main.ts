@@ -12,6 +12,7 @@ import {
   type TestAgentProfile,
 } from './agents.js';
 import { DeepSeekLlmAgentExecutor, type LlmAgentConfig } from './deepseek-agent.js';
+import { AgentSdkRuntime } from './runtime/agent-sdk-runtime.js';
 import {
   ModelUrlSecurityError,
   resolveProviderApiKey,
@@ -116,10 +117,18 @@ function loadLocalEnvIfPresent(): void {
 
 loadLocalEnvIfPresent();
 
-export function createTestAgentApp(port: number): express.Express {
+export function createTestAgentApp(
+  port: number,
+  options?: { runtime?: 'direct-model' | 'agents-sdk' },
+): express.Express {
+  const runtime = options?.runtime ?? process.env.AGENT_TEST_RUNTIME ?? 'direct-model';
+  if (runtime !== 'direct-model' && runtime !== 'agents-sdk') {
+    throw new Error('AGENT_TEST_RUNTIME must be direct-model or agents-sdk');
+  }
   const app = express();
   const baseUrl = `http://127.0.0.1:${port}`;
   const mockSystems = new IsolatedMockSystems();
+  const sdkRuntime = runtime === 'agents-sdk' ? new AgentSdkRuntime(mockSystems) : undefined;
   const registry = new Map<string, RegisteredAgentEntry>();
 
   app.use(express.json({ limit: '2mb' }));
@@ -140,7 +149,7 @@ export function createTestAgentApp(port: number): express.Express {
     const requestHandler = new DefaultRequestHandler(
       card,
       new InMemoryTaskStore(),
-      new DeepSeekLlmAgentExecutor(cfg),
+      new DeepSeekLlmAgentExecutor(cfg, sdkRuntime),
     );
     const entry: RegisteredAgentEntry = {
       profile,
@@ -160,7 +169,7 @@ export function createTestAgentApp(port: number): express.Express {
     const requestHandler = new DefaultRequestHandler(
       card,
       new InMemoryTaskStore(),
-      new CustomerBusinessAgentExecutor(profile.id, baseUrl),
+      new CustomerBusinessAgentExecutor(profile.id, baseUrl, !sdkRuntime),
     );
     registry.set(profile.id, {
       profile,
@@ -173,7 +182,7 @@ export function createTestAgentApp(port: number): express.Express {
   }
 
   // Register preset DeepSeek specialist agents when DEEPSEEK_API_KEY is configured
-  // (or register deepseek-chat-agent & specialists with deterministic fallback when key is absent)
+  // Without a key, specialists remain discoverable but fail explicitly on execution.
   if (process.env.DEEPSEEK_API_KEY) {
     for (const cfg of PRESET_LLM_AGENT_CONFIGS) {
       registerLlmAgent(
@@ -192,8 +201,45 @@ export function createTestAgentApp(port: number): express.Express {
     }
   }
 
+  if (sdkRuntime) {
+    const model = process.env.DEEPSEEK_MODEL || 'deepseek-chat';
+    const baseUrl = process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com';
+    const presets: LlmAgentConfig[] = [
+      {
+        agentId: 'sdk-outbound-analysis-agent',
+        name: '出库数据分析 Agent (SDK)',
+        description: '真实模型工具循环，读取隔离的测试批次并计算差异率。',
+        model,
+        baseUrl,
+        sdkToolProfile: 'outbound-analysis',
+        systemPrompt:
+          '你是出库核验专家。必须使用工具读取指定批次，计算真实差异率；必要时生成报告。根据真实工具结果输出 JSON（summary、discrepancyRate、passed）。禁止编造数据。',
+      },
+      {
+        agentId: 'sdk-risk-review-agent',
+        name: '合规复核 Agent (SDK)',
+        description: '真实模型工具循环，核验隔离的测试批次。',
+        model,
+        baseUrl,
+        sdkToolProfile: 'outbound-review',
+        systemPrompt:
+          '你是独立复核专家。调用工具核验指定批次是否符合 2% 测试规则，用真实结果输出 JSON（summary、passed、riskLevel）；必要时生成报告。',
+      },
+      {
+        agentId: 'sdk-supervisor-agent',
+        name: '任务主管 Agent (SDK)',
+        description: '根据 Studio 提供的任务及成员，产生结构化委派决策；不自行执行跨 Agent 编排。',
+        model,
+        baseUrl,
+        systemPrompt:
+          '你是局部任务主管。只根据可用成员、目标与已完成委派决策。必须输出 JSON，委派格式 action=delegate、mode=serial 或 parallel、tasks=[{agentId,instruction}]；结束格式 action=finish、output={业务字段}。只委派给已配置成员。不得在本服务内调用其他 Agent。',
+      },
+    ];
+    for (const cfg of presets) registerLlmAgent(cfg, { isPreset: true });
+  }
+
   app.get('/health', (_req, res) => {
-    res.json({ ok: true, service: 'agent-test-service', agents: registry.size });
+    res.json({ ok: true, service: 'agent-test-service', agents: registry.size, runtime });
   });
 
   app.use('/mock-systems', createMockSystemsRouter(mockSystems));

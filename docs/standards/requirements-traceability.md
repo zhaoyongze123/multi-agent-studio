@@ -15,3 +15,6 @@
 
 ### #55 调用级呈现
 调用/分组身份与局部内容顺序：`packages/contracts/src/invocation-reducer.test.ts`；旧/新决策兼容：`packages/agent-protocol/src/supervisor-decision.test.ts`；生产投影：`run-activity-projection.test.ts` 与迁移后的 `message-projection.test.ts`；真实 A2A 同 Agent 并行同步屏障：`tests/integration/workflow-e2e.test.ts`；Portal 分组/精确调用详情/刷新及视觉证据：`tests/e2e/supervisor-collaboration.spec.ts`。独立审查和远端 CI 结果以 PR 实际记录为准。
+
+### #57 独立真实 Agent SDK 模式
+仅测试服务内实现（[ADR 0006](../adr/0006-isolated-agent-sdk-runtime.md)）；既有 A2A/Studio 接口、持久化和前端不变。实际 SDK 工具循环、Run 隔离、截断及取消：`apps/agent-test-service/src/runtime/agent-sdk-runtime.test.ts`；完整 Studio/DBOS/A2A/SDK/本地 HTTP 模型契约：`tests/integration/agent-sdk-pipeline.test.ts`。外部 DeepSeek 供应商及真实 Workbench 尚须在有授权凭证的环境验证。

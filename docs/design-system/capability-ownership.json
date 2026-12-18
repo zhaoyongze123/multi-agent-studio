@@ -123,6 +123,15 @@
       "forbiddenCustomCode": ["手写 fetch + ReadableStream SSE 解析", "将服务端全局 API Key 发送至任意自定义 baseUrl"]
     },
     {
+      "id": "test-agent-runtime",
+      "owner": "OpenAI Agents SDK (isolated test service)",
+      "packages": ["@openai/agents-core", "@openai/agents-openai"],
+      "assetIds": ["openai-agents-sdk"],
+      "responsibility": "可选测试服务单 Agent 真实模型/工具循环；不拥有 Studio 跨 Agent 编排。",
+      "allowedCustomCode": ["测试业务工具注册与入参验证", "模型终态校验与 A2A 事件薄适配"],
+      "forbiddenCustomCode": ["自研循环替代 Runner", "向生产 Runtime 引入测试 SDK 或业务工具"]
+    },
+    {
       "id": "domain-adapters",
       "owner": "本产品领域代码",
       "packages": [],
