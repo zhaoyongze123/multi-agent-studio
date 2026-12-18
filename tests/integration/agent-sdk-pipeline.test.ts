@@ -214,7 +214,14 @@ describe('Real Agent SDK via Studio DBOS and A2A', () => {
 
   afterAll(async () => {
     if (backend) {
-      if (workflowId) await fetch(baseUrl + '/api/workflows/' + workflowId, { method: 'DELETE' });
+      if (workflowId) {
+        await fetch(baseUrl + '/api/workflows/' + workflowId + '/archive', {
+          method: 'POST',
+        }).catch(() => undefined);
+        await fetch(baseUrl + '/api/workflows/' + workflowId, { method: 'DELETE' }).catch(
+          () => undefined,
+        );
+      }
       await backend.close();
     }
     for (const server of [agentServer, modelServer]) {

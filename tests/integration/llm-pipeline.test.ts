@@ -228,6 +228,10 @@ describe('LLM Pipeline, Cancellation, Timeout, SSRF & RBAC Integration', () => {
       );
     }
     for (const wfId of createdWorkflowIds) {
+      // 已发布流程需先归档才能删除；忽略清理失败，避免残留污染本地 Dashboard 列表。
+      await fetch(`${baseUrl}/api/workflows/${wfId}/archive`, { method: 'POST' }).catch(
+        () => undefined,
+      );
       await fetch(`${baseUrl}/api/workflows/${wfId}`, { method: 'DELETE' }).catch(() => undefined);
     }
     if (backend) await backend.close();
