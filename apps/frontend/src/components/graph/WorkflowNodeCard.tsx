@@ -12,6 +12,7 @@ import {
 import type { WorkflowNode } from '@studio/workflow-dsl';
 import type { NodeExecutionStatus, RunSnapshot } from '@studio/contracts';
 import { useRuntimeStore } from '../../stores/runtime-store.ts';
+import { getSourcePorts } from '../../lib/dsl-utils.ts';
 import { StatusBadge } from '../composite/StatusBadge.tsx';
 
 export type StudioFlowNodeData = {
@@ -98,15 +99,9 @@ export const WorkflowNodeCard = React.memo(function WorkflowNodeCard({
   const isCompact = data.compact ?? false;
   const isVertical = layoutDirection === 'TB';
 
+  // 条件节点默认分支可能已在 branches 中，也可能独立存在；统一端口列表避免重复 key/Handle。
   const sourcePorts =
-    dslNode.type === 'condition'
-      ? [
-          ...dslNode.config.branches.map((b) => ({ id: b.id, label: b.label })),
-          { id: dslNode.config.defaultBranchId, label: '兜底' },
-        ]
-      : dslNode.type === 'parallel'
-        ? dslNode.config.branches.map((b) => ({ id: b, label: b }))
-        : null;
+    dslNode.type === 'condition' || dslNode.type === 'parallel' ? getSourcePorts(dslNode) : null;
 
   return (
     <div

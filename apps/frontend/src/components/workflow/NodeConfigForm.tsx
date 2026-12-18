@@ -6,7 +6,7 @@ import type {
   WorkflowDSL,
 } from '@studio/workflow-dsl';
 import type { AgentItem } from '../../lib/api.ts';
-import { syncInstructionRefs } from '../../lib/dsl-utils.ts';
+import { getSourcePorts, syncInstructionRefs } from '../../lib/dsl-utils.ts';
 import { useRuntimeStore } from '../../stores/runtime-store.ts';
 import { InstructionEditor } from '../editor/InstructionEditor.tsx';
 import { Button } from '../ui/button.tsx';
@@ -56,14 +56,8 @@ export function NodeConfigForm({
 
   const sourcePorts = useMemo(() => {
     if (!node) return [];
-    if (node.type === 'condition') {
-      return [
-        ...node.config.branches.map((b) => ({ id: b.id, label: b.label })),
-        { id: node.config.defaultBranchId, label: '默认兜底分支' },
-      ];
-    }
-    if (node.type === 'parallel') {
-      return node.config.branches.map((b) => ({ id: b, label: b }));
+    if (node.type === 'condition' || node.type === 'parallel') {
+      return getSourcePorts(node, { defaultBranchLabel: '默认兜底分支' });
     }
     return [];
   }, [node]);
