@@ -952,32 +952,38 @@ export function ConversationWorkspace({
     />
   );
 
+  const sideOverlayVisible = panelOpen && (maximized || isNarrowViewport);
+
   return (
-    <div className="flex min-h-0 flex-1 overflow-hidden bg-[var(--background)]">
-      {!panelOpen ? (
-        chatPane
-      ) : maximized || isNarrowViewport ? (
-        <div className="flex min-h-0 flex-1 flex-col">{sideWorkspace}</div>
-      ) : (
-        <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
-          <ResizablePanel defaultSize={`${100 - panelSizePercent}%`} minSize="32%">
-            {chatPane}
-          </ResizablePanel>
-          <ResizableHandle withHandle />
-          <ResizablePanel
-            defaultSize={`${panelSizePercent}%`}
-            minSize="28%"
-            maxSize="68%"
-            onResize={(size) => {
-              const pct = typeof size === 'number' ? size : size.asPercentage;
-              if (Number.isFinite(pct) && pct >= 28 && pct <= 68) {
-                window.localStorage.setItem(PANEL_WIDTH_STORAGE_KEY, String(Math.round(pct)));
-              }
-            }}
-          >
-            {sideWorkspace}
-          </ResizablePanel>
-        </ResizablePanelGroup>
+    <div className="relative flex min-h-0 flex-1 overflow-hidden bg-[var(--background)]">
+      {/* ResizablePanelGroup 与 Chat 面板常驻同一位置，避免开合侧边工作区时 Chat 重挂载丢失展开/输入状态 */}
+      <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
+        <ResizablePanel defaultSize={`${100 - panelSizePercent}%`} minSize="32%">
+          {chatPane}
+        </ResizablePanel>
+        {panelOpen && !sideOverlayVisible && (
+          <>
+            <ResizableHandle withHandle />
+            <ResizablePanel
+              defaultSize={`${panelSizePercent}%`}
+              minSize="28%"
+              maxSize="68%"
+              onResize={(size) => {
+                const pct = typeof size === 'number' ? size : size.asPercentage;
+                if (Number.isFinite(pct) && pct >= 28 && pct <= 68) {
+                  window.localStorage.setItem(PANEL_WIDTH_STORAGE_KEY, String(Math.round(pct)));
+                }
+              }}
+            >
+              {sideWorkspace}
+            </ResizablePanel>
+          </>
+        )}
+      </ResizablePanelGroup>
+      {sideOverlayVisible && (
+        <div className="absolute inset-0 z-10 flex min-h-0 min-w-0 flex-col bg-[var(--background)]">
+          {sideWorkspace}
+        </div>
       )}
     </div>
   );
