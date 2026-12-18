@@ -196,17 +196,72 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
-    -- 前向迁移：早期版本使用无时区 TIMESTAMP，写入的是数据库会话时区的本地墙钟时间，
-    -- 会被驱动按 UTC 解析导致 API 时间偏移。这里按当前会话时区解释既有墙钟时间并转为 TIMESTAMPTZ，
-    -- 幂等执行；执行后再读写都按真实时刻往返，不再依赖会话时区。
+    -- 前向迁移：早期版本使用无时区 TIMESTAMP，且同一列混有两种写入来源：
+    -- DEFAULT NOW() 写入数据库会话时区墙钟；Drizzle 的 new Date() 序列化为带 Z 的 UTC 字符串后，
+    -- 被无时区列截断为 UTC 墙钟。必须按列/行还原真实写入来源，不能统一按会话时区解释。
+    -- 迁移幂等；执行后再读写都按真实时刻往返，不再依赖会话时区。
     DO $$
     DECLARE
       col RECORD;
+      pair RECORD;
+      tz TEXT := current_setting('TimeZone');
     BEGIN
+      -- 1) execution_snapshots.updated_at 混有插入默认值与后续 new Date() 更新：
+      --    优先用所属 run 最新事件（ISO UTC 文本）还原真实时刻；无事件时按插入默认的会话墙钟回退。
+      IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'execution_snapshots'
+          AND column_name = 'updated_at'
+          AND data_type = 'timestamp without time zone'
+      ) THEN
+        UPDATE execution_snapshots es
+        SET updated_at = COALESCE(
+          (
+            SELECT (e.timestamp)::timestamptz AT TIME ZONE 'UTC'
+            FROM execution_events e
+            WHERE e.run_id = es.run_id
+            ORDER BY e.seq DESC
+            LIMIT 1
+          ),
+          (es.updated_at AT TIME ZONE tz) AT TIME ZONE 'UTC'
+        );
+      END IF;
+
+      -- 2) 成对 updated_at 必须先于 created_at 转换：仍等于 created_at 说明插入后从未被 Drizzle 更新，
+      --    保持会话墙钟；否则说明被 new Date() 更新过，按 UTC 墙钟解释。
+      FOR pair IN
+        SELECT * FROM (VALUES
+          ('workflows', 'updated_at'),
+          ('applications', 'updated_at'),
+          ('conversations', 'updated_at'),
+          ('users', 'updated_at')
+        ) AS p(tbl, col)
+      LOOP
+        IF EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = current_schema()
+            AND table_name = pair.tbl
+            AND column_name = pair.col
+            AND data_type = 'timestamp without time zone'
+        ) THEN
+          EXECUTE format(
+            'ALTER TABLE %I ALTER COLUMN %I TYPE TIMESTAMPTZ USING CASE WHEN %I = created_at THEN %I AT TIME ZONE %L ELSE %I AT TIME ZONE ''UTC'' END',
+            pair.tbl,
+            pair.col,
+            pair.col,
+            pair.col,
+            tz,
+            pair.col
+          );
+        END IF;
+      END LOOP;
+
+      -- 3) 其余旧列按唯一写入来源转换：显式 new Date() 写入的列按 UTC，DEFAULT NOW() 写入的列按会话时区。
       FOR col IN
         SELECT table_name, column_name
         FROM information_schema.columns
-        WHERE table_schema = 'public'
+        WHERE table_schema = current_schema()
           AND data_type = 'timestamp without time zone'
           AND table_name IN (
             'workflows', 'workflow_versions', 'workflow_runs', 'node_executions',
@@ -215,12 +270,28 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
             'messages', 'users', 'attachments'
           )
       LOOP
-        EXECUTE format(
-          'ALTER TABLE %I ALTER COLUMN %I TYPE TIMESTAMPTZ USING %I AT TIME ZONE current_setting(''TimeZone'')',
-          col.table_name,
-          col.column_name,
-          col.column_name
-        );
+        IF (col.table_name = 'workflow_runs' AND col.column_name = 'finished_at')
+          OR (col.table_name = 'node_executions' AND col.column_name = 'finished_at')
+          OR (col.table_name = 'human_tasks' AND col.column_name = 'resolved_at')
+          OR (col.table_name = 'session_bindings' AND col.column_name = 'lock_expires_at')
+          OR (col.table_name = 'agent_registry' AND col.column_name = 'updated_at')
+          OR (col.table_name = 'execution_snapshots' AND col.column_name = 'updated_at')
+        THEN
+          EXECUTE format(
+            'ALTER TABLE %I ALTER COLUMN %I TYPE TIMESTAMPTZ USING %I AT TIME ZONE ''UTC''',
+            col.table_name,
+            col.column_name,
+            col.column_name
+          );
+        ELSE
+          EXECUTE format(
+            'ALTER TABLE %I ALTER COLUMN %I TYPE TIMESTAMPTZ USING %I AT TIME ZONE %L',
+            col.table_name,
+            col.column_name,
+            col.column_name,
+            tz
+          );
+        END IF;
       END LOOP;
     END $$;
   `);
