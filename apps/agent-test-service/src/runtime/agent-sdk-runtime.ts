@@ -206,7 +206,8 @@ export class AgentSdkRuntime {
       tools: createTools(request, this.systems),
       modelSettings: {
         temperature: config.temperature,
-        maxTokens: config.maxTokens ?? 1024,
+        // 未显式配置 maxTokens 时不传 max_tokens，避免 1024 兜底截断长报告。
+        ...(typeof config.maxTokens === 'number' ? { maxTokens: config.maxTokens } : {}),
         // Native DeepSeek thinking requires provider-specific reasoning history
         // across tool calls; deliberately use the supported non-thinking mode.
         ...(new URL(baseUrl).hostname === 'api.deepseek.com'

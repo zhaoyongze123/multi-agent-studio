@@ -198,6 +198,7 @@ export class A2AAgentAdapter implements AgentAdapter {
     let receivedMessage = false;
     let contextId = request.sessionCode;
     let rawText = '';
+    let failureText = '';
     let structuredOutput: Record<string, unknown> | undefined;
     const artifacts: AgentArtifactPayload[] = [];
     let abortReason: 'timeout' | 'cancelled' | null = null;
@@ -288,10 +289,20 @@ export class A2AAgentAdapter implements AgentAdapter {
           }
           const state = update.status?.state;
           const msg = update.status?.message;
+          const failureState =
+            state === TaskState.TASK_STATE_FAILED ||
+            state === TaskState.TASK_STATE_REJECTED ||
+            state === TaskState.TASK_STATE_INPUT_REQUIRED ||
+            state === TaskState.TASK_STATE_AUTH_REQUIRED;
 
           if (msg) {
             for (const part of msg.parts ?? []) {
               if (part.content?.$case === 'text') {
+                // 终态失败消息承载真实错误原因，不能与已流式汇报正文混写，避免错误提示只显示报告片段。
+                if (failureState) {
+                  failureText += part.content.value;
+                  continue;
+                }
                 rawText += part.content.value;
                 if (state === TaskState.TASK_STATE_WORKING) {
                   await onEvent?.({ type: 'delta', text: part.content.value });
@@ -317,14 +328,10 @@ export class A2AAgentAdapter implements AgentAdapter {
           } else if (state === TaskState.TASK_STATE_CANCELED) {
             await onEvent?.({ type: 'status', state: 'failed' });
             throw new AgentInvocationCancelledError(`A2A agent ${request.agentId} cancelled`);
-          } else if (
-            state === TaskState.TASK_STATE_FAILED ||
-            state === TaskState.TASK_STATE_REJECTED ||
-            state === TaskState.TASK_STATE_INPUT_REQUIRED ||
-            state === TaskState.TASK_STATE_AUTH_REQUIRED
-          ) {
+          } else if (failureState) {
             await onEvent?.({ type: 'status', state: 'failed' });
-            throw new Error(`A2A agent ${request.agentId} failed: ${rawText.slice(0, 300)}`);
+            const detail = failureText.trim() || rawText.trim() || `task state ${state}`;
+            throw new Error(`A2A agent ${request.agentId} failed: ${detail.slice(0, 500)}`);
           }
         } else if (payload.$case === 'artifactUpdate') {
           const art = payload.value.artifact;

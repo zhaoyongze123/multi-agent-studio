@@ -219,6 +219,32 @@ describe('isolated real Agent SDK runtime', () => {
     });
   });
 
+  it('omits max_tokens by default and respects an explicit maxTokens override', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        stream([{ delta: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' }]),
+      )
+      .mockResolvedValueOnce(
+        stream([{ delta: { role: 'assistant', content: 'ok-2' }, finish_reason: 'stop' }]),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+    const noLimit = await runtime.execute({
+      ...request,
+      messages: [{ role: 'user', content: 'no limit' }],
+    });
+    expect(noLimit.content).toBe('ok');
+    const withLimit = await runtime.execute({
+      ...request,
+      config: { ...request.config, maxTokens: 2048 },
+      messages: [{ role: 'user', content: 'explicit limit' }],
+    });
+    expect(withLimit.content).toBe('ok-2');
+    const bodies = fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+    expect(bodies[0]).not.toHaveProperty('max_tokens');
+    expect(bodies[1].max_tokens).toBe(2048);
+  });
+
   it('fails a cancelled runtime without performing tools', async () => {
     const controller = new AbortController();
     controller.abort();

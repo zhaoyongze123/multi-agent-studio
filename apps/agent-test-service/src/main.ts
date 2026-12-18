@@ -39,7 +39,7 @@ export const PRESET_LLM_AGENT_CONFIGS: LlmAgentConfig[] = [
     systemPrompt:
       '你是企业多智能体协作平台中的专业 AI 助手，请根据任务指令和输入参数给出清晰、准确、可执行的中文结果。',
     temperature: 0.3,
-    maxTokens: 1024,
+    // 不固定输出上限：省略 max_tokens，由模型服务端按其默认/最大输出能力决定，避免长报告被截断。
     skills: ['deepseek-chat', '通用分析', '流式生成'],
   },
   {
