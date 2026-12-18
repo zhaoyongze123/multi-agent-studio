@@ -17,6 +17,7 @@ import { Button } from '../components/ui/button.tsx';
 import { Input } from '../components/ui/input.tsx';
 import { studioApi, type WorkflowRecord } from '../lib/api.ts';
 import { createBlankWorkflowDsl } from '../lib/dsl-utils.ts';
+import { formatFullTimestamp } from '../lib/format-time.ts';
 
 const columnHelper = createColumnHelper<WorkflowRecord>();
 
@@ -277,7 +278,7 @@ export function WorkflowsPage() {
                       </span>
                     </div>
                     <div className="mt-0.5 text-[11px] text-[var(--muted-foreground)]">
-                      发布于 {new Date(v.createdAt).toLocaleString()}
+                      发布于 {formatFullTimestamp(v.createdAt)}
                     </div>
                   </div>
                   {isCurrent && <StatusBadge status="published" label="当前生效" />}

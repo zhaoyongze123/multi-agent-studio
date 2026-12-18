@@ -13,8 +13,8 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       status TEXT NOT NULL DEFAULT 'draft',
       draft_dsl JSONB NOT NULL,
       published_version_id TEXT,
-      created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-      updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS workflow_versions (
@@ -23,7 +23,7 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       version_number INTEGER NOT NULL,
       dsl_json JSONB NOT NULL,
       published_by TEXT DEFAULT 'system',
-      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS workflow_runs (
@@ -37,8 +37,8 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       output_json JSONB,
       latest_seq INTEGER NOT NULL DEFAULT 0,
       error TEXT,
-      started_at TIMESTAMP NOT NULL DEFAULT NOW(),
-      finished_at TIMESTAMP
+      started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      finished_at TIMESTAMPTZ
     );
 
     CREATE TABLE IF NOT EXISTS node_executions (
@@ -51,8 +51,8 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       input_json JSONB,
       output_json JSONB,
       error TEXT,
-      started_at TIMESTAMP NOT NULL DEFAULT NOW(),
-      finished_at TIMESTAMP
+      started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      finished_at TIMESTAMPTZ
     );
     CREATE UNIQUE INDEX IF NOT EXISTS node_exec_run_node_attempt_idx
       ON node_executions(run_id, node_id, attempt);
@@ -64,7 +64,7 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       status TEXT NOT NULL,
       idempotency_key TEXT NOT NULL,
       error TEXT,
-      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS execution_events (
@@ -85,7 +85,7 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       run_id TEXT PRIMARY KEY REFERENCES workflow_runs(id) ON DELETE CASCADE,
       snapshot_seq INTEGER NOT NULL DEFAULT 0,
       snapshot_json JSONB NOT NULL,
-      updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS session_bindings (
@@ -94,8 +94,8 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       agent_id TEXT NOT NULL,
       session_code TEXT NOT NULL,
       locked_by_run_id TEXT,
-      lock_expires_at TIMESTAMP,
-      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+      lock_expires_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
     CREATE UNIQUE INDEX IF NOT EXISTS session_scope_agent_idx
       ON session_bindings(scope_key, agent_id);
@@ -110,7 +110,7 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       size_bytes BIGINT NOT NULL,
       version INTEGER NOT NULL DEFAULT 1,
       content_text TEXT NOT NULL,
-      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS human_tasks (
@@ -125,8 +125,8 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       form_schema JSONB NOT NULL,
       context_json JSONB NOT NULL,
       response_json JSONB,
-      created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-      resolved_at TIMESTAMP
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      resolved_at TIMESTAMPTZ
     );
 
     CREATE TABLE IF NOT EXISTS agent_registry (
@@ -136,7 +136,7 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       source TEXT NOT NULL,
       capabilities JSONB NOT NULL,
       endpoint_url TEXT,
-      updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     ALTER TABLE workflow_runs ADD COLUMN IF NOT EXISTS application_id TEXT;
@@ -151,8 +151,8 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       published_version_id TEXT,
       status TEXT NOT NULL DEFAULT 'published',
       owner_id TEXT NOT NULL DEFAULT 'system',
-      created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-      updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS conversations (
@@ -160,8 +160,8 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       application_id TEXT NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
       title TEXT NOT NULL,
       created_by TEXT NOT NULL DEFAULT 'system',
-      created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-      updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS messages (
@@ -171,7 +171,7 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       content TEXT NOT NULL,
       run_id TEXT,
       metadata JSONB,
-      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS users (
@@ -180,8 +180,8 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       email TEXT NOT NULL DEFAULT '',
       role TEXT NOT NULL DEFAULT 'end_user',
       status TEXT NOT NULL DEFAULT 'active',
-      created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-      updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS attachments (
@@ -193,7 +193,35 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       size_bytes INTEGER NOT NULL DEFAULT 0,
       content_text TEXT NOT NULL DEFAULT '',
       uploaded_by TEXT NOT NULL DEFAULT 'system',
-      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
+    -- 前向迁移：早期版本使用无时区 TIMESTAMP，写入的是数据库会话时区的本地墙钟时间，
+    -- 会被驱动按 UTC 解析导致 API 时间偏移。这里按当前会话时区解释既有墙钟时间并转为 TIMESTAMPTZ，
+    -- 幂等执行；执行后再读写都按真实时刻往返，不再依赖会话时区。
+    DO $$
+    DECLARE
+      col RECORD;
+    BEGIN
+      FOR col IN
+        SELECT table_name, column_name
+        FROM information_schema.columns
+        WHERE table_schema = 'public'
+          AND data_type = 'timestamp without time zone'
+          AND table_name IN (
+            'workflows', 'workflow_versions', 'workflow_runs', 'node_executions',
+            'node_attempts', 'execution_snapshots', 'session_bindings', 'artifacts',
+            'human_tasks', 'agent_registry', 'applications', 'conversations',
+            'messages', 'users', 'attachments'
+          )
+      LOOP
+        EXECUTE format(
+          'ALTER TABLE %I ALTER COLUMN %I TYPE TIMESTAMPTZ USING %I AT TIME ZONE current_setting(''TimeZone'')',
+          col.table_name,
+          col.column_name,
+          col.column_name
+        );
+      END LOOP;
+    END $$;
   `);
 }
