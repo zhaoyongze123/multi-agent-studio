@@ -110,6 +110,8 @@ describe('DeepSeekLlmAgentExecutor', () => {
     await executor.execute(ctx, bus);
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(requestBody).not.toHaveProperty('max_tokens');
     const statusEvents = events as Array<{
       kind?: string;
       data?: { status?: { state: TaskState; message?: { parts: Part[] } } };
@@ -145,7 +147,9 @@ describe('DeepSeekLlmAgentExecutor', () => {
       expect(cfg.model).toBe('deepseek-chat');
     }
     const genericAgent = PRESET_LLM_AGENT_CONFIGS.find((cfg) => cfg.agentId === 'deepseek-chat-agent');
-    expect(genericAgent?.maxTokens).toBeGreaterThanOrEqual(4096);
+    expect(genericAgent).toBeDefined();
+    // 通用智能体默认不固定输出上限，由模型服务端决定
+    expect(genericAgent?.maxTokens).toBeUndefined();
   });
 
   it('rejects private/loopback SSRF URLs and custom baseUrl without explicit apiKey', async () => {
