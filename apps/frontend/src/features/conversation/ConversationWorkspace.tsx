@@ -953,13 +953,33 @@ export function ConversationWorkspace({
   );
 
   const sideOverlayVisible = panelOpen && (maximized || isNarrowViewport);
+  const overlayRef = useRef<HTMLDivElement | null>(null);
+  const overlayReturnFocusRef = useRef<HTMLElement | null>(null);
+
+  // 覆盖层展示时把 Chat 面板设为 inert 并转移焦点，关闭后恢复原焦点，避免键盘/读屏操作被遮挡区域。
+  useEffect(() => {
+    if (sideOverlayVisible) {
+      overlayReturnFocusRef.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      overlayRef.current?.focus();
+    } else if (overlayReturnFocusRef.current) {
+      if (overlayReturnFocusRef.current.isConnected) overlayReturnFocusRef.current.focus();
+      overlayReturnFocusRef.current = null;
+    }
+  }, [sideOverlayVisible]);
 
   return (
     <div className="relative flex min-h-0 flex-1 overflow-hidden bg-[var(--background)]">
       {/* ResizablePanelGroup 与 Chat 面板常驻同一位置，避免开合侧边工作区时 Chat 重挂载丢失展开/输入状态 */}
       <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
         <ResizablePanel defaultSize={`${100 - panelSizePercent}%`} minSize="32%">
-          {chatPane}
+          <div
+            className="flex h-full min-h-0 min-w-0 flex-col"
+            inert={sideOverlayVisible}
+            aria-hidden={sideOverlayVisible || undefined}
+          >
+            {chatPane}
+          </div>
         </ResizablePanel>
         {panelOpen && !sideOverlayVisible && (
           <>
@@ -981,7 +1001,13 @@ export function ConversationWorkspace({
         )}
       </ResizablePanelGroup>
       {sideOverlayVisible && (
-        <div className="absolute inset-0 z-10 flex min-h-0 min-w-0 flex-col bg-[var(--background)]">
+        <div
+          ref={overlayRef}
+          role="region"
+          aria-label="侧边工作区"
+          tabIndex={-1}
+          className="absolute inset-0 z-10 flex min-h-0 min-w-0 flex-col bg-[var(--background)] outline-none"
+        >
           {sideWorkspace}
         </div>
       )}
