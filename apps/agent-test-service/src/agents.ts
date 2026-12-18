@@ -547,7 +547,8 @@ export class CustomerBusinessAgentExecutor implements AgentExecutor {
         if (timer) clearTimeout(timer);
         this.collaborationBarriers.delete(params.runId);
       }
-      if (member === 'A') await delay(250);
+      // Keep the real B-finished/A-running window observable by browser tests.
+      if (member === 'A') await delay(2000);
       return {
         output: { summary: `成员 ${member} 已完成核验`, member },
         artifact: { name: `report-${member}.md`, content: `成员 ${member} 的独立产物`, version: 1 },

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   createInitialSnapshot,
   DashboardSnapshotSchema,
@@ -12,6 +12,22 @@ import {
 import { createTestAgentApp } from '../../apps/agent-test-service/dist/main.js';
 import { startBackend, type BackendHandle } from '../../apps/backend/dist/main.js';
 import { createDbPool } from '../../apps/backend/dist/db/client.js';
+
+// Registration checks URL safety but does not call the model provider. This
+// deterministic public DNS result isolates external DNS from the integration suite.
+vi.mock('node:dns/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:dns/promises')>();
+  return {
+    ...actual,
+    lookup: vi.fn(async (host: string, options: { all?: boolean }) => {
+      if (host === 'api.deepseek.com') {
+        const result = { address: '203.0.113.2', family: 4 };
+        return options?.all ? [result] : result;
+      }
+      return actual.lookup(host, options);
+    }),
+  };
+});
 
 const TEST_AGENT_PORT = 4199;
 const BACKEND_PORT = 3199;

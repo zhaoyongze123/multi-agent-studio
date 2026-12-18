@@ -206,6 +206,11 @@ export function RunActivityTimeline({
     if (act.kind === 'agent') {
       const bodyText = act.content?.trim();
       const parts = act.parts ?? [];
+      const summary = act.summary?.trim();
+      const showSummary =
+        summary &&
+        summary !== bodyText &&
+        !parts.some((part) => part.kind === 'text' && part.text.trim() === summary);
       return (
         <div
           key={act.id}
@@ -225,6 +230,7 @@ export function RunActivityTimeline({
               data-testid={`report-node-${act.nodeId ?? act.id}`}
               data-activity-focused={focused ? 'true' : 'false'}
               data-invocation-id={act.invocationId}
+              data-status={act.status}
               onClick={() => onSelectAgentActivity(act)}
               className="flex min-w-0 items-center gap-2 text-left"
             >
@@ -327,9 +333,7 @@ export function RunActivityTimeline({
             {parts.length === 0 && bodyText && (
               <ActivityMarkdown content={bodyText} isAnimating={act.status === 'running'} />
             )}
-            {act.summary && act.summary.trim() !== bodyText && (
-              <ActivityMarkdown content={act.summary} />
-            )}
+            {showSummary && <ActivityMarkdown content={summary} />}
             {act.error && (
               <p className="break-words text-xs text-[var(--destructive)]">{act.error}</p>
             )}

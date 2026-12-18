@@ -66,6 +66,17 @@ test('Portal supervisor group keeps planned member order and exact invocation in
   await expect(page.getByTestId('chat-send-btn')).toBeEnabled();
   await page.getByTestId('chat-send-btn').click();
   const report = page.locator('[data-testid^="agent-report-"]').last();
+  const liveMembers = report.getByTestId('collaboration-group').getByTestId('report-node-sup');
+  await expect(liveMembers).toHaveCount(2, { timeout: 15_000 });
+  const liveIds = await liveMembers.evaluateAll((nodes) =>
+    nodes.map((n) => n.getAttribute('data-invocation-id')),
+  );
+  await expect(liveMembers.nth(1)).toHaveAttribute('data-status', 'succeeded');
+  await expect(liveMembers.nth(0)).toHaveAttribute('data-status', 'running');
+  await page.screenshot({
+    path: 'tests/e2e/screenshots/supervisor-parallel-live.png',
+    animations: 'disabled',
+  });
   await expect(report.getByTestId('business-result-card')).toBeVisible({ timeout: 25_000 });
   const trace = report.getByTestId('subagent-trace-toggle');
   if ((await trace.getAttribute('aria-expanded')) !== 'true') await trace.click();
@@ -78,6 +89,7 @@ test('Portal supervisor group keeps planned member order and exact invocation in
     .getByTestId('report-node-sup')
     .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-invocation-id')));
   expect(new Set(ids).size).toBe(2);
+  expect(ids).toEqual(liveIds);
   await expect(group.getByText('成员 A 已完成核验').first()).toBeVisible();
   await expect(group.getByText('成员 B 已完成核验').first()).toBeVisible();
   await expect(group.getByText('执行业务操作').first()).toBeVisible();
@@ -103,5 +115,8 @@ test('Portal supervisor group keeps planned member order and exact invocation in
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   );
-  await page.screenshot({ path: 'tests/e2e/screenshots/supervisor-parallel-dark.png' });
+  await page.screenshot({
+    path: 'tests/e2e/screenshots/supervisor-parallel-dark.png',
+    animations: 'disabled',
+  });
 });

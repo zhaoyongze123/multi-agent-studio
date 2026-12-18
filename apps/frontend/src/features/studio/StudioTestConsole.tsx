@@ -6,12 +6,7 @@ import type { WorkflowDSL } from '@studio/workflow-dsl';
 import { DynamicSchemaForm } from '@/components/composite/DynamicSchemaForm';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { ArtifactViewer } from '@/components/workflow/ArtifactViewer';
 import { BusinessResultCard } from '@/features/conversation/activity/BusinessResultCard';
@@ -49,7 +44,8 @@ export function StudioTestConsole({
   const startingRef = useRef(false);
 
   const setMode = useRuntimeStore((s) => s.setMode);
-  const snapshot = useRuntimeStore((s) => s.snapshot);
+  const runtimeSnapshot = useRuntimeStore((s) => s.snapshot);
+  const snapshot = runtimeSnapshot?.runId === testRunId ? runtimeSnapshot : null;
   const focusExecutionTarget = useRuntimeStore((s) => s.focusExecutionTarget);
 
   const stream = useRunStream(testRunId);
@@ -79,12 +75,12 @@ export function StudioTestConsole({
   const isCancelling = cancelling || snapshot?.status === 'cancelling';
   const isRunning = Boolean(
     testRunId &&
-      (!snapshot ||
-        snapshot.runId !== testRunId ||
-        snapshot.status === 'pending' ||
-        snapshot.status === 'running' ||
-        snapshot.status === 'waiting_human' ||
-        snapshot.status === 'cancelling'),
+    (!snapshot ||
+      snapshot.runId !== testRunId ||
+      snapshot.status === 'pending' ||
+      snapshot.status === 'running' ||
+      snapshot.status === 'waiting_human' ||
+      snapshot.status === 'cancelling'),
   );
 
   const activities = useMemo(
@@ -122,7 +118,10 @@ export function StudioTestConsole({
   };
 
   const handleCloseConsole = () => {
-    if (isRunning && !window.confirm('当前草稿测试仍在执行中，关闭控制台不会停止后台运行，确定关闭吗？')) {
+    if (
+      isRunning &&
+      !window.confirm('当前草稿测试仍在执行中，关闭控制台不会停止后台运行，确定关闭吗？')
+    ) {
       return;
     }
     onClose();
@@ -150,7 +149,11 @@ export function StudioTestConsole({
         <div className="flex items-center gap-2 text-xs font-semibold">
           <FlaskConical className="h-3.5 w-3.5 text-[var(--primary)]" />
           <span>草稿测试控制台</span>
-          {snapshot && <StatusBadge status={snapshot.status} />}
+          {snapshot && (
+            <span data-testid="studio-test-run-status">
+              <StatusBadge status={snapshot.status} />
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-1.5">
           {isRunning && (
@@ -185,9 +188,7 @@ export function StudioTestConsole({
             <DynamicSchemaForm
               fields={startInputs}
               submitting={starting || isRunning}
-              submitLabel={
-                starting ? '启动中...' : isRunning ? '测试执行中...' : '运行草稿测试'
-              }
+              submitLabel={starting ? '启动中...' : isRunning ? '测试执行中...' : '运行草稿测试'}
               submitTestId="studio-run-test-btn"
               testIdPrefix="studio-test-input"
               onSubmit={runTestWithInput}
@@ -220,11 +221,12 @@ export function StudioTestConsole({
         </div>
 
         <div className="space-y-3 overflow-y-auto p-4 md:col-span-8">
-          {(snapshot?.status === 'failed' || snapshot?.status === 'cancel_failed') && snapshot.error && (
-            <div className="rounded-md border border-[var(--destructive)]/40 bg-[var(--destructive)]/5 px-3 py-2 text-xs text-[var(--destructive)]">
-              {snapshot.error}
-            </div>
-          )}
+          {(snapshot?.status === 'failed' || snapshot?.status === 'cancel_failed') &&
+            snapshot.error && (
+              <div className="rounded-md border border-[var(--destructive)]/40 bg-[var(--destructive)]/5 px-3 py-2 text-xs text-[var(--destructive)]">
+                {snapshot.error}
+              </div>
+            )}
           {!testRunId ? (
             <div className="flex h-full items-center justify-center text-xs text-[var(--muted-foreground)]">
               在左侧填写测试参数后点击「运行草稿测试」，画布将实时高亮展示节点执行与输出。
@@ -264,7 +266,10 @@ export function StudioTestConsole({
         </div>
       </div>
 
-      <Dialog open={Boolean(previewArtifact)} onOpenChange={(open) => !open && setPreviewArtifact(null)}>
+      <Dialog
+        open={Boolean(previewArtifact)}
+        onOpenChange={(open) => !open && setPreviewArtifact(null)}
+      >
         <DialogContent className="max-w-3xl">
           <DialogHeader>
             <DialogTitle>{previewArtifact?.name ?? '产物预览'}</DialogTitle>

@@ -23,7 +23,9 @@ test('AgentsPage LLM creation + Studio in-place draft Test Console', async ({ pa
   await consoleEl.getByTestId('studio-test-input-businessRule').fill('差异率 <= 2%');
   await consoleEl.getByTestId('studio-run-test-btn').click();
 
-  await expect(consoleEl.getByText('已完成', { exact: true })).toBeVisible({ timeout: 25_000 });
+  await expect(
+    consoleEl.getByTestId('studio-test-run-status').getByText('已完成', { exact: true }),
+  ).toBeVisible({ timeout: 25_000 });
   await expect(consoleEl.getByTestId('business-result-card')).toBeVisible();
   await expect(consoleEl.getByTestId('subagent-trace-toggle')).toBeVisible();
 
