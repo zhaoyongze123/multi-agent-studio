@@ -133,6 +133,7 @@ export function createTestAgentApp(
 
   app.use(express.json({ limit: '2mb' }));
 
+  const sdkDefaultModel = process.env.DEEPSEEK_MODEL?.trim() || 'deepseek-flash';
   const registerLlmAgent = (
     cfg: LlmAgentConfig,
     options?: { isPreset?: boolean },
@@ -188,6 +189,7 @@ export function createTestAgentApp(
       registerLlmAgent(
         {
           ...cfg,
+          ...(sdkRuntime ? { model: sdkDefaultModel } : {}),
           baseUrl: process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com',
         },
         { isPreset: true },
@@ -196,13 +198,13 @@ export function createTestAgentApp(
   } else {
     for (const cfg of PRESET_LLM_AGENT_CONFIGS) {
       if (cfg.agentId !== 'deepseek-chat-agent') {
-        registerLlmAgent(cfg, { isPreset: true });
+        registerLlmAgent(sdkRuntime ? { ...cfg, model: sdkDefaultModel } : cfg, { isPreset: true });
       }
     }
   }
 
   if (sdkRuntime) {
-    const model = process.env.DEEPSEEK_MODEL || 'deepseek-chat';
+    const model = sdkDefaultModel;
     const baseUrl = process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com';
     const presets: LlmAgentConfig[] = [
       {
@@ -349,7 +351,7 @@ export function createTestAgentApp(
         baseUrl: safeBaseUrl,
         apiKey: rawApiKey,
         model:
-          typeof body.model === 'string' && body.model.trim() ? body.model.trim() : 'deepseek-chat',
+          typeof body.model === 'string' && body.model.trim() ? body.model.trim() : sdkRuntime ? sdkDefaultModel : 'deepseek-chat',
         systemPrompt: typeof body.systemPrompt === 'string' ? body.systemPrompt : '',
         temperature: typeof body.temperature === 'number' ? body.temperature : undefined,
         maxTokens: typeof body.maxTokens === 'number' ? body.maxTokens : undefined,
