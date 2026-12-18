@@ -38,6 +38,12 @@ const RULES = [
     hint: 'Use Radix/shadcn <Slider> instead of raw <input type="range">.',
   },
   {
+    id: 'streamdown-internal-override',
+    regex: /\[&_(?:table|thead|tbody|tfoot|tr|th|td|pre|code|blockquote|ul|ol|li|h[1-6]|p)\b/,
+    scope: 'streamdown',
+    hint: 'Do not override Streamdown/Markdown internal elements with descendant selectors; use official theme tokens and Tailwind @source scanning.',
+  },
+  {
     id: 'hardcoded-color',
     regex: /#[0-9a-fA-F]{3,8}\b|\brgba?\(/,
     hint: 'Use semantic CSS/Tailwind design tokens instead of hardcoded hex/rgb colors.',
@@ -109,6 +115,9 @@ for (const file of files) {
     if (rule.scope === 'pages' && !rel.startsWith(`src${path.sep}pages${path.sep}`)) {
       continue;
     }
+    if (rule.scope === 'streamdown' && !/from\s+['"]streamdown(?:\/core)?['"]/.test(content)) {
+      continue;
+    }
     if (rule.regex.test(content) && !isAllowlisted(rel, rule.id)) {
       failures.push({ file: rel, rule: rule.id, hint: rule.hint });
     }
@@ -142,6 +151,77 @@ if (fs.existsSync(compositeDir)) {
   }
 }
 
+// 校验资产登记表中声明的 Tailwind CSS 4 上游样式扫描（@source）与真实构建产物
+let integrationCount = 0;
+const registryPath = path.resolve(FRONTEND_ROOT, '../../docs/design-system/asset-registry.json');
+const indexCssPath = path.join(SRC_DIR, 'index.css');
+if (fs.existsSync(registryPath) && fs.existsSync(indexCssPath)) {
+  try {
+    const registry = JSON.parse(fs.readFileSync(registryPath, 'utf8'));
+    const indexCss = fs.readFileSync(indexCssPath, 'utf8');
+    const distAssetsDir = path.join(FRONTEND_ROOT, 'dist', 'assets');
+    const builtCss = fs.existsSync(distAssetsDir)
+      ? fs
+          .readdirSync(distAssetsDir)
+          .filter((f) => f.endsWith('.css'))
+          .map((f) => fs.readFileSync(path.join(distAssetsDir, f), 'utf8'))
+          .join('\n')
+      : '';
+    for (const asset of registry.assets ?? []) {
+      const integration = asset.tailwindIntegration;
+      if (!integration) continue;
+      integrationCount += 1;
+      const { sourceGlob, requiredUtilityClasses = [] } = integration;
+      const escapedGlob = String(sourceGlob).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const hasSourceRule = new RegExp(`@source\\s+["']${escapedGlob}["']`).test(indexCss);
+      if (!hasSourceRule) {
+        failures.push({
+          file: 'src/index.css',
+          rule: 'missing-tailwind-source',
+          hint: `Add @source "${sourceGlob}" for asset ${asset.id}.`,
+        });
+        continue;
+      }
+      const sourceDir = path.resolve(path.dirname(indexCssPath), path.dirname(sourceGlob));
+      const scannedFiles = fs.existsSync(sourceDir)
+        ? fs.readdirSync(sourceDir).filter((f) => f.endsWith('.js'))
+        : [];
+      if (scannedFiles.length === 0) {
+        failures.push({
+          file: 'src/index.css',
+          rule: 'invalid-tailwind-source',
+          hint: `@source "${sourceGlob}" for ${asset.id} does not resolve to any JS file (${sourceDir}).`,
+        });
+        continue;
+      }
+      if (builtCss) {
+        const missingClasses = requiredUtilityClasses.filter((cls) => {
+          const selector = '.' + cls.replace(/([^a-zA-Z0-9_-])/g, '\\$&');
+          return !builtCss.includes(selector);
+        });
+        if (missingClasses.length > 0) {
+          failures.push({
+            file: 'dist/assets/*.css',
+            rule: 'missing-tailwind-utilities',
+            hint: `Built CSS missing ${asset.id} classes: ${missingClasses.join(', ')}. Run pnpm build after fixing @source.`,
+          });
+        }
+      }
+    }
+    if (integrationCount > 0 && !builtCss) {
+      console.warn(
+        '[lint:design] 未发现 apps/frontend/dist/assets/*.css，已跳过构建产物工具类校验；请先运行 pnpm build。',
+      );
+    }
+  } catch (err) {
+    failures.push({
+      file: 'docs/design-system/asset-registry.json',
+      rule: 'invalid-tailwind-integration',
+      hint: `Failed to verify Tailwind integration: ${String(err)}`,
+    });
+  }
+}
+
 if (failures.length > 0) {
   console.error(`\n[lint:design] 发现 ${failures.length} 项 UI 设计规范违规:\n`);
   for (const f of failures) {
@@ -151,5 +231,5 @@ if (failures.length > 0) {
 }
 
 console.log(
-  `[lint:design] 通过（扫描 ${files.length} 个前端文件，临时豁免 ${ALLOWLIST.length} 项已登记）`,
+  `[lint:design] 通过（扫描 ${files.length} 个前端文件，临时豁免 ${ALLOWLIST.length} 项已登记，上游 Tailwind 样式集成 ${integrationCount} 项）`,
 );

@@ -1,5 +1,5 @@
 import type { ArtifactRefDto } from '@studio/contracts';
-import type { WorkflowDSL } from '@studio/workflow-dsl';
+import type { VariableDef, WorkflowDSL } from '@studio/workflow-dsl';
 
 export interface BusinessFieldItem {
   key: string;
@@ -20,10 +20,18 @@ export interface BusinessTableSection {
   rows: Array<Record<string, string>>;
 }
 
+export interface BusinessBadge {
+  key: string;
+  label: string;
+  value: string;
+  tone: 'default' | 'success' | 'warning' | 'danger' | 'info';
+}
+
 export interface BusinessPresentation {
   headline: string | null;
   sections: BusinessSection[];
   tables: BusinessTableSection[];
+  badges: BusinessBadge[];
   primaryArtifact?: ArtifactRefDto;
   secondaryArtifacts: ArtifactRefDto[];
 }
@@ -87,7 +95,16 @@ function collectObjectMembers(params: {
   tables: BusinessTableSection[];
   depth?: number;
 }) {
-  const { prefixKey, sectionLabel, record, nodeLabelMap, format, sections, tables, depth = 0 } = params;
+  const {
+    prefixKey,
+    sectionLabel,
+    record,
+    nodeLabelMap,
+    format,
+    sections,
+    tables,
+    depth = 0,
+  } = params;
   const fields: BusinessFieldItem[] = [];
 
   for (const [k, v] of Object.entries(record)) {
@@ -196,9 +213,7 @@ function resolveArtifacts(
 
   const endNode = dsl?.nodes.find((n) => n.type === 'end');
   const deliverExprs = endNode?.type === 'end' ? endNode.config.deliverArtifacts : [];
-  const primaryOutputDef = dsl?.outputs.find(
-    (o) => o.type === 'artifact_ref',
-  );
+  const primaryOutputDef = dsl?.outputs.find((o) => o.type === 'artifact_ref');
 
   let primary: ArtifactRefDto | undefined;
   if (primaryOutputDef) {
@@ -208,9 +223,7 @@ function resolveArtifacts(
   if (!primary && deliverExprs.length > 0) {
     for (const expr of deliverExprs) {
       if (expr.kind === 'ref' && expr.sourceId) {
-        const matched = [...artifacts]
-          .reverse()
-          .find((a) => a.nodeId === expr.sourceId);
+        const matched = [...artifacts].reverse().find((a) => a.nodeId === expr.sourceId);
         if (matched) {
           primary = matched;
           break;
@@ -224,9 +237,7 @@ function resolveArtifacts(
 
   return {
     primaryArtifact: primary,
-    secondaryArtifacts: primary
-      ? artifacts.filter((a) => a.artifactId !== primary.artifactId)
-      : [],
+    secondaryArtifacts: primary ? artifacts.filter((a) => a.artifactId !== primary.artifactId) : [],
   };
 }
 
@@ -239,6 +250,7 @@ export function buildBusinessPresentation(
   output?: Record<string, unknown> | null,
   dsl?: WorkflowDSL | null,
   artifacts: ArtifactRefDto[] = [],
+  outputSchema?: VariableDef[],
 ): BusinessPresentation {
   const headline = output ? extractHeadline(output) : null;
   const sections: BusinessSection[] = [];
@@ -248,10 +260,18 @@ export function buildBusinessPresentation(
   for (const node of dsl?.nodes ?? []) {
     if (node.type === 'agent' || node.type === 'supervisor') {
       for (const field of node.config.outputSchema ?? []) {
-        if (field.description) {
-          nodeLabelMap.set(field.key, field.description);
+        const label = field.presentation?.label ?? field.description;
+        if (label) {
+          nodeLabelMap.set(field.key, label);
         }
       }
+    }
+  }
+  // 当前节点显式声明的输出 schema 优先于全局字段标签
+  for (const field of outputSchema ?? []) {
+    const label = field.presentation?.label ?? field.description;
+    if (label) {
+      nodeLabelMap.set(field.key, label);
     }
   }
 
@@ -311,19 +331,150 @@ export function buildBusinessPresentation(
   }
 
   const { primaryArtifact, secondaryArtifacts } = resolveArtifacts(artifacts, dsl);
+  const badges = deriveBusinessBadges(output, outputSchema);
 
   return {
     headline,
     sections,
     tables,
+    badges,
     primaryArtifact,
     secondaryArtifacts,
   };
 }
 
-export function formatBusinessPresentationAsMarkdown(
-  presentation: BusinessPresentation,
-): string {
+function deriveBusinessBadges(
+  output: Record<string, unknown> | null | undefined,
+  outputSchema?: VariableDef[],
+): BusinessBadge[] {
+  if (!output || !outputSchema) return [];
+  const badges: BusinessBadge[] = [];
+  for (const def of outputSchema) {
+    const badgeMap = def.presentation?.badges;
+    if (!badgeMap) continue;
+    const raw = output[def.key];
+    if (raw === undefined || raw === null) continue;
+    const key = String(raw).trim();
+    const cfg = badgeMap[key] ?? badgeMap[key.toLowerCase()];
+    if (!cfg) continue;
+    badges.push({
+      key: def.key,
+      label: def.presentation?.label ?? def.description ?? def.key,
+      value: cfg.label,
+      tone: cfg.tone,
+    });
+  }
+  return badges;
+}
+
+export interface ExecutionPresentation {
+  output: Record<string, unknown> | null;
+  presentation: BusinessPresentation;
+  /** 可读自然语言正文；原始 JSON 不进入正文 */
+  narrative: string | null;
+  /** 原始结构化文本，仅用于开发者详情 */
+  rawStructuredText: string | null;
+  structuredInProgress: boolean;
+}
+
+function parseStructuredObjectCandidate(text: string): Record<string, unknown> | null {
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function parseStructuredObjectFromText(
+  text?: string | null,
+): Record<string, unknown> | null {
+  const trimmed = text?.trim();
+  if (!trimmed) return null;
+  const direct = parseStructuredObjectCandidate(trimmed);
+  if (direct) return direct;
+  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed);
+  return fenced?.[1] ? parseStructuredObjectCandidate(fenced[1].trim()) : null;
+}
+
+export function isStructuredText(text?: string | null): boolean {
+  const trimmed = text?.trim();
+  if (!trimmed) return false;
+  return (
+    trimmed.startsWith('{') || trimmed.startsWith('[') || /^```(?:json)?\s*(?:\[|{)/i.test(trimmed)
+  );
+}
+
+function normalizeDisplayText(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * 正文与结构化摘要去重：正文已包含摘要时只展示正文；正文只是摘要片段时只展示摘要。
+ */
+export function shouldRenderNarrative(
+  narrative?: string | null,
+  headline?: string | null,
+): boolean {
+  if (!narrative?.trim()) return false;
+  if (!headline?.trim()) return true;
+  const n = normalizeDisplayText(narrative);
+  const h = normalizeDisplayText(headline);
+  if (n === h) return false;
+  if (n.includes(h)) return true;
+  if (h.includes(n)) return false;
+  return true;
+}
+
+export function shouldRenderHeadline(narrative?: string | null, headline?: string | null): boolean {
+  if (!headline?.trim()) return false;
+  if (!narrative?.trim()) return true;
+  const n = normalizeDisplayText(narrative);
+  const h = normalizeDisplayText(headline);
+  if (n === h) return false;
+  if (n.includes(h)) return false;
+  if (h.includes(n)) return true;
+  return true;
+}
+
+/**
+ * 统一执行展示模型：Chat 时间线、节点 Inspector、历史回放共用。
+ * - 流式原始 JSON 不进入业务正文，结构化 output 到达后更新内容块而不是追加重复摘要
+ * - 自然语言汇报原样保留
+ * - 业务徽标仅由 outputSchema 显式声明的 presentation 驱动
+ */
+export function buildExecutionPresentation(params: {
+  output?: Record<string, unknown> | null;
+  streamingText?: string | null;
+  dsl?: WorkflowDSL | null;
+  artifacts?: ArtifactRefDto[];
+  outputSchema?: VariableDef[];
+}): ExecutionPresentation {
+  const { output: declaredOutput, streamingText, dsl, artifacts = [], outputSchema } = params;
+  const trimmed = streamingText?.trim() ?? '';
+  const hasDeclaredOutput = Boolean(declaredOutput && Object.keys(declaredOutput).length > 0);
+  const parsedFromText = hasDeclaredOutput ? null : parseStructuredObjectFromText(trimmed);
+  const structuredText = isStructuredText(trimmed);
+  const resolvedOutput = hasDeclaredOutput ? declaredOutput! : parsedFromText;
+  const presentation = buildBusinessPresentation(
+    resolvedOutput ?? null,
+    dsl,
+    artifacts,
+    outputSchema,
+  );
+  return {
+    output: resolvedOutput ?? null,
+    presentation,
+    narrative: trimmed && !structuredText && !parsedFromText ? trimmed : null,
+    rawStructuredText: structuredText && trimmed ? trimmed : null,
+    structuredInProgress: !resolvedOutput && structuredText && Boolean(trimmed),
+  };
+}
+
+export function formatBusinessPresentationAsMarkdown(presentation: BusinessPresentation): string {
   const blocks: string[] = [];
 
   if (presentation.headline) {

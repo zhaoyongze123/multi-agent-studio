@@ -14,6 +14,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@studio/expression-engine": "workspace:*",
     "zod": "^3.25.76"
   }
 }

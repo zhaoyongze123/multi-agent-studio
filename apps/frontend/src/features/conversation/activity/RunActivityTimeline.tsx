@@ -10,6 +10,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import type { ArtifactRefDto, WorkflowRunStatus } from '@studio/contracts';
+import type { WorkflowDSL } from '@studio/workflow-dsl';
 import { MarkdownContent } from '@/components/blocks/ai-elements/MarkdownContent';
 import { AttachmentItem } from '@/components/composite/AttachmentItem';
 import { HumanTaskForm } from '@/components/composite/HumanTaskForm';
@@ -17,7 +18,9 @@ import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useRuntimeStore } from '@/stores/runtime-store';
+import { buildExecutionPresentation, isStructuredText } from '../business-presentation';
 import type { RunActivity } from '../run-activity-projection';
+import { BusinessResultCard } from './BusinessResultCard';
 
 const ActivityMarkdown = memo(MarkdownContent);
 
@@ -26,6 +29,7 @@ export interface RunActivityTimelineProps {
   activities: RunActivity[];
   isRunning: boolean;
   status?: WorkflowRunStatus;
+  dsl?: WorkflowDSL | null;
   onSelectAgentActivity: (activity: RunActivity) => void;
   onInspectNode: (nodeId: string, label?: string, attempt?: number, invocationId?: string) => void;
   onSelectHandoff: (edgeId: string) => void;
@@ -99,6 +103,7 @@ export function RunActivityTimeline({
   activities,
   isRunning,
   status,
+  dsl,
   onSelectAgentActivity,
   onInspectNode,
   onSelectHandoff,
@@ -204,13 +209,32 @@ export function RunActivityTimeline({
     }
 
     if (act.kind === 'agent') {
-      const bodyText = act.content?.trim();
+      const bodyText = act.content?.trim() ?? '';
       const parts = act.parts ?? [];
+      const dslNode = act.nodeId ? dsl?.nodes.find((n) => n.id === act.nodeId) : undefined;
+      const outputSchema =
+        dslNode && (dslNode.type === 'agent' || dslNode.type === 'supervisor')
+          ? dslNode.config.outputSchema
+          : undefined;
+      const execution = buildExecutionPresentation({
+        output: act.output,
+        streamingText: bodyText,
+        dsl,
+        outputSchema,
+      });
+      const visibleTextParts = parts.flatMap((part) =>
+        part.kind === 'text' && !isStructuredText(part.text) ? [part] : [],
+      );
+      const visibleNarrative =
+        visibleTextParts.length > 0
+          ? visibleTextParts.map((part) => part.text).join('\n\n')
+          : (execution.narrative ?? '');
       const summary = act.summary?.trim();
-      const showSummary =
-        summary &&
-        summary !== bodyText &&
-        !parts.some((part) => part.kind === 'text' && part.text.trim() === summary);
+      const showLegacySummary =
+        !execution.output &&
+        Boolean(summary) &&
+        !isStructuredText(summary) &&
+        !visibleNarrative.includes(summary!);
       return (
         <div
           key={act.id}
@@ -288,6 +312,8 @@ export function RunActivityTimeline({
           <div className="ml-9 min-w-0 space-y-2">
             {parts.map((part) => {
               if (part.kind === 'text') {
+                // 原始 JSON 流不作为聊天正文展示，由结构化结果块统一呈现
+                if (isStructuredText(part.text)) return null;
                 return (
                   <ActivityMarkdown
                     key={part.id}
@@ -330,10 +356,27 @@ export function RunActivityTimeline({
               }
               return null;
             })}
-            {parts.length === 0 && bodyText && (
-              <ActivityMarkdown content={bodyText} isAnimating={act.status === 'running'} />
+            {visibleTextParts.length === 0 && execution.narrative && (
+              <ActivityMarkdown
+                content={execution.narrative}
+                isAnimating={act.status === 'running'}
+              />
             )}
-            {showSummary && <ActivityMarkdown content={summary} />}
+            {execution.output && (
+              <BusinessResultCard
+                output={execution.output}
+                dsl={dsl}
+                outputSchema={outputSchema}
+                narrative={visibleNarrative || execution.narrative}
+                artifacts={[]}
+                compact
+                testId="agent-activity-result"
+              />
+            )}
+            {execution.structuredInProgress && act.status === 'running' && (
+              <p className="text-xs text-[var(--muted-foreground)]">正在生成结构化结果…</p>
+            )}
+            {showLegacySummary && <ActivityMarkdown content={summary!} />}
             {act.error && (
               <p className="break-words text-xs text-[var(--destructive)]">{act.error}</p>
             )}

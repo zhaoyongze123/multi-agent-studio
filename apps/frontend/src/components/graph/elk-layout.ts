@@ -1,5 +1,6 @@
 import ELK from 'elkjs/lib/elk.bundled.js';
 import type { WorkflowDSL, WorkflowNode } from '@studio/workflow-dsl';
+import { getSourcePorts } from '../../lib/dsl-utils.ts';
 
 const elk = new ELK();
 
@@ -28,11 +29,7 @@ function getFallbackDimensions(
   const baseWidth = compact ? 196 : 228;
   let baseHeight = compact ? 72 : 96;
   const branchCount =
-    node.type === 'condition'
-      ? node.config.branches.length + 1
-      : node.type === 'parallel'
-        ? node.config.branches.length
-        : 0;
+    node.type === 'condition' || node.type === 'parallel' ? getSourcePortIds(node).length : 0;
   if (branchCount > 0 && direction === 'RIGHT') {
     baseHeight += branchCount * 22;
   } else if (branchCount > 0 && direction === 'DOWN') {
@@ -43,14 +40,8 @@ function getFallbackDimensions(
 
 function getSourcePortIds(node: WorkflowNode): string[] {
   if (node.type === 'end') return [];
-  if (node.type === 'condition') {
-    return [
-      ...node.config.branches.map((b) => b.id),
-      node.config.defaultBranchId,
-    ];
-  }
-  if (node.type === 'parallel') {
-    return [...node.config.branches];
+  if (node.type === 'condition' || node.type === 'parallel') {
+    return getSourcePorts(node).map((p) => p.id);
   }
   return ['__out__'];
 }

@@ -1,6 +1,32 @@
 import { resolveAvailableVariables } from '@studio/variable-engine';
 import type { RefBinding, WorkflowDSL, WorkflowNode } from '@studio/workflow-dsl';
 
+export interface WorkflowSourcePort {
+  id: string;
+  label: string;
+}
+
+/**
+ * 条件节点的 defaultBranchId 可能已属于 branches，也可能作为独立兜底分支；
+ * 统一生成去重后的端口列表，供节点卡片、ELK 布局与连线配置表单共享。
+ */
+export function getSourcePorts(
+  node: WorkflowNode,
+  options: { defaultBranchLabel?: string } = {},
+): WorkflowSourcePort[] {
+  if (node.type === 'condition') {
+    const ports = node.config.branches.map((b) => ({ id: b.id, label: b.label }));
+    if (!ports.some((p) => p.id === node.config.defaultBranchId)) {
+      ports.push({ id: node.config.defaultBranchId, label: options.defaultBranchLabel ?? '兜底' });
+    }
+    return ports;
+  }
+  if (node.type === 'parallel') {
+    return node.config.branches.map((b) => ({ id: b, label: b }));
+  }
+  return [];
+}
+
 export function syncInstructionRefs(
   templateText: string,
   dsl: WorkflowDSL,

@@ -90,7 +90,18 @@
       "license": "Apache-2.0",
       "strategy": "npm-package",
       "status": "active",
-      "consumers": ["components/blocks/ai-elements/MarkdownContent.tsx"]
+      "consumers": ["components/blocks/ai-elements/MarkdownContent.tsx"],
+      "tailwindIntegration": {
+        "sourceGlob": "../node_modules/streamdown/dist/*.js",
+        "requiredUtilityClasses": [
+          "bg-sidebar",
+          "bg-muted/80",
+          "divide-border",
+          "end-0",
+          "min-w-[120px]",
+          "hover:bg-muted/40"
+        ]
+      }
     },
     {
       "id": "assistant-ui-react",

@@ -187,6 +187,7 @@ export function AgentReportCardView({
         activities={activities}
         isRunning={isRunning}
         status={snapshot?.status}
+        dsl={dsl}
         onSelectAgentActivity={handleSelectAgentActivity}
         onInspectNode={(nodeId, label, attempt, invocationId) =>
           onInspectNode(nodeId, runId, label, attempt, invocationId)

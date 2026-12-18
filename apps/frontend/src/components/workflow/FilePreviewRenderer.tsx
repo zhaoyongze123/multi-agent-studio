@@ -296,30 +296,28 @@ export function FilePreviewRenderer({
             <JsonNode value={parsedJson} />
           </div>
         ) : format === 'table' && tableRows && tableRows.length > 0 ? (
-          <div className="overflow-auto rounded-md border border-[var(--border)]">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  {(tableRows[0] ?? []).map((cell, i) => (
-                    <TableHead key={i} className="text-xs">
-                      {String(cell ?? '')}
-                    </TableHead>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                {(tableRows[0] ?? []).map((cell, i) => (
+                  <TableHead key={i} className="text-xs">
+                    {String(cell ?? '')}
+                  </TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {tableRows.slice(1).map((row, rIdx) => (
+                <TableRow key={rIdx}>
+                  {(tableRows[0] ?? []).map((_, cIdx) => (
+                    <TableCell key={cIdx} className="text-xs">
+                      {String(row[cIdx] ?? '')}
+                    </TableCell>
                   ))}
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {tableRows.slice(1).map((row, rIdx) => (
-                  <TableRow key={rIdx}>
-                    {(tableRows[0] ?? []).map((_, cIdx) => (
-                      <TableCell key={cIdx} className="text-xs">
-                        {String(row[cIdx] ?? '')}
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+              ))}
+            </TableBody>
+          </Table>
         ) : format === 'pdf' ? (
           <PdfCanvasPreview contentText={contentText} url={binaryUrl} />
         ) : format === 'image' && (binaryUrl || contentText) ? (

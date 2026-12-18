@@ -104,7 +104,7 @@ importers:
         version: 8.20.0
       drizzle-orm:
         specifier: ^0.45.4
-        version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
+        version: 0.45.4(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)
       express:
         specifier: ^5.1.0
         version: 5.3.0
@@ -141,7 +141,7 @@ importers:
     dependencies:
       '@assistant-ui/react':
         specifier: ^0.15.40
-        version: 0.15.40(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.15.40(@opentelemetry/api@1.9.1)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@codemirror/autocomplete':
         specifier: ^6.18.6
         version: 6.20.4
@@ -305,6 +305,9 @@ importers:
 
   packages/workflow-dsl:
     dependencies:
+      '@studio/expression-engine':
+        specifier: workspace:*
+        version: link:../expression-engine
       zod:
         specifier: ^3.25.76
         version: 3.25.76
@@ -4812,11 +4815,11 @@ snapshots:
       express: 5.3.0
       pg: 8.23.1
 
-  '@assistant-ui/core@0.3.41(@assistant-ui/store@0.3.26(@assistant-ui/tap@0.9.28(@types/react@19.3.4)(react@19.3.1))(@types/react@19.3.4)(react@19.3.1))(@assistant-ui/tap@0.9.28(@types/react@19.3.4)(react@19.3.1))(@types/react@19.3.4)(react@19.3.1)':
+  '@assistant-ui/core@0.3.41(@assistant-ui/store@0.3.26(@assistant-ui/tap@0.9.28(@types/react@19.3.4)(react@19.3.1))(@types/react@19.3.4)(react@19.3.1))(@assistant-ui/tap@0.9.28(@types/react@19.3.4)(react@19.3.1))(@opentelemetry/api@1.9.1)(@types/react@19.3.4)(react@19.3.1)':
     dependencies:
       '@assistant-ui/store': 0.3.26(@assistant-ui/tap@0.9.28(@types/react@19.3.4)(react@19.3.1))(@types/react@19.3.4)(react@19.3.1)
       '@assistant-ui/tap': 0.9.28(@types/react@19.3.4)(react@19.3.1)
-      assistant-cloud: 0.3.2
+      assistant-cloud: 0.3.2(@opentelemetry/api@1.9.1)
       assistant-stream: 0.3.60
       nanoid: 6.0.2
     optionalDependencies:
@@ -4830,12 +4833,12 @@ snapshots:
       - ioredis
       - redis
 
-  '@assistant-ui/react@0.15.40(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@assistant-ui/react@0.15.40(@opentelemetry/api@1.9.1)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@assistant-ui/core': 0.3.41(@assistant-ui/store@0.3.26(@assistant-ui/tap@0.9.28(@types/react@19.3.4)(react@19.3.1))(@types/react@19.3.4)(react@19.3.1))(@assistant-ui/tap@0.9.28(@types/react@19.3.4)(react@19.3.1))(@types/react@19.3.4)(react@19.3.1)
+      '@assistant-ui/core': 0.3.41(@assistant-ui/store@0.3.26(@assistant-ui/tap@0.9.28(@types/react@19.3.4)(react@19.3.1))(@types/react@19.3.4)(react@19.3.1))(@assistant-ui/tap@0.9.28(@types/react@19.3.4)(react@19.3.1))(@opentelemetry/api@1.9.1)(@types/react@19.3.4)(react@19.3.1)
       '@assistant-ui/store': 0.3.26(@assistant-ui/tap@0.9.28(@types/react@19.3.4)(react@19.3.1))(@types/react@19.3.4)(react@19.3.1)
       '@assistant-ui/tap': 0.9.28(@types/react@19.3.4)(react@19.3.1)
-      assistant-cloud: 0.3.2
+      assistant-cloud: 0.3.2(@opentelemetry/api@1.9.1)
       assistant-stream: 0.3.60
       radix-ui: 1.8.4(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
@@ -6984,9 +6987,11 @@ snapshots:
 
   assertion-error@2.0.1: {}
 
-  assistant-cloud@0.3.2:
+  assistant-cloud@0.3.2(@opentelemetry/api@1.9.1):
     dependencies:
       assistant-stream: 0.3.60
+    optionalDependencies:
+      '@opentelemetry/api': 1.9.1
     transitivePeerDependencies:
       - ioredis
       - redis
@@ -7205,8 +7210,9 @@ snapshots:
       esbuild: 0.25.4
       tsx: 4.23.16
 
-  drizzle-orm@0.45.4(@types/pg@8.23.1)(pg@8.23.1):
+  drizzle-orm@0.45.4(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1):
     optionalDependencies:
+      '@opentelemetry/api': 1.9.1
       '@types/pg': 8.23.1
       pg: 8.23.1
 

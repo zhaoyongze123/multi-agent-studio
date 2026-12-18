@@ -1,6 +1,6 @@
 import { CheckCircle2, Terminal, X } from 'lucide-react';
 import type { HumanTaskDto, RunSnapshot } from '@studio/contracts';
-import type { VariableDef, WorkflowDSL } from '@studio/workflow-dsl';
+import type { WorkflowDSL } from '@studio/workflow-dsl';
 import { useRuntimeStore } from '../../stores/runtime-store.ts';
 import { MarkdownContent } from '../blocks/ai-elements/MarkdownContent.tsx';
 import { EmptyState } from '../composite/EmptyState.tsx';
@@ -8,6 +8,11 @@ import { HumanTaskForm } from '../composite/HumanTaskForm.tsx';
 import { StatusBadge } from '../composite/StatusBadge.tsx';
 import { Button } from '../ui/button.tsx';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs.tsx';
+import { BusinessResultCard } from '../../features/conversation/activity/BusinessResultCard.tsx';
+import {
+  buildExecutionPresentation,
+  shouldRenderNarrative,
+} from '../../features/conversation/business-presentation.ts';
 import { ArtifactViewer } from './ArtifactViewer.tsx';
 
 export interface ExecutionInspectorProps {
@@ -35,58 +40,6 @@ const NODE_TYPE_LABELS: Record<string, string> = {
   start: '流程起点',
   end: '流程终点',
 };
-
-function extractBusinessSummary(output: Record<string, unknown> | undefined): string | null {
-  if (!output) return null;
-  for (const key of ['summary', 'message', 'feedback', 'conclusion', 'reason', 'text']) {
-    const val = output[key];
-    if (typeof val === 'string' && val.trim()) {
-      return val.trim();
-    }
-  }
-  return null;
-}
-
-function extractBusinessMetrics(
-  output: Record<string, unknown> | undefined,
-  outputSchema?: VariableDef[],
-): Array<{ key: string; label: string; value: string }> {
-  if (!output) return [];
-  const schemaLabelMap = new Map<string, VariableDef>();
-  for (const def of outputSchema ?? []) {
-    schemaLabelMap.set(def.key, def);
-  }
-  const ignoredKeys = new Set([
-    'summary',
-    'message',
-    'feedback',
-    'conclusion',
-    'reason',
-    'text',
-    'raw',
-    'content',
-    'model',
-    'finishReason',
-    'llmModel',
-    'sessionCode',
-    'nodeId',
-    'runId',
-  ]);
-  const items: Array<{ key: string; label: string; value: string }> = [];
-  for (const [key, val] of Object.entries(output)) {
-    if (ignoredKeys.has(key) || val === null || val === undefined) continue;
-    if (typeof val === 'object') continue;
-    const def = schemaLabelMap.get(key);
-    const label = def?.description || key;
-    const formatted = typeof val === 'boolean' ? (val ? '是 / 通过' : '否') : String(val);
-    items.push({
-      key,
-      label,
-      value: formatted,
-    });
-  }
-  return items.slice(0, 8);
-}
 
 /**
  * L3 ExecutionInspector: 运行态/回放态节点检查器（严格按 runId + nodeId 隔离人工待办，复用 HumanTaskForm、StatusBadge、ArtifactViewer）。
@@ -215,12 +168,18 @@ export function ExecutionInspector({
             ) : (
               attempts.map((att) => {
                 if (viewMode === 'business') {
-                  const summary = extractBusinessSummary(att.output);
                   const nodeOutputSchema =
                     node.type === 'agent' || node.type === 'supervisor'
                       ? node.config.outputSchema
                       : undefined;
-                  const metrics = extractBusinessMetrics(att.output, nodeOutputSchema);
+                  // Chat / Inspector / 回放共用同一执行展示模型，避免 JSON 与摘要重复展示
+                  const execution = buildExecutionPresentation({
+                    output: att.output,
+                    streamingText: att.streamingText,
+                    dsl,
+                    outputSchema: nodeOutputSchema,
+                  });
+                  const narrative = execution.narrative;
                   return (
                     <div
                       key={'invocationId' in att ? String(att.invocationId) : att.attempt}
@@ -236,34 +195,32 @@ export function ExecutionInspector({
                         <StatusBadge status={att.status} />
                       </div>
 
-                      {summary && (
-                        <div className="text-xs leading-relaxed text-[var(--foreground)]">
-                          <MarkdownContent content={summary} />
-                        </div>
+                      {narrative &&
+                        shouldRenderNarrative(narrative, execution.presentation.headline) && (
+                          <div className="text-xs leading-relaxed text-[var(--foreground)]">
+                            <MarkdownContent
+                              content={narrative}
+                              isAnimating={att.status === 'running'}
+                            />
+                          </div>
+                        )}
+
+                      {execution.output && (
+                        <BusinessResultCard
+                          output={execution.output}
+                          dsl={dsl}
+                          outputSchema={nodeOutputSchema}
+                          narrative={narrative}
+                          artifacts={[]}
+                          compact
+                          testId={`inspector-result-${att.attempt}`}
+                        />
                       )}
 
-                      {att.streamingText && (
-                        <div className="text-xs leading-relaxed text-[var(--muted-foreground)]">
-                          <MarkdownContent
-                            content={att.streamingText.trim()}
-                            isAnimating={att.status === 'running'}
-                          />
-                        </div>
-                      )}
-
-                      {metrics.length > 0 && (
-                        <div className="grid grid-cols-2 gap-2 rounded-md bg-[var(--muted)]/50 p-2.5">
-                          {metrics.map((m) => (
-                            <div key={m.key} className="min-w-0">
-                              <div className="text-[10px] text-[var(--muted-foreground)]">
-                                {m.label}
-                              </div>
-                              <div className="truncate text-xs font-medium text-[var(--foreground)]">
-                                {m.value}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
+                      {execution.structuredInProgress && att.status === 'running' && (
+                        <p className="text-[11px] text-[var(--muted-foreground)]">
+                          正在生成结构化结果…
+                        </p>
                       )}
 
                       {att.error && (

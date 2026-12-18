@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { ArtifactRefDto } from '@studio/contracts';
-import type { WorkflowDSL } from '@studio/workflow-dsl';
+import type { VariableDef, WorkflowDSL } from '@studio/workflow-dsl';
 import { MarkdownContent } from '@/components/blocks/ai-elements/MarkdownContent';
 import { AttachmentItem } from '@/components/composite/AttachmentItem';
+import { Badge } from '@/components/ui/badge';
 import {
   Table,
   TableBody,
@@ -12,14 +13,34 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { buildBusinessPresentation } from '../business-presentation';
+import {
+  buildBusinessPresentation,
+  shouldRenderHeadline,
+  type BusinessBadge,
+} from '../business-presentation';
 
 export interface BusinessResultCardProps {
   output?: Record<string, unknown> | null;
   dsl?: WorkflowDSL | null;
   artifacts?: ArtifactRefDto[];
+  outputSchema?: VariableDef[];
+  /** 已展示的自然语言正文，用于与结构化摘要去重 */
+  narrative?: string | null;
+  compact?: boolean;
+  testId?: string;
   onSelectArtifact?: (artifact: ArtifactRefDto) => void;
 }
+
+const BADGE_VARIANTS: Record<
+  BusinessBadge['tone'],
+  'default' | 'success' | 'warning' | 'danger' | 'info'
+> = {
+  default: 'default',
+  success: 'success',
+  warning: 'warning',
+  danger: 'danger',
+  info: 'info',
+};
 
 const DEFAULT_VISIBLE_FIELDS = 12;
 
@@ -31,6 +52,10 @@ export function BusinessResultCard({
   output,
   dsl,
   artifacts = [],
+  outputSchema,
+  narrative,
+  compact = false,
+  testId = 'business-result-card',
   onSelectArtifact,
 }: BusinessResultCardProps) {
   const [showIntermediate, setShowIntermediate] = useState(false);
@@ -39,12 +64,36 @@ export function BusinessResultCard({
   const hasOutput = Boolean(output && Object.keys(output).length > 0);
   if (!hasOutput && artifacts.length === 0) return null;
 
-  const { headline, sections, tables, primaryArtifact, secondaryArtifacts } =
-    buildBusinessPresentation(output, dsl, artifacts);
+  const { headline, sections, tables, badges, primaryArtifact, secondaryArtifacts } =
+    buildBusinessPresentation(output, dsl, artifacts, outputSchema);
+  const showHeadline = shouldRenderHeadline(narrative, headline);
+  const hasVisibleContent =
+    badges.length > 0 ||
+    sections.length > 0 ||
+    tables.length > 0 ||
+    Boolean(primaryArtifact || secondaryArtifacts.length) ||
+    Boolean(showHeadline && headline);
+  if (!hasVisibleContent) return null;
 
   return (
-    <div data-testid="business-result-card" className="space-y-3">
-      {headline && (
+    <div data-testid={testId} className={compact ? 'space-y-2' : 'space-y-3'}>
+      {badges.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {badges.map((badge) => (
+            <Badge
+              key={badge.key}
+              variant={BADGE_VARIANTS[badge.tone]}
+              data-testid={`business-badge-${badge.key}`}
+              data-tone={badge.tone}
+              title={badge.label}
+            >
+              {badge.label}: {badge.value}
+            </Badge>
+          ))}
+        </div>
+      )}
+
+      {showHeadline && headline && (
         <div className="text-sm leading-relaxed text-[var(--foreground)]">
           <MarkdownContent content={headline} />
         </div>
@@ -56,14 +105,16 @@ export function BusinessResultCard({
             const isExpanded = Boolean(expandedSections[sec.key]);
             const hasOverflow = sec.fields.length > DEFAULT_VISIBLE_FIELDS;
             const visibleFields =
-              hasOverflow && !isExpanded
-                ? sec.fields.slice(0, DEFAULT_VISIBLE_FIELDS)
-                : sec.fields;
+              hasOverflow && !isExpanded ? sec.fields.slice(0, DEFAULT_VISIBLE_FIELDS) : sec.fields;
 
             return (
               <div
                 key={sec.key}
-                className="rounded-lg border border-[var(--border)] bg-[var(--card)]/70 p-3"
+                className={
+                  compact
+                    ? 'rounded-lg border border-[var(--border)] bg-[var(--card)]/70 p-2.5'
+                    : 'rounded-lg border border-[var(--border)] bg-[var(--card)]/70 p-3'
+                }
               >
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <span className="text-[11px] font-medium text-[var(--muted-foreground)]">
