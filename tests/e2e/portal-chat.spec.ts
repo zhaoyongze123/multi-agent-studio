@@ -34,7 +34,10 @@ test('Admin /applications -> End-User Portal /apps -> Attachment Upload -> Tabbe
     {
       name: 'batch-notes.md',
       mimeType: 'text/markdown',
-      buffer: Buffer.from('# 出库核对说明\n请重点核验 SKU-01 数量。', 'utf8'),
+      buffer: Buffer.from(
+        '# 出库核对说明\n请重点核验 SKU-01 数量。\n\n| 项目 | 数量 |\n| --- | --- |\n| SKU-01 | 320 |\n',
+        'utf8',
+      ),
     },
     {
       name: 'metrics.csv',
@@ -72,6 +75,68 @@ test('Admin /applications -> End-User Portal /apps -> Attachment Upload -> Tabbe
   await expect(msgAttachmentChips).toHaveCount(2);
   await page.getByRole('button', { name: 'batch-notes.md' }).click();
   await expect(workspace.getByText('出库核对说明')).toBeVisible({ timeout: 15_000 });
+  // Streamdown 原生表格操作栏（复制/下载/全屏）必须获得完整 Tailwind 样式，且不覆盖原生布局
+  const markdownTable = workspace.locator('[data-streamdown="table-wrapper"]').first();
+  await expect(markdownTable).toBeVisible();
+  await expect(markdownTable.locator('button[title="Copy table"]')).toBeVisible();
+  await expect(markdownTable.locator('button[title="Download table"]')).toBeVisible();
+  await expect(markdownTable.locator('button[title="View fullscreen"]')).toBeVisible();
+  const nativeStyles = await markdownTable.evaluate((el) => {
+    const thead = el.querySelector('thead');
+    const cell = el.querySelector('td');
+    return {
+      wrapperBg: getComputedStyle(el).backgroundColor,
+      theadBg: thead ? getComputedStyle(thead).backgroundColor : '',
+      cellBorderTop: cell ? getComputedStyle(cell).borderTopWidth : '',
+    };
+  });
+  expect(nativeStyles.wrapperBg).not.toBe('rgba(0, 0, 0, 0)');
+  expect(nativeStyles.theadBg).not.toBe('rgba(0, 0, 0, 0)');
+  expect(nativeStyles.cellBorderTop).toBe('0px');
+
+  await markdownTable.locator('button[title="Copy table"]').click();
+  const copyMenu = markdownTable.locator('div.absolute').first();
+  await expect(copyMenu.getByRole('button', { name: 'CSV' })).toBeVisible();
+  const menuStyle = await copyMenu.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return {
+      position: cs.position,
+      bg: cs.backgroundColor,
+      radius: cs.borderRadius,
+      shadow: cs.boxShadow,
+    };
+  });
+  expect(menuStyle.position).toBe('absolute');
+  expect(menuStyle.bg).not.toBe('rgba(0, 0, 0, 0)');
+  expect(menuStyle.radius).not.toBe('0px');
+  await workspace.getByText('出库核对说明').click();
+
+  await markdownTable.locator('button[title="Download table"]').click();
+  await expect(
+    markdownTable.locator('div.absolute').getByRole('button', { name: 'CSV' }),
+  ).toBeVisible();
+  const [tableDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    markdownTable.locator('div.absolute').getByRole('button', { name: 'CSV' }).click(),
+  ]);
+  expect(tableDownload.suggestedFilename()).toBe('table.csv');
+  let tableCsv = '';
+  const csvStream = await tableDownload.createReadStream();
+  for await (const chunk of csvStream) tableCsv += chunk.toString('utf8');
+  expect(tableCsv).toContain('SKU-01,320');
+
+  await markdownTable.locator('button[title="View fullscreen"]').click();
+  const fullscreenDialog = page.locator('[data-streamdown="table-fullscreen"]');
+  await expect(fullscreenDialog).toBeVisible();
+  const fullscreenStyle = await fullscreenDialog.evaluate((el) => ({
+    position: getComputedStyle(el).position,
+    bg: getComputedStyle(el).backgroundColor,
+  }));
+  expect(fullscreenStyle.position).toBe('fixed');
+  expect(fullscreenStyle.bg).not.toBe('rgba(0, 0, 0, 0)');
+  await page.keyboard.press('Escape');
+  await expect(fullscreenDialog).toHaveCount(0);
+
   await page.getByRole('button', { name: 'metrics.csv' }).click();
   await expect(workspace.locator('table')).toBeVisible({ timeout: 15_000 });
   await expect(workspace.getByText('SKU-01')).toBeVisible();

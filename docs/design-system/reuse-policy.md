@@ -80,3 +80,12 @@ PR 审查至少核对：
 - 真实浏览器行为和视觉证据是否符合页面契约。
 
 静态治理脚本只能验证治理资料、能力归属数据和 PR 模板结构，不能证明每一段代码都正确复用了上游能力。实际代码复用质量必须由独立 Code Review 和真实验收确认。
+
+## 8. 上游样式与主题集成要求
+
+引入使用 Tailwind 工具类的 npm 组件（如 Streamdown）时，必须完成官方集成配置，而不能只安装依赖：
+
+- Tailwind CSS 4 项目必须在全局 CSS 中通过 `@source` 显式扫描 `node_modules` 依赖产物（路径相对 CSS 文件；pnpm 等 monorepo 按实际链接位置确定）；
+- 集成要求在 [资产登记表](asset-registry.json) 的 `tailwindIntegration` 中登记；`lint:design` 会校验 `@source` 配置、扫描目录存在，并在构建产物存在时验证关键工具类已生成；
+- 视觉适配只能通过主题 CSS 变量、设计 Token 与上游官方 props / components 扩展完成；禁止用高特异性后代选择器覆盖 Markdown 等上游组件的内部节点（如 `table / th / td / pre / code`）；
+- 升级依赖版本或新增同类样式包时，必须重新核对上游官方集成文档与构建产物。

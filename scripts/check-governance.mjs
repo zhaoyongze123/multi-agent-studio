@@ -85,7 +85,7 @@ for (const term of [
 
 const reusePolicy = read('docs/design-system/reuse-policy.md');
 for (const heading of [
-  '开发前复用审查', '自研例外', '复用后的淘汰要求', '验收标准',
+  '开发前复用审查', '自研例外', '复用后的淘汰要求', '验收标准', '上游样式与主题集成要求',
 ]) {
   if (!reusePolicy.includes(heading)) {
     errors.push('reuse-policy.md missing mandatory section: ' + heading);
@@ -129,6 +129,17 @@ if (!errors.length) {
         if (item.id) {
           if (assetIds.has(item.id)) errors.push('Duplicate asset id: ' + item.id);
           assetIds.add(item.id);
+        }
+        if (item.tailwindIntegration) {
+          if (typeof item.tailwindIntegration.sourceGlob !== 'string' || !item.tailwindIntegration.sourceGlob.trim()) {
+            errors.push(`asset "${item.id}" tailwindIntegration must define sourceGlob`);
+          }
+          if (
+            !Array.isArray(item.tailwindIntegration.requiredUtilityClasses) ||
+            item.tailwindIntegration.requiredUtilityClasses.length === 0
+          ) {
+            errors.push(`asset "${item.id}" tailwindIntegration must define requiredUtilityClasses`);
+          }
         }
       }
 
