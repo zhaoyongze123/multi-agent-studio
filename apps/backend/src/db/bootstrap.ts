@@ -13,8 +13,8 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       status TEXT NOT NULL DEFAULT 'draft',
       draft_dsl JSONB NOT NULL,
       published_version_id TEXT,
-      created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-      updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS workflow_versions (
@@ -23,7 +23,7 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       version_number INTEGER NOT NULL,
       dsl_json JSONB NOT NULL,
       published_by TEXT DEFAULT 'system',
-      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS workflow_runs (
@@ -37,8 +37,8 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       output_json JSONB,
       latest_seq INTEGER NOT NULL DEFAULT 0,
       error TEXT,
-      started_at TIMESTAMP NOT NULL DEFAULT NOW(),
-      finished_at TIMESTAMP
+      started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      finished_at TIMESTAMPTZ
     );
 
     CREATE TABLE IF NOT EXISTS node_executions (
@@ -51,8 +51,8 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       input_json JSONB,
       output_json JSONB,
       error TEXT,
-      started_at TIMESTAMP NOT NULL DEFAULT NOW(),
-      finished_at TIMESTAMP
+      started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      finished_at TIMESTAMPTZ
     );
     CREATE UNIQUE INDEX IF NOT EXISTS node_exec_run_node_attempt_idx
       ON node_executions(run_id, node_id, attempt);
@@ -64,7 +64,7 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       status TEXT NOT NULL,
       idempotency_key TEXT NOT NULL,
       error TEXT,
-      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS execution_events (
@@ -85,7 +85,7 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       run_id TEXT PRIMARY KEY REFERENCES workflow_runs(id) ON DELETE CASCADE,
       snapshot_seq INTEGER NOT NULL DEFAULT 0,
       snapshot_json JSONB NOT NULL,
-      updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS session_bindings (
@@ -94,8 +94,8 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       agent_id TEXT NOT NULL,
       session_code TEXT NOT NULL,
       locked_by_run_id TEXT,
-      lock_expires_at TIMESTAMP,
-      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+      lock_expires_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
     CREATE UNIQUE INDEX IF NOT EXISTS session_scope_agent_idx
       ON session_bindings(scope_key, agent_id);
@@ -110,7 +110,7 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       size_bytes BIGINT NOT NULL,
       version INTEGER NOT NULL DEFAULT 1,
       content_text TEXT NOT NULL,
-      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS human_tasks (
@@ -125,8 +125,8 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       form_schema JSONB NOT NULL,
       context_json JSONB NOT NULL,
       response_json JSONB,
-      created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-      resolved_at TIMESTAMP
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      resolved_at TIMESTAMPTZ
     );
 
     CREATE TABLE IF NOT EXISTS agent_registry (
@@ -136,7 +136,7 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       source TEXT NOT NULL,
       capabilities JSONB NOT NULL,
       endpoint_url TEXT,
-      updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     ALTER TABLE workflow_runs ADD COLUMN IF NOT EXISTS application_id TEXT;
@@ -151,8 +151,8 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       published_version_id TEXT,
       status TEXT NOT NULL DEFAULT 'published',
       owner_id TEXT NOT NULL DEFAULT 'system',
-      created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-      updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS conversations (
@@ -160,8 +160,8 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       application_id TEXT NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
       title TEXT NOT NULL,
       created_by TEXT NOT NULL DEFAULT 'system',
-      created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-      updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS messages (
@@ -171,7 +171,7 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       content TEXT NOT NULL,
       run_id TEXT,
       metadata JSONB,
-      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS users (
@@ -180,8 +180,8 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       email TEXT NOT NULL DEFAULT '',
       role TEXT NOT NULL DEFAULT 'end_user',
       status TEXT NOT NULL DEFAULT 'active',
-      created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-      updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS attachments (
@@ -193,7 +193,106 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       size_bytes INTEGER NOT NULL DEFAULT 0,
       content_text TEXT NOT NULL DEFAULT '',
       uploaded_by TEXT NOT NULL DEFAULT 'system',
-      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
+    -- 前向迁移：早期版本使用无时区 TIMESTAMP，且同一列混有两种写入来源：
+    -- DEFAULT NOW() 写入数据库会话时区墙钟；Drizzle 的 new Date() 序列化为带 Z 的 UTC 字符串后，
+    -- 被无时区列截断为 UTC 墙钟。必须按列/行还原真实写入来源，不能统一按会话时区解释。
+    -- 迁移幂等；执行后再读写都按真实时刻往返，不再依赖会话时区。
+    DO $$
+    DECLARE
+      col RECORD;
+      pair RECORD;
+      tz TEXT := current_setting('TimeZone');
+    BEGIN
+      -- 1) execution_snapshots.updated_at 混有插入默认值与后续 new Date() 更新：
+      --    优先用所属 run 最新事件（ISO UTC 文本）还原真实时刻；无事件时按插入默认的会话墙钟回退。
+      IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'execution_snapshots'
+          AND column_name = 'updated_at'
+          AND data_type = 'timestamp without time zone'
+      ) THEN
+        UPDATE execution_snapshots es
+        SET updated_at = COALESCE(
+          (
+            SELECT (e.timestamp)::timestamptz AT TIME ZONE 'UTC'
+            FROM execution_events e
+            WHERE e.run_id = es.run_id
+            ORDER BY e.seq DESC
+            LIMIT 1
+          ),
+          (es.updated_at AT TIME ZONE tz) AT TIME ZONE 'UTC'
+        );
+      END IF;
+
+      -- 2) 成对 updated_at 必须先于 created_at 转换：仍等于 created_at 说明插入后从未被 Drizzle 更新，
+      --    保持会话墙钟；否则说明被 new Date() 更新过，按 UTC 墙钟解释。
+      FOR pair IN
+        SELECT * FROM (VALUES
+          ('workflows', 'updated_at'),
+          ('applications', 'updated_at'),
+          ('conversations', 'updated_at'),
+          ('users', 'updated_at')
+        ) AS p(tbl, col)
+      LOOP
+        IF EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = current_schema()
+            AND table_name = pair.tbl
+            AND column_name = pair.col
+            AND data_type = 'timestamp without time zone'
+        ) THEN
+          EXECUTE format(
+            'ALTER TABLE %I ALTER COLUMN %I TYPE TIMESTAMPTZ USING CASE WHEN %I = created_at THEN %I AT TIME ZONE %L ELSE %I AT TIME ZONE ''UTC'' END',
+            pair.tbl,
+            pair.col,
+            pair.col,
+            pair.col,
+            tz,
+            pair.col
+          );
+        END IF;
+      END LOOP;
+
+      -- 3) 其余旧列按唯一写入来源转换：显式 new Date() 写入的列按 UTC，DEFAULT NOW() 写入的列按会话时区。
+      FOR col IN
+        SELECT table_name, column_name
+        FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND data_type = 'timestamp without time zone'
+          AND table_name IN (
+            'workflows', 'workflow_versions', 'workflow_runs', 'node_executions',
+            'node_attempts', 'execution_snapshots', 'session_bindings', 'artifacts',
+            'human_tasks', 'agent_registry', 'applications', 'conversations',
+            'messages', 'users', 'attachments'
+          )
+      LOOP
+        IF (col.table_name = 'workflow_runs' AND col.column_name = 'finished_at')
+          OR (col.table_name = 'node_executions' AND col.column_name = 'finished_at')
+          OR (col.table_name = 'human_tasks' AND col.column_name = 'resolved_at')
+          OR (col.table_name = 'session_bindings' AND col.column_name = 'lock_expires_at')
+          OR (col.table_name = 'agent_registry' AND col.column_name = 'updated_at')
+          OR (col.table_name = 'execution_snapshots' AND col.column_name = 'updated_at')
+        THEN
+          EXECUTE format(
+            'ALTER TABLE %I ALTER COLUMN %I TYPE TIMESTAMPTZ USING %I AT TIME ZONE ''UTC''',
+            col.table_name,
+            col.column_name,
+            col.column_name
+          );
+        ELSE
+          EXECUTE format(
+            'ALTER TABLE %I ALTER COLUMN %I TYPE TIMESTAMPTZ USING %I AT TIME ZONE %L',
+            col.table_name,
+            col.column_name,
+            col.column_name,
+            tz
+          );
+        END IF;
+      END LOOP;
+    END $$;
   `);
 }

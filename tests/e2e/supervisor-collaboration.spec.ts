@@ -1,9 +1,19 @@
 import { expect, test } from '@playwright/test';
 
+let createdWorkflowId: string | null = null;
+
+test.afterEach(async ({ page }) => {
+  if (!createdWorkflowId) return;
+  // 流程存在 Portal run 时无法删除，归档即可从已发布列表与 Dashboard 中移除，避免污染后续测试。
+  await page.request.post(`/api/workflows/${createdWorkflowId}/archive`).catch(() => undefined);
+  createdWorkflowId = null;
+});
+
 test('Portal supervisor group keeps planned member order and exact invocation inspector across reload', async ({
   page,
 }) => {
   const wf = `wf_parallel_browser_${Date.now()}`;
+  createdWorkflowId = wf;
   const app = `app_parallel_browser_${Date.now()}`;
   const dsl = {
     schemaVersion: '1.0',

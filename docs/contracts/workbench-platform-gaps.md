@@ -23,3 +23,4 @@
 - Multi-Agent Studio 通过 `packages/agent-protocol` 定义的 `AgentAdapter` 抽象屏蔽底层差异。
 - `apps/backend/src/adapters/workbench-agent.adapter.ts` 仅保留接口骨架并显式抛出 `NotImplementedException`，严禁编造或模拟未开放的 Workbench 接口。
 - 平台开放前，全部工作流能力通过独立 `apps/agent-test-service`（标准 A2A 协议）进行端到端真实验证。
+- 可选 `AGENT_TEST_RUNTIME=agents-sdk` 模式运行真正的单 Agent SDK 工具循环，DeepSeek 为外部模型提供商；业务系统仍为隔离测试数据。通过该模式不构成 Workbench 授权、Agent 执行或事件接口的真实验收。

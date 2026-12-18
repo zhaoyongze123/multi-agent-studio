@@ -9,6 +9,7 @@ import { Button } from '../components/ui/button.tsx';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card.tsx';
 import { Skeleton } from '../components/ui/skeleton.tsx';
 import { studioApi } from '../lib/api.ts';
+import { formatMessageTime } from '../lib/format-time.ts';
 
 const SECTIONS = [
   { id: 'connectivity', label: '平台连通性', icon: <Server className="h-3.5 w-3.5" /> },
@@ -61,7 +62,7 @@ export function SettingsPage() {
                   <span>运行底座实时连通性</span>
                   {status?.checkedAt && (
                     <span className="text-[11px] font-normal text-[var(--muted-foreground)]">
-                      最近检测: {new Date(status.checkedAt).toLocaleTimeString()}
+                      最近检测: {formatMessageTime(status.checkedAt)}
                     </span>
                   )}
                 </CardTitle>

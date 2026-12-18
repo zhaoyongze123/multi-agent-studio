@@ -33,3 +33,7 @@
 
 - React Router、Sonner、Storybook：纳入正式产品基线，待实际接入；不因列入规范而视为已实现。Dependency Cruiser、Knip、Gitleaks、Semgrep、Testcontainers：按治理覆盖矩阵评估并落实，避免重复检查。
 - 版本范围仅表示 manifest，精确版本以 pnpm-lock.yaml 为准。技术复用核查维护状态、安全、许可证及兼容性，不为新功能重复引入同类技术。
+
+## 4. 隔离测试服务特有基线
+
+- `@openai/agents-core@0.23.2` + `@openai/agents-openai@0.23.2` + SDK peer Zod 4：仅限 `apps/agent-test-service` 的可选真实 Agent 模式；不改变共享契约或生产引擎。详见 [ADR 0006](../adr/0006-isolated-agent-sdk-runtime.md)。

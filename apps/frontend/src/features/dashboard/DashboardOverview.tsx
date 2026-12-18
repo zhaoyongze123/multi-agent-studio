@@ -7,14 +7,10 @@ import { StatusBadge } from '../../components/composite/StatusBadge.tsx';
 import { Button } from '../../components/ui/button.tsx';
 import { Card, CardContent, CardHeader } from '../../components/ui/card.tsx';
 import { Skeleton } from '../../components/ui/skeleton.tsx';
-
-const dateFormat = new Intl.DateTimeFormat('zh-CN', {
-  year: 'numeric', month: '2-digit', day: '2-digit',
-  hour: '2-digit', minute: '2-digit', hour12: false,
-});
+import { formatDateTime } from '../../lib/format-time.ts';
 
 export function dashboardDate(value: string): string {
-  return dateFormat.format(new Date(value));
+  return formatDateTime(value);
 }
 
 const knownRunStatuses = new Set(['pending', 'running', 'waiting_human', 'completed', 'failed', 'cancelled']);

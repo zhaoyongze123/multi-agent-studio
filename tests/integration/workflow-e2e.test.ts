@@ -372,10 +372,20 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
       expect(historyRes.status).toBe(200);
       const history = (await historyRes.json()) as {
         conversation: { id: string };
-        messages: Array<{ id: string; role: string; runId: string | null }>;
+        messages: Array<{ id: string; role: string; runId: string | null; createdAt: string }>;
       };
       expect(history.messages).toHaveLength(2);
       expect(history.messages[1]?.runId).toBe(sent.run.runId);
+      // 序列化时间必须是真实时刻（可被 Date 解析且接近当前时间），避免无时区列导致的固定偏移
+      for (const message of history.messages) {
+        const createdMs = Date.parse(message.createdAt);
+        expect(Number.isFinite(createdMs)).toBe(true);
+        expect(Math.abs(Date.now() - createdMs)).toBeLessThan(60_000);
+      }
+      const columnType = await pool.query(
+        "SELECT data_type FROM information_schema.columns WHERE table_name = 'messages' AND column_name = 'created_at'",
+      );
+      expect(columnType.rows[0]?.data_type).toBe('timestamp with time zone');
 
       const runRow = await pool.query(
         'SELECT application_id, conversation_id, trigger_source FROM workflow_runs WHERE id = $1',

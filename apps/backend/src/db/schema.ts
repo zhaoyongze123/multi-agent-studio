@@ -16,8 +16,8 @@ export const workflows = pgTable('workflows', {
   status: text('status').notNull().default('draft'), // draft | published
   draftDsl: jsonb('draft_dsl').notNull(),
   publishedVersionId: text('published_version_id'),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
 export const workflowVersions = pgTable('workflow_versions', {
@@ -28,7 +28,7 @@ export const workflowVersions = pgTable('workflow_versions', {
   versionNumber: integer('version_number').notNull(),
   dslJson: jsonb('dsl_json').notNull(),
   publishedBy: text('published_by').default('system'),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
 export const workflowRuns = pgTable('workflow_runs', {
@@ -46,8 +46,8 @@ export const workflowRuns = pgTable('workflow_runs', {
   outputJson: jsonb('output_json'),
   latestSeq: integer('latest_seq').notNull().default(0),
   error: text('error'),
-  startedAt: timestamp('started_at').defaultNow().notNull(),
-  finishedAt: timestamp('finished_at'),
+  startedAt: timestamp('started_at', { withTimezone: true }).defaultNow().notNull(),
+  finishedAt: timestamp('finished_at', { withTimezone: true }),
 });
 
 export const nodeExecutions = pgTable(
@@ -64,8 +64,8 @@ export const nodeExecutions = pgTable(
     inputJson: jsonb('input_json'),
     outputJson: jsonb('output_json'),
     error: text('error'),
-    startedAt: timestamp('started_at').defaultNow().notNull(),
-    finishedAt: timestamp('finished_at'),
+    startedAt: timestamp('started_at', { withTimezone: true }).defaultNow().notNull(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
   },
   (t) => [uniqueIndex('node_exec_run_node_attempt_idx').on(t.runId, t.nodeId, t.attempt)],
 );
@@ -79,7 +79,7 @@ export const nodeAttempts = pgTable('node_attempts', {
   status: text('status').notNull(),
   idempotencyKey: text('idempotency_key').notNull(),
   error: text('error'),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
 export const executionEvents = pgTable(
@@ -106,7 +106,7 @@ export const executionSnapshots = pgTable('execution_snapshots', {
     .references(() => workflowRuns.id, { onDelete: 'cascade' }),
   snapshotSeq: integer('snapshot_seq').notNull().default(0),
   snapshotJson: jsonb('snapshot_json').notNull(),
-  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
 export const sessionBindings = pgTable(
@@ -117,8 +117,8 @@ export const sessionBindings = pgTable(
     agentId: text('agent_id').notNull(),
     sessionCode: text('session_code').notNull(),
     lockedByRunId: text('locked_by_run_id'),
-    lockExpiresAt: timestamp('lock_expires_at'),
-    createdAt: timestamp('created_at').defaultNow().notNull(),
+    lockExpiresAt: timestamp('lock_expires_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [uniqueIndex('session_scope_agent_idx').on(t.scopeKey, t.agentId)],
 );
@@ -135,7 +135,7 @@ export const artifacts = pgTable('artifacts', {
   sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull(),
   version: integer('version').notNull().default(1),
   contentText: text('content_text').notNull(),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
 export const humanTasks = pgTable('human_tasks', {
@@ -152,8 +152,8 @@ export const humanTasks = pgTable('human_tasks', {
   formSchema: jsonb('form_schema').notNull(),
   contextJson: jsonb('context_json').notNull(),
   responseJson: jsonb('response_json'),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-  resolvedAt: timestamp('resolved_at'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  resolvedAt: timestamp('resolved_at', { withTimezone: true }),
 });
 
 export const agentRegistry = pgTable('agent_registry', {
@@ -163,7 +163,7 @@ export const agentRegistry = pgTable('agent_registry', {
   source: text('source').notNull(),
   capabilities: jsonb('capabilities').notNull(),
   endpointUrl: text('endpoint_url'),
-  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
 export const applications = pgTable('applications', {
@@ -177,8 +177,8 @@ export const applications = pgTable('applications', {
   publishedVersionId: text('published_version_id'),
   status: text('status').notNull().default('published'),
   ownerId: text('owner_id').notNull().default('system'),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
 export const conversations = pgTable('conversations', {
@@ -188,8 +188,8 @@ export const conversations = pgTable('conversations', {
     .references(() => applications.id, { onDelete: 'cascade' }),
   title: text('title').notNull(),
   createdBy: text('created_by').notNull().default('system'),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
 export const messages = pgTable('messages', {
@@ -201,7 +201,7 @@ export const messages = pgTable('messages', {
   content: text('content').notNull(),
   runId: text('run_id'),
   metadata: jsonb('metadata'),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
 export const users = pgTable('users', {
@@ -210,8 +210,8 @@ export const users = pgTable('users', {
   email: text('email').notNull().default(''),
   role: text('role').notNull().default('end_user'),
   status: text('status').notNull().default('active'),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
 export const attachments = pgTable('attachments', {
@@ -225,5 +225,5 @@ export const attachments = pgTable('attachments', {
   sizeBytes: integer('size_bytes').notNull().default(0),
   contentText: text('content_text').notNull().default(''),
   uploadedBy: text('uploaded_by').notNull().default('system'),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });
