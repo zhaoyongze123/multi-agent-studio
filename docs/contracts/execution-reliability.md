@@ -16,3 +16,6 @@ durable event 的 seq 每 run 连续唯一，事件/快照和关键业务状态�
 
 ## 验收
 必测重复请求、并发相同 Session、远端已受理本地崩溃、回放重启、人工跨重启恢复、事件补发竞争窗口、权限越界、发布并发、版本归属、非确定性输出失败。当前单条演示链路不能证明上述边界。
+
+## #55 调度与恢复增量
+Supervisor 在 DBOS workflow 主体中逐轮持久化决策，成员调用使用确定性 reserveStep；组失败采用 wait-all 后失败策略，串行未派发成员标记 skipped。每轮并发上限 4；会话 advisory lock 使用独立连接池，避免长时间远端调用耗尽业务读写连接池，每成员默认最多 20 次或配置 maxCalls，maxTurns 到达而未 finish 明确失败。并行同 Agent 使用不同 session；串行沿用 run 内复用策略。已完成 invocation 由持久化终态恢复，未确认远端结果的 running invocation 保守失败并要求对账，不自动重复外部副作用；这不是完整的远端自动对账或 exactly-once 承诺。技术 retry 配置的完整消费、跨实例全量恢复与 Workbench 平台契约仍需单独验证。

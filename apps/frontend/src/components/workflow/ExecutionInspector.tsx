@@ -14,6 +14,8 @@ export interface ExecutionInspectorProps {
   dsl: WorkflowDSL;
   runId?: string | null;
   nodeId?: string | null;
+  attempt?: number;
+  invocationId?: string;
   snapshot?: RunSnapshot | null;
   viewMode?: 'business' | 'developer';
   pendingHumanTasks: HumanTaskDto[];
@@ -76,8 +78,7 @@ function extractBusinessMetrics(
     if (typeof val === 'object') continue;
     const def = schemaLabelMap.get(key);
     const label = def?.description || key;
-    const formatted =
-      typeof val === 'boolean' ? (val ? '是 / 通过' : '否') : String(val);
+    const formatted = typeof val === 'boolean' ? (val ? '是 / 通过' : '否') : String(val);
     items.push({
       key,
       label,
@@ -94,6 +95,8 @@ export function ExecutionInspector({
   dsl,
   runId,
   nodeId,
+  attempt,
+  invocationId,
   snapshot: snapshotProp,
   viewMode = 'developer',
   pendingHumanTasks,
@@ -119,7 +122,33 @@ export function ExecutionInspector({
       )
     : undefined;
 
-  const attempts = nodeRuntime?.attempts ?? [];
+  const scopedInvocations = Object.values(effectiveSnapshot?.invocations ?? {}).filter(
+    (inv) =>
+      inv.nodeId === effectiveNodeId &&
+      (!invocationId || inv.invocationId === invocationId) &&
+      (!attempt || inv.attempt === attempt),
+  );
+  const focusedInvocation = invocationId ? scopedInvocations[0] : undefined;
+  const attempts = scopedInvocations.length
+    ? scopedInvocations.map((inv) => ({
+        attempt: inv.attempt,
+        status: inv.status,
+        startedAt: inv.startedAt,
+        finishedAt: inv.finishedAt,
+        durationMs: inv.durationMs,
+        output: inv.output,
+        error: inv.error,
+        streamingText: inv.parts.flatMap((p) => (p.kind === 'text' ? [p.text] : [])).join(''),
+        toolCalls: inv.parts.flatMap((p) => (p.kind === 'tool' ? [p.tool] : [])),
+        artifacts: inv.parts.flatMap((p) => (p.kind === 'artifact' ? [p.artifact] : [])),
+        sessionCode: inv.contextId,
+        input: undefined,
+        invocationId: inv.invocationId,
+        name: inv.name,
+      }))
+    : invocationId
+      ? []
+      : (nodeRuntime?.attempts ?? []).filter((a) => !attempt || a.attempt === attempt);
   const allArtifacts = attempts.flatMap((att) => att.artifacts);
 
   return (
@@ -139,9 +168,15 @@ export function ExecutionInspector({
                 ? (NODE_TYPE_LABELS[node.type] ?? node.type)
                 : `${node.type.toUpperCase()} · ${node.id}`}
             </span>
-            {nodeRuntime && <StatusBadge status={nodeRuntime.status} />}
+            {focusedInvocation ? (
+              <StatusBadge status={focusedInvocation.status} />
+            ) : (
+              nodeRuntime && <StatusBadge status={nodeRuntime.status} />
+            )}
           </div>
-          <div className="mt-0.5 truncate text-sm font-semibold">{node.label}</div>
+          <div className="mt-0.5 truncate text-sm font-semibold">
+            {focusedInvocation?.name ?? node.label}
+          </div>
         </div>
         <Button
           type="button"
@@ -188,14 +223,15 @@ export function ExecutionInspector({
                   const metrics = extractBusinessMetrics(att.output, nodeOutputSchema);
                   return (
                     <div
-                      key={att.attempt}
+                      key={'invocationId' in att ? String(att.invocationId) : att.attempt}
                       data-testid={`attempt-card-${att.attempt}`}
                       className="space-y-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)] p-3"
                     >
                       <div className="flex items-center justify-between font-medium">
                         <span className="inline-flex items-center gap-1.5 text-[var(--foreground)]">
                           <CheckCircle2 className="h-3.5 w-3.5 text-[var(--primary)]" />
-                          第 {att.attempt} 轮执行
+                          {'name' in att && <span>{String(att.name)} · </span>}第 {att.attempt}{' '}
+                          轮执行
                         </span>
                         <StatusBadge status={att.status} />
                       </div>
@@ -206,11 +242,11 @@ export function ExecutionInspector({
                         </div>
                       )}
 
-                      {!summary && att.status === 'running' && att.streamingText && (
+                      {att.streamingText && (
                         <div className="text-xs leading-relaxed text-[var(--muted-foreground)]">
                           <MarkdownContent
                             content={att.streamingText.trim()}
-                            isAnimating
+                            isAnimating={att.status === 'running'}
                           />
                         </div>
                       )}
@@ -241,14 +277,14 @@ export function ExecutionInspector({
 
                 return (
                   <div
-                    key={att.attempt}
+                    key={'invocationId' in att ? String(att.invocationId) : att.attempt}
                     data-testid={`attempt-card-${att.attempt}`}
                     className="space-y-2 rounded-lg border border-[var(--border)] p-3"
                   >
                     <div className="flex items-center justify-between font-medium">
                       <span className="inline-flex items-center gap-1">
                         <CheckCircle2 className="h-3.5 w-3.5 text-[var(--primary)]" />
-                        第 {att.attempt} 轮执行
+                        {'name' in att && <span>{String(att.name)} · </span>}第 {att.attempt} 轮执行
                       </span>
                       <StatusBadge status={att.status} />
                     </div>

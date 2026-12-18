@@ -90,12 +90,18 @@ test('Admin /applications -> End-User Portal /apps -> Attachment Upload -> Tabbe
     'data-focused',
     'true',
   );
-  // 6b. Single-clicking a node on Graph focuses its activity in Chat while staying on topology tab
+  // 6b. A graph node focuses its latest occurrence; clicking an earlier Chat activity focuses that exact invocation.
   await workspace.getByTestId('workflow-node-nd_maintain').click();
-  await expect(reportCard.getByTestId('report-node-nd_maintain').first()).toHaveAttribute(
+  await expect(reportCard.getByTestId('report-node-nd_maintain').last()).toHaveAttribute(
     'data-activity-focused',
     'true',
   );
+  const maintenance = reportCard.getByTestId('report-node-nd_maintain');
+  if ((await maintenance.count()) > 1) {
+    await maintenance.first().click();
+    await expect(maintenance.first()).toHaveAttribute('data-activity-focused', 'true');
+    await expect(maintenance.last()).toHaveAttribute('data-activity-focused', 'false');
+  }
   // 6c. Clicking "查看详情" opens Business View ExecutionInspector
   await reportCard.getByTestId('inspect-node-nd_calc-1').click();
   const inspector = page.getByTestId('agent-inspector');
@@ -108,10 +114,7 @@ test('Admin /applications -> End-User Portal /apps -> Attachment Upload -> Tabbe
   await page.reload();
   const reloadedReport = page.locator('[data-testid^="agent-report-"]').last();
   const reloadedToggle = reloadedReport.getByTestId('subagent-trace-toggle');
-  await expect(reloadedToggle).toContainText(
-    '已完成 3 个智能体协作步骤',
-    { timeout: 15_000 },
-  );
+  await expect(reloadedToggle).toContainText('已完成 3 个智能体协作步骤', { timeout: 15_000 });
   if ((await reloadedToggle.getAttribute('aria-expanded')) !== 'true') {
     await reloadedToggle.click();
   }

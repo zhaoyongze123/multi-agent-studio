@@ -8,10 +8,15 @@ import {
   type RuntimeVariableContext,
 } from '@studio/variable-engine';
 import type { WorkflowDSL, WorkflowEdge, WorkflowNode } from '@studio/workflow-dsl';
-import type { ArtifactRefDto } from '@studio/contracts';
-import type { AgentArtifactPayload } from '@studio/agent-protocol';
+import type { ArtifactRefDto, InvocationIdentity, CollaborationPlan } from '@studio/contracts';
+import {
+  parseSupervisorDecision,
+  type AgentArtifactPayload,
+  type AgentInvocationResult,
+} from '@studio/agent-protocol';
+import { Ajv } from 'ajv';
 import { AgentInvocationCancelledError } from '../adapters/a2a-agent.adapter.js';
-import { artifacts, humanTasks, nodeAttempts, nodeExecutions, workflowRuns } from '../db/schema.js';
+import { humanTasks, nodeAttempts, nodeExecutions, workflowRuns } from '../db/schema.js';
 import { DeltaBatcher } from './delta-batcher.js';
 import { getRuntimeBridge } from './runtime-bridge.js';
 
@@ -37,7 +42,44 @@ async function isRunCancellingOrCancelled(runId: string): Promise<boolean> {
     .from(workflowRuns)
     .where(eq(workflowRuns.id, runId))
     .limit(1);
-  return row?.status === 'cancelling' || row?.status === 'cancelled';
+  return (
+    row?.status === 'cancelling' || row?.status === 'cancelled' || row?.status === 'cancel_failed'
+  );
+}
+
+function occurrenceId(runId: string, nodeId: string, attempt: number): string {
+  return JSON.stringify([runId, nodeId, attempt]);
+}
+
+function invocationIdentity(params: {
+  runId: string;
+  nodeId: string;
+  attempt: number;
+  agentId: string;
+  name: string;
+  role: InvocationIdentity['role'];
+  suffix?: string;
+  groupId?: string;
+  parentInvocationId?: string;
+  ordinal?: number;
+  supervisorTurn?: number;
+}): InvocationIdentity {
+  const nodeExecutionId = occurrenceId(params.runId, params.nodeId, params.attempt);
+  const { nodeId, attempt, agentId, name, role, groupId, parentInvocationId } = params;
+  return {
+    invocationId: JSON.stringify([nodeExecutionId, params.suffix ?? 'agent', 1]),
+    nodeExecutionId,
+    nodeId,
+    attempt,
+    techAttempt: 1,
+    agentId,
+    name,
+    role,
+    groupId,
+    parentInvocationId,
+    ordinal: params.ordinal,
+    supervisorTurn: params.supervisorTurn,
+  };
 }
 
 async function invokeAgentWithPersistence(params: {
@@ -54,31 +96,79 @@ async function invokeAgentWithPersistence(params: {
   outputSchema: Extract<WorkflowNode, { type: 'agent' }>['config']['outputSchema'];
   timeoutMs: number;
   createdArtifacts: ArtifactRefDto[];
-}) {
-  const { db, eventStore, sessionManager, agentAdapter } = getRuntimeBridge();
+  identity: InvocationIdentity;
+}): Promise<AgentInvocationResult> {
+  const { eventStore, sessionManager, agentAdapter } = getRuntimeBridge();
   if (await isRunCancellingOrCancelled(params.runId)) {
     throw new AgentInvocationCancelledError(`Run ${params.runId} is cancelling or cancelled`);
   }
 
-  const deltaBatcher = new DeltaBatcher({
-    flushIntervalMs: 100,
-    maxChars: 256,
-    onFlush: async (chunk) => {
-      await eventStore.appendEvent({
-        runId: params.runId,
-        nodeId: params.nodeId,
-        attempt: params.attempt,
-        branchKey: params.branchKey,
-        type: 'node.output.delta',
-        payload: { delta: chunk },
-      });
-    },
-  });
+  const { invocationId } = params.identity;
+  const scope = {
+    runId: params.runId,
+    nodeId: params.nodeId,
+    attempt: params.attempt,
+    branchKey: params.branchKey,
+  };
+  const emit = (
+    type:
+      | 'invocation.started'
+      | 'invocation.accepted'
+      | 'invocation.completed'
+      | 'invocation.failed'
+      | 'invocation.cancelled',
+    payload: Record<string, unknown>,
+  ) =>
+    eventStore.appendEvent({
+      ...scope,
+      eventId: `${invocationId}:${type}`,
+      type,
+      payload,
+    });
 
   return sessionManager.withSessionLock(params.sessionCode, params.runId, async () => {
-    let primaryError: unknown = null;
+    if (await isRunCancellingOrCancelled(params.runId))
+      throw new AgentInvocationCancelledError('Run cancelled before invocation');
+    // The event commit can outlive a DBOS checkpoint. Reuse a completed invocation;
+    // an uncertain remote side effect is not safe to repeat without reconciliation.
+    const prior = (await eventStore.getSnapshot(params.runId))?.invocations?.[invocationId];
+    if (prior?.status === 'succeeded') {
+      params.createdArtifacts.push(
+        ...prior.parts.flatMap((p) => (p.kind === 'artifact' ? [p.artifact] : [])),
+      );
+      return {
+        taskId: prior.taskId ?? '',
+        contextId: prior.contextId ?? params.sessionCode,
+        output: prior.output ?? {},
+        rawText: prior.parts.map((p) => (p.kind === 'text' ? p.text : '')).join(''),
+        artifacts: [],
+      };
+    }
+    if (prior && prior.status !== 'queued') {
+      const error =
+        prior.error ?? 'Invocation interrupted: remote outcome unknown; reconcile before retrying';
+      if (prior.status === 'running') await emit('invocation.failed', { invocationId, error });
+      throw new Error(error);
+    }
+    const started = Date.now();
+    await emit('invocation.started', { invocation: params.identity });
+    let partOrdinal = 0;
+    let textPartId = '';
+    const newPart = () => `${invocationId}:part:${++partOrdinal}`;
+    const toolParts = new Map<string, string>();
+    const deltaBatcher = new DeltaBatcher({
+      flushIntervalMs: 100,
+      maxChars: 256,
+      onFlush: async (delta) => {
+        await eventStore.appendEvent({
+          ...scope,
+          type: 'node.output.delta',
+          payload: { invocationId, partId: textPartId, delta },
+        });
+      },
+    });
     try {
-      return await agentAdapter.invoke(
+      const result = await agentAdapter.invoke(
         {
           idempotencyKey: params.idempotencyKey,
           runId: params.runId,
@@ -94,12 +184,50 @@ async function invokeAgentWithPersistence(params: {
         },
         async (ev) => {
           if (ev.type === 'delta') {
+            textPartId ||= newPart();
             deltaBatcher.push(ev.text);
+            return;
+          }
+          if (ev.type === 'status') return;
+          if (ev.type === 'accepted') {
+            await emit('invocation.accepted', {
+              invocationId,
+              taskId: ev.taskId,
+              contextId: ev.contextId,
+            });
+            return;
+          }
+          await deltaBatcher.flush();
+          textPartId = '';
+          if (ev.type === 'tool_started') {
+            if (toolParts.has(ev.callId)) return;
+            const partId = newPart();
+            toolParts.set(ev.callId, partId);
+            await eventStore.appendEvent({
+              ...scope,
+              type: 'node.tool.started',
+              payload: { invocationId, partId, callId: ev.callId, toolName: ev.toolName },
+            });
+          } else if (ev.type === 'tool_completed') {
+            const partId = toolParts.get(ev.callId);
+            if (!partId) return; // Never fabricate a missing tool start.
+            await eventStore.appendEvent({
+              ...scope,
+              type: 'node.tool.completed',
+              payload: {
+                invocationId,
+                partId,
+                callId: ev.callId,
+                summary: ev.summary,
+                failed: ev.failed ?? false,
+              },
+            });
           } else if (ev.type === 'artifact') {
-            await deltaBatcher.flush();
-            const artId = crypto.randomUUID();
+            const partId = newPart();
+            const artId = crypto.createHash('sha256').update(partId).digest('hex');
             const dto: ArtifactRefDto = {
               artifactId: artId,
+              invocationId,
               runId: params.runId,
               nodeId: params.nodeId,
               attempt: params.attempt,
@@ -109,42 +237,45 @@ async function invokeAgentWithPersistence(params: {
               version: ev.artifact.version ?? params.attempt,
               previewText: ev.artifact.content,
             };
-            params.createdArtifacts.push(dto);
-
-            await db.insert(artifacts).values({
-              id: artId,
-              runId: params.runId,
-              nodeId: params.nodeId,
-              attempt: params.attempt,
-              name: dto.name,
-              mimeType: dto.mimeType,
-              sizeBytes: dto.sizeBytes,
-              version: dto.version,
-              contentText: ev.artifact.content,
-            });
-
             await eventStore.appendEvent({
-              runId: params.runId,
-              nodeId: params.nodeId,
-              attempt: params.attempt,
-              branchKey: params.branchKey,
+              ...scope,
+              eventId: partId,
               type: 'artifact.created',
-              payload: { artifact: dto },
+              artifactWrite: {
+                id: artId,
+                runId: params.runId,
+                nodeId: params.nodeId,
+                attempt: params.attempt,
+                name: dto.name,
+                mimeType: dto.mimeType,
+                sizeBytes: dto.sizeBytes,
+                version: dto.version,
+                contentText: ev.artifact.content,
+              },
+              payload: { invocationId, partId, artifact: dto },
             });
+            params.createdArtifacts.push(dto);
           }
         },
       );
+      await deltaBatcher.flush();
+      if (await isRunCancellingOrCancelled(params.runId))
+        throw new AgentInvocationCancelledError('Run cancelled');
+      await emit('invocation.completed', {
+        invocationId,
+        output: result.output,
+        taskId: result.taskId,
+        contextId: result.contextId,
+        durationMs: Date.now() - started,
+      });
+      return result;
     } catch (err) {
-      primaryError = err;
+      await deltaBatcher.flush().catch(() => undefined);
+      await emit(
+        err instanceof AgentInvocationCancelledError ? 'invocation.cancelled' : 'invocation.failed',
+        { invocationId, error: err instanceof Error ? err.message : String(err) },
+      );
       throw err;
-    } finally {
-      if (primaryError) {
-        await deltaBatcher.flush().catch((flushErr) => {
-          console.error('[workflow-interpreter] deltaBatcher.flush failed during error cleanup:', flushErr);
-        });
-      } else {
-        await deltaBatcher.flush();
-      }
     }
   });
 }
@@ -154,13 +285,24 @@ async function executeAgentNodeStep(params: {
   node: Extract<WorkflowNode, { type: 'agent' }>;
   attempt: number;
   branchKey?: string;
+  identity?: InvocationIdentity;
   ctx: RuntimeVariableContext;
 }): Promise<StepNodeResult> {
   const { db, eventStore, sessionManager } = getRuntimeBridge();
   const { runId, node, attempt, branchKey, ctx } = params;
   const startedAt = Date.now();
-  const nodeExecId = crypto.randomUUID();
+  const nodeExecId = occurrenceId(runId, node.id, attempt);
   const agentId = node.config.agentRef.workbenchAgentId;
+  const identity =
+    params.identity ??
+    invocationIdentity({
+      runId,
+      nodeId: node.id,
+      attempt,
+      agentId,
+      name: node.label,
+      role: 'agent',
+    });
 
   const sessionCode = await sessionManager.resolveSessionCode({
     runId,
@@ -198,15 +340,18 @@ async function executeAgentNodeStep(params: {
     }
   }
 
-  await db.insert(nodeExecutions).values({
-    id: nodeExecId,
-    runId,
-    nodeId: node.id,
-    attempt,
-    status: 'running',
-    sessionCode,
-    inputJson: { instruction, inputs: resolvedInputs },
-  });
+  await db
+    .insert(nodeExecutions)
+    .values({
+      id: nodeExecId,
+      runId,
+      nodeId: node.id,
+      attempt,
+      status: 'running',
+      sessionCode,
+      inputJson: { instruction, inputs: resolvedInputs },
+    })
+    .onConflictDoNothing();
 
   await eventStore.appendEvent({
     runId,
@@ -214,20 +359,25 @@ async function executeAgentNodeStep(params: {
     attempt,
     branchKey,
     type: 'node.started',
+    eventId: `${nodeExecId}:started`,
     payload: {
+      invocationScoped: true,
       sessionCode,
       input: { instruction, inputs: resolvedInputs },
     },
   });
 
   const idempotencyKey = `${runId}:${node.id}:${attempt}`;
-  await db.insert(nodeAttempts).values({
-    id: crypto.randomUUID(),
-    nodeExecutionId: nodeExecId,
-    techAttempt: 1,
-    status: 'running',
-    idempotencyKey,
-  });
+  await db
+    .insert(nodeAttempts)
+    .values({
+      id: `${nodeExecId}:tech:1`,
+      nodeExecutionId: nodeExecId,
+      techAttempt: 1,
+      status: 'running',
+      idempotencyKey,
+    })
+    .onConflictDoNothing();
 
   const createdArtifacts: ArtifactRefDto[] = [];
 
@@ -246,6 +396,7 @@ async function executeAgentNodeStep(params: {
       outputSchema: node.config.outputSchema,
       timeoutMs: node.config.executionPolicy.timeoutMs,
       createdArtifacts,
+      identity,
     });
 
     const durationMs = Date.now() - startedAt;
@@ -258,11 +409,16 @@ async function executeAgentNodeStep(params: {
       })
       .where(eq(nodeExecutions.id, nodeExecId));
 
+    await db
+      .update(nodeAttempts)
+      .set({ status: 'succeeded' })
+      .where(eq(nodeAttempts.nodeExecutionId, nodeExecId));
     await eventStore.appendEvent({
       runId,
       nodeId: node.id,
       attempt,
       branchKey,
+      eventId: `${nodeExecId}:completed`,
       type: 'node.completed',
       payload: {
         output: result.output,
@@ -282,11 +438,16 @@ async function executeAgentNodeStep(params: {
       })
       .where(eq(nodeExecutions.id, nodeExecId));
 
+    await db
+      .update(nodeAttempts)
+      .set({ status: 'failed', error: message })
+      .where(eq(nodeAttempts.nodeExecutionId, nodeExecId));
     await eventStore.appendEvent({
       runId,
       nodeId: node.id,
       attempt,
       branchKey,
+      eventId: `${nodeExecId}:failed`,
       type: 'node.failed',
       payload: { error: message },
     });
@@ -294,7 +455,9 @@ async function executeAgentNodeStep(params: {
   }
 }
 
-async function executeSupervisorNodeStep(params: {
+// Supervisor orchestration runs in the DBOS workflow, NOT inside one large
+// step. Each decision and member invocation owns a stable checkpoint.
+async function executeSupervisorNode(params: {
   runId: string;
   node: Extract<WorkflowNode, { type: 'supervisor' }>;
   attempt: number;
@@ -302,220 +465,298 @@ async function executeSupervisorNodeStep(params: {
 }): Promise<StepNodeResult> {
   const { db, eventStore, sessionManager } = getRuntimeBridge();
   const { runId, node, attempt, ctx } = params;
-  const startedAt = Date.now();
-  const nodeExecId = crypto.randomUUID();
+  const nodeExecId = occurrenceId(runId, node.id, attempt);
   const supervisorAgentId = node.config.supervisorAgentRef.workbenchAgentId;
-  const sessionCode = await sessionManager.resolveSessionCode({
-    runId,
-    nodeId: node.id,
-    attempt,
-    agentId: supervisorAgentId,
-    policy: {
-      mode: 'reuse_within_run',
-      concurrencyMode: 'queue',
-      isolationBoundary: 'run',
-    },
-  });
+  const policy = {
+    mode: 'reuse_within_run',
+    concurrencyMode: 'queue',
+    isolationBoundary: 'run',
+  } as const;
   const goal =
     node.config.goalTemplate.kind === 'template'
       ? renderInstructionTemplate(node.config.goalTemplate, ctx)
       : String(resolveBinding(node.config.goalTemplate, ctx) ?? '');
-
-  await db.insert(nodeExecutions).values({
-    id: nodeExecId,
-    runId,
-    nodeId: node.id,
-    attempt,
-    status: 'running',
-    sessionCode,
-    inputJson: {
-      goal,
-      supervisorAgentId,
-      memberAgents: node.config.memberAgents.map((m) => m.agentRef.workbenchAgentId),
-    },
-  });
-
-  await eventStore.appendEvent({
-    runId,
-    nodeId: node.id,
-    attempt,
-    type: 'node.started',
-    payload: {
-      sessionCode,
-      input: { goal, supervisorAgentId },
-    },
-  });
-
   const baseIdempotencyKey = `${runId}:${node.id}:${attempt}`;
-  await db.insert(nodeAttempts).values({
-    id: crypto.randomUUID(),
-    nodeExecutionId: nodeExecId,
-    techAttempt: 1,
-    status: 'running',
-    idempotencyKey: baseIdempotencyKey,
-  });
+  const sessionCode = await DBOS.runStep(
+    async () => {
+      const session = await sessionManager.resolveSessionCode({
+        runId,
+        nodeId: node.id,
+        attempt,
+        agentId: supervisorAgentId,
+        policy,
+      });
+      await db
+        .insert(nodeExecutions)
+        .values({
+          id: nodeExecId,
+          runId,
+          nodeId: node.id,
+          attempt,
+          status: 'running',
+          sessionCode: session,
+          inputJson: { goal, supervisorAgentId },
+        })
+        .onConflictDoNothing();
+      await db
+        .insert(nodeAttempts)
+        .values({
+          id: `${nodeExecId}:tech:1`,
+          nodeExecutionId: nodeExecId,
+          techAttempt: 1,
+          status: 'running',
+          idempotencyKey: baseIdempotencyKey,
+        })
+        .onConflictDoNothing();
+      await eventStore.appendEvent({
+        runId,
+        nodeId: node.id,
+        attempt,
+        eventId: `${nodeExecId}:started`,
+        type: 'node.started',
+        payload: { invocationScoped: true, sessionCode: session, input: { goal } },
+      });
+      return session;
+    },
+    { name: `supervisor-enter-${node.id}-${attempt}` },
+  );
 
   const createdArtifacts: ArtifactRefDto[] = [];
-  const memberCallCounts = new Map<string, number>();
+  const counts = new Map<string, number>();
   const delegations: Array<{
     turn: number;
     memberAgentId: string;
     instruction: string;
     output: Record<string, unknown>;
   }> = [];
-
+  const emitGroup = (
+    type: 'group.started' | 'group.completed' | 'group.failed',
+    groupId: string,
+    payload: Record<string, unknown>,
+  ) =>
+    eventStore.appendEvent({
+      runId,
+      nodeId: node.id,
+      attempt,
+      type,
+      eventId: `${groupId}:${type}`,
+      payload,
+    });
   try {
-    let finalOutput: Record<string, unknown> = {};
-    for (let turn = 1; turn <= node.config.maxTurns; turn += 1) {
-      const supInstruction = [
-        goal,
-        `可用协作成员: ${node.config.memberAgents
-          .map((m) => `${m.agentRef.workbenchAgentId} (${m.roleDesc})`)
-          .join('; ')}`,
-        delegations.length > 0
-          ? `已完成委派记录: ${JSON.stringify(delegations)}`
-          : '',
-      ]
-        .filter(Boolean)
-        .join('\n');
-
-      const supResult = await invokeAgentWithPersistence({
+    let finalOutput: Record<string, unknown> | undefined;
+    for (let turn = 1; turn <= node.config.maxTurns; turn++) {
+      const supervisor = invocationIdentity({
         runId,
         nodeId: node.id,
         attempt,
         agentId: supervisorAgentId,
-        sessionCode,
-        idempotencyKey: `${baseIdempotencyKey}:sup:${turn}`,
-        instruction: supInstruction,
-        inputs: {
-          goal,
-          turn,
-          delegations,
-          members: node.config.memberAgents,
-        },
-        artifacts: [],
-        outputSchema: node.config.outputSchema,
-        timeoutMs: node.config.executionPolicy.timeoutMs,
-        createdArtifacts,
+        name: node.config.supervisorAgentRef.displayName ?? node.label,
+        role: 'supervisor',
+        suffix: `supervisor:${turn}`,
+        supervisorTurn: turn,
       });
-
-      finalOutput = { ...supResult.output, delegations };
-      const delegateTo =
-        typeof supResult.output.delegateTo === 'string'
-          ? supResult.output.delegateTo
-          : undefined;
-      const done = supResult.output.done === true || !delegateTo;
-
-      if (done) {
-        break;
-      }
-
-      const memberSpec = node.config.memberAgents.find(
-        (m) => m.agentRef.workbenchAgentId === delegateTo,
+      const decisionResult = await DBOS.runStep(
+        async () => {
+          const arts: ArtifactRefDto[] = [];
+          const result = await invokeAgentWithPersistence({
+            runId,
+            nodeId: node.id,
+            attempt,
+            agentId: supervisorAgentId,
+            sessionCode,
+            idempotencyKey: `${baseIdempotencyKey}:sup:${turn}`,
+            identity: supervisor,
+            instruction: [
+              goal,
+              `可用成员: ${node.config.memberAgents.map((m) => `${m.agentRef.workbenchAgentId} (${m.roleDesc})`).join('; ')}`,
+              '请返回结构化决策：{"action":"delegate","mode":"serial|parallel","tasks":[{"agentId":"...","instruction":"..."}]}，或 {"action":"finish","output":{...}}。',
+              `最终业务字段: ${JSON.stringify(node.config.outputSchema)}`,
+              `已完成委派: ${JSON.stringify(delegations)}`,
+            ].join('\n'),
+            inputs: { goal, turn, delegations, members: node.config.memberAgents },
+            artifacts: [],
+            outputSchema: [],
+            timeoutMs: node.config.executionPolicy.timeoutMs,
+            createdArtifacts: arts,
+          });
+          return { output: result.output, artifacts: arts };
+        },
+        { name: `supervisor-decision-${node.id}-${attempt}-${turn}` },
       );
-      if (!memberSpec) {
+      createdArtifacts.push(...decisionResult.artifacts);
+      const decision = parseSupervisorDecision(decisionResult.output, goal);
+      if (decision.action === 'finish') {
+        finalOutput = { ...decision.output, delegations };
+        const schema = {
+          type: 'object',
+          properties: Object.fromEntries(
+            node.config.outputSchema.map((d) => [
+              d.key,
+              { type: d.type === 'file_ref' || d.type === 'artifact_ref' ? 'string' : d.type },
+            ]),
+          ),
+          required: node.config.outputSchema.filter((d) => d.required).map((d) => d.key),
+        };
+        const validate = new Ajv({ strict: false }).compile(schema);
+        if (!validate(finalOutput))
+          throw new Error('Supervisor final output failed schema validation');
         break;
       }
-
-      const used = memberCallCounts.get(delegateTo) ?? 0;
-      if (memberSpec.maxCalls !== undefined && used >= memberSpec.maxCalls) {
-        break;
-      }
-      memberCallCounts.set(delegateTo, used + 1);
-
-      const memberInstruction =
-        typeof supResult.output.taskInstruction === 'string' &&
-        supResult.output.taskInstruction.length > 0
-          ? supResult.output.taskInstruction
-          : goal;
-
-      await eventStore.appendEvent({
-        runId,
-        nodeId: node.id,
-        attempt,
-        type: 'node.output.delta',
-        payload: { delta: `\n[Supervisor -> ${delegateTo}] ${memberInstruction}\n` },
-      });
-
-      const memberSession = await sessionManager.resolveSessionCode({
-        runId,
-        nodeId: `${node.id}:${delegateTo}`,
-        attempt,
-        agentId: delegateTo,
-        policy: {
-      mode: 'reuse_within_run',
-      concurrencyMode: 'queue',
-      isolationBoundary: 'run',
-    },
-      });
-      const memberResult = await invokeAgentWithPersistence({
-        runId,
-        nodeId: node.id,
-        attempt,
-        agentId: delegateTo,
-        sessionCode: memberSession,
-        idempotencyKey: `${baseIdempotencyKey}:mem:${turn}:${delegateTo}`,
-        instruction: memberInstruction,
-        inputs: {
-          goal,
+      if (turn === node.config.maxTurns)
+        throw new Error('Supervisor turn budget exhausted before final decision');
+      // Keep concurrent session locks below the default PG pool capacity.
+      if (decision.mode === 'parallel' && decision.tasks.length > 4)
+        throw new Error('Supervisor parallel limit is 4');
+      const groupId = `${supervisor.invocationId}:delegation`;
+      const members = decision.tasks.map((task, ordinal) => {
+        const member = node.config.memberAgents.find(
+          (m) => m.agentRef.workbenchAgentId === task.agentId,
+        );
+        if (!member)
+          throw new Error(`Supervisor delegated to an unconfigured member: ${task.agentId}`);
+        const used = (counts.get(task.agentId) ?? 0) + 1;
+        if (used > (member.maxCalls ?? 20))
+          throw new Error(`Supervisor member call budget exceeded: ${task.agentId}`);
+        counts.set(task.agentId, used);
+        return invocationIdentity({
+          runId,
+          nodeId: node.id,
+          attempt,
+          agentId: task.agentId,
+          name: member.roleDesc,
+          role: 'member',
+          suffix: `member:${turn}:${ordinal}`,
+          ordinal,
           supervisorTurn: turn,
-          delegationInstruction: memberInstruction,
-        },
-        artifacts: [],
-        outputSchema: [],
-        timeoutMs: node.config.executionPolicy.timeoutMs,
-        createdArtifacts,
+          groupId,
+          parentInvocationId: supervisor.invocationId,
+        });
       });
-
-      delegations.push({
-        turn,
-        memberAgentId: delegateTo,
-        instruction: memberInstruction,
-        output: memberResult.output,
+      const plan: CollaborationPlan = {
+        groupId,
+        mode: decision.mode,
+        parentInvocationId: supervisor.invocationId,
+        members,
+      };
+      await DBOS.runStep(() => emitGroup('group.started', groupId, { ...plan }), {
+        name: `supervisor-plan-${node.id}-${attempt}-${turn}`,
       });
-      finalOutput = { ...supResult.output, delegations };
+      // Reserve all step identities before scheduling; all-settled failure policy
+      // waits for already-dispatched siblings rather than incorrectly claiming success.
+      const reservations = members.map(() => DBOS.reserveStep());
+      const invokeMember = (identity: InvocationIdentity, ordinal: number) =>
+        reservations[ordinal]!.run(
+          async () => {
+            const task = decision.tasks[ordinal]!;
+            // Unique sessions within a parallel group, even when agentId repeats.
+            const memberSession = await sessionManager.resolveSessionCode({
+              runId,
+              nodeId:
+                decision.mode === 'parallel' ? identity.invocationId : `${node.id}:${task.agentId}`,
+              attempt,
+              agentId: task.agentId,
+              policy,
+            });
+            const arts: ArtifactRefDto[] = [];
+            const result = await invokeAgentWithPersistence({
+              runId,
+              nodeId: node.id,
+              attempt,
+              agentId: task.agentId,
+              sessionCode: memberSession,
+              identity,
+              idempotencyKey: `${baseIdempotencyKey}:mem:${turn}:${ordinal}`,
+              instruction: task.instruction,
+              inputs: { goal, supervisorTurn: turn, delegationInstruction: task.instruction },
+              artifacts: [],
+              outputSchema: [],
+              timeoutMs: node.config.executionPolicy.timeoutMs,
+              createdArtifacts: arts,
+            });
+            return { output: result.output, artifacts: arts };
+          },
+          { name: `supervisor-member-${node.id}-${attempt}-${turn}-${ordinal}` },
+        );
+      try {
+        const results: Array<{ output: Record<string, unknown>; artifacts: ArtifactRefDto[] }> = [];
+        if (decision.mode === 'parallel') {
+          const settled = await Promise.allSettled(members.map(invokeMember));
+          const failure = settled.find((r) => r.status === 'rejected');
+          if (failure?.status === 'rejected') throw failure.reason;
+          for (const result of settled)
+            if (result.status === 'fulfilled') results.push(result.value);
+        } else {
+          for (const [ordinal, member] of members.entries())
+            results.push(await invokeMember(member, ordinal));
+        }
+        for (const [ordinal, result] of results.entries()) {
+          const task = decision.tasks[ordinal]!;
+          createdArtifacts.push(...result.artifacts);
+          delegations.push({
+            turn,
+            memberAgentId: task.agentId,
+            instruction: task.instruction,
+            output: result.output,
+          });
+        }
+        await DBOS.runStep(() => emitGroup('group.completed', groupId, { groupId }), {
+          name: `supervisor-join-${node.id}-${attempt}-${turn}`,
+        });
+      } catch (err) {
+        await DBOS.runStep(
+          () => emitGroup('group.failed', groupId, { groupId, error: String(err) }),
+          { name: `supervisor-group-failed-${node.id}-${attempt}-${turn}` },
+        );
+        throw err;
+      }
     }
-
-    const durationMs = Date.now() - startedAt;
-    await db
-      .update(nodeExecutions)
-      .set({
-        status: 'succeeded',
-        outputJson: finalOutput,
-        finishedAt: new Date(),
-      })
-      .where(eq(nodeExecutions.id, nodeExecId));
-
-    await eventStore.appendEvent({
-      runId,
-      nodeId: node.id,
-      attempt,
-      type: 'node.completed',
-      payload: {
-        output: finalOutput,
-        durationMs,
+    if (!finalOutput) throw new Error('Supervisor did not finish');
+    const output = finalOutput;
+    await DBOS.runStep(
+      async () => {
+        await db
+          .update(nodeExecutions)
+          .set({ status: 'succeeded', outputJson: output, finishedAt: new Date() })
+          .where(eq(nodeExecutions.id, nodeExecId));
+        await db
+          .update(nodeAttempts)
+          .set({ status: 'succeeded' })
+          .where(eq(nodeAttempts.nodeExecutionId, nodeExecId));
+        await eventStore.appendEvent({
+          runId,
+          nodeId: node.id,
+          attempt,
+          eventId: `${nodeExecId}:completed`,
+          type: 'node.completed',
+          payload: { output },
+        });
       },
-    });
-
-    return { output: finalOutput, artifacts: createdArtifacts };
+      { name: `supervisor-complete-${node.id}-${attempt}` },
+    );
+    return { output, artifacts: createdArtifacts };
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    await db
-      .update(nodeExecutions)
-      .set({
-        status: 'failed',
-        error: message,
-        finishedAt: new Date(),
-      })
-      .where(eq(nodeExecutions.id, nodeExecId));
-
-    await eventStore.appendEvent({
-      runId,
-      nodeId: node.id,
-      attempt,
-      type: 'node.failed',
-      payload: { error: message },
-    });
+    const error = err instanceof Error ? err.message : String(err);
+    await DBOS.runStep(
+      async () => {
+        await db
+          .update(nodeExecutions)
+          .set({ status: 'failed', error, finishedAt: new Date() })
+          .where(eq(nodeExecutions.id, nodeExecId));
+        await db
+          .update(nodeAttempts)
+          .set({ status: 'failed', error })
+          .where(eq(nodeAttempts.nodeExecutionId, nodeExecId));
+        await eventStore.appendEvent({
+          runId,
+          nodeId: node.id,
+          attempt,
+          eventId: `${nodeExecId}:failed`,
+          type: 'node.failed',
+          payload: { error },
+        });
+      },
+      { name: `supervisor-failed-${node.id}-${attempt}` },
+    );
     throw err;
   }
 }
@@ -554,10 +795,7 @@ async function createHumanTaskStep(params: {
     contextJson: resolvedContext,
   });
 
-  await db
-    .update(workflowRuns)
-    .set({ status: 'waiting_human' })
-    .where(eq(workflowRuns.id, runId));
+  await db.update(workflowRuns).set({ status: 'waiting_human' }).where(eq(workflowRuns.id, runId));
 
   await eventStore.appendEvent({
     runId,
@@ -583,10 +821,7 @@ async function resolveHumanTaskStep(params: {
   response: Record<string, unknown>;
 }): Promise<void> {
   const { db, eventStore } = getRuntimeBridge();
-  await db
-    .update(workflowRuns)
-    .set({ status: 'running' })
-    .where(eq(workflowRuns.id, params.runId));
+  await db.update(workflowRuns).set({ status: 'running' }).where(eq(workflowRuns.id, params.runId));
 
   await eventStore.appendEvent({
     runId: params.runId,
@@ -632,7 +867,7 @@ async function emitLifecycleEventStep(input: {
       .where(
         and(
           eq(workflowRuns.id, input.runId),
-          notInArray(workflowRuns.status, ['cancelling', 'cancelled']),
+          notInArray(workflowRuns.status, ['cancelling', 'cancelled', 'cancel_failed']),
         ),
       );
   } else if (input.type === 'workflow.completed') {
@@ -646,7 +881,7 @@ async function emitLifecycleEventStep(input: {
       .where(
         and(
           eq(workflowRuns.id, input.runId),
-          notInArray(workflowRuns.status, ['cancelling', 'cancelled']),
+          notInArray(workflowRuns.status, ['cancelling', 'cancelled', 'cancel_failed']),
         ),
       );
   } else if (input.type === 'workflow.failed') {
@@ -660,7 +895,7 @@ async function emitLifecycleEventStep(input: {
       .where(
         and(
           eq(workflowRuns.id, input.runId),
-          notInArray(workflowRuns.status, ['cancelling', 'cancelled']),
+          notInArray(workflowRuns.status, ['cancelling', 'cancelled', 'cancel_failed']),
         ),
       );
   }
@@ -751,10 +986,9 @@ async function runInterpreterImpl(payload: RunWorkflowPayload): Promise<Record<s
       }
 
       if (node.type === 'agent') {
-        const res = await DBOS.runStep(
-          () => executeAgentNodeStep({ runId, node, attempt, ctx }),
-          { name: `agent-${node.id}-${attempt}` },
-        );
+        const res = await DBOS.runStep(() => executeAgentNodeStep({ runId, node, attempt, ctx }), {
+          name: `agent-${node.id}-${attempt}`,
+        });
         ctx.nodes[node.id] = {
           output: res.output,
           artifacts: res.artifacts as unknown as Array<Record<string, unknown>>,
@@ -789,34 +1023,54 @@ async function runInterpreterImpl(payload: RunWorkflowPayload): Promise<Record<s
         );
 
         const branchEdges = outEdgesMap.get(node.id) ?? [];
-        // Reserve DBOS step IDs deterministically before Promise.all
-        const branchPlans = branchEdges.map((edge) => ({
-          edge,
-          targetNode: nodeMap.get(edge.target),
+        if (branchEdges.length > 4 || branchEdges.length === 0)
+          throw new Error('Parallel group requires 1–4 branches');
+        const groupId = `${occurrenceId(runId, node.id, attempt)}:parallel`;
+        const branchPlans = branchEdges.map((edge) => {
+          const targetNode = nodeMap.get(edge.target);
+          if (targetNode?.type !== 'agent')
+            throw new Error(`Parallel branch requires an Agent: ${edge.target}`);
+          const targetAttempt = (attemptCounts.get(targetNode.id) ?? 0) + 1;
+          attemptCounts.set(targetNode.id, targetAttempt);
+          const identity = invocationIdentity({
+            runId,
+            nodeId: targetNode.id,
+            attempt: targetAttempt,
+            agentId: targetNode.config.agentRef.workbenchAgentId,
+            name: targetNode.label,
+            role: 'agent',
+            groupId,
+          });
+          return { edge, targetNode, targetAttempt, identity };
+        });
+        await DBOS.runStep(
+          () =>
+            getRuntimeBridge().eventStore.appendEvent({
+              runId,
+              nodeId: node.id,
+              attempt,
+              eventId: `${groupId}:started`,
+              type: 'group.started',
+              payload: { groupId, mode: 'parallel', members: branchPlans.map((p) => p.identity) },
+            }),
+          { name: `parallel-plan-${node.id}-${attempt}` },
+        );
+        const reservations = branchPlans.map(() => ({
           edgeRes: DBOS.reserveStep(),
           execRes: DBOS.reserveStep(),
         }));
-
-        const branchResults = await Promise.all(
-          branchPlans.map(async ({ edge, targetNode, edgeRes, execRes }) => {
-            if (!targetNode) throw new Error(`Missing parallel target ${edge.target}`);
+        const settled = await Promise.allSettled(
+          branchPlans.map(async ({ edge, targetNode, targetAttempt, identity }, i) => {
+            const { edgeRes, execRes } = reservations[i]!;
             await edgeRes.run(
               () =>
                 emitLifecycleEventStep({
                   runId,
                   type: 'edge.traversed',
-                  payload: { edgeId: edge.id },
+                  payload: { edgeId: edge.id, groupId },
                 }),
               { name: `parallel-edge-${edge.id}-${attempt}` },
             );
-
-            const targetAttempt = (attemptCounts.get(targetNode.id) ?? 0) + 1;
-            attemptCounts.set(targetNode.id, targetAttempt);
-
-            if (targetNode.type !== 'agent') {
-              throw new Error(`Parallel branch only supports agent nodes in PoC: ${targetNode.id}`);
-            }
-
             const result = await execRes.run(
               () =>
                 executeAgentNodeStep({
@@ -825,14 +1079,28 @@ async function runInterpreterImpl(payload: RunWorkflowPayload): Promise<Record<s
                   attempt: targetAttempt,
                   branchKey: edge.sourcePort ?? targetNode.id,
                   ctx,
+                  identity,
                 }),
               { name: `parallel-agent-${targetNode.id}-${targetAttempt}` },
             );
-
             return { nodeId: targetNode.id, result };
           }),
         );
-
+        const failure = settled.find((r) => r.status === 'rejected');
+        await DBOS.runStep(
+          () =>
+            getRuntimeBridge().eventStore.appendEvent({
+              runId,
+              nodeId: node.id,
+              attempt,
+              eventId: `${groupId}:finished`,
+              type: failure ? 'group.failed' : 'group.completed',
+              payload: { groupId, ...(failure ? { error: String(failure.reason) } : {}) },
+            }),
+          { name: `parallel-group-finished-${node.id}-${attempt}` },
+        );
+        if (failure) throw failure.reason;
+        const branchResults = settled.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
         const merged: Record<string, unknown> = {};
         for (const item of branchResults) {
           ctx.nodes[item.nodeId] = {
@@ -864,7 +1132,7 @@ async function runInterpreterImpl(payload: RunWorkflowPayload): Promise<Record<s
                 emitLifecycleEventStep({
                   runId,
                   type: 'edge.traversed',
-                  payload: { edgeId: nextEdge.id },
+                  payload: { edgeId: nextEdge.id, groupId },
                 }),
               { name: `join-edge-${nextEdge.id}-${attempt}` },
             );
@@ -907,7 +1175,9 @@ async function runInterpreterImpl(payload: RunWorkflowPayload): Promise<Record<s
 
         const outEdge = (outEdgesMap.get(node.id) ?? []).find((e) => e.sourcePort === chosenPort);
         if (!outEdge) {
-          throw new Error(`Condition node ${node.id} matched port "${chosenPort}" with no outgoing edge`);
+          throw new Error(
+            `Condition node ${node.id} matched port "${chosenPort}" with no outgoing edge`,
+          );
         }
 
         if (outEdge.isRework) {
@@ -947,17 +1217,18 @@ async function runInterpreterImpl(payload: RunWorkflowPayload): Promise<Record<s
       }
 
       if (node.type === 'human') {
-        const task = await DBOS.runStep(
-          () => createHumanTaskStep({ runId, node, attempt, ctx }),
-          { name: `human-create-${node.id}-${attempt}` },
-        );
+        const task = await DBOS.runStep(() => createHumanTaskStep({ runId, node, attempt, ctx }), {
+          name: `human-create-${node.id}-${attempt}`,
+        });
 
         const humanResponse = await DBOS.recv<Record<string, unknown>>(task.resumeTopic, {
           timeoutSeconds: node.config.timeoutSeconds,
         });
 
         if (!humanResponse) {
-          throw new Error(`Human task ${task.taskId} timed out after ${node.config.timeoutSeconds}s`);
+          throw new Error(
+            `Human task ${task.taskId} timed out after ${node.config.timeoutSeconds}s`,
+          );
         }
 
         await DBOS.runStep(
@@ -1032,10 +1303,7 @@ async function runInterpreterImpl(payload: RunWorkflowPayload): Promise<Record<s
       }
 
       if (node.type === 'supervisor') {
-        const res = await DBOS.runStep(
-          () => executeSupervisorNodeStep({ runId, node, attempt, ctx }),
-          { name: `supervisor-${node.id}-${attempt}` },
-        );
+        const res = await executeSupervisorNode({ runId, node, attempt, ctx });
         ctx.nodes[node.id] = {
           output: res.output,
           artifacts: res.artifacts as unknown as Array<Record<string, unknown>>,
@@ -1062,9 +1330,11 @@ async function runInterpreterImpl(payload: RunWorkflowPayload): Promise<Record<s
 
     return {};
   } catch (err) {
-    const isCancelled =
-      err instanceof AgentInvocationCancelledError ||
-      (await isRunCancellingOrCancelled(runId).catch(() => false));
+    // A remote agent may independently cancel its own task. Only a locally
+    // requested workflow cancellation may return without a workflow failure.
+    const isCancelled = await DBOS.runStep(() => isRunCancellingOrCancelled(runId), {
+      name: 'check-cancel-on-error',
+    }).catch(() => false);
     if (isCancelled) {
       return { cancelled: true };
     }

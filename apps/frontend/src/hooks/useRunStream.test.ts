@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createInitialSnapshot, type ExecutionEvent } from '@studio/contracts';
-import { catchUpSnapshotWithEvents } from './useRunStream';
+import { catchUpSnapshotWithEvents, mergeExecutionEvents } from './useRunStream';
 
 describe('catchUpSnapshotWithEvents', () => {
   it('folds events with seq > snapshot.appliedSeq into snapshot before opening SSE', () => {
@@ -41,5 +41,11 @@ describe('catchUpSnapshotWithEvents', () => {
     expect(caughtUp?.status).toBe('running');
     expect(caughtUp?.nodes.nd_1?.status).toBe('succeeded');
     expect(caughtUp?.nodes.nd_1?.attempts[0]?.output).toEqual({ ok: true });
+    // Missing event 2 must not advance the cursor to event 3.
+    const partial = catchUpSnapshotWithEvents(base, [events[0]!, events[2]!]);
+    expect(partial?.appliedSeq).toBe(1);
+    const repaired = mergeExecutionEvents([events[0]!, events[2]!], [events[1]!, events[2]!]);
+    expect(repaired.map((event) => event.seq)).toEqual([1, 2, 3]);
+    expect(catchUpSnapshotWithEvents(partial, repaired)).toEqual(caughtUp);
   });
 });

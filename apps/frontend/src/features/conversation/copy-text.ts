@@ -24,12 +24,33 @@ export function extractBusinessCopyText(
     return JSON.stringify(resolved, null, 2);
   }
 
+  const latestInvocation = Object.values(snapshot?.invocations ?? {})
+    .filter((inv) => inv.status === 'succeeded')
+    .sort((a, b) => a.firstSeq - b.firstSeq)
+    .at(-1);
+  if (latestInvocation) {
+    const markdown = formatBusinessPresentationAsMarkdown(
+      buildBusinessPresentation(latestInvocation.output ?? null, dsl, snapshot?.artifacts ?? []),
+    );
+    if (markdown) return markdown;
+    const text = latestInvocation.parts
+      .flatMap((p) => (p.kind === 'text' ? [p.text] : []))
+      .join('');
+    if (text.trim()) return text.trim();
+  }
+
   if (snapshot?.nodes) {
     const nodeEntries = Object.values(snapshot.nodes)
       .filter((n) => n.attempts.length > 0)
       .sort((a, b) => {
-        const aTime = a.attempts[a.attempts.length - 1]?.finishedAt ?? a.attempts[a.attempts.length - 1]?.startedAt ?? '';
-        const bTime = b.attempts[b.attempts.length - 1]?.finishedAt ?? b.attempts[b.attempts.length - 1]?.startedAt ?? '';
+        const aTime =
+          a.attempts[a.attempts.length - 1]?.finishedAt ??
+          a.attempts[a.attempts.length - 1]?.startedAt ??
+          '';
+        const bTime =
+          b.attempts[b.attempts.length - 1]?.finishedAt ??
+          b.attempts[b.attempts.length - 1]?.startedAt ??
+          '';
         return aTime.localeCompare(bTime);
       });
     const lastNode = nodeEntries[nodeEntries.length - 1];

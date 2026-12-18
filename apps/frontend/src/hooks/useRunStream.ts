@@ -1,21 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  reduceExecutionEvent,
-  type ExecutionEvent,
-  type RunSnapshot,
-} from '@studio/contracts';
+import { reduceExecutionEvent, type ExecutionEvent, type RunSnapshot } from '@studio/contracts';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
 import { studioApi, type RunRecord } from '../lib/api.ts';
 import { useRuntimeStore } from '../stores/runtime-store.ts';
 
 export type StreamConnectionState =
-  | 'idle'
-  | 'connecting'
-  | 'connected'
-  | 'reconnecting'
-  | 'error'
-  | 'closed';
+  'idle' | 'connecting' | 'connected' | 'reconnecting' | 'error' | 'closed';
 
 const TERMINAL_STATUSES = new Set(['completed', 'failed', 'cancelled']);
 const MAX_RETRY_DELAY_MS = 10_000;
@@ -28,9 +19,11 @@ export function catchUpSnapshotWithEvents(
   if (!snapshot || events.length === 0) return snapshot;
   let next = snapshot;
   for (const ev of events) {
-    if (ev.seq > (next.appliedSeq ?? 0)) {
-      next = reduceExecutionEvent(next, ev);
-    }
+    if (ev.runId !== next.runId || ev.seq <= (next.appliedSeq ?? 0)) continue;
+    // Never leap over an event missing from the history cache. SSE resumes at
+    // the last contiguous snapshot cursor and retrieves the missing events.
+    if (ev.seq !== (next.appliedSeq ?? 0) + 1) break;
+    next = reduceExecutionEvent(next, ev);
   }
   return next;
 }
@@ -40,6 +33,12 @@ export function mergeExecutionEvents(
   incoming: ExecutionEvent[],
 ): ExecutionEvent[] {
   if (!incoming.length) return existing ?? [];
+  if (
+    incoming.length === 1 &&
+    (!existing?.length || incoming[0]!.seq > existing[existing.length - 1]!.seq)
+  ) {
+    return [...(existing ?? []), incoming[0]!];
+  }
   const bySeq = new Map<number, ExecutionEvent>();
   for (const ev of existing ?? []) {
     bySeq.set(ev.seq, ev);
@@ -151,12 +150,8 @@ export function useRunStream(runId: string | null | undefined) {
           ['run-events', runId],
           (prev) => mergeExecutionEvents(prev, historyRes.events),
         );
-        const caughtUpSnapshot = catchUpSnapshotWithEvents(
-          snapRes.snapshot,
-          mergedEvents ?? [],
-        );
-        const maxEventSeq = mergedEvents?.[mergedEvents.length - 1]?.seq ?? 0;
-        const afterSeq = Math.max(maxEventSeq, caughtUpSnapshot?.appliedSeq ?? 0);
+        const caughtUpSnapshot = catchUpSnapshotWithEvents(snapRes.snapshot, mergedEvents ?? []);
+        const afterSeq = caughtUpSnapshot?.appliedSeq ?? 0;
         lastSeqRef.current = afterSeq;
 
         setDsl(snapRes.dsl);

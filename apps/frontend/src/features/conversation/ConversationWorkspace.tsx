@@ -50,11 +50,7 @@ import { MarkdownContent } from '@/components/blocks/ai-elements/MarkdownContent
 import { renderAttachmentIcon } from '@/components/composite/AttachmentItem';
 import { EmptyState } from '@/components/composite/EmptyState';
 import { Button } from '@/components/ui/button';
-import {
-  ResizableHandle,
-  ResizablePanel,
-  ResizablePanelGroup,
-} from '@/components/ui/resizable';
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { useRunStream } from '@/hooks/useRunStream';
 import { studioApi } from '@/lib/api';
@@ -85,9 +81,7 @@ export interface ConversationWorkspaceProps {
 }
 
 function ComposerAttachmentItem({ attachmentId }: { attachmentId: string }) {
-  const attName = useAuiState(
-    (s) => s.attachment?.name ?? '附件',
-  );
+  const attName = useAuiState((s) => s.attachment?.name ?? '附件');
   return (
     <AttachmentPrimitive.Root asChild>
       <div
@@ -110,12 +104,19 @@ function ComposerAttachmentItem({ attachmentId }: { attachmentId: string }) {
 }
 
 interface ConversationWorkspaceContextValue {
+  applicationName: string;
   messageById: Map<string, MessageDto>;
   activeRunId: string | null;
   streamDsl: WorkflowDSL | null;
   pendingHumanTasks: HumanTaskDto[];
-  onFocusNode: (nodeId: string, runId: string, attempt?: number) => void;
-  onInspectNode: (nodeId: string, runId: string, label?: string) => void;
+  onFocusNode: (nodeId: string, runId: string, attempt?: number, invocationId?: string) => void;
+  onInspectNode: (
+    nodeId: string,
+    runId: string,
+    label?: string,
+    attempt?: number,
+    invocationId?: string,
+  ) => void;
   onFocusEdge: (edgeId: string, runId: string) => void;
   onSelectArtifact: (artifact: ArtifactRefDto, runId: string) => void;
   onOpenTopology: (runId: string) => void;
@@ -123,9 +124,7 @@ interface ConversationWorkspaceContextValue {
   onOpenAttachmentTab: (attachment: AttachmentRefDto) => void;
 }
 
-const ConversationWorkspaceContext = createContext<ConversationWorkspaceContextValue | null>(
-  null,
-);
+const ConversationWorkspaceContext = createContext<ConversationWorkspaceContextValue | null>(null);
 
 function MessageCopyButton() {
   const isCopied = useAuiState((s) => s.message.isCopied);
@@ -139,7 +138,11 @@ function MessageCopyButton() {
         data-testid="msg-copy-btn"
         className="h-7 gap-1 px-2 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
       >
-        {isCopied ? <Check className="h-3.5 w-3.5 text-[var(--primary)]" /> : <Copy className="h-3.5 w-3.5" />}
+        {isCopied ? (
+          <Check className="h-3.5 w-3.5 text-[var(--primary)]" />
+        ) : (
+          <Copy className="h-3.5 w-3.5" />
+        )}
         {isCopied ? '已复制' : '复制'}
       </Button>
     </ActionBarPrimitive.Copy>
@@ -187,6 +190,7 @@ function WorkflowReportDataPart({
   const msg = ctx.messageById.get(data.messageId);
   return (
     <AgentReportCard
+      applicationName={ctx.applicationName}
       messageId={data.messageId}
       runId={data.runId}
       dsl={data.runId === ctx.activeRunId ? ctx.streamDsl : null}
@@ -219,9 +223,7 @@ function AssistantTextPart({ text }: { text: string }) {
       <MarkdownContent content={text} />
       <div className="flex items-center gap-2 text-[11px] text-[var(--muted-foreground)]">
         {msg?.createdAt && (
-          <span title={formatFullTimestamp(msg.createdAt)}>
-            {formatMessageTime(msg.createdAt)}
-          </span>
+          <span title={formatFullTimestamp(msg.createdAt)}>{formatMessageTime(msg.createdAt)}</span>
         )}
         <ActionBarPrimitive.Root>
           <MessageCopyButton />
@@ -285,16 +287,17 @@ function ComposerDock({
   const latestDraftRef = useRef<ComposerDraft>({ text: composerText, files: [] });
   latestDraftRef.current = {
     text: composerText,
-    files: composerAttachments
-      .map((a) => a.file)
-      .filter((f): f is File => Boolean(f)),
+    files: composerAttachments.map((a) => a.file).filter((f): f is File => Boolean(f)),
   };
 
   useEffect(() => {
     onRegisterRestoreDraft((draft: ComposerDraft) => {
       aui.composer().setText(draft.text);
       for (const file of draft.files) {
-        void aui.composer().addAttachment(file).catch(() => undefined);
+        void aui
+          .composer()
+          .addAttachment(file)
+          .catch(() => undefined);
       }
     });
   }, [aui, onRegisterRestoreDraft]);
@@ -317,7 +320,10 @@ function ComposerDock({
         .clearAttachments()
         .then(async () => {
           for (const file of savedDraft.files) {
-            await aui.composer().addAttachment(file).catch(() => undefined);
+            await aui
+              .composer()
+              .addAttachment(file)
+              .catch(() => undefined);
           }
         })
         .catch(() => undefined);
@@ -435,9 +441,7 @@ export function ConversationWorkspace({
   onConversationChange,
 }: ConversationWorkspaceProps) {
   const queryClient = useQueryClient();
-  const [activeConvId, setActiveConvId] = useState<string | null>(
-    initialConversationId ?? null,
-  );
+  const [activeConvId, setActiveConvId] = useState<string | null>(initialConversationId ?? null);
   const [liveRunId, setLiveRunId] = useState<string | null>(null);
   const [inspectedRunId, setInspectedRunId] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
@@ -471,12 +475,12 @@ export function ConversationWorkspace({
 
   const isRunActive = Boolean(
     liveRunId &&
-      (!liveSnapshot ||
-        liveSnapshot.runId !== liveRunId ||
-        liveSnapshot.status === 'pending' ||
-        liveSnapshot.status === 'running' ||
-        liveSnapshot.status === 'waiting_human' ||
-        liveSnapshot.status === 'cancelling'),
+    (!liveSnapshot ||
+      liveSnapshot.runId !== liveRunId ||
+      liveSnapshot.status === 'pending' ||
+      liveSnapshot.status === 'running' ||
+      liveSnapshot.status === 'waiting_human' ||
+      liveSnapshot.status === 'cancelling'),
   );
 
   const defaultSuggestions = [
@@ -624,8 +628,7 @@ export function ConversationWorkspace({
         snapshot?: RunSnapshot | null;
         dsl?: WorkflowDSL | null;
       }>(['run-snapshot', m.runId]);
-      const snap =
-        liveSnapshot?.runId === m.runId ? liveSnapshot : (cached?.snapshot ?? null);
+      const snap = liveSnapshot?.runId === m.runId ? liveSnapshot : (cached?.snapshot ?? null);
       const copyableText = extractBusinessCopyText(
         cached?.run?.outputJson,
         snap,
@@ -661,9 +664,7 @@ export function ConversationWorkspace({
       setSending(true);
       try {
         const targetConvId = await ensureConversationId(text);
-        const attachmentIds = (append.attachments ?? [])
-          .map((att) => att.id)
-          .filter(Boolean);
+        const attachmentIds = (append.attachments ?? []).map((att) => att.id).filter(Boolean);
         const res = await studioApi.sendMessage(targetConvId, {
           content: text,
           ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
@@ -690,10 +691,7 @@ export function ConversationWorkspace({
     onCancel: handleCancelRun,
   });
 
-  async function handleResolveHumanTask(
-    taskId: string,
-    response: Record<string, unknown>,
-  ) {
+  async function handleResolveHumanTask(taskId: string, response: Record<string, unknown>) {
     await studioApi.resolveHumanTask(taskId, response);
     toast.success('人工确认已提交');
     await queryClient.invalidateQueries({ queryKey: ['human-tasks', liveRunId] });
@@ -715,13 +713,21 @@ export function ConversationWorkspace({
     });
   }
 
-  function handleOpenNodeTab(nodeId: string, runId?: string, label?: string) {
+  function handleOpenNodeTab(
+    nodeId: string,
+    runId?: string,
+    label?: string,
+    attempt?: number,
+    invocationId?: string,
+  ) {
     const targetRunId = runId ?? inspectedRunId ?? liveRunId ?? 'current';
     if (targetRunId === liveRunId) {
       setSelectedNodeId(nodeId);
     }
     upsertAndFocusTab({
-      id: `node:${targetRunId}:${nodeId}`,
+      id: `node:${targetRunId}:${nodeId}:${invocationId ?? attempt ?? 'all'}`,
+      attempt,
+      invocationId,
       kind: 'node',
       nodeId,
       runId: targetRunId,
@@ -730,9 +736,19 @@ export function ConversationWorkspace({
     });
   }
 
-  function handleFocusNodeFromChat(nodeId: string, runId: string, attempt?: number) {
+  function handleFocusNodeFromChat(
+    nodeId: string,
+    runId: string,
+    attempt?: number,
+    invocationId?: string,
+  ) {
     setInspectedRunId(runId);
-    focusExecutionTarget(runId, { kind: 'node', id: nodeId, attempt });
+    focusExecutionTarget(
+      runId,
+      invocationId
+        ? { kind: 'activity', id: invocationId, nodeId, attempt }
+        : { kind: 'node', id: nodeId, attempt },
+    );
     setActiveTabId('topology');
     setPanelOpen(true);
   }
@@ -772,13 +788,11 @@ export function ConversationWorkspace({
     setPanelOpen(true);
   }
 
-  const messageById = useMemo(
-    () => new Map(messages.map((m) => [m.id, m])),
-    [messages],
-  );
+  const messageById = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
 
   const contextValue = useMemo<ConversationWorkspaceContextValue>(
     () => ({
+      applicationName: application.name,
       messageById,
       activeRunId: liveRunId,
       streamDsl: stream.dsl,
@@ -792,6 +806,7 @@ export function ConversationWorkspace({
       onOpenAttachmentTab: handleOpenAttachmentTab,
     }),
     [
+      application.name,
       messageById,
       liveRunId,
       stream.dsl,
@@ -818,94 +833,94 @@ export function ConversationWorkspace({
               </h1>
             </div>
             <div className="flex items-center gap-1.5">
-            <Button
-              type="button"
-              variant={panelOpen && activeTabId === 'files' ? 'default' : 'outline'}
-              size="sm"
-              data-testid="toggle-files-btn"
-              onClick={() => {
-                if (panelOpen && activeTabId === 'files') {
-                  setPanelOpen(false);
-                } else {
-                  setActiveTabId('files');
-                  setPanelOpen(true);
-                }
-              }}
-              className="h-7 gap-1.5 text-xs"
-            >
-              <FolderOpen className="h-3.5 w-3.5" />
-              产物与附件
-            </Button>
-            <Button
-              type="button"
-              variant={panelOpen && activeTabId === 'topology' ? 'default' : 'outline'}
-              size="sm"
-              data-testid="toggle-topology-btn"
-              onClick={() => {
-                if (panelOpen && activeTabId === 'topology') {
-                  setPanelOpen(false);
-                } else {
-                  setActiveTabId('topology');
-                  setPanelOpen(true);
-                }
-              }}
-              className="h-7 gap-1.5 text-xs"
-            >
-              <GitBranch className="h-3.5 w-3.5" />
-              {panelOpen ? '工作区' : '执行拓扑'}
-            </Button>
-          </div>
-        </div>
-
-        <div className="relative min-h-0 flex-1">
-          <ThreadPrimitive.Viewport className="h-full overflow-y-auto px-4 py-5">
-            <div className="mx-auto flex w-full max-w-3xl flex-col space-y-6">
-              {messages.length === 0 ? (
-                <div className="flex items-center justify-center py-16">
-                  <EmptyState
-                    title={`开始使用 ${application.name}`}
-                    description={
-                      application.description ||
-                      '输入您的业务需求或上传任务文件，多智能体团队将协同处理并实时汇报进度。'
-                    }
-                  />
-                </div>
-              ) : (
-                <ThreadPrimitive.Messages
-                  components={{
-                    UserMessage: UserMessageRow,
-                    AssistantMessage: AssistantMessageRow,
-                  }}
-                />
-              )}
+              <Button
+                type="button"
+                variant={panelOpen && activeTabId === 'files' ? 'default' : 'outline'}
+                size="sm"
+                data-testid="toggle-files-btn"
+                onClick={() => {
+                  if (panelOpen && activeTabId === 'files') {
+                    setPanelOpen(false);
+                  } else {
+                    setActiveTabId('files');
+                    setPanelOpen(true);
+                  }
+                }}
+                className="h-7 gap-1.5 text-xs"
+              >
+                <FolderOpen className="h-3.5 w-3.5" />
+                产物与附件
+              </Button>
+              <Button
+                type="button"
+                variant={panelOpen && activeTabId === 'topology' ? 'default' : 'outline'}
+                size="sm"
+                data-testid="toggle-topology-btn"
+                onClick={() => {
+                  if (panelOpen && activeTabId === 'topology') {
+                    setPanelOpen(false);
+                  } else {
+                    setActiveTabId('topology');
+                    setPanelOpen(true);
+                  }
+                }}
+                className="h-7 gap-1.5 text-xs"
+              >
+                <GitBranch className="h-3.5 w-3.5" />
+                {panelOpen ? '工作区' : '执行拓扑'}
+              </Button>
             </div>
-          </ThreadPrimitive.Viewport>
+          </div>
 
-          <ThreadPrimitive.ScrollToBottom asChild>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              aria-label="回到底部"
-              className="absolute bottom-3 left-1/2 h-8 w-8 -translate-x-1/2 rounded-full bg-[var(--card)] shadow-sm disabled:hidden"
-            >
-              <ArrowDown className="h-4 w-4" />
-            </Button>
-          </ThreadPrimitive.ScrollToBottom>
-        </div>
+          <div className="relative min-h-0 flex-1">
+            <ThreadPrimitive.Viewport className="h-full overflow-y-auto px-4 py-5">
+              <div className="mx-auto flex w-full max-w-3xl flex-col space-y-6">
+                {messages.length === 0 ? (
+                  <div className="flex items-center justify-center py-16">
+                    <EmptyState
+                      title={`开始使用 ${application.name}`}
+                      description={
+                        application.description ||
+                        '输入您的业务需求或上传任务文件，多智能体团队将协同处理并实时汇报进度。'
+                      }
+                    />
+                  </div>
+                ) : (
+                  <ThreadPrimitive.Messages
+                    components={{
+                      UserMessage: UserMessageRow,
+                      AssistantMessage: AssistantMessageRow,
+                    }}
+                  />
+                )}
+              </div>
+            </ThreadPrimitive.Viewport>
 
-        <ComposerDock
-          activeConvId={activeConvId}
-          showSuggestions={messages.length === 0}
-          suggestions={defaultSuggestions}
-          sending={sending}
-          isRunActive={isRunActive}
-          cancelling={cancelling}
-          isCancellingState={liveSnapshot?.status === 'cancelling'}
-          onRegisterRestoreDraft={registerRestoreDraft}
-        />
-      </ThreadPrimitive.Root>
-    </AssistantRuntimeProvider>
+            <ThreadPrimitive.ScrollToBottom asChild>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label="回到底部"
+                className="absolute bottom-3 left-1/2 h-8 w-8 -translate-x-1/2 rounded-full bg-[var(--card)] shadow-sm disabled:hidden"
+              >
+                <ArrowDown className="h-4 w-4" />
+              </Button>
+            </ThreadPrimitive.ScrollToBottom>
+          </div>
+
+          <ComposerDock
+            activeConvId={activeConvId}
+            showSuggestions={messages.length === 0}
+            suggestions={defaultSuggestions}
+            sending={sending}
+            isRunActive={isRunActive}
+            cancelling={cancelling}
+            isCancellingState={liveSnapshot?.status === 'cancelling'}
+            onRegisterRestoreDraft={registerRestoreDraft}
+          />
+        </ThreadPrimitive.Root>
+      </AssistantRuntimeProvider>
     </ConversationWorkspaceContext.Provider>
   );
 
@@ -924,7 +939,9 @@ export function ConversationWorkspace({
       maximized={maximized}
       onSelectTab={setActiveTabId}
       onCloseTab={handleCloseTab}
-      onOpenNodeTab={(nodeId, label) => handleOpenNodeTab(nodeId, inspectedRunId ?? undefined, label)}
+      onOpenNodeTab={(nodeId, label) =>
+        handleOpenNodeTab(nodeId, inspectedRunId ?? undefined, label)
+      }
       onOpenArtifactTab={(art) => handleOpenArtifactTab(art)}
       onOpenAttachmentTab={handleOpenAttachmentTab}
       onToggleMaximize={() => setMaximized((m) => !m)}
@@ -954,10 +971,7 @@ export function ConversationWorkspace({
             onResize={(size) => {
               const pct = typeof size === 'number' ? size : size.asPercentage;
               if (Number.isFinite(pct) && pct >= 28 && pct <= 68) {
-                window.localStorage.setItem(
-                  PANEL_WIDTH_STORAGE_KEY,
-                  String(Math.round(pct)),
-                );
+                window.localStorage.setItem(PANEL_WIDTH_STORAGE_KEY, String(Math.round(pct)));
               }
             }}
           >

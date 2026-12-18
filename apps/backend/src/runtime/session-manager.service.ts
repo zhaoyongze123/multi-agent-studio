@@ -75,11 +75,7 @@ export class SessionManagerService {
     return row?.sessionCode ?? sessionCode;
   }
 
-  async withSessionLock<T>(
-    sessionCode: string,
-    runId: string,
-    fn: () => Promise<T>,
-  ): Promise<T> {
+  async withSessionLock<T>(sessionCode: string, runId: string, fn: () => Promise<T>): Promise<T> {
     const prev = this.sessionLocks.get(sessionCode) ?? Promise.resolve();
     let release!: () => void;
     const next = new Promise<void>((res) => {
@@ -88,11 +84,14 @@ export class SessionManagerService {
     this.sessionLocks.set(sessionCode, next);
     await prev;
 
-    const lockClient = await this.pool.connect();
+    let lockClient: pg.PoolClient | undefined;
+    let locked = false;
+    let destroyClient = false;
     try {
-      // Cross-instance mutual exclusion via PostgreSQL advisory lock
+      lockClient = await this.pool.connect();
+      // Cross-instance mutual exclusion via PostgreSQL advisory lock.
       await lockClient.query('SELECT pg_advisory_lock(hashtext($1))', [sessionCode]);
-
+      locked = true;
       await this.db
         .update(sessionBindings)
         .set({
@@ -101,22 +100,35 @@ export class SessionManagerService {
         })
         .where(eq(sessionBindings.sessionCode, sessionCode));
 
-      try {
-        return await fn();
-      } finally {
-        await this.db
-          .update(sessionBindings)
-          .set({ lockedByRunId: null, lockExpiresAt: null })
-          .where(eq(sessionBindings.sessionCode, sessionCode));
-        await lockClient
-          .query('SELECT pg_advisory_unlock(hashtext($1))', [sessionCode])
-          .catch(() => undefined);
-      }
+      return await fn();
     } finally {
-      lockClient.release();
-      release();
-      if (this.sessionLocks.get(sessionCode) === next) {
-        this.sessionLocks.delete(sessionCode);
+      try {
+        if (locked) {
+          try {
+            await this.db
+              .update(sessionBindings)
+              .set({ lockedByRunId: null, lockExpiresAt: null })
+              .where(eq(sessionBindings.sessionCode, sessionCode));
+          } finally {
+            // Always release the advisory lock, even when metadata writes fail.
+            try {
+              await lockClient!.query('SELECT pg_advisory_unlock(hashtext($1))', [sessionCode]);
+            } catch {
+              // Closing the connection also releases all session advisory locks.
+              destroyClient = true;
+            }
+          }
+        } else if (lockClient) {
+          // A failed/uncertain lock acquisition must never return its connection
+          // to the pool carrying an untracked advisory lock.
+          destroyClient = true;
+        }
+      } finally {
+        lockClient?.release(destroyClient);
+        release();
+        if (this.sessionLocks.get(sessionCode) === next) {
+          this.sessionLocks.delete(sessionCode);
+        }
       }
     }
   }

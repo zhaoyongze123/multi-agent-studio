@@ -11,6 +11,7 @@ import type {
   AgentInvocationResult,
   AgentStreamEvent,
 } from '@studio/agent-protocol';
+import { AgentToolEventSchema, STUDIO_TOOL_EVENT_METADATA_KEY } from '@studio/agent-protocol';
 import type { VariableDef } from '@studio/workflow-dsl';
 
 interface DiscoveredAgentEntry {
@@ -192,6 +193,9 @@ export class A2AAgentAdapter implements AgentAdapter {
     };
 
     let taskId = '';
+    let acceptedTaskId = '';
+    let completed = false;
+    let receivedMessage = false;
     let contextId = request.sessionCode;
     let rawText = '';
     let structuredOutput: Record<string, unknown> | undefined;
@@ -205,7 +209,9 @@ export class A2AAgentAdapter implements AgentAdapter {
     const triggerAbort = async (reason: 'timeout' | 'cancelled') => {
       if (abortReason) return;
       abortReason = reason;
-      let cancelError: Error | null = null;
+      let cancelError: Error | null = taskId
+        ? null
+        : new Error('Remote task ID not yet known; cancellation cannot be confirmed');
       if (taskId) {
         try {
           await client.cancelTask({ id: taskId, tenant: '', metadata: undefined });
@@ -245,7 +251,10 @@ export class A2AAgentAdapter implements AgentAdapter {
       timeoutMs > 0
         ? setTimeout(() => {
             void triggerAbort('timeout').catch((err) => {
-              console.error(`[A2AAgentAdapter] timeout cancelTask failed for ${request.agentId}:`, err);
+              console.error(
+                `[A2AAgentAdapter] timeout cancelTask failed for ${request.agentId}:`,
+                err,
+              );
             });
           }, timeoutMs)
         : null;
@@ -264,10 +273,19 @@ export class A2AAgentAdapter implements AgentAdapter {
         if (payload.$case === 'task') {
           taskId = payload.value.id;
           contextId = payload.value.contextId || contextId;
+          if (payload.value.status?.state === TaskState.TASK_STATE_COMPLETED) completed = true;
+          if (taskId && acceptedTaskId !== taskId) {
+            acceptedTaskId = taskId;
+            await onEvent?.({ type: 'accepted', taskId, contextId });
+          }
         } else if (payload.$case === 'statusUpdate') {
           const update = payload.value;
           taskId = update.taskId || taskId;
           contextId = update.contextId || contextId;
+          if (taskId && acceptedTaskId !== taskId) {
+            acceptedTaskId = taskId;
+            await onEvent?.({ type: 'accepted', taskId, contextId });
+          }
           const state = update.status?.state;
           const msg = update.status?.message;
 
@@ -279,6 +297,11 @@ export class A2AAgentAdapter implements AgentAdapter {
                   await onEvent?.({ type: 'delta', text: part.content.value });
                 }
               } else if (part.content?.$case === 'data' && part.content.value) {
+                if (part.metadata?.[STUDIO_TOOL_EVENT_METADATA_KEY] === true) {
+                  const parsed = AgentToolEventSchema.safeParse(part.content.value);
+                  if (parsed.success) await onEvent?.(parsed.data);
+                  continue;
+                }
                 if (typeof part.content.value === 'object' && !Array.isArray(part.content.value)) {
                   structuredOutput = part.content.value as Record<string, unknown>;
                 }
@@ -289,11 +312,17 @@ export class A2AAgentAdapter implements AgentAdapter {
           if (state === TaskState.TASK_STATE_WORKING) {
             await onEvent?.({ type: 'status', state: 'working' });
           } else if (state === TaskState.TASK_STATE_COMPLETED) {
+            completed = true;
             await onEvent?.({ type: 'status', state: 'completed' });
           } else if (state === TaskState.TASK_STATE_CANCELED) {
             await onEvent?.({ type: 'status', state: 'failed' });
             throw new AgentInvocationCancelledError(`A2A agent ${request.agentId} cancelled`);
-          } else if (state === TaskState.TASK_STATE_FAILED) {
+          } else if (
+            state === TaskState.TASK_STATE_FAILED ||
+            state === TaskState.TASK_STATE_REJECTED ||
+            state === TaskState.TASK_STATE_INPUT_REQUIRED ||
+            state === TaskState.TASK_STATE_AUTH_REQUIRED
+          ) {
             await onEvent?.({ type: 'status', state: 'failed' });
             throw new Error(`A2A agent ${request.agentId} failed: ${rawText.slice(0, 300)}`);
           }
@@ -317,9 +346,11 @@ export class A2AAgentAdapter implements AgentAdapter {
             await onEvent?.({ type: 'artifact', artifact: artifactPayload });
           }
         } else if (payload.$case === 'message') {
+          receivedMessage = true;
           for (const part of payload.value.parts ?? []) {
             if (part.content?.$case === 'text') {
               rawText += part.content.value;
+              await onEvent?.({ type: 'delta', text: part.content.value });
             } else if (
               part.content?.$case === 'data' &&
               part.content.value &&
@@ -339,13 +370,16 @@ export class A2AAgentAdapter implements AgentAdapter {
       }
     }
 
+    if (!completed && (taskId || !receivedMessage)) {
+      throw new Error('A2A stream ended without a confirmed terminal result');
+    }
     const parsedOutput = structuredOutput ?? this.tryParseJson(rawText);
     if (request.outputSchema && request.outputSchema.length > 0) {
       this.validateOutputSchema(parsedOutput, request.outputSchema, request.agentId);
     }
 
     return {
-      taskId: taskId || crypto.randomUUID(),
+      taskId,
       contextId,
       output: parsedOutput,
       rawText,
@@ -379,8 +413,7 @@ export class A2AAgentAdapter implements AgentAdapter {
     const required: string[] = [];
 
     for (const def of schemaDefs) {
-      const jsonType =
-        def.type === 'file_ref' || def.type === 'artifact_ref' ? 'string' : def.type;
+      const jsonType = def.type === 'file_ref' || def.type === 'artifact_ref' ? 'string' : def.type;
       properties[def.key] = { type: jsonType };
       if (def.required) required.push(def.key);
     }

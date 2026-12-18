@@ -1,3 +1,4 @@
+import { reduceInvocationEvent } from './invocation-reducer.js';
 import type {
   ArtifactRefDto,
   ExecutionEvent,
@@ -20,6 +21,7 @@ export function createInitialSnapshot(
     nodes: {},
     edges: {},
     artifacts: [],
+    transitions: [],
   };
 }
 
@@ -55,10 +57,13 @@ function ensureAttempt(node: NodeRuntimeState, attemptNum: number): NodeAttemptD
  * 纯函数归约器：前后端（SSE Live、快照生成、历史 Replay）共用同一份状态机归约逻辑。
  */
 export function reduceExecutionEvent(prev: RunSnapshot, event: ExecutionEvent): RunSnapshot {
-  if (event.seq <= prev.appliedSeq) {
+  if (event.runId !== prev.runId || event.seq <= prev.appliedSeq) {
     return prev;
   }
 
+  if (['completed', 'failed', 'cancelled'].includes(prev.status)) {
+    return { ...prev, appliedSeq: event.seq };
+  }
   const next: RunSnapshot = {
     ...prev,
     appliedSeq: event.seq,
@@ -87,7 +92,8 @@ export function reduceExecutionEvent(prev: RunSnapshot, event: ExecutionEvent): 
     case 'workflow.failed':
       next.status = 'failed';
       next.finishedAt = event.timestamp;
-      next.error = typeof event.payload.error === 'string' ? event.payload.error : 'Workflow failed';
+      next.error =
+        typeof event.payload.error === 'string' ? event.payload.error : 'Workflow failed';
       for (const [k, edge] of Object.entries(next.edges)) {
         if (edge.active) {
           next.edges[k] = { ...edge, active: false };
@@ -114,7 +120,7 @@ export function reduceExecutionEvent(prev: RunSnapshot, event: ExecutionEvent): 
     case 'edge.traversed': {
       const edgeId = typeof event.payload.edgeId === 'string' ? event.payload.edgeId : undefined;
       for (const [k, edge] of Object.entries(next.edges)) {
-        if (edge.active && k !== edgeId) {
+        if (edge.active && k !== edgeId && !event.payload.groupId) {
           next.edges[k] = { ...edge, active: false };
         }
       }
@@ -133,13 +139,41 @@ export function reduceExecutionEvent(prev: RunSnapshot, event: ExecutionEvent): 
       break;
   }
 
+  if (
+    next.transitions &&
+    ['edge.traversed', 'human.waiting', 'human.resolved'].includes(event.type)
+  ) {
+    next.transitions = [...next.transitions, event];
+  }
+  reduceInvocationEvent(next, event);
+  // Scoped content belongs only to its invocation; the legacy node aggregate
+  // must never concatenate text or tool IDs from supervisor members.
+  if (
+    typeof event.payload.invocationId === 'string' ||
+    event.type.startsWith('invocation.') ||
+    event.type.startsWith('group.')
+  ) {
+    if (event.type === 'artifact.created' && event.payload.artifact) {
+      const artifact = event.payload.artifact as ArtifactRefDto;
+      if (
+        !next.artifacts.some((a) => a.artifactId === artifact.artifactId) &&
+        next.invocations?.[String(event.payload.invocationId)]?.parts.some(
+          (p) => p.kind === 'artifact' && p.artifact.artifactId === artifact.artifactId,
+        )
+      ) {
+        next.artifacts.push(artifact);
+      }
+    }
+    return next;
+  }
+
   if (event.nodeId) {
     const baseNode = ensureNode(next, event.nodeId);
     const node: NodeRuntimeState = {
       ...baseNode,
       attempts: baseNode.attempts.map((a) => ({
         ...a,
-        toolCalls: [...a.toolCalls],
+        toolCalls: a.toolCalls.map((tool) => ({ ...tool })),
         artifacts: [...a.artifacts],
       })),
       lastUpdatedAt: event.timestamp,
@@ -175,7 +209,8 @@ export function reduceExecutionEvent(prev: RunSnapshot, event: ExecutionEvent): 
         break;
       }
       case 'node.tool.started': {
-        const callId = typeof event.payload.callId === 'string' ? event.payload.callId : event.eventId;
+        const callId =
+          typeof event.payload.callId === 'string' ? event.payload.callId : event.eventId;
         const toolName =
           typeof event.payload.toolName === 'string' ? event.payload.toolName : 'tool';
         attempt.toolCalls.push({
@@ -192,7 +227,7 @@ export function reduceExecutionEvent(prev: RunSnapshot, event: ExecutionEvent): 
           ? attempt.toolCalls.find((c) => c.callId === callId)
           : attempt.toolCalls[attempt.toolCalls.length - 1];
         if (target) {
-          target.status = 'completed';
+          target.status = event.payload.failed ? 'failed' : 'completed';
           target.finishedAt = event.timestamp;
           if (typeof event.payload.summary === 'string') {
             target.summary = event.payload.summary;
@@ -253,9 +288,6 @@ export function reduceExecutionEvent(prev: RunSnapshot, event: ExecutionEvent): 
   return next;
 }
 
-export function reduceExecutionEvents(
-  initial: RunSnapshot,
-  events: ExecutionEvent[],
-): RunSnapshot {
+export function reduceExecutionEvents(initial: RunSnapshot, events: ExecutionEvent[]): RunSnapshot {
   return events.reduce(reduceExecutionEvent, initial);
 }

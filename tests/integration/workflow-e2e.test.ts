@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   createInitialSnapshot,
   DashboardSnapshotSchema,
@@ -13,13 +13,27 @@ import { createTestAgentApp } from '../../apps/agent-test-service/dist/main.js';
 import { startBackend, type BackendHandle } from '../../apps/backend/dist/main.js';
 import { createDbPool } from '../../apps/backend/dist/db/client.js';
 
+// Registration checks URL safety but does not call the model provider. This
+// deterministic public DNS result isolates external DNS from the integration suite.
+vi.mock('node:dns/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:dns/promises')>();
+  return {
+    ...actual,
+    lookup: vi.fn(async (host: string, options: { all?: boolean }) => {
+      if (host === 'api.deepseek.com') {
+        const result = { address: '203.0.113.2', family: 4 };
+        return options?.all ? [result] : result;
+      }
+      return actual.lookup(host, options);
+    }),
+  };
+});
+
 const TEST_AGENT_PORT = 4199;
 const BACKEND_PORT = 3199;
-const DB_URL =
-  process.env.DATABASE_URL ?? 'postgres://mac@127.0.0.1:5432/multi_agent_studio';
+const DB_URL = process.env.DATABASE_URL ?? 'postgres://mac@127.0.0.1:5432/multi_agent_studio';
 const DBOS_DB_URL =
-  process.env.DBOS_SYSTEM_DATABASE_URL ??
-  'postgres://mac@127.0.0.1:5432/multi_agent_studio_dbos';
+  process.env.DBOS_SYSTEM_DATABASE_URL ?? 'postgres://mac@127.0.0.1:5432/multi_agent_studio_dbos';
 
 async function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
@@ -76,11 +90,7 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
     };
     expect(agentsBody.source).toBe('live-a2a');
     expect(agentsBody.agents.map((a) => a.agentId)).toEqual(
-      expect.arrayContaining([
-        'data-calculation-agent',
-        'maintenance-agent',
-        'approval-agent',
-      ]),
+      expect.arrayContaining(['data-calculation-agent', 'maintenance-agent', 'approval-agent']),
     );
 
     const wfRes = await fetch(`${baseUrl}/api/workflows`);
@@ -257,7 +267,9 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
 
     try {
       const before = await dashboard();
-      const publishedDsl = JSON.stringify({ meta: { name: '已发布业务名称', description: '已发布业务描述' } });
+      const publishedDsl = JSON.stringify({
+        meta: { name: '已发布业务名称', description: '已发布业务描述' },
+      });
       const draftDsl = JSON.stringify({ meta: { name: '尚未发布的草稿名称' } });
       await pool.query(
         'INSERT INTO workflows (id, name, status, draft_dsl, published_version_id) VALUES ($1, $2, $3, $4::jsonb, $5)',
@@ -268,8 +280,17 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
         [versionId, fixtureId, 3, publishedDsl],
       );
       await pool.query(
-        'INSERT INTO workflow_runs (id, workflow_id, workflow_version_id, status, input_json, started_at) VALUES ($1, $4, $5, $6, $7::jsonb, now()), ($2, $4, $5, $8, $7::jsonb, now()), ($3, $4, $5, $8, $7::jsonb, now() - interval \'2 days\')',
-        [waitingRun, failedRun, oldFailedRun, fixtureId, versionId, 'waiting_human', '{"secret":"not-for-dashboard"}', 'failed'],
+        "INSERT INTO workflow_runs (id, workflow_id, workflow_version_id, status, input_json, started_at) VALUES ($1, $4, $5, $6, $7::jsonb, now()), ($2, $4, $5, $8, $7::jsonb, now()), ($3, $4, $5, $8, $7::jsonb, now() - interval '2 days')",
+        [
+          waitingRun,
+          failedRun,
+          oldFailedRun,
+          fixtureId,
+          versionId,
+          'waiting_human',
+          '{"secret":"not-for-dashboard"}',
+          'failed',
+        ],
       );
       await pool.query(
         `INSERT INTO human_tasks (id, run_id, node_id, node_label, attempt, resume_topic, status, prompt, form_schema, context_json, created_at)
@@ -288,10 +309,13 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
         Array.from({ length: 5 }, (_, i) => `${fixtureId}:${i + 1}`),
       );
       expect(result.publishedWorkflows.find((wf) => wf.workflowId === fixtureId)).toMatchObject({
-        name: '已发布业务名称', versionNumber: 3,
+        name: '已发布业务名称',
+        versionNumber: 3,
       });
       expect(result.recentRuns.find((run) => run.runId === waitingRun)).toMatchObject({
-        workflowName: '已发布业务名称', versionNumber: 3, status: 'waiting_human',
+        workflowName: '已发布业务名称',
+        versionNumber: 3,
+        status: 'waiting_human',
       });
       expect(JSON.stringify(result)).not.toContain('尚未发布的草稿名称');
       expect(JSON.stringify(result)).not.toContain('not-for-dashboard');
@@ -466,9 +490,7 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
       expect(runRes.status).toBe(201);
       const { runId } = (await runRes.json()) as { runId: string };
 
-      let finalSnap:
-        | { status: string; nodes: Record<string, { status: string }> }
-        | undefined;
+      let finalSnap: { status: string; nodes: Record<string, { status: string }> } | undefined;
       for (let i = 0; i < 40; i += 1) {
         const snapRes = await fetch(`${baseUrl}/api/runs/${runId}/snapshot`);
         const body = (await snapRes.json()) as {
@@ -491,6 +513,157 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
     }
   });
 
+  it('executes real parallel A2A delegation with a synchronization barrier and stable replay', async () => {
+    const wfId = `wf_sup_parallel_${Date.now()}`;
+    const dsl = {
+      schemaVersion: '1.0',
+      workflowId: wfId,
+      meta: {
+        name: 'Supervisor 集成测试流程',
+        description: '验证 Supervisor 节点执行与结果汇聚',
+        category: '测试',
+      },
+      inputs: [{ key: 'requirement', type: 'string', required: false }],
+      nodes: [
+        {
+          id: 'nd_start',
+          type: 'start',
+          label: '开始',
+          position: { x: 0, y: 0 },
+          config: { inputSchema: [] },
+        },
+        {
+          id: 'nd_sup',
+          type: 'supervisor',
+          label: '主管协作节点',
+          position: { x: 240, y: 0 },
+          config: {
+            supervisorAgentRef: { workbenchAgentId: 'collaboration-supervisor' },
+            memberAgents: [
+              {
+                agentRef: { workbenchAgentId: 'collaboration-worker' },
+                roleDesc: '执行业务核验',
+                maxCalls: 2,
+              },
+            ],
+            goalTemplate: { kind: 'literal', value: '完成任务规划与汇报' },
+            maxTurns: 2,
+            outputSchema: [],
+            executionPolicy: { timeoutMs: 30000, maxRetries: 0 },
+          },
+        },
+        {
+          id: 'nd_end',
+          type: 'end',
+          label: '结束',
+          position: { x: 480, y: 0 },
+          config: {
+            outputBindings: {
+              summary: { kind: 'node_output', nodeId: 'nd_sup', path: '' },
+            },
+          },
+        },
+      ],
+      edges: [
+        { id: 'e_1', source: 'nd_start', target: 'nd_sup', kind: 'control' },
+        { id: 'e_2', source: 'nd_sup', target: 'nd_end', kind: 'control' },
+      ],
+    };
+
+    const pool = createDbPool(DB_URL);
+    try {
+      const createRes = await fetch(`${baseUrl}/api/workflows`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dsl }),
+      });
+      expect(createRes.status).toBe(201);
+
+      const pubRes = await fetch(`${baseUrl}/api/workflows/${wfId}/publish`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      expect(pubRes.status).toBe(201);
+
+      const runRes = await fetch(`${baseUrl}/api/workflows/${wfId}/runs`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ input: { requirement: '测试 Supervisor 委派' } }),
+      });
+      expect(runRes.status).toBe(201);
+      const { runId } = (await runRes.json()) as { runId: string };
+
+      let finalSnap: { status: string; nodes: Record<string, { status: string }> } | undefined;
+      for (let i = 0; i < 40; i += 1) {
+        const snapRes = await fetch(`${baseUrl}/api/runs/${runId}/snapshot`);
+        const body = (await snapRes.json()) as {
+          snapshot: { status: string; nodes: Record<string, { status: string }> };
+        };
+        if (body.snapshot.status === 'completed' || body.snapshot.status === 'failed') {
+          finalSnap = body.snapshot;
+          break;
+        }
+        await sleep(250);
+      }
+
+      expect(finalSnap?.status).toBe('completed');
+      expect(finalSnap?.nodes.nd_sup?.status).toBe('succeeded');
+      const response = await fetch(`${baseUrl}/api/runs/${runId}/snapshot`);
+      const { snapshot } = (await response.json()) as { snapshot: RunSnapshot };
+      const groups = Object.values(snapshot.groups ?? {});
+      expect(groups).toHaveLength(1);
+      expect(groups[0]?.status).toBe('succeeded');
+      const members = groups[0]!.members.map(
+        (member) => snapshot.invocations![member.invocationId]!,
+      );
+      expect(members.map((m) => m.output?.member)).toEqual(['A', 'B']);
+      expect(new Set(members.map((m) => m.invocationId)).size).toBe(2);
+      expect(
+        members.every((m) =>
+          m.parts.some((p) => p.kind === 'tool' && p.tool.status === 'completed'),
+        ),
+      ).toBe(true);
+      expect(
+        members.map((m) =>
+          m.parts.flatMap((p) => (p.kind === 'artifact' ? [p.artifact.name] : [])),
+        ),
+      ).toEqual([['report-A.md'], ['report-B.md']]);
+      const history = await fetch(`${baseUrl}/api/runs/${runId}/events/history?afterSeq=0`);
+      const { events } = (await history.json()) as { events: ExecutionEvent[] };
+      const starts = events.filter(
+        (e) =>
+          e.type === 'invocation.started' &&
+          members.some(
+            (m) =>
+              (e.payload.invocation as { invocationId: string }).invocationId === m.invocationId,
+          ),
+      );
+      const finishes = events.filter(
+        (e) =>
+          e.type === 'invocation.completed' &&
+          members.some((m) => e.payload.invocationId === m.invocationId),
+      );
+      expect(starts).toHaveLength(2);
+      expect(finishes).toHaveLength(2);
+      expect(Math.max(...starts.map((e) => e.seq))).toBeLessThan(
+        Math.min(...finishes.map((e) => e.seq)),
+      );
+      expect(finishes[0]?.payload.invocationId).toBe(members[1]?.invocationId);
+      const replay = reduceExecutionEvents(
+        createInitialSnapshot(runId, snapshot.workflowId, snapshot.workflowVersionId),
+        events,
+      );
+      expect(replay.invocations).toEqual(snapshot.invocations);
+      expect(replay.groups).toEqual(snapshot.groups);
+    } finally {
+      await pool.query('DELETE FROM workflow_runs WHERE workflow_id = $1', [wfId]);
+      await pool.query('DELETE FROM workflow_versions WHERE workflow_id = $1', [wfId]);
+      await pool.query('DELETE FROM workflows WHERE id = $1', [wfId]);
+      await pool.end();
+    }
+  });
+
   it('enforces workflow archive, restore, and safe-delete 409 dependency checks', async () => {
     const wfId = `wf_life_${Date.now()}`;
     const dsl = {
@@ -499,8 +672,20 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
       meta: { name: '生命周期测试流程', description: 'test', category: '测试' },
       inputs: [],
       nodes: [
-        { id: 'nd_start', type: 'start', label: '开始', position: { x: 0, y: 0 }, config: { inputSchema: [] } },
-        { id: 'nd_end', type: 'end', label: '结束', position: { x: 240, y: 0 }, config: { outputBindings: {} } },
+        {
+          id: 'nd_start',
+          type: 'start',
+          label: '开始',
+          position: { x: 0, y: 0 },
+          config: { inputSchema: [] },
+        },
+        {
+          id: 'nd_end',
+          type: 'end',
+          label: '结束',
+          position: { x: 240, y: 0 },
+          config: { outputBindings: {} },
+        },
       ],
       edges: [{ id: 'e_1', source: 'nd_start', target: 'nd_end', kind: 'control' }],
     };
@@ -542,7 +727,10 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
       headers: { 'x-dev-role': 'end_user' },
     });
     expect(meUserRes.status).toBe(200);
-    const meUser = (await meUserRes.json()) as { canAccessStudio: boolean; canManageUsers: boolean };
+    const meUser = (await meUserRes.json()) as {
+      canAccessStudio: boolean;
+      canManageUsers: boolean;
+    };
     expect(meUser.canAccessStudio).toBe(false);
     expect(meUser.canManageUsers).toBe(false);
 
@@ -567,7 +755,9 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
       headers: { 'x-dev-role': 'admin' },
     });
     expect(usersAdminRes.status).toBe(200);
-    const usersData = (await usersAdminRes.json()) as { users: Array<{ id: string; role: string }> };
+    const usersData = (await usersAdminRes.json()) as {
+      users: Array<{ id: string; role: string }>;
+    };
     expect(usersData.users.some((u) => u.id === 'local-dev-user')).toBe(true);
   });
 
@@ -738,7 +928,11 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
       inputs: [{ key: 'batchId', type: 'string', required: true }],
       outputs: [],
       flowStateSchema: [],
-      layout: { nd_start: { x: 80, y: 180 }, nd_calc: { x: 340, y: 180 }, nd_end: { x: 600, y: 180 } },
+      layout: {
+        nd_start: { x: 80, y: 180 },
+        nd_calc: { x: 340, y: 180 },
+        nd_end: { x: 600, y: 180 },
+      },
       nodes: [
         {
           id: 'nd_start',
@@ -766,7 +960,12 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
             },
             executionPolicy: {
               timeoutMs: 60_000,
-              retry: { maxAttempts: 1, backoff: 'exponential', initialDelayMs: 500, retryOn: ['timeout'] },
+              retry: {
+                maxAttempts: 1,
+                backoff: 'exponential',
+                initialDelayMs: 500,
+                retryOn: ['timeout'],
+              },
               onError: 'fail_workflow',
               sideEffectLevel: 'read_only',
             },
@@ -815,9 +1014,10 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
       expect(wfDetail.workflow.publishedVersionId).toBeNull();
       expect(wfDetail.versions).toHaveLength(0);
     } finally {
-      await fetch(`${baseUrl}/api/agents/llm/int-llm-agent`, { method: 'DELETE' }).catch(() => undefined);
+      await fetch(`${baseUrl}/api/agents/llm/int-llm-agent`, { method: 'DELETE' }).catch(
+        () => undefined,
+      );
       await fetch(`${baseUrl}/api/workflows/${wfId}`, { method: 'DELETE' }).catch(() => undefined);
     }
   });
-
 });
