@@ -1,3 +1,4 @@
+import { analyzeFeelExpression } from '@studio/expression-engine';
 import type { BindingExpr, WorkflowDSL, WorkflowNode } from './schema.js';
 
 export interface ValidationIssue {
@@ -195,6 +196,70 @@ export function validateWorkflow(dsl: WorkflowDSL): ValidationResult {
           nodeId: node.id,
           message: `条件节点 "${node.label}" 的默认分支 (${node.config.defaultBranchId}) 缺少出边`,
         });
+      }
+      for (const branch of node.config.branches) {
+        const analysis = analyzeFeelExpression(branch.condition.expression);
+        if (!analysis.ok) {
+          issues.push({
+            severity: 'error',
+            code: 'INVALID_CONDITION_EXPRESSION',
+            nodeId: node.id,
+            message: `条件节点 "${node.label}" 的分支 "${branch.label}" FEEL 表达式无效：${analysis.error ?? '未知错误'}`,
+          });
+          continue;
+        }
+        for (const ref of analysis.references) {
+          const root = ref.root;
+          if (root === 'start' || root === 'state') continue;
+          if (!nodeMap.has(root)) {
+            issues.push({
+              severity: 'error',
+              code: 'BROKEN_VARIABLE_REF',
+              nodeId: node.id,
+              message: `条件节点 "${node.label}" 的分支 "${branch.label}" 引用了不存在的变量 "${ref.path.join('.')}"；节点输出应使用 "<节点ID>.output.<字段>"`,
+            });
+            continue;
+          }
+          if (root === node.id) {
+            issues.push({
+              severity: 'error',
+              code: 'SELF_VARIABLE_REF',
+              nodeId: node.id,
+              message: `条件节点 "${node.label}" 不能引用自身输出`,
+            });
+            continue;
+          }
+          if (ref.path.length > 1 && ref.path[1] !== 'output') {
+            issues.push({
+              severity: 'error',
+              code: 'BROKEN_VARIABLE_REF',
+              nodeId: node.id,
+              message: `条件节点 "${node.label}" 的分支 "${branch.label}" 引用了 "${ref.path.join('.')}"；节点输出应使用 "${root}.output.<字段>"`,
+            });
+            continue;
+          }
+          const queue = [root];
+          const visited = new Set<string>();
+          let upstream = false;
+          while (queue.length > 0) {
+            const current = queue.shift()!;
+            if (current === node.id) {
+              upstream = true;
+              break;
+            }
+            if (visited.has(current)) continue;
+            visited.add(current);
+            queue.push(...(adj.get(current) ?? []));
+          }
+          if (!upstream) {
+            issues.push({
+              severity: 'error',
+              code: 'BROKEN_VARIABLE_REF',
+              nodeId: node.id,
+              message: `条件节点 "${node.label}" 的分支 "${branch.label}" 引用的节点 "${root}" 不是上游节点`,
+            });
+          }
+        }
       }
     }
 

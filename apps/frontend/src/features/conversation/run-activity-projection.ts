@@ -45,6 +45,7 @@ export interface RunActivity {
   groupMode?: 'serial' | 'parallel';
   members?: RunActivity[];
   summary?: string;
+  output?: Record<string, unknown>;
   error?: string;
   toolName?: string;
   callId?: string;
@@ -256,6 +257,7 @@ export function projectRunActivities(params: {
           existing.lastSeq = ev.seq;
           existing.finishedAt = ev.timestamp;
           existing.durationMs = durationMs;
+          if (output) existing.output = output;
           if (summary) existing.summary = summary;
         }
         break;
@@ -501,6 +503,7 @@ function fallbackFromSnapshot(
           }),
         ],
         summary: extractSummary(att.output),
+        output: att.output,
         error: att.error,
       });
       seq += 1;
@@ -574,6 +577,7 @@ function projectInvocation(runId: string, inv: InvocationState): RunActivity {
     parts,
     content: inv.parts.flatMap((p) => (p.kind === 'text' ? [p.text] : [])).join(''),
     summary: extractSummary(inv.output),
+    output: inv.output,
     error: inv.error,
   };
   invocationCache.set(inv, activity);

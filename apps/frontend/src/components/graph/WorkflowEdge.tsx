@@ -6,13 +6,18 @@ import {
   type Edge,
   type EdgeProps,
 } from '@xyflow/react';
+import type { RunSnapshot } from '@studio/contracts';
 import { useRuntimeStore } from '../../stores/runtime-store.ts';
+import { resolveRuntime } from './canvas-runtime.ts';
 
 export type StudioFlowEdgeData = {
   label?: string;
   isRework?: boolean;
   elkPoints?: Array<{ x: number; y: number }>;
   labelPosition?: { x: number; y: number };
+  hasRuntimeOverride?: boolean;
+  overrideRunId?: string | null;
+  runtimeOverride?: RunSnapshot['edges'][string];
 };
 
 export type StudioFlowEdge = Edge<StudioFlowEdgeData, 'studioEdge'>;
@@ -61,10 +66,15 @@ export const WorkflowEdge = React.memo(function WorkflowEdge({
   data,
   markerEnd,
 }: EdgeProps<StudioFlowEdge>) {
-  const mode = useRuntimeStore((s) => s.mode);
-  const edgeState = useRuntimeStore((s) => s.snapshot?.edges[id]);
-  const snapshotRunId = useRuntimeStore((s) => s.snapshot?.runId);
+  const storeMode = useRuntimeStore((s) => s.mode);
+  const storeEdgeState = useRuntimeStore((s) => s.snapshot?.edges[id]);
+  const storeSnapshotRunId = useRuntimeStore((s) => s.snapshot?.runId);
   const focus = useRuntimeStore((s) => s.focus);
+  const {
+    mode,
+    runtime: edgeState,
+    runId: snapshotRunId,
+  } = resolveRuntime(data, storeEdgeState, storeSnapshotRunId, storeMode);
 
   const [edgePath, computedLabelX, computedLabelY] =
     data?.elkPoints && data.elkPoints.length >= 2
@@ -91,10 +101,11 @@ export const WorkflowEdge = React.memo(function WorkflowEdge({
   const isActive = mode === 'live' && Boolean(edgeState?.active);
   const isFocused = Boolean(
     mode !== 'design' &&
-      focus &&
-      (!snapshotRunId || focus.runId === snapshotRunId) &&
-      focus.target.kind === 'edge' &&
-      focus.target.id === id,
+    focus &&
+    snapshotRunId &&
+    focus.runId === snapshotRunId &&
+    focus.target.kind === 'edge' &&
+    focus.target.id === id,
   );
   const strokeColor = isFocused
     ? 'var(--primary)'

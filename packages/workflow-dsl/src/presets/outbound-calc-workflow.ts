@@ -205,9 +205,23 @@ export const OUTBOUND_CALC_WORKFLOW_PRESET: WorkflowDSL = {
           businessRule: { kind: 'ref', scope: 'start', path: ['businessRule'] },
           calcOutput: { kind: 'ref', scope: 'node', sourceId: 'nd_calc', path: ['output'] },
         },
-        artifactBindings: [{ kind: 'ref', scope: 'node', sourceId: 'nd_calc', path: ['artifacts'] }],
+        artifactBindings: [
+          { kind: 'ref', scope: 'node', sourceId: 'nd_calc', path: ['artifacts'] },
+        ],
         outputSchema: [
-          { key: 'passed', type: 'boolean', required: true, description: '是否核验通过' },
+          {
+            key: 'passed',
+            type: 'boolean',
+            required: true,
+            description: '是否核验通过',
+            presentation: {
+              label: '核验结论',
+              badges: {
+                true: { label: '核验通过', tone: 'success' },
+                false: { label: '未通过 · 需整改', tone: 'danger' },
+              },
+            },
+          },
           { key: 'feedback', type: 'string', required: true, description: '维护意见与反馈' },
           { key: 'issues', type: 'array', required: true, description: '发现的异常项' },
           { key: 'dataRevision', type: 'number', required: true, description: '核验的数据版本' },
@@ -393,7 +407,10 @@ export const OUTBOUND_CALC_WORKFLOW_PRESET: WorkflowDSL = {
       label: '流程结束',
       config: {
         outputs: [
-          { key: 'calc', value: { kind: 'ref', scope: 'node', sourceId: 'nd_calc', path: ['output'] } },
+          {
+            key: 'calc',
+            value: { kind: 'ref', scope: 'node', sourceId: 'nd_calc', path: ['output'] },
+          },
           {
             key: 'maintain',
             value: { kind: 'ref', scope: 'node', sourceId: 'nd_maintain', path: ['output'] },

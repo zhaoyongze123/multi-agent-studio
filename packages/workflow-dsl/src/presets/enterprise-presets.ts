@@ -73,8 +73,14 @@ export const REQUIREMENT_REVIEW_WORKFLOW_PRESET: WorkflowDSL = {
           kind: 'template',
           template: '请拆解以下业务需求：{{start.requirement}}；附加约束：{{start.constraints}}',
           refs: [
-            { token: '{{start.requirement}}', ref: { kind: 'ref', scope: 'start', path: ['requirement'] } },
-            { token: '{{start.constraints}}', ref: { kind: 'ref', scope: 'start', path: ['constraints'] } },
+            {
+              token: '{{start.requirement}}',
+              ref: { kind: 'ref', scope: 'start', path: ['requirement'] },
+            },
+            {
+              token: '{{start.constraints}}',
+              ref: { kind: 'ref', scope: 'start', path: ['constraints'] },
+            },
           ],
         },
         inputBindings: {
@@ -84,10 +90,19 @@ export const REQUIREMENT_REVIEW_WORKFLOW_PRESET: WorkflowDSL = {
         artifactBindings: [],
         outputSchema: [],
         outputExtraction: 'post_parse',
-        sessionPolicy: { mode: 'reuse_within_run', concurrencyMode: 'queue', isolationBoundary: 'run' },
+        sessionPolicy: {
+          mode: 'reuse_within_run',
+          concurrencyMode: 'queue',
+          isolationBoundary: 'run',
+        },
         executionPolicy: {
           timeoutMs: 60_000,
-          retry: { maxAttempts: 1, backoff: 'exponential', initialDelayMs: 1000, retryOn: ['timeout'] },
+          retry: {
+            maxAttempts: 1,
+            backoff: 'exponential',
+            initialDelayMs: 1000,
+            retryOn: ['timeout'],
+          },
           onError: 'fail_workflow',
           sideEffectLevel: 'read_only',
         },
@@ -106,15 +121,29 @@ export const REQUIREMENT_REVIEW_WORKFLOW_PRESET: WorkflowDSL = {
         },
         inputBindings: {
           analystOutput: { kind: 'ref', scope: 'node', sourceId: 'nd_analyst', path: ['output'] },
-          reviewFeedback: { kind: 'ref', scope: 'node', sourceId: 'nd_qa', path: ['output', 'summary'] },
+          reviewFeedback: {
+            kind: 'ref',
+            scope: 'node',
+            sourceId: 'nd_qa',
+            path: ['output', 'summary'],
+          },
         },
         artifactBindings: [],
         outputSchema: [],
         outputExtraction: 'post_parse',
-        sessionPolicy: { mode: 'reuse_within_run', concurrencyMode: 'queue', isolationBoundary: 'run' },
+        sessionPolicy: {
+          mode: 'reuse_within_run',
+          concurrencyMode: 'queue',
+          isolationBoundary: 'run',
+        },
         executionPolicy: {
           timeoutMs: 60_000,
-          retry: { maxAttempts: 1, backoff: 'exponential', initialDelayMs: 1000, retryOn: ['timeout'] },
+          retry: {
+            maxAttempts: 1,
+            backoff: 'exponential',
+            initialDelayMs: 1000,
+            retryOn: ['timeout'],
+          },
           onError: 'fail_workflow',
           sideEffectLevel: 'read_only',
         },
@@ -133,15 +162,43 @@ export const REQUIREMENT_REVIEW_WORKFLOW_PRESET: WorkflowDSL = {
         },
         inputBindings: {
           requirement: { kind: 'ref', scope: 'start', path: ['requirement'] },
-          architectOutput: { kind: 'ref', scope: 'node', sourceId: 'nd_architect', path: ['output'] },
+          architectOutput: {
+            kind: 'ref',
+            scope: 'node',
+            sourceId: 'nd_architect',
+            path: ['output'],
+          },
         },
         artifactBindings: [],
-        outputSchema: [{ key: 'passed', type: 'boolean', required: true }],
+        outputSchema: [
+          {
+            key: 'passed',
+            type: 'boolean',
+            required: true,
+            description: '评审结论',
+            presentation: {
+              label: '评审结论',
+              badges: {
+                true: { label: '通过', tone: 'success' },
+                false: { label: '未通过 · 需返工', tone: 'danger' },
+              },
+            },
+          },
+        ],
         outputExtraction: 'post_parse',
-        sessionPolicy: { mode: 'reuse_within_run', concurrencyMode: 'queue', isolationBoundary: 'run' },
+        sessionPolicy: {
+          mode: 'reuse_within_run',
+          concurrencyMode: 'queue',
+          isolationBoundary: 'run',
+        },
         executionPolicy: {
           timeoutMs: 60_000,
-          retry: { maxAttempts: 1, backoff: 'exponential', initialDelayMs: 1000, retryOn: ['timeout'] },
+          retry: {
+            maxAttempts: 1,
+            backoff: 'exponential',
+            initialDelayMs: 1000,
+            retryOn: ['timeout'],
+          },
           onError: 'fail_workflow',
           sideEffectLevel: 'read_only',
         },
@@ -160,7 +217,7 @@ export const REQUIREMENT_REVIEW_WORKFLOW_PRESET: WorkflowDSL = {
             condition: {
               kind: 'expr',
               lang: 'feel',
-              expression: 'passed = true',
+              expression: 'nd_qa.output.passed = true',
             },
           },
           {
@@ -170,11 +227,12 @@ export const REQUIREMENT_REVIEW_WORKFLOW_PRESET: WorkflowDSL = {
             condition: {
               kind: 'expr',
               lang: 'feel',
-              expression: 'passed = false',
+              expression: 'nd_qa.output.passed = false',
             },
           },
         ],
-        defaultBranchId: 'br_pass',
+        // 评审条件异常或缺失时默认走返工，避免未经质量评审直接交付。
+        defaultBranchId: 'br_rework',
       },
     },
     {
@@ -190,16 +248,30 @@ export const REQUIREMENT_REVIEW_WORKFLOW_PRESET: WorkflowDSL = {
         },
         inputBindings: {
           analystOutput: { kind: 'ref', scope: 'node', sourceId: 'nd_analyst', path: ['output'] },
-          architectOutput: { kind: 'ref', scope: 'node', sourceId: 'nd_architect', path: ['output'] },
+          architectOutput: {
+            kind: 'ref',
+            scope: 'node',
+            sourceId: 'nd_architect',
+            path: ['output'],
+          },
           qaOutput: { kind: 'ref', scope: 'node', sourceId: 'nd_qa', path: ['output'] },
         },
         artifactBindings: [],
         outputSchema: [],
         outputExtraction: 'post_parse',
-        sessionPolicy: { mode: 'reuse_within_run', concurrencyMode: 'queue', isolationBoundary: 'run' },
+        sessionPolicy: {
+          mode: 'reuse_within_run',
+          concurrencyMode: 'queue',
+          isolationBoundary: 'run',
+        },
         executionPolicy: {
           timeoutMs: 60_000,
-          retry: { maxAttempts: 1, backoff: 'exponential', initialDelayMs: 1000, retryOn: ['timeout'] },
+          retry: {
+            maxAttempts: 1,
+            backoff: 'exponential',
+            initialDelayMs: 1000,
+            retryOn: ['timeout'],
+          },
           onError: 'fail_workflow',
           sideEffectLevel: 'read_only',
         },
@@ -211,7 +283,10 @@ export const REQUIREMENT_REVIEW_WORKFLOW_PRESET: WorkflowDSL = {
       label: '方案交付完成',
       config: {
         outputs: [
-          { key: 'finalDelivery', value: { kind: 'ref', scope: 'node', sourceId: 'nd_finalize', path: ['output'] } },
+          {
+            key: 'finalDelivery',
+            value: { kind: 'ref', scope: 'node', sourceId: 'nd_finalize', path: ['output'] },
+          },
         ],
         deliverArtifacts: [],
       },
@@ -222,7 +297,13 @@ export const REQUIREMENT_REVIEW_WORKFLOW_PRESET: WorkflowDSL = {
     { id: 'e_rr_2', source: 'nd_analyst', target: 'nd_architect' },
     { id: 'e_rr_3', source: 'nd_architect', target: 'nd_qa' },
     { id: 'e_rr_4', source: 'nd_qa', target: 'nd_review_gate' },
-    { id: 'e_rr_pass', source: 'nd_review_gate', target: 'nd_finalize', sourcePort: 'br_pass', label: '评审通过' },
+    {
+      id: 'e_rr_pass',
+      source: 'nd_review_gate',
+      target: 'nd_finalize',
+      sourcePort: 'br_pass',
+      label: '评审通过',
+    },
     {
       id: 'e_rr_rework',
       source: 'nd_review_gate',
@@ -315,10 +396,14 @@ export const BUSINESS_INSIGHT_WORKFLOW_PRESET: WorkflowDSL = {
         agentRef: { workbenchAgentId: 'data-calculation-agent', displayName: '数据计算 Agent' },
         instructionTemplate: {
           kind: 'template',
-          template: '核算批次 {{start.batchId}} 实发、开票与差异指标，重点关注：{{start.focusMetric}}',
+          template:
+            '核算批次 {{start.batchId}} 实发、开票与差异指标，重点关注：{{start.focusMetric}}',
           refs: [
             { token: '{{start.batchId}}', ref: { kind: 'ref', scope: 'start', path: ['batchId'] } },
-            { token: '{{start.focusMetric}}', ref: { kind: 'ref', scope: 'start', path: ['focusMetric'] } },
+            {
+              token: '{{start.focusMetric}}',
+              ref: { kind: 'ref', scope: 'start', path: ['focusMetric'] },
+            },
           ],
         },
         inputBindings: {
@@ -327,10 +412,19 @@ export const BUSINESS_INSIGHT_WORKFLOW_PRESET: WorkflowDSL = {
         artifactBindings: [],
         outputSchema: [],
         outputExtraction: 'post_parse',
-        sessionPolicy: { mode: 'reuse_within_run', concurrencyMode: 'queue', isolationBoundary: 'run' },
+        sessionPolicy: {
+          mode: 'reuse_within_run',
+          concurrencyMode: 'queue',
+          isolationBoundary: 'run',
+        },
         executionPolicy: {
           timeoutMs: 60_000,
-          retry: { maxAttempts: 1, backoff: 'exponential', initialDelayMs: 1000, retryOn: ['timeout'] },
+          retry: {
+            maxAttempts: 1,
+            backoff: 'exponential',
+            initialDelayMs: 1000,
+            retryOn: ['timeout'],
+          },
           onError: 'fail_workflow',
           sideEffectLevel: 'read_only',
         },
@@ -351,12 +445,36 @@ export const BUSINESS_INSIGHT_WORKFLOW_PRESET: WorkflowDSL = {
           calcOutput: { kind: 'ref', scope: 'node', sourceId: 'nd_calc', path: ['output'] },
         },
         artifactBindings: [],
-        outputSchema: [{ key: 'riskLevel', type: 'string', required: true }],
+        outputSchema: [
+          {
+            key: 'riskLevel',
+            type: 'string',
+            required: true,
+            description: '风险等级',
+            presentation: {
+              label: '风险等级',
+              badges: {
+                high: { label: '高风险 · 需要人工复核', tone: 'danger' },
+                medium: { label: '中风险 · 需关注', tone: 'warning' },
+                low: { label: '低风险', tone: 'success' },
+              },
+            },
+          },
+        ],
         outputExtraction: 'post_parse',
-        sessionPolicy: { mode: 'reuse_within_run', concurrencyMode: 'queue', isolationBoundary: 'run' },
+        sessionPolicy: {
+          mode: 'reuse_within_run',
+          concurrencyMode: 'queue',
+          isolationBoundary: 'run',
+        },
         executionPolicy: {
           timeoutMs: 60_000,
-          retry: { maxAttempts: 1, backoff: 'exponential', initialDelayMs: 1000, retryOn: ['timeout'] },
+          retry: {
+            maxAttempts: 1,
+            backoff: 'exponential',
+            initialDelayMs: 1000,
+            retryOn: ['timeout'],
+          },
           onError: 'fail_workflow',
           sideEffectLevel: 'read_only',
         },
@@ -380,10 +498,19 @@ export const BUSINESS_INSIGHT_WORKFLOW_PRESET: WorkflowDSL = {
         artifactBindings: [],
         outputSchema: [],
         outputExtraction: 'post_parse',
-        sessionPolicy: { mode: 'reuse_within_run', concurrencyMode: 'queue', isolationBoundary: 'run' },
+        sessionPolicy: {
+          mode: 'reuse_within_run',
+          concurrencyMode: 'queue',
+          isolationBoundary: 'run',
+        },
         executionPolicy: {
           timeoutMs: 60_000,
-          retry: { maxAttempts: 1, backoff: 'exponential', initialDelayMs: 1000, retryOn: ['timeout'] },
+          retry: {
+            maxAttempts: 1,
+            backoff: 'exponential',
+            initialDelayMs: 1000,
+            retryOn: ['timeout'],
+          },
           onError: 'fail_workflow',
           sideEffectLevel: 'read_only',
         },
@@ -402,7 +529,7 @@ export const BUSINESS_INSIGHT_WORKFLOW_PRESET: WorkflowDSL = {
             condition: {
               kind: 'expr',
               lang: 'feel',
-              expression: 'riskLevel = "high"',
+              expression: 'nd_risk.output.riskLevel = "high"',
             },
           },
           {
@@ -412,11 +539,12 @@ export const BUSINESS_INSIGHT_WORKFLOW_PRESET: WorkflowDSL = {
             condition: {
               kind: 'expr',
               lang: 'feel',
-              expression: 'riskLevel != "high"',
+              expression: 'nd_risk.output.riskLevel != "high"',
             },
           },
         ],
-        defaultBranchId: 'br_normal',
+        // 条件求值异常时默认进入人工复核，避免高风险批次被常规交付绕过。
+        defaultBranchId: 'br_high_risk',
       },
     },
     {
@@ -444,7 +572,10 @@ export const BUSINESS_INSIGHT_WORKFLOW_PRESET: WorkflowDSL = {
       label: '简报交付归档',
       config: {
         outputs: [
-          { key: 'briefResult', value: { kind: 'ref', scope: 'node', sourceId: 'nd_brief', path: ['output'] } },
+          {
+            key: 'briefResult',
+            value: { kind: 'ref', scope: 'node', sourceId: 'nd_brief', path: ['output'] },
+          },
         ],
         deliverArtifacts: [],
       },
@@ -495,8 +626,7 @@ export const ALL_PRESET_APP_SEEDS: PresetAppSeed[] = [
   {
     appId: 'app_outbound_calc',
     name: '出库数据计算与维护助手',
-    description:
-      '面向业务用户的多智能体协作应用：自动取数计算、独立维护核验、循环返工与审批发起。',
+    description: '面向业务用户的多智能体协作应用：自动取数计算、独立维护核验、循环返工与审批发起。',
     icon: 'calculator',
     versionId: 'ver_outbound_calc_v1',
     workflow: OUTBOUND_CALC_WORKFLOW_PRESET,
@@ -504,8 +634,7 @@ export const ALL_PRESET_APP_SEEDS: PresetAppSeed[] = [
   {
     appId: 'app_requirement_review',
     name: '研发方案评审与架构助手',
-    description:
-      '多智能体需求拆解、架构设计、独立质量评审与 DeepSeek 最终方案交付工作台。',
+    description: '多智能体需求拆解、架构设计、独立质量评审与 DeepSeek 最终方案交付工作台。',
     icon: 'layers',
     versionId: 'ver_requirement_review_v1',
     workflow: REQUIREMENT_REVIEW_WORKFLOW_PRESET,
@@ -513,8 +642,7 @@ export const ALL_PRESET_APP_SEEDS: PresetAppSeed[] = [
   {
     appId: 'app_business_insight',
     name: '经营数据分析与决策简报助手',
-    description:
-      '打通出库数据核算、风控合规评估与管理层决策简报生成，支持高风险人工复核。',
+    description: '打通出库数据核算、风控合规评估与管理层决策简报生成，支持高风险人工复核。',
     icon: 'bar-chart-3',
     versionId: 'ver_business_insight_v1',
     workflow: BUSINESS_INSIGHT_WORKFLOW_PRESET,

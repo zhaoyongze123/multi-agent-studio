@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { BUSINESS_INSIGHT_WORKFLOW_PRESET } from '@studio/workflow-dsl';
 import { AgentReportCardView } from './AgentReportCard';
 
 const meta: Meta<typeof AgentReportCardView> = {
@@ -67,6 +68,274 @@ export const RunningCollaboration: Story = {
           version: 1,
         },
       ],
+    },
+    onInspectNode: () => {},
+    onSelectArtifact: () => {},
+    onOpenTopology: () => {},
+  },
+};
+
+const now = '2026-12-18T10:00:00.000Z';
+const structuredRiskOutput = {
+  summary: '高风险 · 需要人工复核：批次 BATCH-2026-001 差异率超过 2% 阈值。',
+  riskLevel: 'high',
+  discrepancyRate: 0.0625,
+  threshold: 0.02,
+  anomalyRows: 1,
+};
+
+export const StructuredRiskResultNoDuplicate: Story = {
+  args: {
+    runId: 'run_risk_demo',
+    applicationName: '经营数据分析与决策简报助手',
+    dsl: BUSINESS_INSIGHT_WORKFLOW_PRESET,
+    snapshot: {
+      runId: 'run_risk_demo',
+      workflowId: BUSINESS_INSIGHT_WORKFLOW_PRESET.workflowId,
+      workflowVersionId: 'ver_business_insight_v1',
+      status: 'waiting_human',
+      appliedSeq: 12,
+      startedAt: now,
+      nodes: {
+        nd_risk: {
+          nodeId: 'nd_risk',
+          status: 'succeeded',
+          currentAttempt: 1,
+          attempts: [
+            {
+              attempt: 1,
+              status: 'succeeded',
+              durationMs: 1400,
+              streamingText: JSON.stringify(structuredRiskOutput),
+              output: structuredRiskOutput,
+              toolCalls: [],
+              artifacts: [],
+              startedAt: now,
+              finishedAt: now,
+            },
+          ],
+        },
+      },
+      edges: {},
+      artifacts: [],
+    },
+    pendingHumanTasks: [
+      {
+        taskId: 'ht_risk_1',
+        runId: 'run_risk_demo',
+        nodeId: 'nd_human_review',
+        nodeLabel: '高风险人工复核',
+        attempt: 1,
+        status: 'pending',
+        prompt: '风控 Agent 识别到高风险异常，请业务负责人确认是否签收简报。',
+        formSchema: [
+          { key: 'approved', type: 'boolean', required: true, description: '确认签收' },
+          { key: 'remark', type: 'string', required: false, description: '复核批注' },
+        ],
+        context: {},
+        createdAt: now,
+      },
+    ],
+    onInspectNode: () => {},
+    onSelectArtifact: () => {},
+    onOpenTopology: () => {},
+  },
+};
+
+export const ParallelAgentsRunning: Story = {
+  args: {
+    runId: 'run_parallel_demo',
+    dsl: BUSINESS_INSIGHT_WORKFLOW_PRESET,
+    snapshot: {
+      runId: 'run_parallel_demo',
+      workflowId: BUSINESS_INSIGHT_WORKFLOW_PRESET.workflowId,
+      workflowVersionId: 'ver_business_insight_v1',
+      status: 'running',
+      appliedSeq: 5,
+      startedAt: now,
+      nodes: {
+        nd_calc: {
+          nodeId: 'nd_calc',
+          status: 'running',
+          currentAttempt: 1,
+          attempts: [
+            {
+              attempt: 1,
+              status: 'running',
+              streamingText: '正在汇总 128 笔出库单并计算差异率…',
+              toolCalls: [
+                {
+                  callId: 'tc_1',
+                  toolName: 'query_outbound_batches',
+                  status: 'completed',
+                  startedAt: now,
+                  finishedAt: now,
+                  summary: '获取 128 条出库记录',
+                },
+              ],
+              artifacts: [],
+              startedAt: now,
+            },
+          ],
+        },
+        nd_risk: {
+          nodeId: 'nd_risk',
+          status: 'running',
+          currentAttempt: 1,
+          attempts: [
+            {
+              attempt: 1,
+              status: 'running',
+              streamingText: '正在核验开票差异与操作权限…',
+              toolCalls: [],
+              artifacts: [],
+              startedAt: now,
+            },
+          ],
+        },
+      },
+      edges: {},
+      artifacts: [],
+    },
+    onInspectNode: () => {},
+    onSelectArtifact: () => {},
+    onOpenTopology: () => {},
+  },
+};
+
+export const LongStreamingReport: Story = {
+  args: {
+    runId: 'run_long_report',
+    dsl: BUSINESS_INSIGHT_WORKFLOW_PRESET,
+    snapshot: {
+      runId: 'run_long_report',
+      workflowId: BUSINESS_INSIGHT_WORKFLOW_PRESET.workflowId,
+      workflowVersionId: 'ver_business_insight_v1',
+      status: 'running',
+      appliedSeq: 8,
+      startedAt: now,
+      nodes: {
+        nd_brief: {
+          nodeId: 'nd_brief',
+          status: 'running',
+          currentAttempt: 1,
+          attempts: [
+            {
+              attempt: 1,
+              status: 'running',
+              streamingText: `## 经营决策简报
+
+批次 **BATCH-2026-001** 已完成出库、开票与风控核验。整体差异率 6.25%，高于 2% 阈值，建议暂缓结账并进入人工复核。
+
+| 指标 | 实发 | 开票 | 差异率 |
+| --- | --- | --- | --- |
+| SKU-A02 | 320 | 300 | 6.25% |
+
+### 处理建议
+
+1. 暂缓结账，核查出库单、开票记录与合同条款。
+2. 针对 SKU-A02 完成整改后重新复核。
+3. 复核通过后归档并向业务负责人汇报。`,
+              toolCalls: [],
+              artifacts: [],
+              startedAt: now,
+            },
+          ],
+        },
+      },
+      edges: {},
+      artifacts: [],
+    },
+    onInspectNode: () => {},
+    onSelectArtifact: () => {},
+    onOpenTopology: () => {},
+  },
+};
+
+export const FailedExecution: Story = {
+  args: {
+    runId: 'run_failed_demo',
+    dsl: BUSINESS_INSIGHT_WORKFLOW_PRESET,
+    snapshot: {
+      runId: 'run_failed_demo',
+      workflowId: BUSINESS_INSIGHT_WORKFLOW_PRESET.workflowId,
+      workflowVersionId: 'ver_business_insight_v1',
+      status: 'failed',
+      appliedSeq: 3,
+      startedAt: now,
+      finishedAt: now,
+      error: '风控合规核验 Agent 执行失败：模型输出未正常完成',
+      nodes: {
+        nd_risk: {
+          nodeId: 'nd_risk',
+          status: 'failed',
+          currentAttempt: 1,
+          attempts: [
+            {
+              attempt: 1,
+              status: 'failed',
+              streamingText: '',
+              toolCalls: [],
+              artifacts: [],
+              startedAt: now,
+              finishedAt: now,
+              error: '模型输出未正常完成',
+            },
+          ],
+        },
+      },
+      edges: {},
+      artifacts: [],
+    },
+    onInspectNode: () => {},
+    onSelectArtifact: () => {},
+    onOpenTopology: () => {},
+  },
+};
+
+export const ReworkAttempts: Story = {
+  args: {
+    runId: 'run_rework_demo',
+    dsl: BUSINESS_INSIGHT_WORKFLOW_PRESET,
+    snapshot: {
+      runId: 'run_rework_demo',
+      workflowId: BUSINESS_INSIGHT_WORKFLOW_PRESET.workflowId,
+      workflowVersionId: 'ver_business_insight_v1',
+      status: 'running',
+      appliedSeq: 9,
+      startedAt: now,
+      nodes: {
+        nd_risk: {
+          nodeId: 'nd_risk',
+          status: 'running',
+          currentAttempt: 2,
+          attempts: [
+            {
+              attempt: 1,
+              status: 'succeeded',
+              durationMs: 1100,
+              streamingText: '首轮核验完成，差异率 6.25%。',
+              output: { summary: '首轮核验：高风险，需要人工复核', riskLevel: 'high' },
+              toolCalls: [],
+              artifacts: [],
+              startedAt: now,
+              finishedAt: now,
+            },
+            {
+              attempt: 2,
+              status: 'running',
+              streamingText: '正在进行第 2 轮复核…',
+              toolCalls: [],
+              artifacts: [],
+              startedAt: now,
+            },
+          ],
+        },
+      },
+      edges: {
+        e_bi_high: { edgeId: 'e_bi_high', traversedCount: 1, active: false },
+      },
+      artifacts: [],
     },
     onInspectNode: () => {},
     onSelectArtifact: () => {},

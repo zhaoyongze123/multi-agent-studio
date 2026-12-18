@@ -1,17 +1,10 @@
 import React from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
-import {
-  Bot,
-  GitBranch,
-  GitFork,
-  Play,
-  Repeat,
-  Square,
-  UserCheck,
-} from 'lucide-react';
+import { Bot, GitBranch, GitFork, Play, Repeat, Square, UserCheck } from 'lucide-react';
 import type { WorkflowNode } from '@studio/workflow-dsl';
 import type { NodeExecutionStatus, RunSnapshot } from '@studio/contracts';
 import { useRuntimeStore } from '../../stores/runtime-store.ts';
+import { resolveRuntime } from './canvas-runtime.ts';
 import { getSourcePorts } from '../../lib/dsl-utils.ts';
 import { StatusBadge } from '../composite/StatusBadge.tsx';
 
@@ -21,7 +14,7 @@ export type StudioFlowNodeData = {
   layoutDirection?: 'LR' | 'TB';
   compact?: boolean;
   hasRuntimeOverride?: boolean;
-  overrideRunId?: string;
+  overrideRunId?: string | null;
   runtimeOverride?: RunSnapshot['nodes'][string];
 };
 
@@ -69,31 +62,43 @@ export const WorkflowNodeCard = React.memo(function WorkflowNodeCard({
   data,
   selected,
 }: NodeProps<StudioFlowNode>) {
-  const mode = useRuntimeStore((s) => s.mode);
+  const storeMode = useRuntimeStore((s) => s.mode);
   const storeRuntime = useRuntimeStore((s) => s.snapshot?.nodes[id]);
   const storeSnapshotRunId = useRuntimeStore((s) => s.snapshot?.runId);
-  const runtime = data.hasRuntimeOverride ? data.runtimeOverride : storeRuntime;
-  const snapshotRunId = data.hasRuntimeOverride ? data.overrideRunId : storeSnapshotRunId;
   const focus = useRuntimeStore((s) => s.focus);
+  const {
+    mode,
+    runtime,
+    runId: snapshotRunId,
+  } = resolveRuntime(data, storeRuntime, storeSnapshotRunId, storeMode);
   const dslNode = data.dslNode;
 
   const isFocused = Boolean(
     mode !== 'design' &&
-      focus &&
-      (!snapshotRunId || focus.runId === snapshotRunId) &&
-      ((focus.target.kind === 'node' && focus.target.id === id) ||
-        (focus.target.kind === 'activity' && focus.target.nodeId === id)),
+    focus &&
+    snapshotRunId &&
+    focus.runId === snapshotRunId &&
+    ((focus.target.kind === 'node' && focus.target.id === id) ||
+      (focus.target.kind === 'activity' && focus.target.nodeId === id)),
   );
   const hasOtherFocus = Boolean(
-    mode !== 'design' &&
-      focus &&
-      (!snapshotRunId || focus.runId === snapshotRunId) &&
-      !isFocused,
+    mode !== 'design' && focus && snapshotRunId && focus.runId === snapshotRunId && !isFocused,
   );
 
-  const status: NodeExecutionStatus = mode === 'design' ? 'pending' : (runtime?.status ?? 'pending');
+  const status: NodeExecutionStatus =
+    mode === 'design' ? 'pending' : (runtime?.status ?? 'pending');
   const latestAttempt = runtime?.attempts[runtime.attempts.length - 1];
   const attemptCount = runtime?.attempts.length ?? 0;
+  const matchedBranch =
+    dslNode.type === 'condition' && mode !== 'design'
+      ? latestAttempt?.output?.matchedBranch
+      : undefined;
+  const matchedBranchLabel =
+    typeof matchedBranch === 'string'
+      ? ((dslNode.type === 'condition'
+          ? dslNode.config.branches.find((branch) => branch.id === matchedBranch)?.label
+          : undefined) ?? matchedBranch)
+      : null;
 
   const layoutDirection = data.layoutDirection ?? 'LR';
   const isCompact = data.compact ?? false;
@@ -113,7 +118,9 @@ export const WorkflowNodeCard = React.memo(function WorkflowNodeCard({
       } ${STATUS_STYLES[status]} ${
         isFocused || selected ? 'ring-2 ring-[var(--primary)] shadow-md' : ''
       } ${hasOtherFocus ? 'opacity-60' : ''} ${
-        data.hasValidationError && mode === 'design' ? 'border-rose-500 ring-2 ring-rose-500/30' : ''
+        data.hasValidationError && mode === 'design'
+          ? 'border-rose-500 ring-2 ring-rose-500/30'
+          : ''
       }`}
     >
       {dslNode.type !== 'start' && (
@@ -139,6 +146,15 @@ export const WorkflowNodeCard = React.memo(function WorkflowNodeCard({
       {dslNode.type === 'agent' && !isCompact && (
         <div className="mt-1 truncate text-xs text-[var(--muted-foreground)]">
           {dslNode.config.agentRef.workbenchAgentId || '未绑定 Agent'}
+        </div>
+      )}
+
+      {matchedBranchLabel && (
+        <div className="mt-1 flex items-center gap-1.5 text-[10px] text-[var(--muted-foreground)]">
+          <span>命中分支</span>
+          <span className="truncate rounded bg-[var(--muted)] px-1.5 py-0.5 text-[var(--foreground)]">
+            {matchedBranchLabel}
+          </span>
         </div>
       )}
 

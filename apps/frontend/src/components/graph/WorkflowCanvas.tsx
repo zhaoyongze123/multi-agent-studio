@@ -22,7 +22,7 @@ import {
   moveNodesCommand,
   reconnectEdgeCommand,
 } from '../../features/studio/graph-commands.ts';
-import { useRuntimeStore } from '../../stores/runtime-store.ts';
+import { useRuntimeStore, type CanvasMode } from '../../stores/runtime-store.ts';
 import { Button } from '../ui/button.tsx';
 import { computeElkLayout, type NodeDimension } from './elk-layout.ts';
 import { WorkflowEdge, type StudioFlowEdge } from './WorkflowEdge.tsx';
@@ -126,9 +126,9 @@ export function WorkflowCanvas({
   const [compactPositions, setCompactPositions] = useState<
     Record<string, { x: number; y: number }>
   >({});
-  const [elkEdgePaths, setElkEdgePaths] = useState<
-    Record<string, Array<{ x: number; y: number }>>
-  >({});
+  const [elkEdgePaths, setElkEdgePaths] = useState<Record<string, Array<{ x: number; y: number }>>>(
+    {},
+  );
   const [elkLabelPositions, setElkLabelPositions] = useState<
     Record<string, { x: number; y: number }>
   >({});
@@ -207,7 +207,7 @@ export function WorkflowCanvas({
           ...(snapshotOverride !== undefined
             ? {
                 hasRuntimeOverride: true,
-                overrideRunId: snapshotOverride?.runId,
+                overrideRunId: snapshotOverride?.runId ?? null,
                 runtimeOverride: snapshotOverride?.nodes[n.id],
               }
             : {}),
@@ -216,27 +216,33 @@ export function WorkflowCanvas({
     [compact, compactPositions, dsl, invalidNodeIds, snapshotOverride],
   );
 
-  const initialEdges = useMemo<StudioFlowEdge[]>(
-    () =>
-      dsl.edges.map((e) => ({
-        id: e.id,
-        type: 'studioEdge',
-        source: e.source,
-        target: e.target,
-        sourceHandle: e.sourcePort ?? undefined,
-        targetHandle: e.targetPort ?? undefined,
-        animated:
-          mode === 'live' &&
-          Boolean((snapshotOverride?.edges ?? snapshotEdges)?.[e.id]?.active),
-        data: {
-          label: e.label,
-          isRework: e.isRework,
-          elkPoints: elkEdgePaths[e.id],
-          labelPosition: elkLabelPositions[e.id],
-        },
-      })),
-    [dsl.edges, elkEdgePaths, elkLabelPositions, mode, snapshotEdges, snapshotOverride],
-  );
+  const initialEdges = useMemo<StudioFlowEdge[]>(() => {
+    const effectiveMode: CanvasMode =
+      snapshotOverride !== undefined ? (snapshotOverride?.runId ? 'replay' : 'design') : mode;
+    const edgeStates = snapshotOverride !== undefined ? snapshotOverride?.edges : snapshotEdges;
+    return dsl.edges.map((e) => ({
+      id: e.id,
+      type: 'studioEdge',
+      source: e.source,
+      target: e.target,
+      sourceHandle: e.sourcePort ?? undefined,
+      targetHandle: e.targetPort ?? undefined,
+      animated: effectiveMode === 'live' && Boolean(edgeStates?.[e.id]?.active),
+      data: {
+        label: e.label,
+        isRework: e.isRework,
+        elkPoints: elkEdgePaths[e.id],
+        labelPosition: elkLabelPositions[e.id],
+        ...(snapshotOverride !== undefined
+          ? {
+              hasRuntimeOverride: true,
+              overrideRunId: snapshotOverride?.runId ?? null,
+              runtimeOverride: snapshotOverride?.edges[e.id],
+            }
+          : {}),
+      },
+    }));
+  }, [dsl.edges, elkEdgePaths, elkLabelPositions, mode, snapshotEdges, snapshotOverride]);
 
   const [nodes, setNodes, rawOnNodesChange] = useNodesState<StudioFlowNode>(initialNodes);
   const [edges, setEdges, rawOnEdgesChange] = useEdgesState<StudioFlowEdge>(initialEdges);
@@ -384,10 +390,9 @@ export function WorkflowCanvas({
     onDslChange?.(moveNodesCommand(dsl, res.nodePositions));
   }, [dsl, nodes, onDslChange]);
 
-  const selectedNode = selectedNodeId
-    ? dsl.nodes.find((n) => n.id === selectedNodeId)
-    : undefined;
-  const selectedIsRemovable = isDesign && selectedNode !== undefined && selectedNode.type !== 'start';
+  const selectedNode = selectedNodeId ? dsl.nodes.find((n) => n.id === selectedNodeId) : undefined;
+  const selectedIsRemovable =
+    isDesign && selectedNode !== undefined && selectedNode.type !== 'start';
   const selectedIsDuplicable =
     isDesign &&
     selectedNode !== undefined &&

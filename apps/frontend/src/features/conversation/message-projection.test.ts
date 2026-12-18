@@ -101,6 +101,7 @@ describe('production presentation and copy', () => {
     const subagents = parts.filter((p) => p.kind === 'agent');
     expect(subagents).toHaveLength(2);
     expect(subagents[0]?.summary).toBe('A 已完成计算');
+    expect(subagents[0]?.output).toEqual({ summary: 'A 已完成计算', totalShippedQty: 320 });
     expect(subagents[1]?.content).toBe('B 正在流式核验第 2 批明细...');
     expect(
       subagents[0]?.parts?.some(

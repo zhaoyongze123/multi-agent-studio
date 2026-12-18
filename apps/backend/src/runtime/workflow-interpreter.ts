@@ -1167,7 +1167,12 @@ async function runInterpreterImpl(payload: RunWorkflowPayload): Promise<Record<s
         let chosenPort = node.config.defaultBranchId;
         for (const branch of sortedBranches) {
           const evalRes = evaluateFeelBoolean(branch.condition.expression, feelContext);
-          if (evalRes.ok && evalRes.matched) {
+          if (!evalRes.ok) {
+            throw new Error(
+              `Condition node ${node.id} branch "${branch.id}" evaluation failed: ${evalRes.error ?? '未知错误'}`,
+            );
+          }
+          if (evalRes.matched) {
             chosenPort = branch.id;
             break;
           }

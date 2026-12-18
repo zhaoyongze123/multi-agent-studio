@@ -12,11 +12,30 @@ export const ValueTypeSchema = z.enum([
 export type ValueType = z.infer<typeof ValueTypeSchema>;
 
 export const VariableSchema = z.object({
-  key: z.string().min(1).max(64).regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/),
+  key: z
+    .string()
+    .min(1)
+    .max(64)
+    .regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/),
   type: ValueTypeSchema,
   required: z.boolean().optional(),
   description: z.string().max(500).optional(),
   jsonSchema: z.record(z.unknown()).optional(),
+  // 业务字段展示元数据：标签、格式与枚举值徽标（由结构化输出驱动，不在前端硬编码业务判断）
+  presentation: z
+    .object({
+      label: z.string().max(120).optional(),
+      format: z.enum(['plain', 'percent', 'currency', 'number', 'boolean']).optional(),
+      badges: z
+        .record(
+          z.object({
+            label: z.string().min(1).max(80),
+            tone: z.enum(['default', 'success', 'warning', 'danger', 'info']),
+          }),
+        )
+        .optional(),
+    })
+    .optional(),
 });
 export type VariableDef = z.infer<typeof VariableSchema>;
 
@@ -83,7 +102,11 @@ export const ExecutionPolicySchema = z.object({
 export type ExecutionPolicy = z.infer<typeof ExecutionPolicySchema>;
 
 const BaseNodeSchema = z.object({
-  id: z.string().min(1).max(64).regex(/^[a-zA-Z0-9_-]+$/),
+  id: z
+    .string()
+    .min(1)
+    .max(64)
+    .regex(/^[a-zA-Z0-9_-]+$/),
   label: z.string().min(1).max(120),
   description: z.string().max(500).optional(),
 });
@@ -107,7 +130,9 @@ export const AgentNodeSchema = BaseNodeSchema.extend({
     inputBindings: z.record(BindingExprSchema).default({}),
     artifactBindings: z.array(BindingExprSchema).default([]),
     outputSchema: z.array(VariableSchema).default([]),
-    outputExtraction: z.enum(['native_json', 'prompt_enforced', 'post_parse']).default('post_parse'),
+    outputExtraction: z
+      .enum(['native_json', 'prompt_enforced', 'post_parse'])
+      .default('post_parse'),
     sessionPolicy: SessionPolicySchema.default({
       mode: 'reuse_within_run',
       concurrencyMode: 'queue',

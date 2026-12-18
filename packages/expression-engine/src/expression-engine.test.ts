@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateFeelBoolean, MAX_FEEL_EXPRESSION_LENGTH } from './index.js';
+import {
+  analyzeFeelExpression,
+  evaluateFeelBoolean,
+  MAX_FEEL_EXPRESSION_LENGTH,
+} from './index.js';
 
 describe('expression-engine', () => {
   it('evaluates FEEL boolean condition accurately', () => {
@@ -19,5 +23,26 @@ describe('expression-engine', () => {
     expect(longExpr.length).toBeGreaterThan(MAX_FEEL_EXPRESSION_LENGTH);
     const res = evaluateFeelBoolean(longExpr, { a: 1 });
     expect(res.ok).toBe(false);
+  });
+
+  it('extracts referenced FEEL variable paths for static validation', () => {
+    const gate = analyzeFeelExpression(
+      'nd_risk.output.riskLevel = "high" and state.reworkCount < 2',
+    );
+    expect(gate.ok).toBe(true);
+    expect(gate.references.map((r) => r.path.join('.'))).toEqual([
+      'nd_risk.output.riskLevel',
+      'state.reworkCount',
+    ]);
+
+    const shorthand = analyzeFeelExpression('passed = true');
+    expect(shorthand.ok).toBe(true);
+    expect(shorthand.references.map((r) => r.root)).toEqual(['passed']);
+  });
+
+  it('reports malformed FEEL expressions', () => {
+    const res = analyzeFeelExpression('nd_risk.output.riskLevel =');
+    expect(res.ok).toBe(false);
+    expect(res.error).toBeTruthy();
   });
 });
