@@ -36,6 +36,9 @@ export async function startBackend(options?: {
     'postgres://postgres:postgres@127.0.0.1:5432/multi_agent_studio_dbos';
 
   const pool = createDbPool(databaseUrl);
+  // Advisory session locks span remote I/O. Never let those long-held
+  // connections exhaust the pool needed for event writes and snapshots.
+  const sessionLockPool = createDbPool(databaseUrl);
   await ensureSchema(pool);
   const db = createDrizzle(pool);
 
@@ -43,6 +46,7 @@ export async function startBackend(options?: {
     AppModule.register({
       db,
       pool,
+      sessionLockPool,
       a2aBaseUrl: options?.a2aBaseUrl,
     }),
     { cors: true },
@@ -73,6 +77,7 @@ export async function startBackend(options?: {
     close: async () => {
       await DBOS.shutdown();
       await app.close();
+      await sessionLockPool.end();
       await pool.end();
     },
   };

@@ -19,9 +19,11 @@ export function catchUpSnapshotWithEvents(
   if (!snapshot || events.length === 0) return snapshot;
   let next = snapshot;
   for (const ev of events) {
-    if (ev.seq > (next.appliedSeq ?? 0)) {
-      next = reduceExecutionEvent(next, ev);
-    }
+    if (ev.runId !== next.runId || ev.seq <= (next.appliedSeq ?? 0)) continue;
+    // Never leap over an event missing from the history cache. SSE resumes at
+    // the last contiguous snapshot cursor and retrieves the missing events.
+    if (ev.seq !== (next.appliedSeq ?? 0) + 1) break;
+    next = reduceExecutionEvent(next, ev);
   }
   return next;
 }
@@ -149,8 +151,7 @@ export function useRunStream(runId: string | null | undefined) {
           (prev) => mergeExecutionEvents(prev, historyRes.events),
         );
         const caughtUpSnapshot = catchUpSnapshotWithEvents(snapRes.snapshot, mergedEvents ?? []);
-        const maxEventSeq = mergedEvents?.[mergedEvents.length - 1]?.seq ?? 0;
-        const afterSeq = Math.max(maxEventSeq, caughtUpSnapshot?.appliedSeq ?? 0);
+        const afterSeq = caughtUpSnapshot?.appliedSeq ?? 0;
         lastSeqRef.current = afterSeq;
 
         setDsl(snapRes.dsl);

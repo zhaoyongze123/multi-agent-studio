@@ -27,6 +27,7 @@ export class AppModule {
   static register(options: {
     db: StudioDb;
     pool: pg.Pool;
+    sessionLockPool: pg.Pool;
     a2aBaseUrl?: string;
   }): DynamicModule {
     return {
@@ -56,8 +57,8 @@ export class AppModule {
         },
         {
           provide: SessionManagerService,
-          useFactory: (db: StudioDb, pool: pg.Pool) => new SessionManagerService(db, pool),
-          inject: [STUDIO_DB, STUDIO_PG_POOL],
+          useFactory: (db: StudioDb) => new SessionManagerService(db, options.sessionLockPool),
+          inject: [STUDIO_DB],
         },
         {
           provide: APP_GUARD,
