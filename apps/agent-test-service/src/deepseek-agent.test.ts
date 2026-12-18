@@ -144,6 +144,8 @@ describe('DeepSeekLlmAgentExecutor', () => {
       expect(cfg.systemPrompt.trim().length).toBeGreaterThan(20);
       expect(cfg.model).toBe('deepseek-chat');
     }
+    const genericAgent = PRESET_LLM_AGENT_CONFIGS.find((cfg) => cfg.agentId === 'deepseek-chat-agent');
+    expect(genericAgent?.maxTokens).toBeGreaterThanOrEqual(4096);
   });
 
   it('rejects private/loopback SSRF URLs and custom baseUrl without explicit apiKey', async () => {
