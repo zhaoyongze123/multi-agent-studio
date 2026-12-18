@@ -61,7 +61,9 @@ test('Portal supervisor group keeps planned member order and exact invocation in
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/apps/${app}/chat`);
   await page.getByTestId('new-conversation-btn').click();
+  await expect(page).toHaveURL(new RegExp('/apps/' + app + '/chat/conv_'), { timeout: 15_000 });
   await page.getByTestId('chat-input').fill('执行两个专业成员的并行核验');
+  await expect(page.getByTestId('chat-send-btn')).toBeEnabled();
   await page.getByTestId('chat-send-btn').click();
   const report = page.locator('[data-testid^="agent-report-"]').last();
   await expect(report.getByTestId('business-result-card')).toBeVisible({ timeout: 25_000 });
@@ -95,8 +97,9 @@ test('Portal supervisor group keeps planned member order and exact invocation in
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.getByTestId('user-account-menu-trigger').click();
   const dark = page.getByRole('button', { name: /切换深色模式/ });
-  if (await dark.isVisible()) await dark.click();
-  else await page.keyboard.press('Escape');
+  await expect(dark).toBeVisible();
+  await dark.click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   );

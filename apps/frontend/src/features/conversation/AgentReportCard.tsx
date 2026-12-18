@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, Bot, GitBranch } from 'lucide-react';
 import type { ArtifactRefDto, ExecutionEvent, HumanTaskDto, RunSnapshot } from '@studio/contracts';
@@ -6,7 +6,7 @@ import type { WorkflowDSL } from '@studio/workflow-dsl';
 import { MarkdownContent } from '@/components/blocks/ai-elements/MarkdownContent';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Button } from '@/components/ui/button';
-import { mergeExecutionEvents } from '@/hooks/useRunStream';
+import { catchUpSnapshotWithEvents, mergeExecutionEvents } from '@/hooks/useRunStream';
 import { studioApi } from '@/lib/api';
 import { formatDurationMs, formatFullTimestamp, formatMessageTime } from '@/lib/format-time';
 import { useRuntimeStore } from '@/stores/runtime-store';
@@ -228,10 +228,15 @@ export function AgentReportCard(props: AgentReportCardProps) {
     staleTime: Infinity,
   });
 
-  const snapshot = useLive ? liveSnapshot : (historyQuery.data?.snapshot ?? null);
+  const historySnapshot = historyQuery.data?.snapshot;
+  const cachedEvents = eventsQuery.data;
+  const snapshot = useMemo(() => {
+    if (useLive) return liveSnapshot;
+    return historySnapshot ? catchUpSnapshotWithEvents(historySnapshot, cachedEvents ?? []) : null;
+  }, [useLive, liveSnapshot, historySnapshot, cachedEvents]);
   const dsl = props.dsl ?? historyQuery.data?.dsl ?? null;
   const outputJson = historyQuery.data?.run?.outputJson ?? null;
-  const events = eventsQuery.data ?? [];
+  const events = cachedEvents ?? [];
 
   return (
     <AgentReportCardView

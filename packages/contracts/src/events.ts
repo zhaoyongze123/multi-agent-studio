@@ -97,6 +97,40 @@ export const CollaborationPlanSchema = z
   });
 export type CollaborationPlan = z.infer<typeof CollaborationPlanSchema>;
 
+const contentIdentity = {
+  invocationId: z.string().min(1),
+  partId: z.string().min(1),
+};
+const scopedContentSchemas = {
+  'node.output.delta': z.object({ ...contentIdentity, delta: z.string() }),
+  'node.tool.started': z.object({
+    ...contentIdentity,
+    callId: z.string().min(1),
+    toolName: z.string().min(1),
+  }),
+  'node.tool.completed': z.object({
+    ...contentIdentity,
+    callId: z.string().min(1),
+    summary: z.string().optional(),
+    failed: z.boolean().optional(),
+  }),
+  'artifact.created': z.object({
+    ...contentIdentity,
+    artifact: z.object({
+      artifactId: z.string().min(1),
+      invocationId: z.string().min(1),
+      runId: z.string().min(1),
+      nodeId: z.string().min(1),
+      attempt: z.number().int().positive(),
+      name: z.string(),
+      mimeType: z.string(),
+      sizeBytes: z.number().int().nonnegative(),
+      version: z.number().int().nonnegative(),
+      previewText: z.string().optional(),
+    }),
+  }),
+} as const;
+
 const scopedPayloadSchemas = {
   'invocation.started': z.object({ invocation: InvocationIdentitySchema }),
   'invocation.accepted': z.object({
@@ -139,25 +173,29 @@ export const ExecutionEventSchema = z
         message: 'Invalid execution lifecycle payload',
       });
     }
-    if (
-      'invocationId' in event.payload &&
-      [
-        'node.output.delta',
-        'node.tool.started',
-        'node.tool.completed',
-        'artifact.created',
-      ].includes(event.type)
-    ) {
-      const contentSchema = z.object({
-        invocationId: z.string().min(1),
-        partId: z.string().min(1),
-      });
-      if (!contentSchema.safeParse(event.payload).success) {
+    const contentSchema = scopedContentSchemas[event.type as keyof typeof scopedContentSchemas];
+    if ('invocationId' in event.payload && contentSchema) {
+      const parsed = contentSchema.safeParse(event.payload);
+      if (!parsed.success) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['payload'],
-          message: 'Scoped content requires invocationId and partId',
+          message: 'Invalid scoped content payload',
         });
+      } else if (event.type === 'artifact.created' && 'artifact' in parsed.data) {
+        const artifact = parsed.data.artifact;
+        if (
+          artifact.invocationId !== parsed.data.invocationId ||
+          artifact.runId !== event.runId ||
+          artifact.nodeId !== event.nodeId ||
+          artifact.attempt !== event.attempt
+        ) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['payload', 'artifact'],
+            message: 'Artifact identity must match its execution event',
+          });
+        }
       }
     }
   });

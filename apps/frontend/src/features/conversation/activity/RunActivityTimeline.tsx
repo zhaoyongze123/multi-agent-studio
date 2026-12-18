@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Bot,
   ChevronDown,
@@ -18,6 +18,8 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useRuntimeStore } from '@/stores/runtime-store';
 import type { RunActivity } from '../run-activity-projection';
+
+const ActivityMarkdown = memo(MarkdownContent);
 
 export interface RunActivityTimelineProps {
   runId: string;
@@ -281,7 +283,7 @@ export function RunActivityTimeline({
             {parts.map((part) => {
               if (part.kind === 'text') {
                 return (
-                  <MarkdownContent
+                  <ActivityMarkdown
                     key={part.id}
                     content={part.text}
                     isAnimating={act.status === 'running' && part.id === parts.at(-1)?.id}
@@ -323,10 +325,10 @@ export function RunActivityTimeline({
               return null;
             })}
             {parts.length === 0 && bodyText && (
-              <MarkdownContent content={bodyText} isAnimating={act.status === 'running'} />
+              <ActivityMarkdown content={bodyText} isAnimating={act.status === 'running'} />
             )}
             {act.summary && act.summary.trim() !== bodyText && (
-              <MarkdownContent content={act.summary} />
+              <ActivityMarkdown content={act.summary} />
             )}
             {act.error && (
               <p className="break-words text-xs text-[var(--destructive)]">{act.error}</p>

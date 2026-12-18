@@ -84,6 +84,27 @@ describe('invocation event protocol', () => {
     const events = makeEvents([
       ['group.started', { groupId: 'g', mode: 'parallel', members: [a, a] }],
       ['node.output.delta', { invocationId: 'A', delta: 'missing part' }],
+      ['node.output.delta', { invocationId: 'A', partId: '1', delta: 123 }],
+      ['node.tool.started', { invocationId: 'A', partId: '2', callId: 'same' }],
+      ['node.tool.completed', { invocationId: 'A', partId: '3', callId: 'same', failed: 'true' }],
+      [
+        'artifact.created',
+        {
+          invocationId: 'A',
+          partId: '4',
+          artifact: {
+            artifactId: 'a',
+            invocationId: 'B',
+            runId: 'r',
+            nodeId: 'supervisor',
+            attempt: 1,
+            name: 'report',
+            mimeType: 'text/plain',
+            sizeBytes: 1,
+            version: 1,
+          },
+        },
+      ],
     ]);
     expect(events.every((e) => !ExecutionEventSchema.safeParse(e).success)).toBe(true);
   });

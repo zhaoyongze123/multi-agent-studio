@@ -108,7 +108,6 @@ export class EventStoreService {
         };
 
         ExecutionEventSchema.parse(created);
-        if (input.artifactWrite) await tx.insert(artifacts).values(input.artifactWrite);
         await tx.insert(executionEvents).values({
           eventId: created.eventId,
           runId: created.runId,
@@ -141,6 +140,16 @@ export class EventStoreService {
             );
 
         const updatedSnap = reduceExecutionEvent(baseSnap, created);
+        if (input.artifactWrite) {
+          if (
+            !updatedSnap.artifacts.some(
+              (artifact) => artifact.artifactId === input.artifactWrite?.id,
+            )
+          ) {
+            throw new Error('Artifact event was not accepted by the execution projection');
+          }
+          await tx.insert(artifacts).values(input.artifactWrite);
+        }
 
         await tx
           .insert(executionSnapshots)

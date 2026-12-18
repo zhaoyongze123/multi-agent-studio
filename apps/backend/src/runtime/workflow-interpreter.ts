@@ -1330,11 +1330,11 @@ async function runInterpreterImpl(payload: RunWorkflowPayload): Promise<Record<s
 
     return {};
   } catch (err) {
-    const isCancelled =
-      err instanceof AgentInvocationCancelledError ||
-      (await DBOS.runStep(() => isRunCancellingOrCancelled(runId), {
-        name: 'check-cancel-on-error',
-      }).catch(() => false));
+    // A remote agent may independently cancel its own task. Only a locally
+    // requested workflow cancellation may return without a workflow failure.
+    const isCancelled = await DBOS.runStep(() => isRunCancellingOrCancelled(runId), {
+      name: 'check-cancel-on-error',
+    }).catch(() => false);
     if (isCancelled) {
       return { cancelled: true };
     }
