@@ -3,6 +3,7 @@ import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
+import { formatCleanupSummary, resetAcceptanceData } from './cleanup-test-data.mjs';
 
 const ROOT_DIR = path.resolve(import.meta.dirname, '..');
 const RUNTIME_DIR = path.join(ROOT_DIR, '.runtime');
@@ -207,6 +208,12 @@ async function cmdHealth() {
   if (!allOk) process.exit(1);
 }
 
+async function cmdClean() {
+  ensurePostgres();
+  const result = resetAcceptanceData();
+  console.log(formatCleanupSummary('env:clean', result));
+}
+
 function cmdLogs() {
   ensureDirs();
   for (const svc of SERVICES) {
@@ -243,6 +250,9 @@ switch (sub) {
     break;
   case 'logs':
     cmdLogs();
+    break;
+  case 'clean':
+    await cmdClean();
     break;
   default:
     console.error(`未知命令: ${sub}`);
