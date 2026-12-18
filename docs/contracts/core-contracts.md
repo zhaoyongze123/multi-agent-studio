@@ -34,3 +34,9 @@
 
 ## 8. 现状与目标区别
 以上记录现有契约和基础实现，不证明所有配置被消费。节点级 Session 隔离、分支确定可用性、事件补发无遗漏、稳定逻辑操作幂等及执行 occurrence 仍需专项验证/整改；目标不变量以 [execution-reliability](execution-reliability.md) 为准。
+
+## 9. 调用级执行呈现（#55）
+- 新事件在原有 payload 中持久化 `InvocationIdentity`、`CollaborationPlan` 和 `partId`；兼容旧事件，不新增重复事件表。逻辑 occurrence ID 由 run/node/业务轮次确定，技术 attempt 独立；组 member 顺序在派发前确定。
+- `invocation.started/accepted/completed/failed/cancelled`、`group.started/completed/failed` 经 Zod 验证；既有 node delta/tool/artifact 事件携带 invocationId 与 partId。远端 task/context 在接受时记录，缺失 task 不生成虚假 ID。
+- 快照可选 invocations/groups/transitions 是兼容扩展；同一 reducer 驱动实时、快照及回放。旧快照无需 DB DDL 迁移。旧版活动中的 DBOS 工作流必须在部署前 drain；不能跨不兼容 step 序列直接恢复。
+- A2A 测试服务通过显式 typed data Part 扩展提供工具生命周期，Workbench 未证实的工具能力不推断。

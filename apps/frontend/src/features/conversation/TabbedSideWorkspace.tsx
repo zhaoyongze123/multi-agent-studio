@@ -31,8 +31,24 @@ import type { WorkflowDSL } from '@studio/workflow-dsl';
 export type WorkspaceTab =
   | { id: 'topology'; kind: 'topology'; title: string; closable: false }
   | { id: 'files'; kind: 'files'; title: string; closable: false }
-  | { id: string; kind: 'node'; nodeId: string; runId: string; title: string; closable: true }
-  | { id: string; kind: 'artifact'; artifactId: string; runId?: string; title: string; closable: true }
+  | {
+      id: string;
+      kind: 'node';
+      nodeId: string;
+      runId: string;
+      attempt?: number;
+      invocationId?: string;
+      title: string;
+      closable: true;
+    }
+  | {
+      id: string;
+      kind: 'artifact';
+      artifactId: string;
+      runId?: string;
+      title: string;
+      closable: true;
+    }
   | {
       id: string;
       kind: 'attachment';
@@ -80,11 +96,7 @@ function AttachmentPreviewPane({
   });
 
   if (attQuery.isLoading) {
-    return (
-      <div className="p-4 text-xs text-[var(--muted-foreground)]">
-        正在加载附件预览...
-      </div>
-    );
+    return <div className="p-4 text-xs text-[var(--muted-foreground)]">正在加载附件预览...</div>;
   }
 
   if (attQuery.isError || !attQuery.data) {
@@ -115,9 +127,7 @@ function AttachmentPreviewPane({
     <div className="flex h-full flex-col overflow-hidden">
       <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-2.5">
         <div className="min-w-0">
-          <div className="truncate text-sm font-medium text-[var(--foreground)]">
-            {att.name}
-          </div>
+          <div className="truncate text-sm font-medium text-[var(--foreground)]">{att.name}</div>
           <div className="text-[11px] text-[var(--muted-foreground)]">
             {att.mimeType} · {att.sizeBytes} bytes
           </div>
@@ -195,10 +205,7 @@ export function TabbedSideWorkspace({
     refetchInterval: runId && !isHistoricalTopology && !isTerminal ? 2500 : false,
   });
 
-  async function handleResolveHumanTask(
-    taskId: string,
-    response: Record<string, unknown>,
-  ) {
+  async function handleResolveHumanTask(taskId: string, response: Record<string, unknown>) {
     await studioApi.resolveHumanTask(taskId, response);
     toast.success('人工确认已提交，流程已恢复');
     await queryClient.invalidateQueries({ queryKey: ['human-tasks', runId] });
@@ -211,15 +218,11 @@ export function TabbedSideWorkspace({
     enabled: isHistoricalTopology,
   });
 
-  const baseSnapshot = isHistoricalTopology
-    ? (topologyRunQuery.data?.snapshot ?? null)
-    : snapshot;
+  const baseSnapshot = isHistoricalTopology ? (topologyRunQuery.data?.snapshot ?? null) : snapshot;
   const baseDsl = isHistoricalTopology ? (topologyRunQuery.data?.dsl ?? null) : dsl;
 
   const tabRunId =
-    activeTab.kind === 'node' || activeTab.kind === 'artifact'
-      ? (activeTab.runId ?? runId)
-      : runId;
+    activeTab.kind === 'node' || activeTab.kind === 'artifact' ? (activeTab.runId ?? runId) : runId;
   const isHistoricalTab = Boolean(tabRunId && tabRunId !== (liveRunId ?? null));
 
   const tabRunQuery = useQuery({
@@ -255,11 +258,7 @@ export function TabbedSideWorkspace({
     >
       {/* 顶部标签栏与工作区控制 */}
       <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--card)] px-2 py-1.5">
-        <Tabs
-          value={activeTab.id}
-          onValueChange={onSelectTab}
-          className="min-w-0 flex-1"
-        >
+        <Tabs value={activeTab.id} onValueChange={onSelectTab} className="min-w-0 flex-1">
           <TabsList
             aria-label="工作区标签页"
             className="flex h-auto w-full justify-start gap-1 overflow-x-auto bg-transparent p-0"
@@ -338,8 +337,8 @@ export function TabbedSideWorkspace({
 
       {/* 标签页内容区 */}
       <div className="min-h-0 flex-1 overflow-hidden">
-        {activeTab.kind === 'topology' && (
-          !runId ? (
+        {activeTab.kind === 'topology' &&
+          (!runId ? (
             <div className="flex h-full items-center justify-center p-4">
               <EmptyState
                 title="暂无执行记录"
@@ -382,8 +381,7 @@ export function TabbedSideWorkspace({
                 }
               }}
             />
-          )
-        )}
+          ))}
 
         {activeTab.kind === 'files' && (
           <div className="h-full space-y-5 overflow-y-auto p-4">
@@ -445,8 +443,8 @@ export function TabbedSideWorkspace({
           </div>
         )}
 
-        {activeTab.kind === 'node' && (
-          !inspectedDsl || (isHistoricalTab && tabRunQuery.isLoading) ? (
+        {activeTab.kind === 'node' &&
+          (!inspectedDsl || (isHistoricalTab && tabRunQuery.isLoading) ? (
             <div className="p-4 text-xs text-[var(--muted-foreground)]">
               正在加载节点执行详情...
             </div>
@@ -456,6 +454,8 @@ export function TabbedSideWorkspace({
                 dsl={inspectedDsl}
                 runId={tabRunId}
                 nodeId={activeTab.nodeId}
+                attempt={activeTab.attempt}
+                invocationId={activeTab.invocationId}
                 snapshot={inspectedSnapshot}
                 viewMode="business"
                 pendingHumanTasks={inspectedHumanTasks}
@@ -463,8 +463,7 @@ export function TabbedSideWorkspace({
                 className="flex h-full w-full flex-col bg-[var(--card)]"
               />
             </div>
-          )
-        )}
+          ))}
 
         {activeTab.kind === 'artifact' && (
           <div className="flex h-full min-h-0 flex-col overflow-y-auto p-4">

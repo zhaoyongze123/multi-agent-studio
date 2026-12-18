@@ -18,7 +18,7 @@
    - 将现有 TanStack Query 会话消息、Zustand `useRuntimeStore`（实时 `RunSnapshot`）及 `POST /api/runs/:runId/cancel` 桥接至 `AssistantRuntimeProvider` + `ThreadPrimitive` + `ComposerPrimitive`。
    - 保持后端 `ExecutionEvent`、SSE 与 `RunSnapshot` 契约稳定，不引入第二套后端聊天运行时。
    - 淘汰并删除自研 `MessageScroller.tsx`。
-2. **建立独立的 `Message Projection` 层（`message-projection.ts`）**：
+2. **建立独立的 `Message Projection` 层（`run-activity-projection.ts`，#55 淘汰无生产消费者的旧投影）**：
    - 将 `MessageDto` + `RunSnapshot` + `WorkflowDSL` + `HumanTaskDto[]` 投影为具备稳定标识的 `MessagePart[]`（`text`、`subagent`、`tool`、`progress`、`artifact`、`human_task`、`error`、`result`），淘汰 `buildBusinessNarrative` 字符串拼接。
 3. **统一多格式文件预览体系（`FilePreviewRenderer.tsx`）**：
    - 复用 `streamdown`（Markdown）、`xlsx` + `DataTable`（CSV/Excel）、`pdfjs-dist`（PDF 分页）、原生 `<img>`（图片缩放）与结构化 JSON 树，支持「预览 / 源码」切换并充分利用工作区高度。

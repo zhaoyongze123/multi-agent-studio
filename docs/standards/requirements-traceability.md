@@ -12,3 +12,6 @@
 | **四角色 RBAC 与 403 边界** | [user-roles.md](../product/user-roles.md), [users.md](../design-system/page-specs/users.md) | `users` (`id`, `display_name`, `email`, `role`, `status`) | `ActorGuard` + `@RequireRoles` + `/api/admin/users*` | `UsersPage` (`/users`), `ForbiddenState` | `workflow-e2e.test.ts`, `rbac-and-lifecycle.spec.ts` | `verified` |
 | **Supervisor 局部自主协作** | [system-architecture.md](../architecture/system-architecture.md) | `node_executions`, `node_attempts`, `artifacts` | `executeSupervisorNodeStep` | `WorkflowNodeCard`, `AgentReportCard` | `workflow-e2e.test.ts` (Supervisor 端到端) | `verified` |
 | **多视口与暗黑视觉回归** | [testing-standards.md](./testing-standards.md) | — | — | 全站关键页面（`1440x900` Light / `1024x768` Dark） | `dashboard-ux.spec.ts`, `portal-chat.spec.ts`, `rbac-and-lifecycle.spec.ts` | `verified` |
+
+### #55 调用级呈现
+调用/分组身份与局部内容顺序：`packages/contracts/src/invocation-reducer.test.ts`；旧/新决策兼容：`packages/agent-protocol/src/supervisor-decision.test.ts`；生产投影：`run-activity-projection.test.ts` 与迁移后的 `message-projection.test.ts`；真实 A2A 同 Agent 并行同步屏障：`tests/integration/workflow-e2e.test.ts`；Portal 分组/精确调用详情/刷新及视觉证据：`tests/e2e/supervisor-collaboration.spec.ts`。独立审查和远端 CI 结果以 PR 实际记录为准。

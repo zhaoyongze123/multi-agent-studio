@@ -1,0 +1,104 @@
+import { expect, test } from '@playwright/test';
+
+test('Portal supervisor group keeps planned member order and exact invocation inspector across reload', async ({
+  page,
+}) => {
+  const wf = `wf_parallel_browser_${Date.now()}`;
+  const app = `app_parallel_browser_${Date.now()}`;
+  const dsl = {
+    schemaVersion: '1.0',
+    workflowId: wf,
+    meta: { name: '协作浏览器验收' },
+    inputs: [],
+    nodes: [
+      { id: 'start', type: 'start', label: '开始', config: { inputs: [] } },
+      {
+        id: 'sup',
+        type: 'supervisor',
+        label: '任务主管',
+        config: {
+          supervisorAgentRef: { workbenchAgentId: 'collaboration-supervisor' },
+          memberAgents: [
+            {
+              agentRef: { workbenchAgentId: 'collaboration-worker' },
+              roleDesc: '核验成员',
+              maxCalls: 2,
+            },
+          ],
+          goalTemplate: { kind: 'literal', value: '进行并行验证' },
+          maxTurns: 2,
+          outputSchema: [{ key: 'summary', type: 'string', required: true }],
+        },
+      },
+      {
+        id: 'end',
+        type: 'end',
+        label: '结束',
+        config: {
+          outputs: [
+            {
+              key: 'summary',
+              value: { kind: 'ref', scope: 'node', sourceId: 'sup', path: ['output', 'summary'] },
+            },
+          ],
+        },
+      },
+    ],
+    edges: [
+      { id: 'e1', source: 'start', target: 'sup' },
+      { id: 'e2', source: 'sup', target: 'end' },
+    ],
+  };
+  await page.goto('/applications');
+  const create = await page.request.post('/api/workflows', { data: { dsl } });
+  expect(create.status(), await create.text()).toBe(201);
+  const publish = await page.request.post(`/api/workflows/${wf}/publish`, { data: {} });
+  expect(publish.status(), await publish.text()).toBe(201);
+  const createApp = await page.request.post('/api/applications', {
+    data: { id: app, name: '并行协作验收', workflowId: wf },
+  });
+  expect(createApp.status(), await createApp.text()).toBe(201);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/apps/${app}/chat`);
+  await page.getByTestId('new-conversation-btn').click();
+  await page.getByTestId('chat-input').fill('执行两个专业成员的并行核验');
+  await page.getByTestId('chat-send-btn').click();
+  const report = page.locator('[data-testid^="agent-report-"]').last();
+  await expect(report.getByTestId('business-result-card')).toBeVisible({ timeout: 25_000 });
+  const trace = report.getByTestId('subagent-trace-toggle');
+  if ((await trace.getAttribute('aria-expanded')) !== 'true') await trace.click();
+  const group = report.getByTestId('collaboration-group');
+  const toggle = group.getByRole('button', { name: /并行协作/ });
+  await expect(toggle).toContainText('2/2 已完成');
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  await expect(group.getByTestId('report-node-sup')).toHaveCount(2);
+  const ids = await group
+    .getByTestId('report-node-sup')
+    .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-invocation-id')));
+  expect(new Set(ids).size).toBe(2);
+  await expect(group.getByText('成员 A 已完成核验').first()).toBeVisible();
+  await expect(group.getByText('成员 B 已完成核验').first()).toBeVisible();
+  await expect(group.getByText('执行业务操作').first()).toBeVisible();
+  await group.getByTestId('inspect-node-sup-1').nth(1).click();
+  await expect(page.getByTestId('agent-inspector')).toContainText('成员 B 已完成核验');
+  await expect(page.getByTestId('agent-inspector')).not.toContainText('成员 A 已完成核验');
+  await page.screenshot({ path: 'tests/e2e/screenshots/supervisor-parallel-light.png' });
+  await page.reload();
+  await expect(report.getByTestId('business-result-card')).toBeVisible();
+  if ((await trace.getAttribute('aria-expanded')) !== 'true') await trace.click();
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  expect(
+    await group
+      .getByTestId('report-node-sup')
+      .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-invocation-id'))),
+  ).toEqual(ids);
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.getByTestId('user-account-menu-trigger').click();
+  const dark = page.getByRole('button', { name: /切换深色模式/ });
+  if (await dark.isVisible()) await dark.click();
+  else await page.keyboard.press('Escape');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+  await page.screenshot({ path: 'tests/e2e/screenshots/supervisor-parallel-dark.png' });
+});

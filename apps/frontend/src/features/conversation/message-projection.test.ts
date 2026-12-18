@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { HumanTaskDto, RunSnapshot } from '@studio/contracts';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
 import { extractBusinessCopyText } from './copy-text';
-import { projectMessageParts } from './message-projection';
+import { projectRunActivities } from './run-activity-projection';
+import { buildBusinessPresentation } from './business-presentation';
 
 const MOCK_DSL = {
   schemaVersion: '1.0',
@@ -74,17 +75,22 @@ describe('projectMessageParts', () => {
       artifacts: [],
     };
 
-    const parts = projectMessageParts({
-      message: { id: 'msg_1', content: '正在处理中', runId: 'run_1' },
+    const parts = projectRunActivities({
+      runId: 'run_1',
+      events: [],
       snapshot,
       dsl: MOCK_DSL,
     });
 
-    const subagents = parts.filter((p) => p.kind === 'subagent');
+    const subagents = parts.filter((p) => p.kind === 'agent');
     expect(subagents).toHaveLength(2);
     expect(subagents[0]?.summary).toBe('A 已完成计算');
-    expect(subagents[1]?.streamingText).toBe('B 正在流式核验第 2 批明细...');
-    expect(parts.some((p) => p.kind === 'tool' && p.toolName === 'query_outbound')).toBe(true);
+    expect(subagents[1]?.content).toBe('B 正在流式核验第 2 批明细...');
+    expect(
+      subagents[0]?.parts?.some(
+        (p) => p.kind === 'activity' && p.activity.toolName === 'query_outbound',
+      ),
+    ).toBe(true);
     // Unexecuted nd_human must not appear
     expect(subagents.some((s) => s.nodeId === 'nd_human')).toBe(false);
   });
@@ -162,24 +168,33 @@ describe('projectMessageParts', () => {
       createdAt: '2026-12-17T00:00:00Z',
     };
 
-    const parts = projectMessageParts({
-      message: { id: 'msg_2', content: '开始处理', runId: 'run_2' },
+    const parts = projectRunActivities({
+      runId: 'run_2',
+      events: [],
       snapshot,
       dsl: MOCK_DSL,
       pendingHumanTasks: [task],
     });
 
-    const result = parts.find((p) => p.kind === 'result');
+    const result = buildBusinessPresentation(
+      snapshot.nodes.nd_a?.attempts[1]?.output ?? null,
+      MOCK_DSL,
+      snapshot.artifacts,
+    );
     expect(result?.headline).toBe('复核通过');
-    expect(result?.metrics.some((m) => m.key === 'discrepancyRate' && m.value === '0')).toBe(true);
-    expect(parts.some((p) => p.kind === 'human_task')).toBe(true);
-    const artifacts = parts.filter((p) => p.kind === 'artifact');
-    expect(artifacts[0]?.isFinal).toBe(false);
-    expect(artifacts[1]?.isFinal).toBe(true);
+    expect(
+      result.sections
+        .flatMap((s) => s.fields)
+        .some((m) => m.key === 'discrepancyRate' && m.value === '0'),
+    ).toBe(true);
+    expect(parts.some((p) => p.kind === 'human')).toBe(true);
+    expect(result.secondaryArtifacts[0]?.artifactId).toBe('art_1');
+    expect(result.primaryArtifact?.artifactId).toBe('art_2');
   });
 
   it('extractBusinessCopyText returns complete structured business result without truncating >6 fields or nested arrays', () => {
-    const placeholder = '已收到您的任务，正在协调「出库数据计算与维护助手」多智能体团队为您处理并实时汇报进度。';
+    const placeholder =
+      '已收到您的任务，正在协调「出库数据计算与维护助手」多智能体团队为您处理并实时汇报进度。';
     const richOutput = {
       summary: '批次 BATCH-2026-001 核验通过并已发起审批 APR-001',
       metrics: {

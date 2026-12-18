@@ -4,13 +4,14 @@ import { Injectable } from '@nestjs/common';
 import { asc, eq, gt, and, sql } from 'drizzle-orm';
 import {
   createInitialSnapshot,
+  ExecutionEventSchema,
   reduceExecutionEvent,
   type ExecutionEvent,
   type ExecutionEventType,
   type RunSnapshot,
 } from '@studio/contracts';
 import type { StudioDb } from '../db/client.js';
-import { executionEvents, executionSnapshots, workflowRuns } from '../db/schema.js';
+import { artifacts, executionEvents, executionSnapshots, workflowRuns } from '../db/schema.js';
 
 @Injectable()
 export class EventStoreService {
@@ -58,6 +59,8 @@ export class EventStoreService {
 
   async appendEvent(input: {
     runId: string;
+    eventId?: string;
+    artifactWrite?: typeof artifacts.$inferInsert;
     type: ExecutionEventType;
     nodeId?: string;
     attempt?: number;
@@ -74,9 +77,26 @@ export class EventStoreService {
           .where(eq(workflowRuns.id, input.runId))
           .limit(1);
 
+        if (input.eventId) {
+          const [prior] = await tx
+            .select()
+            .from(executionEvents)
+            .where(eq(executionEvents.eventId, input.eventId))
+            .limit(1);
+          if (prior) {
+            if (prior.runId !== input.runId || prior.type !== input.type)
+              throw new Error('Conflicting execution event identity');
+            return ExecutionEventSchema.parse({
+              ...prior,
+              nodeId: prior.nodeId ?? undefined,
+              attempt: prior.attempt ?? undefined,
+              branchKey: prior.branchKey ?? undefined,
+            });
+          }
+        }
         const nextSeq = (runRow?.latestSeq ?? 0) + 1;
         const created: ExecutionEvent = {
-          eventId: crypto.randomUUID(),
+          eventId: input.eventId ?? crypto.randomUUID(),
           runId: input.runId,
           seq: nextSeq,
           timestamp: new Date().toISOString(),
@@ -87,6 +107,8 @@ export class EventStoreService {
           payload: input.payload ?? {},
         };
 
+        ExecutionEventSchema.parse(created);
+        if (input.artifactWrite) await tx.insert(artifacts).values(input.artifactWrite);
         await tx.insert(executionEvents).values({
           eventId: created.eventId,
           runId: created.runId,

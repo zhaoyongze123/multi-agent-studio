@@ -34,10 +34,11 @@ export interface AgentInvocationRequest {
 }
 
 export type AgentStreamEvent =
+  | { type: 'accepted'; taskId: string; contextId: string }
   | { type: 'status'; state: 'working' | 'completed' | 'failed'; message?: string }
   | { type: 'delta'; text: string }
   | { type: 'tool_started'; callId: string; toolName: string }
-  | { type: 'tool_completed'; callId: string; summary?: string }
+  | { type: 'tool_completed'; callId: string; summary?: string; failed?: boolean }
   | { type: 'artifact'; artifact: AgentArtifactPayload };
 
 export interface AgentInvocationResult {
@@ -56,3 +57,7 @@ export interface AgentAdapter {
     onEvent?: (event: AgentStreamEvent) => Promise<void> | void,
   ): Promise<AgentInvocationResult>;
 }
+
+export { parseSupervisorDecision, SupervisorDecisionSchema } from './supervisor-decision.js';
+export type { SupervisorDecision } from './supervisor-decision.js';
+export { AgentToolEventSchema, STUDIO_TOOL_EVENT_METADATA_KEY } from './tool-events.js';
