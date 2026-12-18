@@ -10,6 +10,8 @@ const cachedChromium = path.join(
 
 export default defineConfig({
   testDir: './tests/e2e',
+  globalSetup: './tests/e2e/global-setup.mjs',
+  globalTeardown: './tests/e2e/global-teardown.mjs',
   reporter: process.env.CI ? [['github'], ['list']] : 'list',
   timeout: 60_000,
   retries: 0,

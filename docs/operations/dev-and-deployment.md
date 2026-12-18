@@ -10,7 +10,8 @@
 | PostgreSQL | `127.0.0.1:5432` | `5432` | 本地 PG16 / 生产 PG17 |
 
 常用管理命令（由 [demo-env.mjs](file:///Users/mac/项目/意谱科技/workbench-app-source/multi-agent-studio/scripts/demo-env.mjs) 提供）：
-- `pnpm env:init` / `pnpm env:start` / `pnpm env:stop` / `pnpm env:restart` / `pnpm env:health` / `pnpm env:logs`
+- `pnpm env:init` / `pnpm env:start` / `pnpm env:stop` / `pnpm env:restart` / `pnpm env:health` / `pnpm env:logs` / `pnpm env:clean`
+- `pnpm env:clean` 仅作用于本地 PostgreSQL：清理验收残留的对话、运行、产物、测试应用与测试流程，保留 3 个正式种子应用/流程；`pnpm test:e2e` 通过 Playwright global teardown 自动清理本轮新增数据，不触碰运行前已有记录。
 
 ## 2. 数据库初始化与备份
 
