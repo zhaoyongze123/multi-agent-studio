@@ -40,6 +40,8 @@ export interface RunActivity {
   parts?: RunActivityPart[];
   invocationId?: string;
   groupId?: string;
+  ordinal?: number;
+  supervisorTurn?: number;
   groupMode?: 'serial' | 'parallel';
   members?: RunActivity[];
   summary?: string;
@@ -537,6 +539,8 @@ function projectInvocation(runId: string, inv: InvocationState): RunActivity {
     attempt: inv.attempt,
     invocationId: inv.invocationId,
     groupId: inv.groupId,
+    ordinal: inv.ordinal,
+    supervisorTurn: inv.supervisorTurn,
     actor,
     firstSeq: inv.firstSeq,
     lastSeq: inv.firstSeq,

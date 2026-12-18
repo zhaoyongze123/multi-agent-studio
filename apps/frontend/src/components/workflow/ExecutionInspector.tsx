@@ -128,6 +128,7 @@ export function ExecutionInspector({
       (!invocationId || inv.invocationId === invocationId) &&
       (!attempt || inv.attempt === attempt),
   );
+  const focusedInvocation = invocationId ? scopedInvocations[0] : undefined;
   const attempts = scopedInvocations.length
     ? scopedInvocations.map((inv) => ({
         attempt: inv.attempt,
@@ -167,9 +168,15 @@ export function ExecutionInspector({
                 ? (NODE_TYPE_LABELS[node.type] ?? node.type)
                 : `${node.type.toUpperCase()} · ${node.id}`}
             </span>
-            {nodeRuntime && <StatusBadge status={nodeRuntime.status} />}
+            {focusedInvocation ? (
+              <StatusBadge status={focusedInvocation.status} />
+            ) : (
+              nodeRuntime && <StatusBadge status={nodeRuntime.status} />
+            )}
           </div>
-          <div className="mt-0.5 truncate text-sm font-semibold">{node.label}</div>
+          <div className="mt-0.5 truncate text-sm font-semibold">
+            {focusedInvocation?.name ?? node.label}
+          </div>
         </div>
         <Button
           type="button"

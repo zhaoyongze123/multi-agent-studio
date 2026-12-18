@@ -194,6 +194,8 @@ export class A2AAgentAdapter implements AgentAdapter {
 
     let taskId = '';
     let acceptedTaskId = '';
+    let completed = false;
+    let receivedMessage = false;
     let contextId = request.sessionCode;
     let rawText = '';
     let structuredOutput: Record<string, unknown> | undefined;
@@ -207,7 +209,9 @@ export class A2AAgentAdapter implements AgentAdapter {
     const triggerAbort = async (reason: 'timeout' | 'cancelled') => {
       if (abortReason) return;
       abortReason = reason;
-      let cancelError: Error | null = null;
+      let cancelError: Error | null = taskId
+        ? null
+        : new Error('Remote task ID not yet known; cancellation cannot be confirmed');
       if (taskId) {
         try {
           await client.cancelTask({ id: taskId, tenant: '', metadata: undefined });
@@ -269,6 +273,7 @@ export class A2AAgentAdapter implements AgentAdapter {
         if (payload.$case === 'task') {
           taskId = payload.value.id;
           contextId = payload.value.contextId || contextId;
+          if (payload.value.status?.state === TaskState.TASK_STATE_COMPLETED) completed = true;
           if (taskId && acceptedTaskId !== taskId) {
             acceptedTaskId = taskId;
             await onEvent?.({ type: 'accepted', taskId, contextId });
@@ -307,11 +312,17 @@ export class A2AAgentAdapter implements AgentAdapter {
           if (state === TaskState.TASK_STATE_WORKING) {
             await onEvent?.({ type: 'status', state: 'working' });
           } else if (state === TaskState.TASK_STATE_COMPLETED) {
+            completed = true;
             await onEvent?.({ type: 'status', state: 'completed' });
           } else if (state === TaskState.TASK_STATE_CANCELED) {
             await onEvent?.({ type: 'status', state: 'failed' });
             throw new AgentInvocationCancelledError(`A2A agent ${request.agentId} cancelled`);
-          } else if (state === TaskState.TASK_STATE_FAILED) {
+          } else if (
+            state === TaskState.TASK_STATE_FAILED ||
+            state === TaskState.TASK_STATE_REJECTED ||
+            state === TaskState.TASK_STATE_INPUT_REQUIRED ||
+            state === TaskState.TASK_STATE_AUTH_REQUIRED
+          ) {
             await onEvent?.({ type: 'status', state: 'failed' });
             throw new Error(`A2A agent ${request.agentId} failed: ${rawText.slice(0, 300)}`);
           }
@@ -335,6 +346,7 @@ export class A2AAgentAdapter implements AgentAdapter {
             await onEvent?.({ type: 'artifact', artifact: artifactPayload });
           }
         } else if (payload.$case === 'message') {
+          receivedMessage = true;
           for (const part of payload.value.parts ?? []) {
             if (part.content?.$case === 'text') {
               rawText += part.content.value;
@@ -358,6 +370,9 @@ export class A2AAgentAdapter implements AgentAdapter {
       }
     }
 
+    if (!completed && (taskId || !receivedMessage)) {
+      throw new Error('A2A stream ended without a confirmed terminal result');
+    }
     const parsedOutput = structuredOutput ?? this.tryParseJson(rawText);
     if (request.outputSchema && request.outputSchema.length > 0) {
       this.validateOutputSchema(parsedOutput, request.outputSchema, request.agentId);

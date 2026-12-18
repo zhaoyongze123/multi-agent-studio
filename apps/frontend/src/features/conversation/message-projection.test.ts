@@ -10,18 +10,34 @@ const MOCK_DSL = {
   workflowId: 'wf_test',
   meta: { name: '测试流程', description: '', category: '测试' },
   inputs: [],
+  outputs: [],
   layout: {},
   nodes: [
     { id: 'nd_start', type: 'start', label: '开始', config: { inputSchema: [] } },
-    { id: 'nd_a', type: 'agent', label: '计算智能体', config: {} as never },
-    { id: 'nd_b', type: 'agent', label: '核验智能体', config: {} as never },
-    { id: 'nd_human', type: 'human', label: '人工兜底', config: {} as never },
-    { id: 'nd_end', type: 'end', label: '结束', config: { outputBindings: {} } },
+    {
+      id: 'nd_a',
+      type: 'agent',
+      label: '计算智能体',
+      config: { agentRef: { workbenchAgentId: 'fixture' } } as never,
+    },
+    {
+      id: 'nd_b',
+      type: 'agent',
+      label: '核验智能体',
+      config: { agentRef: { workbenchAgentId: 'fixture' } } as never,
+    },
+    {
+      id: 'nd_human',
+      type: 'human',
+      label: '人工兜底',
+      config: { agentRef: { workbenchAgentId: 'fixture' } } as never,
+    },
+    { id: 'nd_end', type: 'end', label: '结束', config: { outputs: [], deliverArtifacts: [] } },
   ],
   edges: [],
 } as unknown as WorkflowDSL;
 
-describe('projectMessageParts', () => {
+describe('production presentation and copy', () => {
   it('preserves independent parallel streaming without dropping running agents when another completes', () => {
     const snapshot: RunSnapshot = {
       runId: 'run_1',
@@ -185,7 +201,7 @@ describe('projectMessageParts', () => {
     expect(
       result.sections
         .flatMap((s) => s.fields)
-        .some((m) => m.key === 'discrepancyRate' && m.value === '0'),
+        .some((m) => m.key.endsWith('discrepancyRate') && m.value === '0'),
     ).toBe(true);
     expect(parts.some((p) => p.kind === 'human')).toBe(true);
     expect(result.secondaryArtifacts[0]?.artifactId).toBe('art_1');

@@ -31,7 +31,12 @@ const dsl: WorkflowDSL = {
         },
         executionPolicy: {
           timeoutMs: 60_000,
-          retry: { maxAttempts: 1, backoff: 'exponential', initialDelayMs: 500, retryOn: ['timeout'] },
+          retry: {
+            maxAttempts: 1,
+            backoff: 'exponential',
+            initialDelayMs: 500,
+            retryOn: ['timeout'],
+          },
           onError: 'fail_workflow',
           sideEffectLevel: 'read_only',
         },
@@ -55,7 +60,12 @@ const dsl: WorkflowDSL = {
         },
         executionPolicy: {
           timeoutMs: 60_000,
-          retry: { maxAttempts: 1, backoff: 'exponential', initialDelayMs: 500, retryOn: ['timeout'] },
+          retry: {
+            maxAttempts: 1,
+            backoff: 'exponential',
+            initialDelayMs: 500,
+            retryOn: ['timeout'],
+          },
           onError: 'fail_workflow',
           sideEffectLevel: 'read_only',
         },
@@ -295,5 +305,62 @@ describe('projectRunActivities', () => {
     expect(maintain?.status).toBe('succeeded');
     expect(calc?.status).toBe('running');
   });
+});
 
+it('projects 10,000 interleaved deltas from the incremental snapshot with stable untouched member identity', async () => {
+  const { createInitialSnapshot, reduceExecutionEvent, reduceExecutionEvents } =
+    await import('@studio/contracts');
+  const runId = 'perf-run';
+  const members = ['A', 'B'].map((id) => ({
+    invocationId: id,
+    nodeExecutionId: 'occurrence',
+    nodeId: 'sup',
+    attempt: 1,
+    techAttempt: 1,
+    agentId: 'same',
+    name: id,
+    role: 'member' as const,
+    groupId: 'g',
+  }));
+  const events: ExecutionEvent[] = [];
+  const push = (type: ExecutionEvent['type'], payload: Record<string, unknown>) =>
+    events.push({
+      runId,
+      eventId: String(events.length + 1),
+      seq: events.length + 1,
+      timestamp: '2026-12-18T00:00:00Z',
+      type,
+      payload,
+    });
+  push('group.started', { groupId: 'g', mode: 'parallel', members });
+  for (const member of members) push('invocation.started', { invocation: member });
+  for (let i = 0; i < 10000; i++) {
+    const id = i % 2 ? 'A' : 'B';
+    push('node.output.delta', { invocationId: id, partId: id + ':text', delta: id });
+  }
+  const snapshot = reduceExecutionEvents(createInitialSnapshot(runId, 'w', 'v'), events);
+  const start = performance.now();
+  const replay = projectRunActivities({ runId, events });
+  const replayMs = performance.now() - start;
+  const snapshotStart = performance.now();
+  const projected = projectRunActivities({ runId, snapshot, events });
+  const projectedMs = performance.now() - snapshotStart;
+  expect(projected).toEqual(replay);
+  expect(projected[0]?.members?.map((m) => m.content?.length)).toEqual([5000, 5000]);
+  const next = reduceExecutionEvent(snapshot, {
+    runId,
+    eventId: 'new',
+    seq: events.length + 1,
+    timestamp: '2026-12-18T00:00:00Z',
+    type: 'node.output.delta',
+    payload: { invocationId: 'B', partId: 'B:text', delta: 'B' },
+  });
+  const incremental = projectRunActivities({ runId, snapshot: next, events });
+  expect(incremental[0]?.members?.[0]).toBe(projected[0]?.members?.[0]);
+  expect(incremental[0]?.members?.[1]?.content?.length).toBe(5001);
+  console.info(
+    '10k-event projection benchmark (Node, not browser FPS): replay=%dms normalized=%dms',
+    replayMs.toFixed(2),
+    projectedMs.toFixed(2),
+  );
 });

@@ -42,7 +42,9 @@ async function isRunCancellingOrCancelled(runId: string): Promise<boolean> {
     .from(workflowRuns)
     .where(eq(workflowRuns.id, runId))
     .limit(1);
-  return row?.status === 'cancelling' || row?.status === 'cancelled';
+  return (
+    row?.status === 'cancelling' || row?.status === 'cancelled' || row?.status === 'cancel_failed'
+  );
 }
 
 function occurrenceId(runId: string, nodeId: string, attempt: number): string {
@@ -59,6 +61,8 @@ function invocationIdentity(params: {
   suffix?: string;
   groupId?: string;
   parentInvocationId?: string;
+  ordinal?: number;
+  supervisorTurn?: number;
 }): InvocationIdentity {
   const nodeExecutionId = occurrenceId(params.runId, params.nodeId, params.attempt);
   const { nodeId, attempt, agentId, name, role, groupId, parentInvocationId } = params;
@@ -73,6 +77,8 @@ function invocationIdentity(params: {
     role,
     groupId,
     parentInvocationId,
+    ordinal: params.ordinal,
+    supervisorTurn: params.supervisorTurn,
   };
 }
 
@@ -547,6 +553,7 @@ async function executeSupervisorNode(params: {
         name: node.config.supervisorAgentRef.displayName ?? node.label,
         role: 'supervisor',
         suffix: `supervisor:${turn}`,
+        supervisorTurn: turn,
       });
       const decisionResult = await DBOS.runStep(
         async () => {
@@ -619,6 +626,8 @@ async function executeSupervisorNode(params: {
           name: member.roleDesc,
           role: 'member',
           suffix: `member:${turn}:${ordinal}`,
+          ordinal,
+          supervisorTurn: turn,
           groupId,
           parentInvocationId: supervisor.invocationId,
         });
@@ -858,7 +867,7 @@ async function emitLifecycleEventStep(input: {
       .where(
         and(
           eq(workflowRuns.id, input.runId),
-          notInArray(workflowRuns.status, ['cancelling', 'cancelled']),
+          notInArray(workflowRuns.status, ['cancelling', 'cancelled', 'cancel_failed']),
         ),
       );
   } else if (input.type === 'workflow.completed') {
@@ -872,7 +881,7 @@ async function emitLifecycleEventStep(input: {
       .where(
         and(
           eq(workflowRuns.id, input.runId),
-          notInArray(workflowRuns.status, ['cancelling', 'cancelled']),
+          notInArray(workflowRuns.status, ['cancelling', 'cancelled', 'cancel_failed']),
         ),
       );
   } else if (input.type === 'workflow.failed') {
@@ -886,7 +895,7 @@ async function emitLifecycleEventStep(input: {
       .where(
         and(
           eq(workflowRuns.id, input.runId),
-          notInArray(workflowRuns.status, ['cancelling', 'cancelled']),
+          notInArray(workflowRuns.status, ['cancelling', 'cancelled', 'cancel_failed']),
         ),
       );
   }
@@ -1323,7 +1332,9 @@ async function runInterpreterImpl(payload: RunWorkflowPayload): Promise<Record<s
   } catch (err) {
     const isCancelled =
       err instanceof AgentInvocationCancelledError ||
-      (await isRunCancellingOrCancelled(runId).catch(() => false));
+      (await DBOS.runStep(() => isRunCancellingOrCancelled(runId), {
+        name: 'check-cancel-on-error',
+      }).catch(() => false));
     if (isCancelled) {
       return { cancelled: true };
     }

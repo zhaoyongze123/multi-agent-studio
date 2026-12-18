@@ -70,6 +70,8 @@ export const InvocationIdentitySchema = z.object({
   role: z.enum(['agent', 'supervisor', 'member']),
   parentInvocationId: z.string().optional(),
   groupId: z.string().optional(),
+  ordinal: z.number().int().nonnegative().optional(),
+  supervisorTurn: z.number().int().positive().optional(),
 });
 export type InvocationIdentity = z.infer<typeof InvocationIdentitySchema>;
 

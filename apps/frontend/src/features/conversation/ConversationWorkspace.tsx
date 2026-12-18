@@ -104,6 +104,7 @@ function ComposerAttachmentItem({ attachmentId }: { attachmentId: string }) {
 }
 
 interface ConversationWorkspaceContextValue {
+  applicationName: string;
   messageById: Map<string, MessageDto>;
   activeRunId: string | null;
   streamDsl: WorkflowDSL | null;
@@ -189,6 +190,7 @@ function WorkflowReportDataPart({
   const msg = ctx.messageById.get(data.messageId);
   return (
     <AgentReportCard
+      applicationName={ctx.applicationName}
       messageId={data.messageId}
       runId={data.runId}
       dsl={data.runId === ctx.activeRunId ? ctx.streamDsl : null}
@@ -790,6 +792,7 @@ export function ConversationWorkspace({
 
   const contextValue = useMemo<ConversationWorkspaceContextValue>(
     () => ({
+      applicationName: application.name,
       messageById,
       activeRunId: liveRunId,
       streamDsl: stream.dsl,
@@ -803,6 +806,7 @@ export function ConversationWorkspace({
       onOpenAttachmentTab: handleOpenAttachmentTab,
     }),
     [
+      application.name,
       messageById,
       liveRunId,
       stream.dsl,

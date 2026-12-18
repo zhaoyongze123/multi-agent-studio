@@ -41,9 +41,12 @@ function CollaborationGroup({
   children: ReactNode;
 }) {
   const [manual, setManual] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (focused) setManual(true);
+  }, [focused]);
   const members = activity.members ?? [];
   const completed = members.filter((m) => m.status === 'succeeded').length;
-  const expanded = focused || (manual ?? activity.status !== 'succeeded');
+  const expanded = manual ?? (focused || activity.status !== 'succeeded');
   return (
     <div data-testid="collaboration-group" data-group-id={activity.id} className="space-y-2">
       <button
@@ -141,7 +144,12 @@ export function RunActivityTimeline({
       lastScrolledFocusKeyRef.current = focusKey;
       setManualExpanded(true);
       requestAnimationFrame(() => {
-        itemRefs.current[match.id]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        itemRefs.current[match.id]?.scrollIntoView({
+          behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+            ? 'auto'
+            : 'smooth',
+          block: 'nearest',
+        });
       });
     }
   }, [focus, runId, activities]);
@@ -162,8 +170,16 @@ export function RunActivityTimeline({
     if (!focus || focus.runId !== runId) return false;
     if (focus.target.kind === 'activity') return act.id === focus.target.id;
     if (focus.target.kind === 'node') {
-      if (act.kind !== 'agent' || act.nodeId !== focus.target.id) return false;
-      return focus.target.attempt ? act.attempt === focus.target.attempt : true;
+      const target = focus.target;
+      const match = [...stages]
+        .reverse()
+        .find(
+          (a) =>
+            a.kind === 'agent' &&
+            a.nodeId === target.id &&
+            (!target.attempt || a.attempt === target.attempt),
+        );
+      return act.id === match?.id;
     }
     if (focus.target.kind === 'edge') {
       return act.kind === 'handoff' && act.edgeId === focus.target.id;
@@ -213,7 +229,9 @@ export function RunActivityTimeline({
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--muted)]">
                 {act.invocationId ? (
                   <span className="text-xs font-semibold text-[var(--foreground)]">
-                    {act.actor.name.slice(0, 2)}
+                    {act.ordinal !== undefined
+                      ? String(act.ordinal + 1)
+                      : act.actor.name.slice(0, 2)}
                   </span>
                 ) : (
                   <Bot className="h-4 w-4 text-[var(--muted-foreground)]" />
@@ -221,6 +239,11 @@ export function RunActivityTimeline({
               </span>
               <span className="truncate font-medium text-[var(--foreground)]">
                 {act.actor.name}
+                {act.ordinal !== undefined
+                  ? ` · 任务 ${act.ordinal + 1}`
+                  : act.supervisorTurn !== undefined
+                    ? ` · 第 ${act.supervisorTurn} 次决策`
+                    : ''}
               </span>
               {act.attempt && act.attempt > 1 && (
                 <span className="rounded bg-[var(--muted)] px-1.5 py-0.5 text-[10px] text-[var(--muted-foreground)]">

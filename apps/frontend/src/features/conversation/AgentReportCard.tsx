@@ -19,6 +19,7 @@ export { extractBusinessCopyText };
 
 export interface AgentReportCardProps {
   messageId?: string;
+  applicationName?: string;
   runId: string | null;
   dsl?: WorkflowDSL | null;
   fallbackContent?: string;
@@ -44,6 +45,7 @@ export interface AgentReportCardProps {
 
 export function AgentReportCardView({
   runId,
+  applicationName,
   snapshot,
   events = [],
   outputJson,
@@ -60,6 +62,7 @@ export function AgentReportCardView({
   onResolveHumanTask,
 }: {
   runId: string | null;
+  applicationName?: string;
   snapshot: RunSnapshot | null;
   events?: ExecutionEvent[];
   outputJson?: Record<string, unknown> | null;
@@ -132,7 +135,9 @@ export function AgentReportCardView({
           <div className="flex h-6 w-6 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--card)]">
             <Bot className="h-3.5 w-3.5 text-[var(--primary)]" />
           </div>
-          <span className="font-medium text-[var(--foreground)]">协作助手</span>
+          <span className="font-medium text-[var(--foreground)]">
+            {applicationName ?? dsl?.meta.name ?? '执行结果'}
+          </span>
           {timeLabel && (
             <span title={fullTimeTitle} className="text-[11px] text-[var(--muted-foreground)]">
               {timeLabel}
@@ -231,6 +236,7 @@ export function AgentReportCard(props: AgentReportCardProps) {
   return (
     <AgentReportCardView
       runId={props.runId}
+      applicationName={props.applicationName}
       snapshot={snapshot}
       events={events}
       outputJson={outputJson}

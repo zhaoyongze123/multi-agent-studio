@@ -2,18 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import express from 'express';
-import {
-  DefaultRequestHandler,
-  InMemoryTaskStore,
-} from '@a2a-js/sdk/server';
-import {
-  UserBuilder,
-  agentCardHandler,
-  jsonRpcHandler,
-} from '@a2a-js/sdk/server/express';
+import { DefaultRequestHandler, InMemoryTaskStore } from '@a2a-js/sdk/server';
+import { UserBuilder, agentCardHandler, jsonRpcHandler } from '@a2a-js/sdk/server/express';
 import {
   CustomerBusinessAgentExecutor,
   TEST_AGENT_PROFILES,
+  COLLABORATION_TEST_PROFILES,
   buildAgentCard,
   type TestAgentProfile,
 } from './agents.js';
@@ -23,10 +17,7 @@ import {
   resolveProviderApiKey,
   validateSafeModelBaseUrl,
 } from './url-security.js';
-import {
-  IsolatedMockSystems,
-  createMockSystemsRouter,
-} from './mock-systems.js';
+import { IsolatedMockSystems, createMockSystemsRouter } from './mock-systems.js';
 
 interface RegisteredAgentEntry {
   profile: TestAgentProfile;
@@ -164,7 +155,7 @@ export function createTestAgentApp(port: number): express.Express {
     return entry;
   };
 
-  for (const profile of TEST_AGENT_PROFILES) {
+  for (const profile of [...TEST_AGENT_PROFILES, ...COLLABORATION_TEST_PROFILES]) {
     const card = buildAgentCard(profile, baseUrl);
     const requestHandler = new DefaultRequestHandler(
       card,
@@ -221,10 +212,7 @@ export function createTestAgentApp(port: number): express.Express {
     });
   });
 
-  const verifyInternalServiceToken = (
-    req: express.Request,
-    res: express.Response,
-  ): boolean => {
+  const verifyInternalServiceToken = (req: express.Request, res: express.Response): boolean => {
     const expected = process.env.AGENT_TEST_SERVICE_TOKEN?.trim();
     if (!expected) return true;
     const provided = req.header('x-internal-service-token')?.trim();
@@ -265,13 +253,17 @@ export function createTestAgentApp(port: number): express.Express {
       res.status(400).json({ message: 'maxTokens 必须为 1 到 16384 之间的整数' });
       return;
     }
-    if (body.systemPrompt !== undefined && (typeof body.systemPrompt !== 'string' || body.systemPrompt.length > 16000)) {
+    if (
+      body.systemPrompt !== undefined &&
+      (typeof body.systemPrompt !== 'string' || body.systemPrompt.length > 16000)
+    ) {
       res.status(400).json({ message: 'systemPrompt 长度不能超过 16000 字符' });
       return;
     }
     if (
       body.skills !== undefined &&
-      (!Array.isArray(body.skills) || body.skills.some((s) => typeof s !== 'string' || s.length > 64))
+      (!Array.isArray(body.skills) ||
+        body.skills.some((s) => typeof s !== 'string' || s.length > 64))
     ) {
       res.status(400).json({ message: 'skills 必须为字符串数组' });
       return;
@@ -295,9 +287,7 @@ export function createTestAgentApp(port: number): express.Express {
       resolveProviderApiKey(safeBaseUrl, rawApiKey);
     } catch (secErr) {
       const msg =
-        secErr instanceof ModelUrlSecurityError
-          ? secErr.message
-          : '模型 baseUrl 或凭证校验失败';
+        secErr instanceof ModelUrlSecurityError ? secErr.message : '模型 baseUrl 或凭证校验失败';
       res.status(400).json({ message: msg });
       return;
     }
@@ -313,9 +303,7 @@ export function createTestAgentApp(port: number): express.Express {
         baseUrl: safeBaseUrl,
         apiKey: rawApiKey,
         model:
-          typeof body.model === 'string' && body.model.trim()
-            ? body.model.trim()
-            : 'deepseek-chat',
+          typeof body.model === 'string' && body.model.trim() ? body.model.trim() : 'deepseek-chat',
         systemPrompt: typeof body.systemPrompt === 'string' ? body.systemPrompt : '',
         temperature: typeof body.temperature === 'number' ? body.temperature : undefined,
         maxTokens: typeof body.maxTokens === 'number' ? body.maxTokens : undefined,

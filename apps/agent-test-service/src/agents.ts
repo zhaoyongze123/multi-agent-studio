@@ -19,7 +19,7 @@ export interface TestAgentProfile {
   systemPrompt?: string;
 }
 
-export const TEST_AGENT_PROFILES: TestAgentProfile[] = [
+export const COLLABORATION_TEST_PROFILES: TestAgentProfile[] = [
   {
     id: 'collaboration-supervisor',
     name: '协作测试主管',
@@ -32,6 +32,9 @@ export const TEST_AGENT_PROFILES: TestAgentProfile[] = [
     description: '仅用于真实 A2A 并行验收',
     skills: ['同步屏障与独立汇报'],
   },
+];
+
+export const TEST_AGENT_PROFILES: TestAgentProfile[] = [
   {
     id: 'data-calculation-agent',
     name: '数据计算 Agent',

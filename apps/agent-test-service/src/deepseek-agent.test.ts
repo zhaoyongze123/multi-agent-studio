@@ -10,6 +10,25 @@ import {
   validateSafeModelBaseUrl,
 } from './url-security.js';
 
+// The HTTP response is mocked; make the DNS dependency deterministic as well.
+// Keep the production SSRF validator active and exercise a private DNS result.
+vi.mock('node:dns/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:dns/promises')>();
+  return {
+    ...actual,
+    lookup: vi.fn(async (host: string, options: { all?: boolean }) => {
+      if (host === 'api.deepseek.com' || host === 'private.example.test') {
+        const result = {
+          address: host === 'private.example.test' ? '10.0.0.1' : '203.0.113.2',
+          family: 4,
+        };
+        return options?.all ? [result] : result;
+      }
+      return actual.lookup(host, options);
+    }),
+  };
+});
+
 function createMockEventBus(): { events: AgentExecutionEvent[]; bus: ExecutionEventBus } {
   const events: AgentExecutionEvent[] = [];
   const bus: ExecutionEventBus = {
@@ -208,7 +227,8 @@ describe('DeepSeekLlmAgentExecutor', () => {
     }>;
     expect(
       statusEvents.some(
-        (e) => e.kind === 'statusUpdate' && e.data?.status?.state === TaskState.TASK_STATE_COMPLETED,
+        (e) =>
+          e.kind === 'statusUpdate' && e.data?.status?.state === TaskState.TASK_STATE_COMPLETED,
       ),
     ).toBe(false);
     expect(
@@ -291,7 +311,8 @@ describe('DeepSeekLlmAgentExecutor', () => {
     }>;
     expect(
       statusEvents.some(
-        (e) => e.kind === 'statusUpdate' && e.data?.status?.state === TaskState.TASK_STATE_COMPLETED,
+        (e) =>
+          e.kind === 'statusUpdate' && e.data?.status?.state === TaskState.TASK_STATE_COMPLETED,
       ),
     ).toBe(false);
     expect(
@@ -346,7 +367,8 @@ describe('DeepSeekLlmAgentExecutor', () => {
       }>;
       expect(
         statusEvents.some(
-          (e) => e.kind === 'statusUpdate' && e.data?.status?.state === TaskState.TASK_STATE_COMPLETED,
+          (e) =>
+            e.kind === 'statusUpdate' && e.data?.status?.state === TaskState.TASK_STATE_COMPLETED,
         ),
       ).toBe(false);
       expect(
