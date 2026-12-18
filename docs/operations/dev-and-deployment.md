@@ -29,7 +29,7 @@
 ```dotenv
 AGENT_TEST_RUNTIME=agents-sdk
 DEEPSEEK_BASE_URL=https://api.deepseek.com
-DEEPSEEK_MODEL=deepseek-chat
+DEEPSEEK_MODEL=deepseek-flash
 DEEPSEEK_API_KEY=你的本地密钥
 ```
 
