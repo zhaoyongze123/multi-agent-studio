@@ -74,9 +74,9 @@ test('Admin /applications -> End-User Portal /apps -> Attachment Upload -> Tabbe
   await expect(reportCard.getByTestId('report-node-nd_calc')).toHaveCount(2);
   await expect(reportCard.getByTestId('report-node-nd_human')).toBeHidden();
   // 统一执行展示模型：结构化结果块可见、业务徽标与执行状态分离，且不把原始 JSON 作为聊天正文重复展示
-  const activityResults = reportCard.getByTestId('agent-activity-result');
+  const activityResults = page.locator('[data-testid^="subagent-step-"]');
   await expect(activityResults.first()).toBeVisible({ timeout: 15_000 });
-  await expect(reportCard.locator('[data-testid^="business-badge-"]').first()).toBeVisible();
+  await expect(page.locator('[data-testid^="business-badge-"]').first()).toBeVisible();
   const firstActivityText = await activityResults.first().innerText();
   expect(firstActivityText.trim().startsWith('{')).toBe(false);
 

@@ -26,30 +26,48 @@ async function waitForNoOverlappingNodes(
   container: ReturnType<import('@playwright/test').Page['locator']>,
   timeout = 8_000,
 ) {
-  await expect
-    .poll(
-      async () => {
-        const boxes = await container.locator('[data-testid^="workflow-node-"]').evaluateAll((els) =>
-          els.map((el) => {
-            const r = el.getBoundingClientRect();
-            return { x: r.x, y: r.y, w: r.width, h: r.height };
-          }),
-        );
-        if (boxes.length < 4) return true;
-        for (let i = 0; i < boxes.length; i += 1) {
-          for (let j = i + 1; j < boxes.length; j += 1) {
-            const a = boxes[i]!;
-            const b = boxes[j]!;
-            const overlapX = a.x < b.x + b.w && a.x + a.w > b.x;
-            const overlapY = a.y < b.y + b.h && a.y + a.h > b.y;
-            if (overlapX && overlapY) return true;
+  let lastBoxes: Array<{ id: string | null; x: number; y: number; w: number; h: number }> = [];
+  let lastOverlaps: string[] = [];
+  try {
+    await expect
+      .poll(
+        async () => {
+          const boxes = await container
+            .locator('[data-testid^="workflow-node-"]')
+            .evaluateAll((els) =>
+              els.map((el) => {
+                const r = el.getBoundingClientRect();
+                return {
+                  id: el.getAttribute('data-testid'),
+                  x: Math.round(r.x),
+                  y: Math.round(r.y),
+                  w: Math.round(r.width),
+                  h: Math.round(r.height),
+                };
+              }),
+            );
+          lastBoxes = boxes;
+          lastOverlaps = [];
+          if (boxes.length < 4) return true;
+          for (let i = 0; i < boxes.length; i += 1) {
+            for (let j = i + 1; j < boxes.length; j += 1) {
+              const a = boxes[i]!;
+              const b = boxes[j]!;
+              const overlapX = a.x < b.x + b.w && a.x + a.w > b.x;
+              const overlapY = a.y < b.y + b.h && a.y + a.h > b.y;
+              if (overlapX && overlapY) lastOverlaps.push(`${a.id} <-> ${b.id}`);
+            }
           }
-        }
-        return false;
-      },
-      { timeout },
-    )
-    .toBe(false);
+          return lastOverlaps.length > 0;
+        },
+        { timeout },
+      )
+      .toBe(false);
+  } catch {
+    throw new Error(
+      `ELK 布局后节点仍重叠: ${lastOverlaps.join('; ')} boxes=${JSON.stringify(lastBoxes)}`,
+    );
+  }
   await assertNoOverlappingNodes(container);
 }
 
