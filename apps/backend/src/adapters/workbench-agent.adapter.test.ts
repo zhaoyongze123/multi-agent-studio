@@ -85,9 +85,21 @@ describe('WorkbenchAgentAdapter', () => {
             status: 'completed',
             answer: '```json\n{"score":95,"passed":true}\n```',
             modelId: null,
-            modelName: null,
+            modelName: 'Model-Pro',
             agentVersion: 'v1',
             interactionRequired: false,
+            runUsage: {
+              inputTokens: '150',
+              outputTokens: '50',
+              totalTokens: '200',
+              cacheReadTokens: null,
+              cacheWriteTokens: null,
+              cachedTokens: null,
+              modelCredits: '1.2',
+              toolCredits: '0',
+              credits: '1.2',
+              partial: false,
+            },
           },
         }),
         { status: 200 },
@@ -126,6 +138,15 @@ describe('WorkbenchAgentAdapter', () => {
 
     expect(result.output).toEqual({ score: 95, passed: true });
     expect(result.artifacts).toEqual([]);
+    expect(result.usage).toEqual({
+      inputTokens: 150,
+      outputTokens: 50,
+      totalTokens: 200,
+      cachedTokens: null,
+      credits: 1.2,
+      partial: false,
+      modelName: 'Model-Pro',
+    });
     expect(
       events.some(
         (e) => e.type === 'tool_started' || e.type === 'tool_completed' || e.type === 'artifact',

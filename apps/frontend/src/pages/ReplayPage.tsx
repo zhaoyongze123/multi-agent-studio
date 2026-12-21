@@ -96,6 +96,18 @@ function ReplayPageInner() {
             <StatusBadge data-testid="run-status" status={metrics.status} />
             <span>事件序号: {metrics.appliedSeq}</span>
             <span>返工次数: {metrics.reworkCount}</span>
+            {replaySnapshot?.usage && replaySnapshot.usage.invocationsWithUsage > 0 && (
+              <span
+                data-testid="run-usage-badge"
+                title={`输入 ${replaySnapshot.usage.inputTokens.toLocaleString()} / 输出 ${replaySnapshot.usage.outputTokens.toLocaleString()}`}
+                className="rounded border border-[var(--border)] bg-[var(--muted)]/40 px-2 py-0.5 font-mono text-[11px] text-[var(--foreground)]"
+              >
+                Tokens: {replaySnapshot.usage.totalTokens.toLocaleString()}
+                {replaySnapshot.usage.credits > 0
+                  ? ` · ${replaySnapshot.usage.credits} credits`
+                  : ''}
+              </span>
+            )}
           </div>
           <span className="text-[11px] text-[var(--muted-foreground)]">
             历史回放仅基于事件快照重建，不会重新调用任何 Agent

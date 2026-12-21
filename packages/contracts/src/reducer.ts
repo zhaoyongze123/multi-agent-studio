@@ -466,6 +466,29 @@ export function reduceExecutionEvent(prev: RunSnapshot, event: ExecutionEvent): 
         if (event.payload.output) {
           attempt.output = event.payload.output;
         }
+        if (event.payload.usage && typeof event.payload.usage === 'object') {
+          const u = event.payload.usage as Record<string, unknown>;
+          const prevUsage = next.usage ?? {
+            inputTokens: 0,
+            outputTokens: 0,
+            totalTokens: 0,
+            cachedTokens: 0,
+            credits: 0,
+            partial: false,
+            invocationsWithUsage: 0,
+          };
+          const num = (v: unknown): number =>
+            typeof v === 'number' && Number.isFinite(v) ? v : 0;
+          next.usage = {
+            inputTokens: prevUsage.inputTokens + num(u.inputTokens),
+            outputTokens: prevUsage.outputTokens + num(u.outputTokens),
+            totalTokens: prevUsage.totalTokens + num(u.totalTokens),
+            cachedTokens: prevUsage.cachedTokens + num(u.cachedTokens),
+            credits: prevUsage.credits + num(u.credits),
+            partial: prevUsage.partial || Boolean(u.partial),
+            invocationsWithUsage: prevUsage.invocationsWithUsage + 1,
+          };
+        }
         break;
       case 'node.failed':
         node.status = 'failed';

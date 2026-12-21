@@ -19,15 +19,13 @@ export default defineConfig({
           if (!id.includes('node_modules')) return undefined;
           if (id.includes('/xlsx/')) return 'vendor-xlsx';
           if (id.includes('/pdfjs-dist/')) return 'vendor-pdf';
-          if (id.includes('/@xyflow/') || id.includes('/elkjs/')) return 'vendor-flow';
+          if (id.includes('/elkjs/')) return 'vendor-elk';
+          if (id.includes('/@xyflow/')) return 'vendor-flow';
           if (id.includes('/@codemirror/') || id.includes('/@lezer/')) return 'vendor-codemirror';
-          if (
-            id.includes('/@assistant-ui/') ||
-            id.includes('/streamdown/') ||
-            id.includes('/shiki/') ||
-            id.includes('/mermaid/') ||
-            id.includes('/katex/')
-          ) {
+          if (id.includes('/mermaid/')) return 'vendor-mermaid';
+          if (id.includes('/shiki/')) return 'vendor-shiki';
+          if (id.includes('/katex/')) return 'vendor-katex';
+          if (id.includes('/@assistant-ui/') || id.includes('/streamdown/')) {
             return 'vendor-ai-markdown';
           }
           if (id.includes('/@tanstack/')) return 'vendor-tanstack';

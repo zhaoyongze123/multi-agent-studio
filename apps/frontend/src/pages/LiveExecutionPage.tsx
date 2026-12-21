@@ -73,6 +73,16 @@ function LiveExecutionPageInner() {
             <span>事件序号: {metrics.appliedSeq}</span>
             <span>返工次数: {metrics.reworkCount}</span>
             <span>产物: {metrics.artifactCount} 份</span>
+            {snapshot?.usage && snapshot.usage.invocationsWithUsage > 0 && (
+              <span
+                data-testid="run-usage-badge"
+                title={`输入 ${snapshot.usage.inputTokens.toLocaleString()} / 输出 ${snapshot.usage.outputTokens.toLocaleString()}`}
+                className="rounded border border-[var(--border)] bg-[var(--muted)]/40 px-2 py-0.5 font-mono text-[11px] text-[var(--foreground)]"
+              >
+                Tokens: {snapshot.usage.totalTokens.toLocaleString()}
+                {snapshot.usage.credits > 0 ? ` · ${snapshot.usage.credits} credits` : ''}
+              </span>
+            )}
           </div>
 
           {runId && (

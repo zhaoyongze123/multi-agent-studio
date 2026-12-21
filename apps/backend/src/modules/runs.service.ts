@@ -17,6 +17,7 @@ import type { RequestActor } from '../common/actor.guard.js';
 import type { StudioDb } from '../db/client.js';
 import { conversations, workflowRuns, workflows, workflowVersions } from '../db/schema.js';
 import { EventStoreService } from '../runtime/event-store.service.js';
+import { getRuntimeBridge } from '../runtime/runtime-bridge.js';
 import { executeStudioWorkflow } from '../runtime/workflow-interpreter.js';
 import { STUDIO_DB } from './studio.tokens.js';
 
@@ -299,6 +300,18 @@ export class RunsService {
       type: 'workflow.cancelled',
       payload: { reason: '用户主动取消任务' },
     });
+
+    if (cancelledRow.conversationId) {
+      try {
+        await getRuntimeBridge().onConversationWakeup?.({
+          runId,
+          eventType: 'workflow.cancelled',
+          wakeupKey: `conv-wakeup:${runId}:cancelled`,
+        });
+      } catch {
+        // Non-blocking: cancellation succeeded even if wakeup summary fails
+      }
+    }
 
     return { ok: true, runId, status: 'cancelled' as const };
   }

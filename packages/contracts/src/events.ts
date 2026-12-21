@@ -334,6 +334,7 @@ const RawExecutionEventUnionSchema = z.discriminatedUnion('type', [
       .object({
         output: z.record(z.unknown()).optional(),
         durationMs: z.number().optional(),
+        usage: z.record(z.unknown()).optional(),
       })
       .passthrough()
       .default({}),
@@ -619,6 +620,16 @@ export interface HumanTaskDto {
   seq?: number;
 }
 
+export interface RunUsageSummary {
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  cachedTokens: number;
+  credits: number;
+  partial: boolean;
+  invocationsWithUsage: number;
+}
+
 export interface RunSnapshot {
   runId: string;
   workflowId: string;
@@ -630,6 +641,7 @@ export interface RunSnapshot {
   nodes: Record<string, NodeRuntimeState>;
   edges: Record<string, EdgeRuntimeState>;
   artifacts: ArtifactRefDto[];
+  usage?: RunUsageSummary;
   /** Optional for persisted pre-v2 snapshots. */
   invocations?: Record<string, InvocationState>;
   /** Structured edge transition history (replaces legacy raw transitions). */

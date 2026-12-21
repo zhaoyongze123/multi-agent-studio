@@ -89,6 +89,8 @@ export interface MainAgentTurnResult {
     result: Record<string, unknown>;
     runId?: string;
   }>;
+  interactionRequired?: boolean;
+  usage?: import('./index.js').AgentUsageMetrics;
   protocolDiagnostics?: import('./protocol-stream-sanitizer.js').ProtocolLeakDiagnostics;
 }
 

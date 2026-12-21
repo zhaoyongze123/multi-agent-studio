@@ -18,6 +18,7 @@ import {
 } from './a2a-agent.adapter.js';
 import {
   parseConfiguredWorkbenchCatalog,
+  parseWorkbenchUsage,
   toDeterministicUuidV4,
   WorkbenchPlatformClient,
   type WorkbenchChatAttachmentDto,
@@ -196,6 +197,8 @@ export class WorkbenchAgentAdapter implements AgentAdapter {
         this.validateOutputSchema(parsedOutput, request.outputSchema, request.agentId);
       }
 
+      const usage = parseWorkbenchUsage(result.runUsage, result.modelName);
+
       await onEvent?.({ type: 'status', state: 'completed' });
 
       return {
@@ -204,6 +207,7 @@ export class WorkbenchAgentAdapter implements AgentAdapter {
         output: parsedOutput,
         rawText,
         artifacts: [],
+        ...(usage ? { usage } : {}),
       };
     } catch (err) {
       if (timedOut) {

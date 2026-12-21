@@ -8,6 +8,7 @@ import type {
 } from '@studio/agent-protocol';
 import {
   isUuidV4,
+  parseWorkbenchUsage,
   toDeterministicUuidV4,
   WorkbenchPlatformClient,
 } from './workbench-platform.client.js';
@@ -101,6 +102,8 @@ export class WorkbenchMainAgentAdapter implements MainAgentAdapter {
       throw new Error(msg);
     }
 
+    const usage = parseWorkbenchUsage(result.runUsage, result.modelName);
+
     if (result.status === 'waiting_human' || (interactionRequired && result.status !== 'completed')) {
       const notice =
         result.answer?.trim() ||
@@ -111,6 +114,8 @@ export class WorkbenchMainAgentAdapter implements MainAgentAdapter {
         finalText: notice,
         triggeredRunIds: [],
         toolCalls: [],
+        interactionRequired: true,
+        ...(usage ? { usage } : {}),
       };
     }
 
@@ -128,6 +133,7 @@ export class WorkbenchMainAgentAdapter implements MainAgentAdapter {
       finalText,
       triggeredRunIds: [],
       toolCalls: [],
+      ...(usage ? { usage } : {}),
     };
   }
 

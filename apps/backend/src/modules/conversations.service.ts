@@ -31,6 +31,7 @@ import {
   workflowRuns,
 } from '../db/schema.js';
 import { EventStoreService } from '../runtime/event-store.service.js';
+import type { ConversationWakeupPayload } from '../runtime/runtime-bridge.js';
 import { ApplicationsService } from './applications.service.js';
 import { RunsService } from './runs.service.js';
 import { STUDIO_DB } from './studio.tokens.js';
@@ -119,6 +120,7 @@ export class ConversationsService {
     Set<(event: ConversationStreamEvent) => void>
   >();
   private readonly activeTurns = new Map<string, AbortController>();
+  private readonly pendingWakeupKeys = new Set<string>();
 
   constructor(
     @Inject(STUDIO_DB) private readonly db: StudioDb,
@@ -692,6 +694,7 @@ export class ConversationsService {
     const parts: ConversationMessagePartDto[] = [{ kind: 'text', id: partId, text: '' }];
     let finalText = '';
     let resolvedSessionCode = conv.mainAgentSessionCode ?? null;
+    let interactionRequired = false;
 
     try {
       const adapter = this.resolveMainAgentAdapter();
@@ -773,6 +776,9 @@ export class ConversationsService {
       if (result.sessionCode) {
         resolvedSessionCode = result.sessionCode;
       }
+      if (result.interactionRequired) {
+        interactionRequired = true;
+      }
     } finally {
       this.activeTurns.delete(conversationId);
     }
@@ -808,6 +814,7 @@ export class ConversationsService {
         metadata: {
           status: startedRun ? 'running' : 'completed',
           applicationId: app.id,
+          ...(interactionRequired ? { interactionRequired: true } : {}),
           parts,
         },
       })
@@ -935,6 +942,233 @@ export class ConversationsService {
     return true;
   }
 
+  async handleWorkflowWakeup(payload: ConversationWakeupPayload): Promise<void> {
+    if (this.pendingWakeupKeys.has(payload.wakeupKey)) {
+      return;
+    }
+    this.pendingWakeupKeys.add(payload.wakeupKey);
+
+    try {
+      const [runRow] = await this.db
+        .select()
+        .from(workflowRuns)
+        .where(eq(workflowRuns.id, payload.runId))
+        .limit(1);
+      if (!runRow?.conversationId) {
+        return;
+      }
+      const conversationId = runRow.conversationId;
+
+      const [existingWakeup] = await this.db
+        .select({ id: messages.id })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.conversationId, conversationId),
+            sql`${messages.metadata}->>'wakeupKey' = ${payload.wakeupKey}`,
+          ),
+        )
+        .limit(1);
+      if (existingWakeup) {
+        return;
+      }
+
+      const [conv] = await this.db
+        .select()
+        .from(conversations)
+        .where(eq(conversations.id, conversationId))
+        .limit(1);
+      if (!conv) {
+        return;
+      }
+
+      const app = await this.applicationsService.getById(conv.applicationId);
+      const [historyRows, capabilities, tools, runDigests] = await Promise.all([
+        this.db
+          .select()
+          .from(messages)
+          .where(eq(messages.conversationId, conversationId))
+          .orderBy(asc(messages.createdAt)),
+        this.workflowToolAdapter.resolveApplicationCapabilities(app.id),
+        this.workflowToolAdapter.compileToolsForApplication(app.id),
+        this.workflowToolAdapter.buildRunDigests(conversationId),
+      ]);
+
+      const { executor } = this.createToolExecutor(app.id, conversationId, capabilities);
+      const summaryMsgId = `msg_${crypto.randomUUID().slice(0, 12)}`;
+      const partId = `part_wakeup_${summaryMsgId}`;
+      const initialParts: ConversationMessagePartDto[] = [
+        {
+          kind: 'text',
+          id: partId,
+          phase: 'conclusion',
+          sourceRunId: payload.runId,
+          text: '',
+        },
+      ];
+
+      const [placeholder] = await this.db
+        .insert(messages)
+        .values({
+          id: summaryMsgId,
+          conversationId,
+          role: 'assistant',
+          content: '',
+          runId: null,
+          metadata: {
+            status: 'streaming',
+            kind: 'wakeup_summary',
+            wakeupKey: payload.wakeupKey,
+            sourceRunId: payload.runId,
+            sourceEventType: payload.eventType,
+            applicationId: app.id,
+            parts: initialParts,
+          },
+        })
+        .returning();
+
+      if (placeholder) {
+        this.emitConversationEvent(conversationId, {
+          type: 'message.created',
+          conversationId,
+          message: toMessageDto(placeholder),
+        });
+      }
+
+      let finalText = '';
+      let resolvedSessionCode = conv.mainAgentSessionCode ?? null;
+      let interactionRequired = false;
+
+      try {
+        const adapter = this.resolveMainAgentAdapter();
+        const result = await adapter.runTurn(
+          {
+            idempotencyKey: payload.wakeupKey,
+            conversationId,
+            agentRef: app.mainAgentId ?? 'main-agent',
+            sessionCode: conv.mainAgentSessionCode ?? null,
+            systemInstruction: this.buildSystemInstruction(app),
+            history: historyRows
+              .filter((r) => r.role === 'user' || r.role === 'assistant')
+              .map((r) => ({ role: r.role as 'user' | 'assistant', content: r.content })),
+            runDigests,
+            tools,
+            trigger: 'workflow_wakeup',
+            wakeupContext: {
+              runId: payload.runId,
+              eventType: payload.eventType,
+              seq: runRow.latestSeq,
+            },
+          },
+          executor,
+          async (ev) => {
+            if (ev.type === 'session') {
+              resolvedSessionCode = ev.sessionCode;
+            } else if (ev.type === 'text_delta') {
+              finalText += ev.text;
+              this.emitConversationEvent(conversationId, {
+                type: 'message.delta',
+                conversationId,
+                messageId: summaryMsgId,
+                partId,
+                delta: ev.text,
+              });
+            }
+          },
+        );
+
+        if (!finalText && result.finalText) {
+          finalText = result.finalText;
+        }
+        if (result.sessionCode) {
+          resolvedSessionCode = result.sessionCode;
+        }
+        if (result.interactionRequired) {
+          interactionRequired = true;
+        }
+
+        if (resolvedSessionCode && resolvedSessionCode !== conv.mainAgentSessionCode) {
+          await this.db
+            .update(conversations)
+            .set({ mainAgentSessionCode: resolvedSessionCode, updatedAt: new Date() })
+            .where(eq(conversations.id, conversationId));
+        }
+
+        const completedParts: ConversationMessagePartDto[] = [
+          {
+            kind: 'text',
+            id: partId,
+            phase: 'conclusion',
+            sourceRunId: payload.runId,
+            text: finalText,
+          },
+        ];
+
+        const [updated] = await this.db
+          .update(messages)
+          .set({
+            content: finalText,
+            metadata: {
+              status: 'completed',
+              kind: 'wakeup_summary',
+              wakeupKey: payload.wakeupKey,
+              sourceRunId: payload.runId,
+              sourceEventType: payload.eventType,
+              applicationId: app.id,
+              ...(interactionRequired ? { interactionRequired: true } : {}),
+              parts: completedParts,
+            },
+          })
+          .where(eq(messages.id, summaryMsgId))
+          .returning();
+
+        if (updated) {
+          this.emitConversationEvent(conversationId, {
+            type: 'message.completed',
+            conversationId,
+            message: toMessageDto(updated),
+          });
+        }
+      } catch {
+        const [failed] = await this.db
+          .update(messages)
+          .set({
+            content: finalText || '后台工作流状态已更新，请查看运行详情。',
+            metadata: {
+              status: 'failed',
+              kind: 'wakeup_summary',
+              wakeupKey: payload.wakeupKey,
+              sourceRunId: payload.runId,
+              sourceEventType: payload.eventType,
+              applicationId: app.id,
+              parts: [
+                {
+                  kind: 'text',
+                  id: partId,
+                  phase: 'conclusion',
+                  sourceRunId: payload.runId,
+                  text: finalText || '后台工作流状态已更新，请查看运行详情。',
+                },
+              ],
+            },
+          })
+          .where(eq(messages.id, summaryMsgId))
+          .returning();
+        if (failed) {
+          this.emitConversationEvent(conversationId, {
+            type: 'message.completed',
+            conversationId,
+            message: toMessageDto(failed),
+          });
+        }
+      }
+    } catch {
+      // Never let automatic wakeup errors fail workflow execution
+    } finally {
+      this.pendingWakeupKeys.delete(payload.wakeupKey);
+    }
+  }
+
   async resummarizeRun(conversationId: string, runId: string, actor?: RequestActor) {
     const [conv] = await this.db
       .select()
@@ -1028,6 +1262,7 @@ export class ConversationsService {
           resummarized: true,
           sourceRunId: runId,
           applicationId: app.id,
+          ...(result.interactionRequired ? { interactionRequired: true } : {}),
           parts,
         },
       })

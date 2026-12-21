@@ -53,12 +53,23 @@ export type AgentStreamEvent =
   | { type: 'tool_completed'; callId: string; summary?: string; failed?: boolean }
   | { type: 'artifact'; artifact: AgentArtifactPayload };
 
+export interface AgentUsageMetrics {
+  inputTokens?: number | null;
+  outputTokens?: number | null;
+  totalTokens?: number | null;
+  cachedTokens?: number | null;
+  credits?: number | null;
+  partial?: boolean;
+  modelName?: string | null;
+}
+
 export interface AgentInvocationResult {
   taskId: string;
   contextId: string;
   output: Record<string, unknown>;
   rawText: string;
   artifacts: AgentArtifactPayload[];
+  usage?: AgentUsageMetrics;
 }
 
 export interface AgentAdapter {

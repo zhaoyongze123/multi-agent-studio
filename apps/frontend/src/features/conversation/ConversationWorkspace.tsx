@@ -171,6 +171,7 @@ interface ConversationWorkspaceContextValue {
   onRerunFromMessage: (assistantMessageId: string) => void;
   onFeedbackMessage: (messageId: string, rating: MessageFeedbackRating) => void;
   onSubmitClarification: (values: Record<string, string>) => void;
+  onRefreshConversation?: () => void;
 }
 
 const ConversationWorkspaceContext = createContext<ConversationWorkspaceContextValue | null>(null);
@@ -537,6 +538,30 @@ function OrderedAssistantContent({ text }: { text: string }) {
           disabled={ctx.isBusy}
           onSubmit={ctx.onSubmitClarification}
         />
+      )}
+
+      {msg.metadata?.interactionRequired === true && !isStreaming && (
+        <div
+          data-testid="interaction-required-card"
+          className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-[var(--foreground)]"
+        >
+          <div className="font-medium text-amber-700 dark:text-amber-300">
+            需要外部平台人工交互确认
+          </div>
+          <p className="text-[11px] text-[var(--muted-foreground)]">
+            当前 Agent 在外部运行平台发起了交互确认请求，外部通道无法代为作答。请前往对应平台完成交互，或点击下方按钮刷新最新状态。
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              void ctx.onRefreshConversation?.()
+            }
+          >
+            刷新最新状态
+          </Button>
+        </div>
       )}
 
       {/* 3. 单一底部消息操作栏（严格区分普通对话与副作用工作流；时间与耗时已在顶部身份栏展示） */}
@@ -1027,7 +1052,11 @@ function ConversationWorkspaceInner({
     };
 
     let hasOpenedOnce = false;
+    let autoReconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let autoReconnectAttempt = 0;
+
     es.onopen = () => {
+      autoReconnectAttempt = 0;
       setConvConnectionState('connected');
       const state = queryClient.getQueryState(['conversation', convId]);
       const fetchedRecently = Boolean(
@@ -1035,18 +1064,29 @@ function ConversationWorkspaceInner({
       );
       if (hasOpenedOnce || !fetchedRecently) {
         void queryClient.invalidateQueries({ queryKey: ['conversation', convId] });
+        if (hasOpenedOnce) {
+          void queryClient.invalidateQueries({ queryKey: ['conversations', application.id] });
+        }
       }
       hasOpenedOnce = true;
     };
 
     es.onerror = () => {
-      setConvConnectionState((prev) =>
-        es.readyState === EventSource.CLOSED
-          ? 'error'
-          : prev === 'connected' || prev === 'reconnecting'
-            ? 'reconnecting'
-            : 'reconnecting',
-      );
+      if (es.readyState === EventSource.CLOSED) {
+        if (autoReconnectAttempt < 5 && !autoReconnectTimer) {
+          const delayMs = Math.min(1000 * 2 ** autoReconnectAttempt, 8000);
+          autoReconnectAttempt += 1;
+          setConvConnectionState('reconnecting');
+          autoReconnectTimer = setTimeout(() => {
+            autoReconnectTimer = null;
+            setConvReconnectSeq((s) => s + 1);
+          }, delayMs);
+        } else {
+          setConvConnectionState('error');
+        }
+        return;
+      }
+      setConvConnectionState('reconnecting');
     };
 
     // Coalesce high-frequency message.delta frames to at most 1 cache update per animation frame (~60fps)
@@ -1199,6 +1239,10 @@ function ConversationWorkspaceInner({
     };
 
     return () => {
+      if (autoReconnectTimer) {
+        clearTimeout(autoReconnectTimer);
+        autoReconnectTimer = null;
+      }
       flushPendingDeltas();
       es.close();
     };
@@ -1737,6 +1781,11 @@ function ConversationWorkspaceInner({
       onRerunFromMessage: handleRerunFromMessage,
       onFeedbackMessage: (msgId, rating) => void handleFeedbackMessage(msgId, rating),
       onSubmitClarification: handleSubmitClarification,
+      onRefreshConversation: () => {
+        if (activeConvId) {
+          void queryClient.invalidateQueries({ queryKey: ['conversation', activeConvId] });
+        }
+      },
     }),
     [
       application.name,

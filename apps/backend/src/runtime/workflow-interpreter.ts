@@ -438,6 +438,7 @@ async function executeAgentNodeStep(params: {
       payload: {
         output: result.output,
         durationMs,
+        ...(result.usage ? { usage: result.usage } : {}),
       },
     });
 

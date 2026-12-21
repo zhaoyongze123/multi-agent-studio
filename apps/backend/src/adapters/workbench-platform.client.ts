@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { Inject, Injectable, Optional, UnauthorizedException } from '@nestjs/common';
+import type { AgentUsageMetrics } from '@studio/agent-protocol';
 
 export const WORKBENCH_PLATFORM_OPTIONS = Symbol('WORKBENCH_PLATFORM_OPTIONS');
 
@@ -194,6 +195,47 @@ export function isUuidV4(value: string | null | undefined): value is string {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
     value.trim(),
   );
+}
+
+export function parseWorkbenchUsage(
+  vo?: WorkbenchDialogueUsageVO | null,
+  modelName?: string | null,
+): AgentUsageMetrics | undefined {
+  if (!vo) return undefined;
+  const toNum = (raw: string | null | undefined): number | null => {
+    if (typeof raw !== 'string' || raw.trim().length === 0) return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : null;
+  };
+  const inputTokens = toNum(vo.inputTokens);
+  const outputTokens = toNum(vo.outputTokens);
+  const totalTokens = toNum(vo.totalTokens);
+  const cachedTokens = toNum(vo.cachedTokens ?? vo.cacheReadTokens);
+  const credits = toNum(vo.credits);
+
+  if (
+    inputTokens === null &&
+    outputTokens === null &&
+    totalTokens === null &&
+    cachedTokens === null &&
+    credits === null
+  ) {
+    return undefined;
+  }
+
+  return {
+    inputTokens,
+    outputTokens,
+    totalTokens:
+      totalTokens ??
+      (inputTokens !== null || outputTokens !== null
+        ? (inputTokens ?? 0) + (outputTokens ?? 0)
+        : null),
+    cachedTokens,
+    credits,
+    partial: Boolean(vo.partial),
+    ...(modelName ? { modelName } : {}),
+  };
 }
 
 export function parseConfiguredWorkbenchCatalog(

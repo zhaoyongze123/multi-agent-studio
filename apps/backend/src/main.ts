@@ -11,6 +11,7 @@ import { WorkbenchAgentAdapter } from './adapters/workbench-agent.adapter.js';
 import { createBackendCompressionMiddleware } from './common/compression.middleware.js';
 import { ensureSchema } from './db/bootstrap.js';
 import { createDbPool, createDrizzle } from './db/client.js';
+import { ConversationsService } from './modules/conversations.service.js';
 import { EventStoreService } from './runtime/event-store.service.js';
 import { registerRuntimeBridge } from './runtime/runtime-bridge.js';
 import { SessionManagerService } from './runtime/session-manager.service.js';
@@ -67,6 +68,8 @@ export async function startBackend(options?: {
       resolveAgentProviderMode() === 'workbench'
         ? app.get(WorkbenchAgentAdapter)
         : app.get(A2AAgentAdapter),
+    onConversationWakeup: (payload) =>
+      app.get(ConversationsService).handleWorkflowWakeup(payload),
   });
 
   DBOS.setConfig({
