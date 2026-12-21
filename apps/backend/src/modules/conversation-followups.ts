@@ -12,6 +12,7 @@ export interface BuildSuggestedFollowupsInput {
   messageId: string;
   answerText: string;
   runId?: string | null;
+  runStatus?: string | null;
   workflowName?: string | null;
   runInput?: Record<string, unknown> | null;
   citations?: ConversationCitationPartDto[];
@@ -29,7 +30,18 @@ function stripMarkdown(raw: string): string {
     .trim();
 }
 
-/** 从最终回答中提取一个可引用的核心片段，避免推荐追问与本次回答脱节。 */
+function extractHeadings(answerText: string): string[] {
+  const headings: string[] = [];
+  for (const match of answerText.matchAll(/^#{1,4}\s+(.+?)\s*$/gm)) {
+    const cleaned = stripMarkdown(match[1] ?? '');
+    if (cleaned.length >= 2 && cleaned.length <= 40 && !headings.includes(cleaned)) {
+      headings.push(cleaned);
+    }
+  }
+  return headings;
+}
+
+/** 从最终回答中提取核心语义句，用于构造上下文相关的语义追问。 */
 export function extractAnswerSnippet(answerText: string, maxChars = 36): string {
   const plain = stripMarkdown(answerText);
   if (!plain) return '';
@@ -49,114 +61,185 @@ function clip(value: string, max: number): string {
   return trimmed.length > max ? trimmed.slice(0, max) : trimmed;
 }
 
-function pickBatchHint(runInput: Record<string, unknown> | null | undefined): string | null {
-  if (!runInput) return null;
-  for (const key of ['batchId', 'batchNo', 'batch']) {
-    const value = runInput[key];
-    if (typeof value === 'string' && value.trim()) return value.trim();
-  }
-  return null;
-}
-
 /**
- * 基于最终回答与真实 Run 结果生成推荐追问（最多三条）：
- * - 解释/质疑结论
- * - 查看数据依据
- * - 基于交付结果继续完善（执行类需用户确认）
- * 不调用模型、不启动工作流、不解析模型正文中的资源 ID；引用只来自服务端真实来源引用。
+ * 基于最终回答语义结构、真实执行状态与服务端引用生成推荐追问（最多 3 条）：
+ * - 不硬编码特定业务字段；
+ * - 正常完成的任务不默认推荐「重新执行任务」（仅失败或取消状态才提供经确认的重试推荐）；
+ * - 不调用模型、不启动工作流；引用全部来自服务端真实来源。
  */
 export function buildSuggestedFollowups(input: BuildSuggestedFollowupsInput): SuggestedFollowup[] {
   const citations = input.citations ?? [];
+  const headings = extractHeadings(input.answerText);
   const snippet = extractAnswerSnippet(input.answerText);
   const runId = input.runId?.trim() || null;
+  const workflowTitle = input.workflowName?.trim() || '当前协作流程';
+  const runStatus = input.runStatus?.trim().toLowerCase() ?? null;
+
   const runRef: ContextReference | null = runId
     ? {
         kind: 'run',
         sourceId: runId,
         runId,
-        label: input.workflowName?.trim() || '本次执行记录',
+        label: workflowTitle,
       }
     : null;
-  const artifactCitation = citations.find((c) => c.refType === 'artifact' && Boolean(c.artifactId));
+
+  const artifactCitation = citations.find(
+    (c) => c.refType === 'artifact' && Boolean(c.artifactId),
+  );
   const artifactRef = artifactCitation ? citationToContextReference(artifactCitation) : null;
   const executionCitation = citations.find((c) => c.refType === 'execution');
   const executionRef = executionCitation ? citationToContextReference(executionCitation) : null;
+  const entityCitation = citations.find((c) => c.refType === 'entity');
+  const entityRef = entityCitation ? citationToContextReference(entityCitation) : null;
 
   const raw: SuggestedFollowup[] = [];
-  const mentionsAnomaly = /(异常|差异|失败|问题|风险|不一致)/.test(input.answerText);
 
-  // 1. 对结论提出解释或质疑（涉及异常/差异时引导分析原因）
-  if (snippet) {
+  if (runId && (runStatus === 'failed' || runStatus === 'cancelled' || runStatus === 'cancel_failed')) {
     raw.push({
       id: `${input.messageId}_1`,
-      label: mentionsAnomaly ? '分析异常原因' : '解释结论依据',
+      label: '排查失败原因',
       prompt: clip(
-        mentionsAnomaly
-          ? `请结合「${snippet}」分析异常原因与判断依据。`
-          : `请解释「${snippet}」这一结论的判断依据。`,
+        executionCitation
+          ? `请说明「${executionCitation.nodeLabel ?? executionCitation.label}」节点异常或中断的具体原因。`
+          : `请分析「${workflowTitle}」未能顺利完成的具体原因及影响。`,
         MAX_FOLLOWUP_PROMPT_CHARS,
       ),
       intent: 'explain',
-      ...(runRef || executionRef ? { references: [executionRef ?? runRef!] } : {}),
+      ...(executionRef || runRef ? { references: [executionRef ?? runRef!] } : {}),
     });
-  } else {
-    raw.push({
-      id: `${input.messageId}_1`,
-      label: '继续说明要点',
-      prompt: '请进一步说明本次回答的关键要点。',
-      intent: 'explain',
-      ...(runRef ? { references: [runRef] } : {}),
-    });
-  }
 
-  // 2. 查看数据依据
-  if (artifactRef && artifactCitation) {
-    raw.push({
-      id: `${input.messageId}_2`,
-      label: '查看数据依据',
-      prompt: clip(
-        `请说明来源文件「${artifactCitation.label}」中的关键数据及定位范围。`,
-        MAX_FOLLOWUP_PROMPT_CHARS,
-      ),
-      intent: 'explain',
-      references: [artifactRef],
-    });
-  } else if (runRef) {
-    raw.push({
-      id: `${input.messageId}_2`,
-      label: '查看数据依据',
-      prompt: '请列出本次执行结果的数据依据与来源。',
-      intent: 'explain',
-      references: [runRef],
-    });
-  } else {
-    raw.push({
-      id: `${input.messageId}_2`,
-      label: '举例说明',
-      prompt: '请结合一个具体业务场景举例说明。',
-      intent: 'explain',
-    });
-  }
+    if (artifactRef && artifactCitation) {
+      raw.push({
+        id: `${input.messageId}_2`,
+        label: '核对已生成产物',
+        prompt: clip(
+          `请查看「${artifactCitation.label}」中已记录的数据与中间状态。`,
+          MAX_FOLLOWUP_PROMPT_CHARS,
+        ),
+        intent: 'explain',
+        references: [artifactRef],
+      });
+    } else {
+      raw.push({
+        id: `${input.messageId}_2`,
+        label: '查看执行详情',
+        prompt: '请列出各节点已完成的步骤与待处理问题。',
+        intent: 'explain',
+        ...(runRef ? { references: [runRef] } : {}),
+      });
+    }
 
-  // 3. 分析异常原因 / 基于交付结果继续完善（执行类追问必须经用户确认）
-  if (runId) {
-    const batchHint = pickBatchHint(input.runInput);
     raw.push({
       id: `${input.messageId}_3`,
-      label: '重新执行任务',
+      label: '重试当前流程',
       prompt: clip(
-        `请基于本次结果重新执行「${input.workflowName?.trim() || '业务流程'}」${batchHint ? `（批次 ${batchHint}）` : ''}。`,
+        `请基于原参数重新发起「${workflowTitle}」执行。`,
         MAX_FOLLOWUP_PROMPT_CHARS,
       ),
       intent: 'execute',
       ...(runRef ? { references: [runRef] } : {}),
     });
-  } else {
+  } else if (runId && runStatus === 'waiting_human') {
+    raw.push({
+      id: `${input.messageId}_1`,
+      label: '查看审批依据',
+      prompt: '请说明本次待人工确认节点需要重点核对的依据与风险点。',
+      intent: 'explain',
+      ...(executionRef || runRef ? { references: [executionRef ?? runRef!] } : {}),
+    });
+    raw.push({
+      id: `${input.messageId}_2`,
+      label: artifactRef ? '核对支撑文件' : '梳理处理选项',
+      prompt:
+        artifactRef && artifactCitation
+          ? clip(
+              `请对照「${artifactCitation.label}」中的关键数据辅助本次确认决策。`,
+              MAX_FOLLOWUP_PROMPT_CHARS,
+            )
+          : '请对比通过与驳回两种处理方式对后续流程的影响。',
+      intent: 'explain',
+      ...(artifactRef ? { references: [artifactRef] } : runRef ? { references: [runRef] } : {}),
+    });
     raw.push({
       id: `${input.messageId}_3`,
-      label: '要点总结',
-      prompt: '请用三条以内的要点总结上面的回答。',
+      label: '提炼决策要点',
+      prompt: '请用三条以内的要点总结本次待决策的关键信息。',
       intent: 'summarize',
+    });
+  } else {
+    const primaryTopic = headings[0] ?? snippet;
+    const secondaryTopic = headings[1];
+
+    // 1. 深入解释核心发现或章节
+    raw.push({
+      id: `${input.messageId}_1`,
+      label: primaryTopic ? `深入「${clip(primaryTopic, 14)}」` : '了解判断依据',
+      prompt: clip(
+        primaryTopic
+          ? `请针对「${primaryTopic}」进一步展开说明其中的关键数据与推导逻辑。`
+          : '请补充说明本次结论背后的关键依据与细节。',
+        MAX_FOLLOWUP_PROMPT_CHARS,
+      ),
+      intent: 'explain',
+      ...(executionRef || runRef ? { references: [executionRef ?? runRef!] } : {}),
+    });
+
+    // 2. 结合真实产物 / 实体 / 章节交叉追问
+    if (artifactRef && artifactCitation) {
+      raw.push({
+        id: `${input.messageId}_2`,
+        label: `核对「${clip(artifactCitation.label, 14)}」`,
+        prompt: clip(
+          `请梳理「${artifactCitation.label}」中的核心指标与需要注意的细节。`,
+          MAX_FOLLOWUP_PROMPT_CHARS,
+        ),
+        intent: 'explain',
+        references: [artifactRef],
+      });
+    } else if (entityRef && entityCitation) {
+      raw.push({
+        id: `${input.messageId}_2`,
+        label: `查看「${clip(entityCitation.label, 14)}」`,
+        prompt: clip(
+          `请进一步解释「${entityCitation.label}」的相关字段与状态说明。`,
+          MAX_FOLLOWUP_PROMPT_CHARS,
+        ),
+        intent: 'explain',
+        references: [entityRef],
+      });
+    } else if (secondaryTopic) {
+      raw.push({
+        id: `${input.messageId}_2`,
+        label: `展开「${clip(secondaryTopic, 14)}」`,
+        prompt: clip(
+          `请结合上下文详细说明「${secondaryTopic}」的具体内容与建议。`,
+          MAX_FOLLOWUP_PROMPT_CHARS,
+        ),
+        intent: 'explain',
+        ...(runRef ? { references: [runRef] } : {}),
+      });
+    } else {
+      raw.push({
+        id: `${input.messageId}_2`,
+        label: runRef ? '各阶段执行明细' : '结合场景说明',
+        prompt: runRef
+          ? '请按执行阶段概述各智能体节点分别产出了哪些关键结论。'
+          : '请结合实际业务场景举例说明上述方案的落地步骤。',
+        intent: 'explain',
+        ...(runRef ? { references: [runRef] } : {}),
+      });
+    }
+
+    // 3. 提炼总结 / 行动建议（只读、无副作用）
+    raw.push({
+      id: `${input.messageId}_3`,
+      label: runId ? '下一步建议' : '提炼三条要点',
+      prompt: runId
+        ? '基于本次分析结果，请给出可直接落地的后续跟进建议。'
+        : '请将上面的回答提炼为三条以内的核心要点。',
+      intent: runId ? 'refine' : 'summarize',
+      ...(runRef ? { references: [runRef] } : {}),
     });
   }
 

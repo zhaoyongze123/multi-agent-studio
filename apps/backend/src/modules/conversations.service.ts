@@ -1017,10 +1017,20 @@ export class ConversationsService {
       const meta = (row.metadata as Record<string, unknown> | null) ?? {};
       // 已生成过推荐追问则不再重复请求或覆盖
       if (Array.isArray(meta.suggestedFollowups) && meta.suggestedFollowups.length > 0) return;
+      let resolvedRunStatus: string | null = null;
+      if (params.runId) {
+        const [runRow] = await this.db
+          .select({ status: workflowRuns.status })
+          .from(workflowRuns)
+          .where(eq(workflowRuns.id, params.runId))
+          .limit(1);
+        resolvedRunStatus = runRow?.status ?? null;
+      }
       const followups = buildSuggestedFollowups({
         messageId: params.messageId,
         answerText: params.answerText,
         runId: params.runId ?? null,
+        runStatus: resolvedRunStatus,
         workflowName: params.workflowName ?? null,
         runInput: params.runInput ?? null,
         citations: params.citations ?? [],

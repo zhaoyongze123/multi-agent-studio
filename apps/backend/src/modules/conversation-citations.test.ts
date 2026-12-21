@@ -74,22 +74,37 @@ describe('buildFileLocator', () => {
     expect(excerpt).toContain('测试出库核验报告');
   });
 
-  it('parses csv/excel sheet and cell range', () => {
-    const { locator } = buildFileLocator(
+  it('parses csv/excel cell range and only includes sheet when explicitly marked', () => {
+    const csv = buildFileLocator(
       '明细.csv',
       'text/csv',
       '合同编号,合同金额,付款金额\nHT001,12000,12000\nHT002,8000,9500',
     );
-    expect(locator).toEqual({ sheet: 'Sheet1', range: 'A1:C3' });
+    expect(csv.locator).toEqual({ range: 'A1:C3' });
+
+    const withSheet = buildFileLocator(
+      '明细.xlsx',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Sheet: Revenue\n季度,金额\nQ1,100',
+    );
+    expect(withSheet.locator).toEqual({ sheet: 'Revenue', range: 'A1:B2' });
+
+    const opaqueBinarySummary = buildFileLocator(
+      '报表.xlsx',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      '[二进制文件: 报表.xlsx]',
+    );
+    expect(opaqueBinarySummary.locator).toBeUndefined();
   });
 
-  it('parses json path, pdf page and code line range', () => {
+  it('parses json path, explicit pdf page only, and code line range', () => {
     expect(buildFileLocator('result.json', 'application/json', '{"a":1}').locator).toEqual({
       jsonPath: '$',
     });
-    expect(buildFileLocator('contract.pdf', 'application/pdf', 'PDF text').locator).toEqual({
-      page: 1,
-    });
+    expect(buildFileLocator('contract.pdf', 'application/pdf', 'PDF text').locator).toBeUndefined();
+    expect(
+      buildFileLocator('contract.pdf', 'application/pdf', 'Page 2\n条款内容').locator,
+    ).toEqual({ page: 2 });
     expect(
       buildFileLocator('calc.ts', 'text/plain', 'const a = 1;\nconst b = 2;\n').locator,
     ).toEqual({ lineStart: 1, lineEnd: 3 });
@@ -105,13 +120,21 @@ describe('buildRunCitations', () => {
       workflowName: '出库核验流程',
       snapshot,
       runOutput: {
-        approval: { approvalId: 'APR-001', status: 'approved' },
-        calc: {
-          batchId: 'BATCH-2026-001',
-          shippedQty: 320,
-          billedQty: 315,
-          discrepancyRate: 0.015,
-        },
+        entities: [
+          {
+            id: 'ORD-001',
+            type: 'order',
+            label: '订单 ORD-001',
+            status: 'approved',
+            fields: { amount: 12000 },
+          },
+          {
+            id: 'DOC-2026-001',
+            type: 'document',
+            label: '文档 DOC-2026-001',
+            status: 'verified',
+          },
+        ],
       },
       artifacts: [
         {
@@ -164,7 +187,7 @@ describe('buildRunCitations', () => {
     });
 
     const entities = citations.filter((c) => c.refType === 'entity');
-    expect(entities.map((c) => c.entityId)).toEqual(['APR-001', 'BATCH-2026-001']);
+    expect(entities.map((c) => c.entityId)).toEqual(['ORD-001', 'DOC-2026-001']);
     expect(entities.every((c) => c.runId === runId)).toBe(true);
   });
 

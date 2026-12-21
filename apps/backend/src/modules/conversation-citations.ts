@@ -28,6 +28,19 @@ export interface BuildRunCitationsInput {
 const MAX_CITATIONS = 12;
 const MAX_CITATION_EXCERPT_CHARS = 300;
 
+const INTERNAL_ID_KEYS = new Set([
+  'runId',
+  'workflowId',
+  'workflowVersionId',
+  'nodeId',
+  'invocationId',
+  'artifactId',
+  'conversationId',
+  'applicationId',
+  'messageId',
+  'taskId',
+]);
+
 function truncateExcerpt(raw: string, max = MAX_CITATION_EXCERPT_CHARS): string | undefined {
   const normalized = raw.replace(/\s+/g, ' ').trim();
   if (!normalized) return undefined;
@@ -70,10 +83,26 @@ function detectKind(
   return 'code';
 }
 
+function parseExplicitPdfPage(contentText: string): number | undefined {
+  const zhMatch = contentText.match(/第\s*(\d+)\s*页/);
+  const enMatch = contentText.match(/\bPage\s+(\d+)\b/i);
+  const raw = zhMatch?.[1] ?? enMatch?.[1];
+  if (!raw) return undefined;
+  const parsed = Number(raw);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+}
+
+function parseExplicitSheetName(contentText: string): string | undefined {
+  const sheetLine = contentText.match(/^Sheet:\s*(.+?)\s*$/im);
+  const bannerLine = contentText.match(/^===\s*(.+?)\s*===\s*$/m);
+  const candidate = (sheetLine?.[1] ?? bannerLine?.[1])?.trim();
+  return candidate && candidate.length <= 64 ? candidate : undefined;
+}
+
 /**
- * 按文件格式解析来源定位信息：
- * - PDF：页码（默认第 1 页）
- * - Excel/CSV：Sheet + 行列范围（A1:D10）
+ * 依据真实文件内容解析来源定位信息；无法确定具体页码或工作表时仅定位文件本身，绝不伪造默认值：
+ * - PDF：仅当内容包含明确页码标记时返回 `{ page }`
+ * - Excel/CSV：仅当解析出有效行列网格或明确 Sheet 标记时返回 `{ sheet?, range? }`
  * - Markdown：首个标题 + 行范围
  * - JSON：JSON Path（根路径 $）
  * - 代码/文本：行号范围
@@ -86,13 +115,15 @@ export function buildFileLocator(
   const excerpt = truncateExcerpt(contentText);
   const kind = detectKind(name, mimeType);
   if (kind === 'pdf') {
-    return { locator: { page: 1 }, excerpt };
+    const page = parseExplicitPdfPage(contentText);
+    return page ? { locator: { page }, excerpt } : { excerpt };
   }
   if (kind === 'excel') {
+    const sheet = parseExplicitSheetName(contentText);
     const lines = contentText
       .split(/\r?\n/)
       .map((line) => line.trim())
-      .filter(Boolean)
+      .filter((line) => Boolean(line) && !/^Sheet:\s*/i.test(line) && !/^===.*===$/.test(line))
       .slice(0, 500);
     const delimiter = name.toLowerCase().endsWith('.tsv') ? '\t' : ',';
     let maxColumns = 0;
@@ -105,9 +136,12 @@ export function buildFileLocator(
       hasReliableGrid && lines.length <= 500
         ? `A1:${columnLetter(maxColumns)}${lines.length}`
         : undefined;
+    if (!sheet && !range) {
+      return { excerpt };
+    }
     return {
       locator: {
-        sheet: 'Sheet1',
+        ...(sheet ? { sheet } : {}),
         ...(range ? { range } : {}),
       },
       excerpt,
@@ -237,104 +271,125 @@ function buildArtifactCitations(
   return citations;
 }
 
-function resolveEntityStatusLabel(raw: unknown): string {
-  if (typeof raw !== 'string' || !raw.trim()) return '已提交';
-  const status = raw.trim().toLowerCase();
-  const labels: Record<string, string> = {
-    submitted: '已提交',
-    pending: '待审批',
-    approved: '已通过',
-    rejected: '已驳回',
-    passed: '已通过',
-    failed: '未通过',
-  };
-  return labels[status] ?? raw.trim();
+function collectScalarPayload(
+  record: Record<string, unknown>,
+): Record<string, string | number | boolean> {
+  const payload: Record<string, string | number | boolean> = {};
+  for (const [key, val] of Object.entries(record)) {
+    if (Object.keys(payload).length >= 5) break;
+    if (typeof val === 'string' && val.trim()) {
+      payload[key] = val.trim().slice(0, 120);
+    } else if (typeof val === 'number' && Number.isFinite(val)) {
+      payload[key] = val;
+    } else if (typeof val === 'boolean') {
+      payload[key] = val;
+    }
+  }
+  return payload;
 }
 
-/** 从真实 Run 输出提取业务实体引用（审批单/批次），仅使用实际存在的字段，不解析模型正文。 */
+function extractRecordIdentity(
+  record: Record<string, unknown>,
+): { idKey: string; idValue: string } | null {
+  for (const [key, val] of Object.entries(record)) {
+    if (INTERNAL_ID_KEYS.has(key)) continue;
+    if (typeof val !== 'string' || !val.trim()) continue;
+    if (key === 'id' || key === 'code' || key.endsWith('Id') || key.endsWith('Code')) {
+      return { idKey: key, idValue: val.trim() };
+    }
+  }
+  return null;
+}
+
+/**
+ * 通用领域实体引用提取器（无特定业务字段硬编码）：
+ * 1. 优先读取标准 `runOutput.entities` 契约数组；
+ * 2. 否则通用扫描 `runOutput` 及直接子对象中的标识字段（`id` / `code` / `*Id` / `*Code`）。
+ */
 function buildEntityCitations(
   runId: string,
   runOutput: Record<string, unknown> | null | undefined,
 ): ConversationCitationPartDto[] {
   if (!runOutput) return [];
-  const approvalObj =
-    runOutput.approval && typeof runOutput.approval === 'object'
-      ? (runOutput.approval as Record<string, unknown>)
-      : runOutput;
-  const calcObj =
-    runOutput.calc && typeof runOutput.calc === 'object'
-      ? (runOutput.calc as Record<string, unknown>)
-      : runOutput;
-
-  const pickString = (...values: unknown[]): string | null => {
-    for (const value of values) {
-      if (typeof value === 'string' && value.trim()) return value.trim();
-    }
-    return null;
-  };
-  const pickNumber = (...values: unknown[]): number | undefined => {
-    for (const value of values) {
-      if (typeof value === 'number' && Number.isFinite(value)) return value;
-    }
-    return undefined;
-  };
-
-  const approvalId = pickString(
-    approvalObj.approvalId,
-    approvalObj.approvalOrderId,
-    runOutput.approvalId,
-    runOutput.approvalOrderId,
-  );
-  const batchId = pickString(calcObj.batchId, runOutput.batchId);
-  const discrepancyRate = pickNumber(calcObj.discrepancyRate, runOutput.discrepancyRate);
-  const shippedQty = pickNumber(calcObj.shippedQty, runOutput.shippedQty);
-  const billedQty = pickNumber(calcObj.billedQty, runOutput.billedQty);
-
   const citations: ConversationCitationPartDto[] = [];
-  if (approvalId) {
-    const statusLabel = resolveEntityStatusLabel(approvalObj.status ?? runOutput.status);
+  const seen = new Set<string>();
+
+  if (Array.isArray(runOutput.entities)) {
+    for (const item of runOutput.entities) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+      const rec = item as Record<string, unknown>;
+      const entityId =
+        typeof rec.id === 'string' && rec.id.trim()
+          ? rec.id.trim()
+          : extractRecordIdentity(rec)?.idValue;
+      if (!entityId || seen.has(entityId)) continue;
+      seen.add(entityId);
+      const entityType =
+        typeof rec.type === 'string' && rec.type.trim() ? rec.type.trim() : 'entity';
+      const label =
+        typeof rec.label === 'string' && rec.label.trim()
+          ? rec.label.trim()
+          : `${entityType} ${entityId}`;
+      const detail =
+        typeof rec.status === 'string' && rec.status.trim() ? rec.status.trim() : entityType;
+      const rawFields =
+        rec.fields && typeof rec.fields === 'object' && !Array.isArray(rec.fields)
+          ? (rec.fields as Record<string, unknown>)
+          : rec;
+      citations.push({
+        kind: 'citation',
+        id: `cit_entity_${entityType}_${entityId}`,
+        refType: 'entity',
+        label,
+        detail,
+        runId,
+        entityType,
+        entityId,
+        payload: collectScalarPayload(rawFields),
+      });
+    }
+    return citations;
+  }
+
+  const candidates: Array<{ scope: string; record: Record<string, unknown> }> = [];
+  for (const [key, val] of Object.entries(runOutput)) {
+    if (val && typeof val === 'object' && !Array.isArray(val)) {
+      candidates.push({ scope: key, record: val as Record<string, unknown> });
+    }
+  }
+  candidates.push({ scope: 'record', record: runOutput });
+
+  for (const { scope, record } of candidates) {
+    const identity = extractRecordIdentity(record);
+    if (!identity || seen.has(identity.idValue)) continue;
+    seen.add(identity.idValue);
+    const entityType =
+      typeof record.type === 'string' && record.type.trim()
+        ? record.type.trim()
+        : scope;
+    const displayLabel =
+      (typeof record.label === 'string' && record.label.trim()) ||
+      (typeof record.name === 'string' && record.name.trim()) ||
+      (typeof record.title === 'string' && record.title.trim()) ||
+      `${entityType} ${identity.idValue}`;
+    const detail =
+      typeof record.status === 'string' && record.status.trim()
+        ? record.status.trim()
+        : entityType;
+
     citations.push({
       kind: 'citation',
-      id: `cit_entity_approval_${approvalId}`,
+      id: `cit_entity_${entityType}_${identity.idValue}`,
       refType: 'entity',
-      label: `审批单 ${approvalId}`,
-      detail: statusLabel,
+      label: displayLabel,
+      detail,
       runId,
-      entityType: 'approval',
-      entityId: approvalId,
-      payload: {
-        审批单号: approvalId,
-        ...(batchId ? { 关联批次: batchId } : {}),
-        审批状态: statusLabel,
-        ...(discrepancyRate !== undefined
-          ? { 核验差异率: `${(discrepancyRate * 100).toFixed(2)}%` }
-          : {}),
-      },
+      entityType,
+      entityId: identity.idValue,
+      payload: collectScalarPayload(record),
     });
   }
-  if (batchId) {
-    citations.push({
-      kind: 'citation',
-      id: `cit_entity_batch_${batchId}`,
-      refType: 'entity',
-      label: `批次 ${batchId}`,
-      detail:
-        discrepancyRate !== undefined
-          ? `差异率 ${(discrepancyRate * 100).toFixed(2)}%`
-          : '业务批次',
-      runId,
-      entityType: 'batch',
-      entityId: batchId,
-      payload: {
-        批次号: batchId,
-        ...(shippedQty !== undefined ? { 实发数量: shippedQty } : {}),
-        ...(billedQty !== undefined ? { 开票数量: billedQty } : {}),
-        ...(discrepancyRate !== undefined
-          ? { 差异率: `${(discrepancyRate * 100).toFixed(2)}%` }
-          : {}),
-      },
-    });
-  }
+
   return citations;
 }
 

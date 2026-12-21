@@ -17,13 +17,13 @@ describe('extractAnswerSnippet', () => {
 });
 
 describe('buildSuggestedFollowups', () => {
-  it('builds at most three relevant followups with real run/artifact references', () => {
+  it('builds semantic non-execute followups for completed runs without recommending re-execution', () => {
     const followups = buildSuggestedFollowups({
       messageId: 'msg_summary',
-      answerText: '本次核验发现 1 项差异，差异率为 1.5%。请复核合同金额。',
+      answerText: '## 合同差异核对\n\n本次核验发现 1 项金额差异，建议核对条款。\n\n## 风险评估\n\n整体风险可控。',
       runId: 'run_1',
-      workflowName: '出库核验流程',
-      runInput: { batchId: 'BATCH-2026-001' },
+      runStatus: 'completed',
+      workflowName: '合同核验流程',
       citations: [
         {
           kind: 'citation',
@@ -34,31 +34,41 @@ describe('buildSuggestedFollowups', () => {
           runId: 'run_1',
           artifactId: 'art_1',
           version: 1,
-          locator: { heading: '测试出库核验报告', lineStart: 1, lineEnd: 3 },
+          locator: { heading: '合同差异核对', lineStart: 1, lineEnd: 3 },
           excerpt: '差异 1 项',
         },
       ],
     });
 
     expect(followups).toHaveLength(3);
-    expect(followups[0]?.label).toBe('分析异常原因');
+    expect(followups.every((f) => f.intent !== 'execute')).toBe(true);
+    expect(followups[0]?.label).toContain('合同差异核对');
     expect(followups[0]?.intent).toBe('explain');
-    expect(followups[0]?.references?.[0]).toMatchObject({
-      kind: 'run',
-      runId: 'run_1',
-    });
-    expect(followups[1]?.label).toBe('查看数据依据');
+    expect(followups[1]?.label).toContain('核验报告.md');
     expect(followups[1]?.references?.[0]).toMatchObject({ kind: 'artifact', sourceId: 'art_1' });
-    // 执行类推荐追问必须标记为 execute，由前端确认流程与后端 confirmed 校验兜底
+    expect(followups[2]?.intent).toBe('refine');
+  });
+
+  it('only recommends execute retry when the workflow run failed or was cancelled', () => {
+    const followups = buildSuggestedFollowups({
+      messageId: 'msg_failed',
+      answerText: '执行过程中发生连接超时，未能完成。',
+      runId: 'run_failed_1',
+      runStatus: 'failed',
+      workflowName: '合同核验流程',
+    });
+
+    expect(followups).toHaveLength(3);
+    expect(followups[0]?.label).toBe('排查失败原因');
+    expect(followups[2]?.label).toBe('重试当前流程');
     expect(followups[2]?.intent).toBe('execute');
-    expect(followups[2]?.prompt).toContain('BATCH-2026-001');
-    expect(followups[2]?.references?.[0]).toMatchObject({ kind: 'run', runId: 'run_1' });
+    expect(followups[2]?.references?.[0]).toMatchObject({ kind: 'run', runId: 'run_failed_1' });
   });
 
   it('generates read-only followups for plain answers without runs', () => {
     const followups = buildSuggestedFollowups({
       messageId: 'msg_plain',
-      answerText: '你好，我可以协助核验出库数据、生成核验报告并发起审批。',
+      answerText: '你好，我可以协助分析业务数据、生成核验报告并总结要点。',
     });
     expect(followups).toHaveLength(3);
     expect(followups.every((f) => f.intent !== 'execute')).toBe(true);
@@ -71,6 +81,7 @@ describe('buildSuggestedFollowups', () => {
       messageId: 'msg_long',
       answerText: `结论：${'非常长的回答内容'.repeat(20)}`,
       runId: 'run_2',
+      runStatus: 'completed',
       workflowName: `超长流程名称${'甲'.repeat(80)}`,
     });
     expect(followups.length).toBeLessThanOrEqual(3);
