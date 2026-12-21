@@ -19,8 +19,16 @@ import { groupConversationsByTime } from '@/components/blocks/ai-elements/chat-u
 import { ConfirmDialog } from '@/components/composite/ConfirmDialog';
 import { FormDialog } from '@/components/composite/FormDialog';
 import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
+import { CommandDialog, type CommandItem } from '@/components/ui/command-dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 import { Input } from '@/components/ui/input';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Sidebar,
@@ -39,6 +47,7 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar';
 import { studioApi } from '@/lib/api';
+import { formatFullTimestamp } from '@/lib/format-time';
 import { prefetchRoutePath } from '@/lib/route-loaders';
 import { cn } from '@/lib/utils';
 import { UserAccountMenu } from './UserAccountMenu.tsx';
@@ -60,23 +69,22 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
+  const [commandOpen, setCommandOpen] = useState(false);
   const [openMenuConvId, setOpenMenuConvId] = useState<string | null>(null);
   const [renameTarget, setRenameTarget] = useState<{ id: string; title: string } | null>(null);
   const [renameTitle, setRenameTitle] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
 
   useEffect(() => {
-    if (!activeAppId) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        searchInputRef.current?.focus();
-        searchInputRef.current?.select();
+        setCommandOpen((prev) => !prev);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeAppId]);
+  }, []);
 
   const appsQuery = useQuery({
     queryKey: ['applications', 'published'],
@@ -275,31 +283,53 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
                             const menuOpen = openMenuConvId === conv.id;
                             return (
                               <SidebarMenuItem key={conv.id} className="group/conv relative">
-                                <SidebarMenuButton
-                                  asChild
-                                  isActive={activeConvId === conv.id}
-                                  tooltip={conv.title}
-                                  className="pr-8"
-                                >
-                                  <Link
-                                    to={`/apps/${activeAppId}/chat/${conv.id}`}
-                                    title={conv.title}
-                                    onMouseEnter={() => {
-                                      void queryClient.prefetchQuery({
-                                        queryKey: ['conversation', conv.id],
-                                        queryFn: () => studioApi.getConversation(conv.id),
-                                        staleTime: 20_000,
-                                      });
-                                    }}
-                                  >
-                                    {conv.pinned ? (
-                                      <Pin className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
-                                    ) : (
-                                      <MessageSquare className="h-3.5 w-3.5 shrink-0" />
-                                    )}
-                                    {!collapsed && <span className="truncate">{conv.title}</span>}
-                                  </Link>
-                                </SidebarMenuButton>
+                                <HoverCard>
+                                  <HoverCardTrigger>
+                                    <SidebarMenuButton
+                                      asChild
+                                      isActive={activeConvId === conv.id}
+                                      tooltip={conv.title}
+                                      className="interactive-surface pr-8"
+                                    >
+                                      <Link
+                                        to={`/apps/${activeAppId}/chat/${conv.id}`}
+                                        title={conv.title}
+                                        onMouseEnter={() => {
+                                          void queryClient.prefetchQuery({
+                                            queryKey: ['conversation', conv.id],
+                                            queryFn: () => studioApi.getConversation(conv.id),
+                                            staleTime: 20_000,
+                                          });
+                                        }}
+                                      >
+                                        {conv.pinned ? (
+                                          <Pin className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
+                                        ) : (
+                                          <MessageSquare className="h-3.5 w-3.5 shrink-0" />
+                                        )}
+                                        {!collapsed && <span className="truncate">{conv.title}</span>}
+                                      </Link>
+                                    </SidebarMenuButton>
+                                  </HoverCardTrigger>
+                                  {!collapsed && (
+                                    <HoverCardContent side="right" className="space-y-1.5">
+                                      <div className="flex items-start justify-between gap-2">
+                                        <div className="line-clamp-2 font-medium text-[var(--foreground)]">
+                                          {conv.title}
+                                        </div>
+                                        {conv.pinned && (
+                                          <Pin className="mt-0.5 h-3 w-3 shrink-0 text-[var(--primary)]" />
+                                        )}
+                                      </div>
+                                      <div className="text-[11px] text-[var(--muted-foreground)]">
+                                        更新于 {formatFullTimestamp(conv.updatedAt)}
+                                      </div>
+                                      <div className="font-mono text-[10px] text-[var(--muted-foreground)]">
+                                        {conv.id}
+                                      </div>
+                                    </HoverCardContent>
+                                  )}
+                                </HoverCard>
                                 {!collapsed && (
                                   <div
                                     className={cn(
@@ -309,13 +339,13 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
                                         : 'opacity-0 group-hover/conv:opacity-100 focus-within:opacity-100',
                                     )}
                                   >
-                                    <Popover
+                                    <DropdownMenu
                                       open={menuOpen}
                                       onOpenChange={(open) =>
                                         setOpenMenuConvId(open ? conv.id : null)
                                       }
                                     >
-                                      <PopoverTrigger asChild>
+                                      <DropdownMenuTrigger asChild>
                                         <button
                                           type="button"
                                           aria-label={`更多操作 ${conv.title}`}
@@ -324,59 +354,46 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
                                         >
                                           <MoreHorizontal className="h-3.5 w-3.5" />
                                         </button>
-                                      </PopoverTrigger>
-                                      <PopoverContent
-                                        align="end"
-                                        sideOffset={4}
-                                        className="w-36 p-1"
-                                      >
-                                        <div role="menu" className="flex flex-col gap-0.5 text-xs">
-                                          <button
-                                            type="button"
-                                            role="menuitem"
-                                            data-testid={`pin-conv-${conv.id}`}
-                                            onClick={() =>
-                                              void handleTogglePin(conv.id, !conv.pinned)
-                                            }
-                                            className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[var(--foreground)] hover:bg-[var(--accent)]"
-                                          >
-                                            {conv.pinned ? (
-                                              <PinOff className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
-                                            ) : (
-                                              <Pin className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
-                                            )}
-                                            <span>{conv.pinned ? '取消置顶' : '置顶会话'}</span>
-                                          </button>
-                                          <button
-                                            type="button"
-                                            role="menuitem"
-                                            data-testid={`rename-conv-${conv.id}`}
-                                            onClick={() => {
-                                              setOpenMenuConvId(null);
-                                              setRenameTarget({ id: conv.id, title: conv.title });
-                                              setRenameTitle(conv.title);
-                                            }}
-                                            className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[var(--foreground)] hover:bg-[var(--accent)]"
-                                          >
-                                            <Pencil className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
-                                            <span>重命名</span>
-                                          </button>
-                                          <button
-                                            type="button"
-                                            role="menuitem"
-                                            data-testid={`delete-conv-${conv.id}`}
-                                            onClick={() => {
-                                              setOpenMenuConvId(null);
-                                              setDeleteTarget({ id: conv.id, title: conv.title });
-                                            }}
-                                            className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[var(--destructive)] hover:bg-[var(--destructive)]/10"
-                                          >
-                                            <Trash2 className="h-3.5 w-3.5" />
-                                            <span>删除会话</span>
-                                          </button>
-                                        </div>
-                                      </PopoverContent>
-                                    </Popover>
+                                      </DropdownMenuTrigger>
+                                      <DropdownMenuContent align="end" sideOffset={4} className="w-36">
+                                        <DropdownMenuItem
+                                          data-testid={`pin-conv-${conv.id}`}
+                                          onClick={() =>
+                                            void handleTogglePin(conv.id, !conv.pinned)
+                                          }
+                                        >
+                                          {conv.pinned ? (
+                                            <PinOff className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
+                                          ) : (
+                                            <Pin className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
+                                          )}
+                                          <span>{conv.pinned ? '取消置顶' : '置顶会话'}</span>
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem
+                                          data-testid={`rename-conv-${conv.id}`}
+                                          onClick={() => {
+                                            setOpenMenuConvId(null);
+                                            setRenameTarget({ id: conv.id, title: conv.title });
+                                            setRenameTitle(conv.title);
+                                          }}
+                                        >
+                                          <Pencil className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
+                                          <span>重命名</span>
+                                        </DropdownMenuItem>
+                                        <DropdownMenuSeparator />
+                                        <DropdownMenuItem
+                                          destructive
+                                          data-testid={`delete-conv-${conv.id}`}
+                                          onClick={() => {
+                                            setOpenMenuConvId(null);
+                                            setDeleteTarget({ id: conv.id, title: conv.title });
+                                          }}
+                                        >
+                                          <Trash2 className="h-3.5 w-3.5" />
+                                          <span>删除会话</span>
+                                        </DropdownMenuItem>
+                                      </DropdownMenuContent>
+                                    </DropdownMenu>
                                   </div>
                                 )}
                               </SidebarMenuItem>
@@ -453,6 +470,49 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
         variant="destructive"
         confirmTestId="confirm-delete-conv-btn"
         onConfirm={() => handleDeleteConfirm()}
+      />
+
+      <CommandDialog
+        open={commandOpen}
+        onOpenChange={setCommandOpen}
+        items={(() => {
+          const list: CommandItem[] = [];
+          if (activeAppId) {
+            list.push({
+              id: 'action-new-chat',
+              group: '快捷操作',
+              label: '新建对话',
+              description: '在当前应用开启一轮新会话',
+              icon: <MessageSquarePlus className="h-3.5 w-3.5" />,
+              onSelect: () => void handleNewChat(),
+            });
+          }
+          list.push({
+            id: 'action-apps',
+            group: '快捷操作',
+            label: '前往应用广场',
+            description: '浏览并切换已发布智能体应用',
+            icon: <LayoutGrid className="h-3.5 w-3.5" />,
+            onSelect: () => navigate('/apps'),
+          });
+          for (const conv of conversationsQuery.data?.conversations ?? []) {
+            list.push({
+              id: `conv-${conv.id}`,
+              group: '历史会话',
+              label: conv.title,
+              description: formatFullTimestamp(conv.updatedAt),
+              icon: conv.pinned ? (
+                <Pin className="h-3.5 w-3.5 text-[var(--primary)]" />
+              ) : (
+                <MessageSquare className="h-3.5 w-3.5" />
+              ),
+              onSelect: () => {
+                if (activeAppId) navigate(`/apps/${activeAppId}/chat/${conv.id}`);
+              },
+            });
+          }
+          return list;
+        })()}
       />
     </>
   );

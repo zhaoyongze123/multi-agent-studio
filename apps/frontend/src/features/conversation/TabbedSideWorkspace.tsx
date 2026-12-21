@@ -1,14 +1,14 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Bot,
+  ChevronDown,
   Download,
   FileText,
-  FolderOpen,
-  GitBranch,
   Maximize2,
   Minimize2,
   Paperclip,
+  Plus,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -20,8 +20,16 @@ import type {
 import type { WorkflowDSL } from '@studio/workflow-dsl';
 import { EmptyState } from '@/components/composite/EmptyState';
 import { ErrorState } from '@/components/composite/ErrorState';
+import { IconActionButton } from '@/components/composite/IconActionButton';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ArtifactViewer } from '@/components/workflow/ArtifactViewer';
@@ -36,6 +44,13 @@ import {
 import { studioApi } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useCanvasWorkspace } from '@/stores/runtime-store';
+import {
+  CORE_WORKSPACE_PANELS,
+  renderCorePanelIcon,
+  RunRecordsPanel,
+  TaskOverviewPanel,
+  type CoreWorkspacePanelId,
+} from './workspace-panels';
 
 const WorkflowCanvas = lazy(() =>
   import('@/components/graph/WorkflowCanvas').then((m) => ({ default: m.WorkflowCanvas })),
@@ -44,6 +59,8 @@ const WorkflowCanvas = lazy(() =>
 export type WorkspaceTab =
   | { id: 'topology'; kind: 'topology'; title: string; closable: false }
   | { id: 'files'; kind: 'files'; title: string; closable: false }
+  | { id: 'overview'; kind: 'overview'; title: string; closable: true }
+  | { id: 'runs'; kind: 'runs'; title: string; closable: true }
   | {
       id: string;
       kind: 'node';
@@ -218,7 +235,70 @@ export function TabbedSideWorkspace({
     baseSnapshot?.status === 'cancelled';
   const canvasMode = isHistoricalTopology || isTerminal ? 'replay' : 'live';
 
-  const activeTab = tabs.find((t) => t.id === activeTabId) ?? tabs[0]!;
+  const [extraCorePanels, setExtraCorePanels] = useState<CoreWorkspacePanelId[]>([]);
+  const [localActiveCoreId, setLocalActiveCoreId] = useState<CoreWorkspacePanelId | null>(null);
+
+  useEffect(() => {
+    setLocalActiveCoreId(null);
+  }, [activeTabId, conversationId]);
+
+  const mergedTabs = useMemo<WorkspaceTab[]>(() => {
+    const existingIds = new Set(tabs.map((t) => t.id));
+    const extras: WorkspaceTab[] = extraCorePanels
+      .filter((id) => !existingIds.has(id) && (id === 'overview' || id === 'runs'))
+      .map((id) => {
+        const desc = CORE_WORKSPACE_PANELS.find((p) => p.id === id);
+        return {
+          id,
+          kind: id,
+          title: desc?.title ?? id,
+          closable: true,
+        } as WorkspaceTab;
+      });
+    return [...tabs, ...extras];
+  }, [extraCorePanels, tabs]);
+
+  const effectiveActiveId = localActiveCoreId ?? activeTabId;
+  const activeTab = mergedTabs.find((t) => t.id === effectiveActiveId) ?? mergedTabs[0]!;
+
+  function handleSelectTab(nextId: string) {
+    if (
+      (nextId === 'overview' || nextId === 'runs') &&
+      extraCorePanels.includes(nextId) &&
+      !tabs.some((t) => t.id === nextId)
+    ) {
+      setLocalActiveCoreId(nextId);
+      return;
+    }
+    setLocalActiveCoreId(null);
+    onSelectTab(nextId);
+  }
+
+  function handleOpenCorePanel(panelId: CoreWorkspacePanelId) {
+    if (tabs.some((t) => t.id === panelId)) {
+      setLocalActiveCoreId(null);
+      onSelectTab(panelId);
+      return;
+    }
+    if (panelId === 'overview' || panelId === 'runs') {
+      setExtraCorePanels((prev) => (prev.includes(panelId) ? prev : [...prev, panelId]));
+      setLocalActiveCoreId(panelId);
+    }
+  }
+
+  function handleCloseTab(tabId: string) {
+    if (tabId === 'overview' || tabId === 'runs') {
+      setExtraCorePanels((prev) => prev.filter((id) => id !== tabId));
+      if (localActiveCoreId === tabId) {
+        setLocalActiveCoreId(null);
+      }
+      if (tabs.some((t) => t.id === tabId)) {
+        onCloseTab(tabId);
+      }
+      return;
+    }
+    onCloseTab(tabId);
+  }
   const tabRunId =
     activeTab.kind === 'node' || activeTab.kind === 'artifact' ? (activeTab.runId ?? runId) : runId;
   const isHistoricalTab = Boolean(tabRunId && tabRunId !== (liveRunId ?? null));
@@ -255,12 +335,12 @@ export function TabbedSideWorkspace({
     >
       {/* 顶部标签栏与工作区控制 */}
       <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--card)] px-2 py-1.5">
-        <Tabs value={activeTab.id} onValueChange={onSelectTab} className="min-w-0 flex-1">
+        <Tabs value={activeTab.id} onValueChange={handleSelectTab} className="min-w-0 flex-1">
           <TabsList
             aria-label="工作区标签页"
             className="flex h-auto w-full justify-start gap-1 overflow-x-auto bg-transparent p-0"
           >
-            {tabs.map((tab) => (
+            {mergedTabs.map((tab) => (
               <div
                 key={tab.id}
                 className={cn(
@@ -275,8 +355,11 @@ export function TabbedSideWorkspace({
                   data-testid={`workspace-tab-${tab.id}`}
                   className="flex h-7 items-center gap-1.5 bg-transparent px-2 py-1 text-xs shadow-none data-[state=active]:bg-transparent data-[state=active]:shadow-none"
                 >
-                  {tab.kind === 'topology' && <GitBranch className="h-3.5 w-3.5" />}
-                  {tab.kind === 'files' && <FolderOpen className="h-3.5 w-3.5" />}
+                  {(tab.kind === 'topology' ||
+                    tab.kind === 'files' ||
+                    tab.kind === 'overview' ||
+                    tab.kind === 'runs') &&
+                    renderCorePanelIcon(tab.kind)}
                   {tab.kind === 'node' && <Bot className="h-3.5 w-3.5" />}
                   {tab.kind === 'artifact' && <FileText className="h-3.5 w-3.5" />}
                   {tab.kind === 'attachment' && <Paperclip className="h-3.5 w-3.5" />}
@@ -287,7 +370,7 @@ export function TabbedSideWorkspace({
                     type="button"
                     aria-label={`关闭 ${tab.title}`}
                     data-testid={`close-tab-${tab.id}`}
-                    onClick={() => onCloseTab(tab.id)}
+                    onClick={() => handleCloseTab(tab.id)}
                     className="mr-1 rounded p-0.5 text-[var(--muted-foreground)] hover:bg-[var(--background)] hover:text-[var(--foreground)]"
                   >
                     <X className="h-3 w-3" />
@@ -299,41 +382,110 @@ export function TabbedSideWorkspace({
         </Tabs>
 
         <div className="flex shrink-0 items-center gap-1">
+          {mergedTabs.length > 4 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="切换工作区标签"
+                  className="interactive-surface inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--muted-foreground)] hover:bg-[var(--accent)] hover:text-[var(--foreground)]"
+                >
+                  <ChevronDown className="h-3.5 w-3.5" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-44">
+                <DropdownMenuLabel>已打开视图 ({mergedTabs.length})</DropdownMenuLabel>
+                {mergedTabs.map((t) => (
+                  <DropdownMenuItem key={t.id} onClick={() => handleSelectTab(t.id)}>
+                    <span className="truncate">{t.title}</span>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                data-testid="workspace-add-panel-btn"
+                aria-label="打开工作区视图"
+                title="打开工作区视图"
+                className="interactive-surface inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--muted-foreground)] hover:bg-[var(--accent)] hover:text-[var(--foreground)]"
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuLabel>工作区视图</DropdownMenuLabel>
+              {CORE_WORKSPACE_PANELS.map((panel) => (
+                <DropdownMenuItem
+                  key={panel.id}
+                  onClick={() => handleOpenCorePanel(panel.id)}
+                  className="items-start py-2"
+                >
+                  <span className="mt-0.5 shrink-0 text-[var(--muted-foreground)]">
+                    {renderCorePanelIcon(panel.id)}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <div className="font-medium text-[var(--foreground)]">{panel.title}</div>
+                    <div className="truncate text-[10px] text-[var(--muted-foreground)]">
+                      {panel.description}
+                    </div>
+                  </span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
           {baseSnapshot && <StatusBadge status={baseSnapshot.status} />}
           {!isHistoricalTopology && connectionState === 'reconnecting' && (
             <span className="text-[11px] text-[var(--muted-foreground)]">重连中...</span>
           )}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
+          <IconActionButton
             data-testid="workspace-maximize-btn"
             onClick={onToggleMaximize}
-            aria-label={maximized ? '还原工作区' : '最大化工作区'}
-            className="h-7 w-7"
-          >
-            {maximized ? (
-              <Minimize2 className="h-3.5 w-3.5" />
-            ) : (
-              <Maximize2 className="h-3.5 w-3.5" />
-            )}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
+            tooltip={maximized ? '还原工作区' : '最大化工作区'}
+            icon={
+              maximized ? (
+                <Minimize2 className="h-3.5 w-3.5" />
+              ) : (
+                <Maximize2 className="h-3.5 w-3.5" />
+              )
+            }
+          />
+          <IconActionButton
             data-testid="workspace-close-btn"
             onClick={onClose}
-            aria-label="收起侧边工作区"
-            className="h-7 w-7"
-          >
-            <X className="h-3.5 w-3.5" />
-          </Button>
+            tooltip="收起侧边工作区"
+            icon={<X className="h-3.5 w-3.5" />}
+          />
         </div>
       </div>
 
       {/* 标签页内容区 */}
       <div className="min-h-0 flex-1 overflow-hidden">
+        {activeTab.kind === 'overview' && (
+          <TaskOverviewPanel
+            runId={runId}
+            snapshot={baseSnapshot}
+            humanTasks={topologyRun.humanTasks}
+            artifacts={runArtifacts}
+            attachments={attachments}
+            onSelectCoreTab={handleOpenCorePanel}
+            onOpenArtifact={onOpenArtifactTab}
+            onOpenAttachment={onOpenAttachmentTab}
+          />
+        )}
+
+        {activeTab.kind === 'runs' && (
+          <RunRecordsPanel
+            runId={runId}
+            snapshot={baseSnapshot}
+            humanTasks={topologyRun.humanTasks}
+            onResolveHumanTask={handleResolveHumanTask}
+            onInspectNode={(nodeId, _targetRunId, label) => onOpenNodeTab(nodeId, label)}
+          />
+        )}
+
         {activeTab.kind === 'topology' &&
           (!runId ? (
             <div className="flex h-full items-center justify-center p-4">
