@@ -270,8 +270,8 @@ export function SidebarMenuButton({
         isActive
           ? 'bg-[var(--sidebar-accent)] text-[var(--sidebar-accent-foreground)] font-semibold'
           : 'text-[var(--muted-foreground)] hover:bg-[var(--sidebar-accent)]/70 hover:text-[var(--sidebar-foreground)]',
-        state === 'collapsed' && !isMobile && 'justify-center px-0',
         className,
+        state === 'collapsed' && !isMobile && 'justify-center px-0',
       )}
       {...props}
     />

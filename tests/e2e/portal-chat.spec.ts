@@ -196,7 +196,7 @@ test('Admin /applications -> End-User Portal /apps -> Attachment Upload -> Tabbe
     await reloadedToggle.click();
   }
   await expect(reloadedReport.getByTestId('report-node-nd_calc')).toHaveCount(2);
-  await page.getByTestId('toggle-topology-btn').click();
+  await page.getByTestId('toggle-workspace-btn').click();
   await expect(workspace.locator('.react-flow')).toBeVisible({ timeout: 15_000 });
 
   // 7. Switch fixed tab, maximize & restore workspace, collapse & reopen
@@ -206,7 +206,8 @@ test('Admin /applications -> End-User Portal /apps -> Attachment Upload -> Tabbe
   await page.getByTestId('workspace-maximize-btn').click();
   await page.getByTestId('workspace-close-btn').click();
   await expect(workspace).toBeHidden();
-  await page.getByTestId('toggle-topology-btn').click();
+  await page.getByTestId('toggle-workspace-btn').click();
+  await page.getByTestId('workspace-tab-topology').click();
   await expect(workspace.locator('.react-flow')).toBeVisible();
 
   // 8. Visual Gate: narrow 1024x768 dark mode without horizontal overflow

@@ -286,9 +286,9 @@ function OrderedAssistantContent({ text }: { text: string }) {
     >
       <div
         data-testid="assistant-identity-header"
-        className="flex flex-wrap items-center justify-between gap-2"
+        className="flex flex-nowrap items-center justify-between gap-2"
       >
-        <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-[var(--muted-foreground)]">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-xs text-[var(--muted-foreground)]">
           <ResourceAvatar
             avatar={ctx.applicationAvatar}
             name={ctx.applicationName}

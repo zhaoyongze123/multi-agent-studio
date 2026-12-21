@@ -198,7 +198,10 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
           <Link
             to="/apps"
             onMouseEnter={() => prefetchRoutePath('/apps')}
-            className="flex h-8 items-center gap-2.5 rounded-md px-1.5 text-sm font-semibold tracking-tight text-[var(--foreground)] transition-colors hover:bg-[var(--sidebar-accent)]/60"
+            className={cn(
+              'flex h-8 items-center gap-2.5 rounded-md text-sm font-semibold tracking-tight text-[var(--foreground)] transition-colors hover:bg-[var(--sidebar-accent)]/60',
+              collapsed ? 'justify-center px-0' : 'px-1.5',
+            )}
           >
             <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] shadow-xs">
               <Layers className="h-3.5 w-3.5" />
@@ -289,7 +292,7 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
                                       asChild
                                       isActive={activeConvId === conv.id}
                                       tooltip={conv.title}
-                                      className="interactive-surface pr-8"
+                                      className={cn('interactive-surface', !collapsed && 'pr-8')}
                                     >
                                       <Link
                                         to={`/apps/${activeAppId}/chat/${conv.id}`}
@@ -323,9 +326,6 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
                                       </div>
                                       <div className="text-[11px] text-[var(--muted-foreground)]">
                                         更新于 {formatFullTimestamp(conv.updatedAt)}
-                                      </div>
-                                      <div className="font-mono text-[10px] text-[var(--muted-foreground)]">
-                                        {conv.id}
                                       </div>
                                     </HoverCardContent>
                                   )}

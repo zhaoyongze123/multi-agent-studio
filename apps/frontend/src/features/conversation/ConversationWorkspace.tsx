@@ -18,9 +18,8 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowDown,
-  FolderOpen,
-  GitBranch,
-  MoreHorizontal,
+  PanelRight,
+  PanelRightClose,
   Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -52,7 +51,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -990,9 +988,6 @@ function ConversationWorkspaceInner({
             messages: old.messages.map((m) => (m.id === updated.id ? updated : m)),
           };
         });
-        toast.success(
-          rating === 'up' ? '感谢正向反馈' : rating === 'down' ? '已记录改进反馈' : '已取消反馈',
-        );
       } catch (err) {
         toast.error(err instanceof Error ? err.message : '提交反馈失败');
       }
@@ -1044,11 +1039,13 @@ function ConversationWorkspaceInner({
       }
       const text = quote.text.trim().slice(0, MAX_QUOTE_EXCERPT_CHARS);
       if (!text || !quote.messageId) return;
-      const replaced = composerQuoteActionRef.current?.setQuote({
+      composerQuoteActionRef.current?.setQuote({
         text,
         messageId: quote.messageId,
       });
-      toast.success(replaced ? '已替换引用内容' : '已引用回答到输入框，可继续输入问题');
+      requestAnimationFrame(() => {
+        document.querySelector<HTMLTextAreaElement>('[data-testid="chat-input"]')?.focus();
+      });
     },
     [isMainAgentStreaming, isReadOnlyApp],
   );
@@ -1290,88 +1287,26 @@ function ConversationWorkspaceInner({
                 <StatusBadge status={application.status} className="shrink-0" />
               )}
             </div>
-            {/* Desktop header workspace buttons */}
-            <div className="hidden shrink-0 items-center gap-1.5 sm:flex">
+            {/* 单一工作区开关：具体视图由右侧工作区内部标签管理，避免顶部入口重复 */}
+            <div className="flex shrink-0 items-center">
               <Button
                 type="button"
-                variant={panelOpen && activeTabId === 'files' ? 'default' : 'outline'}
+                variant={panelOpen ? 'default' : 'outline'}
                 size="sm"
-                data-testid="toggle-files-btn"
-                onClick={() => {
-                  if (panelOpen && activeTabId === 'files') {
-                    setPanelOpen(false);
-                  } else {
-                    setActiveTabId('files');
-                    setPanelOpen(true);
-                  }
-                }}
-                className="h-7 gap-1.5 text-xs"
+                aria-pressed={panelOpen}
+                aria-label={panelOpen ? '收起工作区' : '打开工作区'}
+                title={panelOpen ? '收起工作区' : '打开工作区'}
+                data-testid="toggle-workspace-btn"
+                onClick={() => setPanelOpen((prev) => !prev)}
+                className="h-7 gap-1.5 px-2.5 text-xs"
               >
-                <FolderOpen className="h-3.5 w-3.5" />
-                产物与附件
+                {panelOpen ? (
+                  <PanelRightClose className="h-3.5 w-3.5" />
+                ) : (
+                  <PanelRight className="h-3.5 w-3.5" />
+                )}
+                <span>工作区</span>
               </Button>
-              <Button
-                type="button"
-                variant={panelOpen && activeTabId === 'topology' ? 'default' : 'outline'}
-                size="sm"
-                data-testid="toggle-topology-btn"
-                onClick={() => {
-                  if (panelOpen && activeTabId === 'topology') {
-                    setPanelOpen(false);
-                  } else {
-                    setActiveTabId('topology');
-                    setPanelOpen(true);
-                  }
-                }}
-                className="h-7 gap-1.5 text-xs"
-              >
-                <GitBranch className="h-3.5 w-3.5" />
-                {panelOpen ? '工作区' : '执行拓扑'}
-              </Button>
-            </div>
-            {/* Mobile compact workspace menu */}
-            <div className="flex shrink-0 items-center sm:hidden">
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button
-                    type="button"
-                    variant={panelOpen ? 'default' : 'outline'}
-                    size="sm"
-                    aria-label="打开工作区菜单"
-                    data-testid="mobile-workspace-menu-btn"
-                    className="h-7 gap-1 px-2 text-xs"
-                  >
-                    <MoreHorizontal className="h-3.5 w-3.5" />
-                    <span>工作区</span>
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent align="end" className="w-40 p-1" role="menu">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setActiveTabId('topology');
-                      setPanelOpen(true);
-                    }}
-                    className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-[var(--foreground)] hover:bg-[var(--accent)]"
-                  >
-                    <GitBranch className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
-                    执行拓扑
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setActiveTabId('files');
-                      setPanelOpen(true);
-                    }}
-                    className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-[var(--foreground)] hover:bg-[var(--accent)]"
-                  >
-                    <FolderOpen className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
-                    产物与附件
-                  </button>
-                </PopoverContent>
-              </Popover>
             </div>
           </div>
 

@@ -435,72 +435,77 @@ export function FilePreviewRenderer({
 
   return (
     <div className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', className)}>
-      {!hideHeader && (
-        <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-3 py-1.5">
+      <div
+        className={cn(
+          'flex shrink-0 items-center border-b border-[var(--border)] px-3 py-1.5',
+          hideHeader ? 'justify-end' : 'justify-between',
+        )}
+      >
+        {!hideHeader && (
           <span className="truncate text-[11px] font-medium text-[var(--muted-foreground)]">
             {format.toUpperCase()} · {name}
           </span>
-          <div className="flex items-center gap-1">
-            {format === 'image' && mode === 'preview' && (
-              <>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))}
-                  aria-label="缩小图片"
-                  className="h-6 w-6"
-                >
-                  <ZoomOut className="h-3.5 w-3.5" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => setZoom(1)}
-                  aria-label="适应窗口"
-                  title="适应窗口"
-                  className="h-6 w-6"
-                >
-                  <Maximize2 className="h-3 w-3" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => setZoom((z) => Math.min(2.5, z + 0.25))}
-                  aria-label="放大图片"
-                  className="h-6 w-6"
-                >
-                  <ZoomIn className="h-3.5 w-3.5" />
-                </Button>
-              </>
-            )}
-            <Button
-              type="button"
-              variant={mode === 'preview' ? 'outline' : 'ghost'}
-              size="sm"
-              data-testid="file-preview-mode-btn"
-              onClick={() => setMode('preview')}
-              className="h-6 gap-1 px-2 text-[11px]"
-            >
-              <Eye className="h-3 w-3" />
-              预览
-            </Button>
-            <Button
-              type="button"
-              variant={mode === 'source' ? 'outline' : 'ghost'}
-              size="sm"
-              data-testid="file-source-mode-btn"
-              onClick={() => setMode('source')}
-              className="h-6 gap-1 px-2 text-[11px]"
-            >
-              <Code2 className="h-3 w-3" />
-              源码
-            </Button>
-          </div>
+        )}
+        <div className="flex items-center gap-1">
+          {format === 'image' && mode === 'preview' && (
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))}
+                aria-label="缩小图片"
+                className="h-6 w-6"
+              >
+                <ZoomOut className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => setZoom(1)}
+                aria-label="适应窗口"
+                title="适应窗口"
+                className="h-6 w-6"
+              >
+                <Maximize2 className="h-3 w-3" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => setZoom((z) => Math.min(2.5, z + 0.25))}
+                aria-label="放大图片"
+                className="h-6 w-6"
+              >
+                <ZoomIn className="h-3.5 w-3.5" />
+              </Button>
+            </>
+          )}
+          <Button
+            type="button"
+            variant={mode === 'preview' ? 'outline' : 'ghost'}
+            size="sm"
+            data-testid="file-preview-mode-btn"
+            onClick={() => setMode('preview')}
+            className="h-6 gap-1 px-2 text-[11px]"
+          >
+            <Eye className="h-3 w-3" />
+            预览
+          </Button>
+          <Button
+            type="button"
+            variant={mode === 'source' ? 'outline' : 'ghost'}
+            size="sm"
+            data-testid="file-source-mode-btn"
+            onClick={() => setMode('source')}
+            className="h-6 gap-1 px-2 text-[11px]"
+          >
+            <Code2 className="h-3 w-3" />
+            源码
+          </Button>
         </div>
-      )}
+      </div>
 
       {locatorLabel && (
         <div

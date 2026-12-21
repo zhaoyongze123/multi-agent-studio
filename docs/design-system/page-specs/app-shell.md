@@ -31,3 +31,18 @@
   - `SidebarHeader`：品牌标识 + 「应用广场」（`/apps`）入口。
   - `SidebarContent`：当处于 `/apps/:appId/chat` 时，显示「新建对话」按钮与当前应用历史会话列表（高亮当前 `conversationId`）；当处于 `/apps` 时，显示常用已发布应用快捷入口。
   - `SidebarFooter`：共享 `UserAccountMenu`。
+
+## 4. Sidebar 组件状态测试矩阵
+
+任何涉及 `PortalShell`、`AppSidebar` 或 `Sidebar` 基础组件的变更，必须覆盖以下状态并经过真实浏览器几何与视觉核验：
+
+| 测试状态 | 检查标准 |
+| --- | --- |
+| 展开（Expanded） | 图标、标题、分组标签、操作菜单左对齐且间距一致 |
+| 收起（Collapsed） | 所有图标（含品牌 Logo、导航项、历史会话项、底部头像）完整可见且水平居中，无右内边距挤压或裁切 |
+| 悬浮（Hover） | 收起态显示对应 `Tooltip`（右侧弹出，无多余内部技术 ID）；展开态显示会话操作按钮 |
+| 选中（Active） | 当前路由/当前会话高亮对比度清晰，不依赖纯色块以外的混淆指示 |
+| 长标题（Long Text） | 使用 `truncate` 正确省略，不挤压左侧图标与右侧菜单按钮 |
+| 窗口缩小（Narrow） | `1024x768` 及以下视口不产生横向溢出（`scrollWidth <= innerWidth`） |
+| 连续展开收起 | 连续多次点击 `sidebar-trigger` 无布局抖动、状态丢失或图标错位 |
+| 左右面板同时开启 | 主对话区消息流与输入框保持可阅读宽度与完整可用性 |

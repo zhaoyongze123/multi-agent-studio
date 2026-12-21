@@ -1,4 +1,4 @@
-import { SelectionToolbarPrimitive, useAuiState } from '@assistant-ui/react';
+import { SelectionToolbarPrimitive } from '@assistant-ui/react';
 import {
   Expand,
   Languages,
@@ -44,7 +44,6 @@ function readActiveSelection(): { text: string; messageId: string } | null {
 
 export function MessageSelectionToolbar() {
   const ctx = useContext(ConversationWorkspaceContext);
-  const currentQuote = useAuiState((s) => s.composer.quote);
   const [acting, setActing] = useState(false);
 
   // Escape 关闭划选工具栏：清除选区即可让 SelectionToolbarPrimitive.Root 收起
@@ -61,8 +60,11 @@ export function MessageSelectionToolbar() {
   if (!ctx) return null;
 
   const handleQuoteClick = () => {
-    // SelectionToolbarPrimitive.Quote 内部会在同一次点击中写入 quote 并清空选区
-    toast.success(currentQuote ? '已替换引用内容' : '已引用选中内容，可继续输入追问');
+    // SelectionToolbarPrimitive.Quote 内部会在同一次点击中写入 quote 并清空选区；
+    // 输入框内直接出现引用卡片本身就是成功反馈，同时将焦点移入输入框以便继续输入。
+    requestAnimationFrame(() => {
+      document.querySelector<HTMLTextAreaElement>('[data-testid="chat-input"]')?.focus();
+    });
   };
 
   const handleQuickAction = (action: (typeof QUICK_ACTIONS)[number]) => {
