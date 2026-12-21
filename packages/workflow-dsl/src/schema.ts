@@ -397,12 +397,25 @@ export interface WorkflowInputSource {
 export function resolveWorkflowInputs(dsl: WorkflowInputSource): VariableDef[] {
   const startNode = dsl.nodes.find((n) => n.type === 'start');
   const startInputs = startNode && startNode.type === 'start' ? startNode.config.inputs ?? [] : [];
+  const legacyByKey = new Map((dsl.inputs ?? []).map((f) => [f.key, f]));
   const merged: VariableDef[] = [];
   const seen = new Set<string>();
   for (const field of [...startInputs, ...(dsl.inputs ?? [])]) {
     if (seen.has(field.key)) continue;
     seen.add(field.key);
-    merged.push(field);
+    const legacy = legacyByKey.get(field.key);
+    // 同 key 合并时保留更完整的描述（例如旧格式描述中含示例值），避免归一化丢失参数示例
+    if (
+      legacy &&
+      legacy.description &&
+      (!field.description ||
+        (legacy.description.length > field.description.length &&
+          legacy.description.includes(field.description)))
+    ) {
+      merged.push({ ...field, description: legacy.description });
+    } else {
+      merged.push(field);
+    }
   }
   return merged;
 }

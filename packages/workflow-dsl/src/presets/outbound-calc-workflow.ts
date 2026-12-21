@@ -75,9 +75,14 @@ export const OUTBOUND_CALC_WORKFLOW_PRESET: WorkflowDSL = {
       config: {
         trigger: 'chat',
         inputs: [
-          { key: 'batchId', type: 'string', required: true, description: '出库批次号' },
+          {
+            key: 'batchId',
+            type: 'string',
+            required: true,
+            description: '出库批次号（如 BATCH-2026-001 或 BATCH-MAX-LOOP）',
+          },
           { key: 'businessRule', type: 'string', required: true, description: '业务核验规则' },
-          { key: 'applicant', type: 'string', required: false, description: '发起人' },
+          { key: 'applicant', type: 'string', required: false, description: '任务发起人' },
         ],
       },
     },
