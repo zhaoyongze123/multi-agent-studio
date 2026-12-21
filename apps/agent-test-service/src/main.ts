@@ -270,6 +270,9 @@ export function createTestAgentApp(
             ...snapshot.loadedSkills.map((s) => `${s.name}(${s.version})`),
             ...snapshot.authorizedTools.map((t) => t.name),
           ],
+          // 真实执行期工具授权与 Skills 由不可变快照注入，避免“界面已授权但运行时不可用”
+          allowedToolNames: snapshot.authorizedTools.map((t) => t.name),
+          loadedSkills: snapshot.loadedSkills,
         },
         { isPreset: agent.isPreset },
       );

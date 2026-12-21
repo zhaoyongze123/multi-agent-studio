@@ -15,6 +15,9 @@ import {
 } from '@nestjs/common';
 import { and, desc, eq, gt, ne, sql } from 'drizzle-orm';
 import { WorkflowDSLSchema, validateWorkflow } from '@studio/workflow-dsl';
+import { A2AAgentAdapter } from '../adapters/a2a-agent.adapter.js';
+import { resolveAgentProviderMode } from '../adapters/provider-config.js';
+import { WorkbenchAgentAdapter } from '../adapters/workbench-agent.adapter.js';
 import { CurrentActor, type RequestActor } from '../common/actor.guard.js';
 import { RequireRoles } from '../common/roles.decorator.js';
 import type { StudioDb } from '../db/client.js';
@@ -23,7 +26,33 @@ import { STUDIO_DB } from './studio.tokens.js';
 
 @Controller('api/workflows')
 export class WorkflowsController {
-  constructor(@Inject(STUDIO_DB) private readonly db: StudioDb) {}
+  constructor(
+    @Inject(STUDIO_DB) private readonly db: StudioDb,
+    private readonly a2aAdapter: A2AAgentAdapter,
+    private readonly workbenchAdapter: WorkbenchAgentAdapter,
+  ) {}
+
+  /**
+   * 发布前资源引用校验：收集当前可用 Agent 与工作流清单。
+   * Agent 目录发现失败时降级为仅校验工作流引用，不因外部目录不可达阻塞发布。
+   */
+  private async resolveValidationContext(): Promise<{
+    agentIds?: string[];
+    workflowIds: string[];
+  }> {
+    const rows = await this.db.select({ id: workflows.id }).from(workflows);
+    let agentIds: string[] | undefined;
+    try {
+      const agents =
+        resolveAgentProviderMode() === 'workbench'
+          ? await this.workbenchAdapter.listAgents()
+          : await this.a2aAdapter.listAgents();
+      agentIds = agents.map((a) => a.agentId);
+    } catch {
+      agentIds = undefined;
+    }
+    return { agentIds, workflowIds: rows.map((r) => r.id) };
+  }
 
   @Get()
   async list(@Query('summary') summary?: string) {
@@ -169,7 +198,8 @@ export class WorkflowsController {
         })),
       };
     }
-    return validateWorkflow(parsed.data);
+    const context = await this.resolveValidationContext();
+    return validateWorkflow(parsed.data, context);
   }
 
   @Post(':id/publish')
@@ -183,7 +213,8 @@ export class WorkflowsController {
       if (!parsed.success) {
         throw new BadRequestException('Draft DSL is invalid');
       }
-      const validation = validateWorkflow(parsed.data);
+      const validationContext = await this.resolveValidationContext();
+      const validation = validateWorkflow(parsed.data, validationContext);
       if (!validation.valid) {
         throw new BadRequestException({
           message: 'Workflow validation failed',

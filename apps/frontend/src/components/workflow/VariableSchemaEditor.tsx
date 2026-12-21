@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react';
 import type {
   FieldFormat,
@@ -11,6 +11,7 @@ import { Button } from '../ui/button.tsx';
 import { Checkbox } from '../ui/checkbox.tsx';
 import { Input } from '../ui/input.tsx';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select.tsx';
+import { Textarea } from '../ui/textarea.tsx';
 
 export interface VariableSchemaEditorProps {
   title: string;
@@ -20,6 +21,7 @@ export interface VariableSchemaEditorProps {
   emptyHint?: string;
   showRequired?: boolean;
   showDefaultValue?: boolean;
+  showExample?: boolean;
   showPresentation?: boolean;
   testIdPrefix?: string;
 }
@@ -88,6 +90,65 @@ function parseDefaultInput(raw: string, type: ValueType): unknown {
 }
 
 /**
+ * 对象/列表字段的嵌套结构编辑器：直接维护 DSL 的 jsonSchema（JSON Schema draft-7 子集），
+ * 让复杂输入输出可以声明嵌套字段，而不引入第二套递归字段树状态。
+ */
+function NestedSchemaTextarea({
+  value,
+  onChange,
+  testId,
+}: {
+  value: Record<string, unknown> | undefined;
+  onChange: (next: Record<string, unknown> | undefined) => void;
+  testId: string;
+}) {
+  const [text, setText] = useState(value ? JSON.stringify(value, null, 2) : '');
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setText(value ? JSON.stringify(value, null, 2) : '');
+  }, [value]);
+
+  const commit = () => {
+    const trimmed = text.trim();
+    if (!trimmed) {
+      setError(null);
+      onChange(undefined);
+      return;
+    }
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        setError('嵌套结构必须是 JSON 对象');
+        return;
+      }
+      setError(null);
+      onChange(parsed as Record<string, unknown>);
+    } catch {
+      setError('JSON 格式不合法');
+    }
+  };
+
+  return (
+    <div className="space-y-1">
+      <label className="mb-0.5 block text-[10px] text-[var(--muted-foreground)]">
+        嵌套结构（JSON Schema，如 properties / items）
+      </label>
+      <Textarea
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        rows={3}
+        placeholder='{"type":"object","properties":{"sku":{"type":"string"}}}'
+        className="font-mono text-[11px]"
+        data-testid={testId}
+      />
+      {error && <p className="text-[10px] text-[var(--destructive)]">{error}</p>}
+    </div>
+  );
+}
+
+/**
  * L3 VariableSchemaEditor: 面向业务人员的去代码化字段配置器，内部 key 自动生成并收纳至「更多设置」。
  */
 export function VariableSchemaEditor({
@@ -98,6 +159,7 @@ export function VariableSchemaEditor({
   emptyHint = '暂无字段，点击右上角添加',
   showRequired = true,
   showDefaultValue = true,
+  showExample = showDefaultValue,
   showPresentation = true,
   testIdPrefix = 'var-schema',
 }: VariableSchemaEditorProps) {
@@ -230,6 +292,20 @@ export function VariableSchemaEditor({
                   />
                 )}
 
+                {showExample && (
+                  <Input
+                    value={formatDefaultInput(item.example)}
+                    onChange={(e) =>
+                      handlePatch(idx, {
+                        example: parseDefaultInput(e.target.value, item.type),
+                      })
+                    }
+                    placeholder="示例值（可选，用于调试表单与变量选择提示）"
+                    className="h-7 text-[11px]"
+                    data-testid={`${testIdPrefix}-example-${idx}`}
+                  />
+                )}
+
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   {showRequired ? (
                     <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-[var(--muted-foreground)]">
@@ -301,6 +377,13 @@ export function VariableSchemaEditor({
                       placeholder="字段说明（帮助 AI 与用户理解填写要求）"
                       className="h-7 text-[11px]"
                     />
+                    {(item.type === 'object' || item.type === 'array') && (
+                      <NestedSchemaTextarea
+                        value={item.jsonSchema}
+                        onChange={(next) => handlePatch(idx, { jsonSchema: next })}
+                        testId={`${testIdPrefix}-jsonschema-${idx}`}
+                      />
+                    )}
                     <div className="grid grid-cols-3 gap-1.5">
                       <Select
                         value={item.presentation?.format ?? 'plain'}

@@ -199,12 +199,25 @@ export function DynamicSchemaForm({
                     {field.type}
                   </span>
                 </label>
+                {field.example !== undefined && (
+                  <div className="text-[10px] text-[var(--muted-foreground)]">
+                    示例：{typeof field.example === 'string' ? field.example : JSON.stringify(field.example)}
+                  </div>
+                )}
 
                 {field.type === 'object' || field.type === 'array' ? (
                   <Textarea
                     data-testid={`${testIdPrefix}-${field.key}`}
                     className="font-mono text-[11px]"
-                    placeholder={field.type === 'array' ? '["item"]' : '{"key": "value"}'}
+                    placeholder={
+                      field.example !== undefined
+                        ? typeof field.example === 'string'
+                          ? field.example
+                          : JSON.stringify(field.example, null, 2)
+                        : field.type === 'array'
+                          ? '["item"]'
+                          : '{"key": "value"}'
+                    }
                     {...register(field.key, { required: field.required && `${field.key} 为必填项` })}
                   />
                 ) : (
@@ -212,9 +225,13 @@ export function DynamicSchemaForm({
                     type={field.type === 'number' ? 'number' : 'text'}
                     data-testid={`${testIdPrefix}-${field.key}`}
                     placeholder={
-                      field.type === 'file_ref' || field.type === 'artifact_ref'
-                        ? `输入 ${field.type} 引用 ID 或路径`
-                        : (field.description ?? `请输入 ${field.key}`)
+                      field.example !== undefined
+                        ? typeof field.example === 'string'
+                          ? field.example
+                          : JSON.stringify(field.example)
+                        : field.type === 'file_ref' || field.type === 'artifact_ref'
+                          ? `输入 ${field.type} 引用 ID 或路径`
+                          : (field.description ?? `请输入 ${field.key}`)
                     }
                     {...register(field.key, { required: field.required && `${field.key} 为必填项` })}
                   />

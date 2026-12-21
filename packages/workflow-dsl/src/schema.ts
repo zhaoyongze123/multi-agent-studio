@@ -91,6 +91,8 @@ export const VariableSchema = z.object({
   type: ValueTypeSchema,
   required: z.boolean().optional(),
   defaultValue: z.unknown().optional(),
+  /** 示例值：用于参数提示、变量选择器与调试表单占位展示，不参与运行时强制校验 */
+  example: z.unknown().optional(),
   description: z.string().max(500).optional(),
   jsonSchema: z.record(z.unknown()).optional(),
   // 业务字段展示元数据：标签、格式、单位、精度、排序、嵌套列语义、分级权重、业务/技术可见性与枚举值徽标（由 DSL 契约驱动）

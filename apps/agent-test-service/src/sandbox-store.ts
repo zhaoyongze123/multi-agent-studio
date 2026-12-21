@@ -713,13 +713,103 @@ export class SandboxConfigStore {
       });
 
       if (data.name !== undefined) target.name = data.name;
+      if (data.summary !== undefined) target.summary = data.summary;
       if (data.description !== undefined) target.description = data.description;
+      if (data.avatar !== undefined) target.avatar = data.avatar;
+      if (data.category !== undefined) target.category = data.category;
+      if (data.tags !== undefined) target.tags = Array.from(new Set(data.tags));
+      if (data.welcomeMessage !== undefined) target.welcomeMessage = data.welcomeMessage;
+      if (data.suggestedPrompts !== undefined) target.suggestedPrompts = [...data.suggestedPrompts];
       target.modelConfigId = nextModelConfigId;
       if (data.systemPrompt !== undefined) target.systemPrompt = data.systemPrompt;
       target.skillIds = nextSkillIds;
       target.connectorIds = nextConnectorIds;
       target.allowedToolNames = nextAllowedToolNames;
-      if (data.enabled !== undefined) target.enabled = data.enabled;
+      if (data.status !== undefined) {
+        target.status = data.status;
+        if (data.status === 'published') {
+          target.enabled = true;
+          if (target.publishedVersion == null) {
+            target.publishedVersion = target.version ?? 1;
+          }
+        } else {
+          target.enabled = false;
+        }
+      } else if (data.enabled !== undefined) {
+        target.enabled = data.enabled;
+      }
+      if (target.status === 'published' && data.status === undefined) {
+        // 已发布 Agent 的后续编辑视为草稿变更，发布新版本后清除标记
+        target.hasUnpublishedChanges = true;
+      }
+      target.updatedAt = new Date().toISOString();
+      return structuredClone(target);
+    });
+  }
+
+  async publishAgent(id: string, rawBody?: unknown): Promise<SandboxAgentConfigDto> {
+    const note =
+      typeof (rawBody as { note?: string } | undefined)?.note === 'string'
+        ? (rawBody as { note?: string }).note!.trim().slice(0, 300)
+        : undefined;
+    return this.enqueueMutation(() => {
+      const target = this.doc.agents.find((a) => a.id === id);
+      if (!target) throw new SandboxStoreError(404, `Sandbox Agent ${id} not found`);
+      if (target.status === 'archived') {
+        throw new SandboxStoreError(409, '已归档 Agent 不可直接发布，请先恢复');
+      }
+      const nextVersion = (target.publishedVersion ?? 0) + 1;
+      const now = new Date().toISOString();
+      target.status = 'published';
+      target.enabled = true;
+      target.version = Math.max(target.version ?? 1, nextVersion);
+      target.publishedVersion = nextVersion;
+      target.hasUnpublishedChanges = false;
+      target.versions = [
+        {
+          version: nextVersion,
+          publishedAt: now,
+          publishedBy: 'studio',
+          ...(note ? { note } : {}),
+          name: target.name,
+          summary: target.summary ?? '',
+          avatar: target.avatar ?? null,
+          modelConfigId: target.modelConfigId,
+          systemPrompt: target.systemPrompt,
+          skillIds: [...target.skillIds],
+          connectorIds: [...target.connectorIds],
+          allowedToolNames: [...target.allowedToolNames],
+        },
+        ...(target.versions ?? []),
+      ].slice(0, 20);
+      target.updatedAt = now;
+      return structuredClone(target);
+    });
+  }
+
+  async setAgentLifecycle(
+    id: string,
+    action: 'disable' | 'archive' | 'restore',
+  ): Promise<SandboxAgentConfigDto> {
+    return this.enqueueMutation(() => {
+      const target = this.doc.agents.find((a) => a.id === id);
+      if (!target) throw new SandboxStoreError(404, `Sandbox Agent ${id} not found`);
+      if (action === 'disable') {
+        if (target.status === 'archived') {
+          throw new SandboxStoreError(409, '已归档 Agent 无法切换为停用状态');
+        }
+        target.status = 'disabled';
+        target.enabled = false;
+      } else if (action === 'archive') {
+        target.status = 'archived';
+        target.enabled = false;
+      } else {
+        if (target.status === 'disabled' || target.status === 'archived') {
+          const nextStatus = target.publishedVersion ? 'published' : 'draft';
+          target.status = nextStatus;
+          target.enabled = nextStatus === 'published';
+        }
+      }
       target.updatedAt = new Date().toISOString();
       return structuredClone(target);
     });
