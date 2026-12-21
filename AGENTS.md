@@ -5,7 +5,7 @@
 ## 1. 必读文档索引与阅读顺序
 
 1. **产品、角色与生命周期（L6）**：`docs/product/product-spec.md`、`docs/product/entity-lifecycle.md`、`docs/product/user-roles.md`、`docs/design-system/product-design-contract.md`
-2. **页面级 UX 契约与六层设计系统（L1–L5）**：`docs/design-system/README.md`、`docs/design-system/chat-ux-contract.md`、`docs/design-system/page-specs/app-shell.md`、`docs/design-system/page-specs/workflows.md`、`docs/design-system/page-specs/applications.md`、`docs/design-system/page-specs/portal-chat.md`、`docs/design-system/page-specs/users.md`、`docs/design-system/page-specs/dashboard.md`
+2. **页面级 UX 契约与六层设计系统（L1–L5）**：`docs/design-system/README.md`、`docs/design-system/motion-system.md`、`docs/design-system/interaction-patterns.md`、`docs/design-system/chat-ux-contract.md`、`docs/design-system/page-specs/app-shell.md`、`docs/design-system/page-specs/workflows.md`、`docs/design-system/page-specs/applications.md`、`docs/design-system/page-specs/portal-chat.md`、`docs/design-system/page-specs/users.md`、`docs/design-system/page-specs/dashboard.md`
 3. **前端复用与能力归属**：`docs/design-system/reuse-policy.md`、`docs/design-system/capability-ownership.json`、`docs/design-system/asset-registry.json`
 4. **系统与数据库架构**：`docs/architecture/system-architecture.md`、`docs/architecture/backend-architecture.md`、`docs/architecture/conversation-orchestration-design.md`
 5. **核心业务契约**：`docs/contracts/core-contracts.md`、`docs/contracts/workbench-platform-gaps.md`、`docs/contracts/execution-reliability.md`
@@ -15,7 +15,7 @@
 
 ## 2. 多层治理与作用域（强制）
 
-- **前端**：先读六层设计系统、[Pattern-first 复用规范](docs/design-system/reuse-policy.md)、[能力归属表](docs/design-system/capability-ownership.json)、主题规范、资产登记表、验收矩阵及对应领域专项。
+- **前端**：先读六层设计系统、[Pattern-first 复用规范](docs/design-system/reuse-policy.md)、[能力归属表](docs/design-system/capability-ownership.json)、主题规范、资产登记表、验收矩阵及对应领域专项。涉及交互设计与动效实现/审查时，必须按需加载 [motion-design Skill](.agents/skills/motion-design/SKILL.md) 与官方 [motion-animate Skill](.agents/skills/motion-animate/SKILL.md)，禁止脱离设计模式目录随意手写动画。
 - **后端**：先读职责与依赖、执行可靠性、安全与生产就绪规范；不得将前端技术选型套用到后端。
 - **全仓**：遵守测试规范、治理覆盖矩阵及 ADR 0003。
 - **局部规则**：进入 `apps/frontend`、`apps/backend`、`packages`、`apps/agent-test-service` 前，必须阅读对应 `AGENTS.md`；局部规则不得放宽全局红线。

@@ -1,5 +1,6 @@
 import type { Table } from '@tanstack/react-table';
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import { SlidingNumber } from '@/components/motion-primitives/sliding-number';
 import { Button } from '@/components/ui/button';
 import {
   Select,
@@ -21,7 +22,9 @@ export function DataTablePagination<TData>({ table }: DataTablePaginationProps<T
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--muted-foreground)]">
-      <div>共 {total} 条记录</div>
+      <div className="inline-flex items-center gap-1 font-mono tabular-nums">
+        共 <SlidingNumber value={total} /> 条记录
+      </div>
 
       <div className="flex flex-wrap items-center gap-4">
         <div className="flex items-center gap-2">
@@ -43,8 +46,8 @@ export function DataTablePagination<TData>({ table }: DataTablePaginationProps<T
           </Select>
         </div>
 
-        <span className="tabular-nums">
-          第 {pageIndex + 1} / {pageCount} 页
+        <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+          第 <SlidingNumber value={pageIndex + 1} /> / {pageCount} 页
         </span>
 
         <div className="flex items-center gap-1">

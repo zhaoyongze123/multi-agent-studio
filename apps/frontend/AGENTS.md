@@ -17,6 +17,7 @@
 | 基础 UI | shadcn/ui + Radix UI | 设计系统主题、组合组件和业务封装 |
 | 表格 | TanStack Table + shadcn Table | 列定义、业务筛选和数据适配 |
 | 表单 | React Hook Form + Zod | 业务 Schema、字段联动和领域校验 |
+| 动效与微交互 | CSS Tokens + Motion + Motion Primitives | [motion.ts](src/lib/motion.ts) Token、Motion Primitives 源码适配与业务状态映射 |
 
 具体边界以 capability-ownership.json 和 lockfile 为准。不要因为某个库已安装，就假定任意版本都支持某 API；必须核对当前锁定版本的类型声明和官方资料。
 
@@ -49,6 +50,25 @@
 - Workbench Session、Agent 身份、人工任务和企业业务权限的适配。
 
 以上代码必须消费既有数据契约和成熟框架，不得顺带重新实现消息运行时、事件传输、图形引擎或通用 UI 基础设施。
+
+## 动效与交互设计触发规则（渐进式加载）
+
+涉及页面过渡、面板切换、折叠展开、流光状态或微交互设计/实现/审查时，按需读取：
+1. 项目决策与 33 个模式目录：[motion-design Skill](../../.agents/skills/motion-design/SKILL.md)（含 `selection-guide.md`、`pattern-catalog.md`、`review-checklist.md`）。
+2. 官方工程实现与性能规范：[motion-animate Skill](../../.agents/skills/motion-animate/SKILL.md) 与 [motion-docs Skill](../../.agents/skills/motion-docs/SKILL.md)（可调用 `motion` MCP 检索最新 `motion/react` 文档）。
+3. 统一可执行参数：`src/lib/motion.ts` 与 `src/index.css`（`--motion-*`）。禁止引入 `Magic UI` / `Animate UI` / `Aceternity UI` / `framer-motion`。
+
+## 前端分层职责与单向依赖边界（FSD 思想）
+
+在不改变既有目录结构的前提下，严格遵循高内聚、低耦合、单向依赖与公共接口导出：
+
+| 层级 | 目录 | 职责边界 | 允许依赖的下层 |
+|---|---|---|---|
+| **Tokens & 基础工具** | `src/lib/motion.ts`、`src/lib/utils.ts`、`src/index.css` | 动效 Token、CSS 语义变量与纯工具函数 | 仅外部库（`motion/react`、`clsx`、`tailwind-merge`） |
+| **基础 UI 与动效原语** | `src/components/ui/`、`src/components/motion-primitives/` | 无业务语义的基础控件与 MIT 适配动效原语 | Tokens & 基础工具 |
+| **通用复合与交互模式** | `src/components/patterns/`、`src/components/composite/` | 跨业务复用的高层交互模式（通过 `patterns/index.ts` 导出）与复合组件 | Tokens + 基础 UI + 动效原语 |
+| **领域块级组件** | `src/components/blocks/`、`src/components/workflow/`、`src/components/layout/` | AI 要素、表格块、流程视图、全局 Shell | Tokens + UI + 原语 + Patterns/Composite |
+| **业务特性与页面** | `src/features/`、`src/pages/` | 对话工作台、Workflow Studio、应用广场等完整业务闭环 | 所有下层公共接口；禁止跨 feature 循环依赖 |
 
 ## 页面与交互验收
 

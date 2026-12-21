@@ -82,7 +82,7 @@ export function ExecutionInspector({
       data-view-mode={viewMode}
       className={
         className ??
-        'flex h-full w-[420px] shrink-0 flex-col border-l border-[var(--border)] bg-[var(--card)]'
+        'workspace-pane-enter flex h-full w-[420px] shrink-0 flex-col border-l border-[var(--border)] bg-[var(--card)]'
       }
     >
       <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">

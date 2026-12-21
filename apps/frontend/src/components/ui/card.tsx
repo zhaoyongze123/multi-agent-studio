@@ -1,15 +1,25 @@
 import type * as React from 'react';
+import { Spotlight } from '../motion-primitives/spotlight.tsx';
 import { cn } from '../../lib/utils.ts';
 
-export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+export function Card({
+  className,
+  spotlight = false,
+  children,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement> & { spotlight?: boolean }) {
   return (
     <div
       className={cn(
         'rounded-xl border border-[var(--border)] bg-[var(--card)] text-[var(--card-foreground)] shadow-xs',
+        spotlight && 'relative overflow-hidden',
         className,
       )}
       {...props}
-    />
+    >
+      {spotlight && <Spotlight size={180} />}
+      {children}
+    </div>
   );
 }
 

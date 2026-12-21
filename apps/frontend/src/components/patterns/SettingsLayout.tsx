@@ -1,5 +1,8 @@
 import type { ReactNode } from 'react';
+import { AnimatedBackgroundIndicator } from '@/components/motion-primitives/animated-background';
+import { TransitionPanel } from '@/components/motion-primitives/transition-panel';
 import { Separator } from '@/components/ui/separator';
+import { MOTION_TRANSITION } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 
 export interface SettingsSectionItem {
@@ -48,14 +51,20 @@ export function SettingsLayout({
               aria-selected={active}
               onClick={() => onSelectSection(sec.id)}
               className={cn(
-                'flex items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors',
+                'interactive-surface relative flex items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-left text-xs font-medium',
                 active
-                  ? 'bg-[var(--accent)] font-semibold text-[var(--accent-foreground)]'
-                  : 'text-[var(--muted-foreground)] hover:bg-[var(--muted)] hover:text-[var(--foreground)]',
+                  ? 'font-semibold text-[var(--accent-foreground)]'
+                  : 'text-[var(--muted-foreground)] hover:bg-[var(--muted)]/60 hover:text-[var(--foreground)]',
               )}
             >
-              {sec.icon}
-              <span>{sec.label}</span>
+              <AnimatedBackgroundIndicator
+                active={active}
+                layoutGroupId="settings-layout-tabs"
+                transition={MOTION_TRANSITION.layout}
+                className="rounded-lg bg-[var(--accent)]"
+              />
+              {sec.icon && <span className="relative z-10 shrink-0">{sec.icon}</span>}
+              <span className="relative z-10">{sec.label}</span>
             </button>
           );
         })}
@@ -63,7 +72,13 @@ export function SettingsLayout({
 
       <Separator orientation="vertical" className="hidden h-auto self-stretch lg:block" />
 
-      <div className="min-w-0 flex-1 space-y-4">{children}</div>
+      <TransitionPanel
+        activeKey={activeSection}
+        transition={MOTION_TRANSITION.normal}
+        className="min-w-0 flex-1 space-y-4"
+      >
+        {children}
+      </TransitionPanel>
     </div>
   );
 }

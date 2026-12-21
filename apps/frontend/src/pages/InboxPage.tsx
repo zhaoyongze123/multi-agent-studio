@@ -7,10 +7,13 @@ import { ErrorState } from '../components/composite/ErrorState.tsx';
 import { HumanTaskForm } from '../components/composite/HumanTaskForm.tsx';
 import { StatusBadge } from '../components/composite/StatusBadge.tsx';
 import { ContentLayout } from '../components/layout/ContentLayout.tsx';
+import { AnimatedBackgroundIndicator } from '../components/motion-primitives/animated-background.tsx';
+import { TransitionPanel } from '../components/motion-primitives/transition-panel.tsx';
 import { MasterDetailLayout } from '../components/patterns/MasterDetailLayout.tsx';
 import { Button } from '../components/ui/button.tsx';
 import { Skeleton } from '../components/ui/skeleton.tsx';
 import { studioApi } from '../lib/api.ts';
+import { MOTION_TRANSITION } from '../lib/motion.ts';
 import { cn } from '../lib/utils.ts';
 
 export function InboxPage() {
@@ -84,20 +87,26 @@ export function InboxPage() {
                       data-testid={`inbox-task-${task.taskId}`}
                       onClick={() => setSelectedTaskId(task.taskId)}
                       className={cn(
-                        'w-full rounded-lg border p-2.5 text-left text-xs transition-colors',
+                        'interactive-surface relative w-full rounded-lg border p-2.5 text-left text-xs',
                         selectedTask?.taskId === task.taskId
-                          ? 'border-[var(--primary)] bg-[var(--accent)]'
+                          ? 'border-[var(--primary)] bg-transparent'
                           : 'border-[var(--border)] bg-[var(--background)] hover:bg-[var(--muted)]/50',
                       )}
                     >
-                      <div className="flex items-center justify-between gap-2">
+                      <AnimatedBackgroundIndicator
+                        active={selectedTask?.taskId === task.taskId}
+                        layoutGroupId="inbox-master-active"
+                        transition={MOTION_TRANSITION.layout}
+                        className="rounded-lg bg-[var(--accent)]"
+                      />
+                      <div className="relative z-10 flex items-center justify-between gap-2">
                         <span className="flex items-center gap-1.5 font-medium">
                           <UserCheck className="h-3.5 w-3.5 text-[var(--warning)]" />
                           {task.nodeLabel}
                         </span>
                         <StatusBadge status={task.status} />
                       </div>
-                      <div className="mt-1 truncate font-mono text-[10px] text-[var(--muted-foreground)]">
+                      <div className="relative z-10 mt-1 truncate font-mono text-[10px] text-[var(--muted-foreground)]">
                         {task.runId}
                       </div>
                     </button>
@@ -116,17 +125,23 @@ export function InboxPage() {
                       type="button"
                       onClick={() => setSelectedTaskId(task.taskId)}
                       className={cn(
-                        'w-full rounded-lg border p-2.5 text-left text-xs transition-colors',
+                        'interactive-surface relative w-full rounded-lg border p-2.5 text-left text-xs',
                         selectedTask?.taskId === task.taskId
-                          ? 'border-[var(--primary)] bg-[var(--accent)]'
+                          ? 'border-[var(--primary)] bg-transparent'
                           : 'border-[var(--border)] bg-[var(--background)] hover:bg-[var(--muted)]/50',
                       )}
                     >
-                      <div className="flex items-center justify-between gap-2">
+                      <AnimatedBackgroundIndicator
+                        active={selectedTask?.taskId === task.taskId}
+                        layoutGroupId="inbox-master-active"
+                        transition={MOTION_TRANSITION.layout}
+                        className="rounded-lg bg-[var(--accent)]"
+                      />
+                      <div className="relative z-10 flex items-center justify-between gap-2">
                         <span className="truncate font-medium">{task.nodeLabel}</span>
                         <StatusBadge status={task.status} />
                       </div>
-                      <div className="mt-1 truncate font-mono text-[10px] text-[var(--muted-foreground)]">
+                      <div className="relative z-10 mt-1 truncate font-mono text-[10px] text-[var(--muted-foreground)]">
                         {task.runId}
                       </div>
                     </button>
@@ -136,48 +151,53 @@ export function InboxPage() {
             </div>
           }
           detail={
-            selectedTask ? (
-              <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h2 className="text-sm font-semibold">{selectedTask.nodeLabel}</h2>
-                      <StatusBadge status={selectedTask.status} />
+            <TransitionPanel
+              activeKey={selectedTask?.taskId ?? 'empty'}
+              transition={MOTION_TRANSITION.normal}
+            >
+              {selectedTask ? (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h2 className="text-sm font-semibold">{selectedTask.nodeLabel}</h2>
+                        <StatusBadge status={selectedTask.status} />
+                      </div>
+                      <div className="mt-0.5 font-mono text-[11px] text-[var(--muted-foreground)]">
+                        Run: {selectedTask.runId} · 第 {selectedTask.attempt} 轮
+                      </div>
                     </div>
-                    <div className="mt-0.5 font-mono text-[11px] text-[var(--muted-foreground)]">
-                      Run: {selectedTask.runId} · 第 {selectedTask.attempt} 轮
-                    </div>
+                    <Button asChild variant="outline" size="sm">
+                      <Link to={`/executions/${selectedTask.runId}`}>
+                        查看执行详情 <ExternalLink className="h-3.5 w-3.5" />
+                      </Link>
+                    </Button>
                   </div>
-                  <Button asChild variant="outline" size="sm">
-                    <Link to={`/executions/${selectedTask.runId}`}>
-                      查看执行详情 <ExternalLink className="h-3.5 w-3.5" />
-                    </Link>
-                  </Button>
-                </div>
 
-                {selectedTask.status === 'pending' ? (
-                  <HumanTaskForm
-                    task={selectedTask}
-                    onResolve={async (taskId, response) => {
-                      await studioApi.resolveHumanTask(taskId, response);
-                      await queryClient.invalidateQueries({ queryKey: ['human-tasks'] });
-                      await queryClient.invalidateQueries({ queryKey: ['runs'] });
-                    }}
-                  />
-                ) : (
-                  <div className="space-y-2 text-xs">
-                    <p className="text-[var(--muted-foreground)]">{selectedTask.prompt}</p>
-                    {selectedTask.response && (
-                      <pre className="overflow-auto rounded-lg border border-[var(--border)] bg-[var(--muted)]/50 p-3 font-mono text-[11px]">
-                        {JSON.stringify(selectedTask.response, null, 2)}
-                      </pre>
-                    )}
-                  </div>
-                )}
-              </div>
-            ) : (
-              <EmptyState title="请选择一条人工任务" />
-            )
+                  {selectedTask.status === 'pending' ? (
+                    <HumanTaskForm
+                      task={selectedTask}
+                      onResolve={async (taskId, response) => {
+                        await studioApi.resolveHumanTask(taskId, response);
+                        await queryClient.invalidateQueries({ queryKey: ['human-tasks'] });
+                        await queryClient.invalidateQueries({ queryKey: ['runs'] });
+                      }}
+                    />
+                  ) : (
+                    <div className="space-y-2 text-xs">
+                      <p className="text-[var(--muted-foreground)]">{selectedTask.prompt}</p>
+                      {selectedTask.response && (
+                        <pre className="overflow-auto rounded-lg border border-[var(--border)] bg-[var(--muted)]/50 p-3 font-mono text-[11px]">
+                          {JSON.stringify(selectedTask.response, null, 2)}
+                        </pre>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <EmptyState title="请选择一条人工任务" />
+              )}
+            </TransitionPanel>
           }
         />
       )}

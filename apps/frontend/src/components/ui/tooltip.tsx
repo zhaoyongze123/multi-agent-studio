@@ -1,5 +1,7 @@
 import type { ReactElement, ReactNode } from 'react';
 import * as TooltipPrimitive from '@radix-ui/react-tooltip';
+import { motion } from 'motion/react';
+import { MOTION_TRANSITION } from '../../lib/motion.ts';
 import { cn } from '../../lib/utils.ts';
 
 export function TooltipProvider({ children }: { children: ReactNode }) {
@@ -17,6 +19,7 @@ export function TooltipContent({
   className,
   sideOffset = 6,
   collisionPadding = 8,
+  children,
   ...props
 }: React.ComponentPropsWithoutRef<typeof TooltipPrimitive.Content>) {
   return (
@@ -24,12 +27,21 @@ export function TooltipContent({
       <TooltipPrimitive.Content
         sideOffset={sideOffset}
         collisionPadding={collisionPadding}
-        className={cn(
-          'z-[60] max-w-64 rounded-md border border-[var(--border)] bg-[var(--card)] px-2.5 py-1.5 text-xs leading-5 text-[var(--card-foreground)] shadow-md',
-          className,
-        )}
+        asChild
         {...props}
-      />
+      >
+        <motion.div
+          initial={{ opacity: 0, scale: 0.95, y: 2 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          transition={MOTION_TRANSITION.fast}
+          className={cn(
+            'z-[60] max-w-64 rounded-md border border-[var(--border)] bg-[var(--card)] px-2.5 py-1.5 text-xs leading-5 text-[var(--card-foreground)] shadow-md',
+            className,
+          )}
+        >
+          {children}
+        </motion.div>
+      </TooltipPrimitive.Content>
     </TooltipPrimitive.Portal>
   );
 }

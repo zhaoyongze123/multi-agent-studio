@@ -1,5 +1,5 @@
 // Adapted from ibelick/motion-primitives (MIT License)
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import React, { useMemo, type CSSProperties } from 'react';
 import { cn } from '@/lib/utils';
 
@@ -18,6 +18,7 @@ function TextShimmerComponent({
   duration = 2,
   spread = 2,
 }: TextShimmerProps) {
+  const prefersReducedMotion = useReducedMotion();
   const MotionComponent = useMemo(
     () => motion.create(as as keyof React.JSX.IntrinsicElements) as typeof motion.span,
     [as],
@@ -26,6 +27,15 @@ function TextShimmerComponent({
   const dynamicSpread = useMemo(() => {
     return children.length * spread;
   }, [children, spread]);
+
+  if (prefersReducedMotion) {
+    const StaticTag = as;
+    return (
+      <StaticTag className={cn('relative inline-block text-[var(--foreground)]', className)}>
+        {children}
+      </StaticTag>
+    );
+  }
 
   return (
     <MotionComponent

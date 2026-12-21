@@ -12,6 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { studioApi } from '@/lib/api';
+import { MOTION_STAGGER } from '@/lib/motion';
 import { prefetchRoutePath } from '@/lib/route-loaders';
 
 export function AppsPortalPage() {
@@ -59,7 +60,7 @@ export function AppsPortalPage() {
         ) : (
           <AnimatedGroup
             preset="blur-slide"
-            staggerChildren={0.04}
+            staggerChildren={MOTION_STAGGER.normal}
             className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
           >
             {apps.map((app) => {
@@ -70,7 +71,7 @@ export function AppsPortalPage() {
                   data-testid={`portal-app-${app.id}`}
                   onMouseEnter={() => prefetchAppChat(app.id)}
                   onFocus={() => prefetchAppChat(app.id)}
-                  className="flex h-full flex-col transition-colors hover:border-[var(--primary)]/40"
+                  className="group interactive-surface flex h-full flex-col hover:border-[var(--primary)]/45 hover:shadow-sm"
                 >
                   <CardHeader className="pb-2.5">
                     <div className="flex items-start justify-between gap-3">
@@ -110,7 +111,7 @@ export function AppsPortalPage() {
                     <Button asChild size="sm" className="w-full gap-1.5">
                       <Link to={`/apps/${app.id}/chat`}>
                         进入对话
-                        <ArrowRight className="h-3.5 w-3.5" />
+                        <ArrowRight className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transform-none" />
                       </Link>
                     </Button>
                   </div>

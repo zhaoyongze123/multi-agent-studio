@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Search } from 'lucide-react';
+import { AnimatedBackgroundIndicator } from '@/components/motion-primitives/animated-background';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { MOTION_TRANSITION } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 
 export interface CommandItem {
@@ -121,18 +123,22 @@ export function CommandDialog({
                           onOpenChange(false);
                         }}
                         className={cn(
-                          'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-xs transition-colors',
-                          isSelected
-                            ? 'bg-[var(--accent)] text-[var(--foreground)]'
-                            : 'text-[var(--foreground)] hover:bg-[var(--accent)]/60',
+                          'relative flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-xs text-[var(--foreground)] transition-colors',
+                          !isSelected && 'hover:bg-[var(--accent)]/40',
                         )}
                       >
+                        <AnimatedBackgroundIndicator
+                          active={isSelected}
+                          layoutGroupId="command-dialog-active"
+                          transition={MOTION_TRANSITION.layout}
+                          className="rounded-md bg-[var(--accent)]"
+                        />
                         {item.icon && (
-                          <span className="shrink-0 text-[var(--muted-foreground)]">
+                          <span className="relative z-10 shrink-0 text-[var(--muted-foreground)]">
                             {item.icon}
                           </span>
                         )}
-                        <div className="min-w-0 flex-1">
+                        <div className="relative z-10 min-w-0 flex-1">
                           <div className="truncate font-medium">{item.label}</div>
                           {item.description && (
                             <div className="truncate text-[11px] text-[var(--muted-foreground)]">

@@ -8,6 +8,7 @@ import type { CanvasNodeRuntimeVM } from '../../features/runtime/view-models.ts'
 import { getSourcePorts } from '../../lib/dsl-utils.ts';
 import { ResourceAvatar } from '../composite/ResourceAvatar.tsx';
 import { StatusBadge } from '../composite/StatusBadge.tsx';
+import { BorderTrail } from '../motion-primitives/border-trail.tsx';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover.tsx';
 
 export type StudioFlowNodeData = {
@@ -98,6 +99,7 @@ export const WorkflowNodeCard = React.memo(function WorkflowNodeCard({
           : ''
       }`}
     >
+      {status === 'running' && <BorderTrail size={64} />}
       {dslNode.type !== 'start' && (
         <Handle
           type="target"

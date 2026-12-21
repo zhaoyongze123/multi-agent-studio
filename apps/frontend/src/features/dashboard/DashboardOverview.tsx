@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import type { DashboardSnapshot } from '@studio/contracts';
 import { EmptyState } from '../../components/composite/EmptyState.tsx';
 import { StatusBadge } from '../../components/composite/StatusBadge.tsx';
+import { SlidingNumber } from '../../components/motion-primitives/sliding-number.tsx';
 import { Button } from '../../components/ui/button.tsx';
 import { Card, CardContent, CardHeader } from '../../components/ui/card.tsx';
 import { Skeleton } from '../../components/ui/skeleton.tsx';
@@ -81,7 +82,9 @@ export function DashboardOverview({ data }: { data: DashboardSnapshot }) {
                 <dt className="flex items-center gap-2 text-sm font-medium">
                   <Icon aria-hidden="true" className="h-4 w-4 text-[var(--muted-foreground)]" />{label}
                 </dt>
-                <dd data-testid={`dashboard-count-${id}`} className={`mt-1 text-3xl font-semibold tabular-nums ${emphasis}`}>{value}</dd>
+                <dd data-testid={`dashboard-count-${id}`} className={`mt-1 text-3xl font-semibold font-mono tabular-nums ${emphasis}`}>
+                  <SlidingNumber value={value} />
+                </dd>
                 <dd className="mt-1 text-xs leading-relaxed text-[var(--muted-foreground)]">{detail}</dd>
               </div>
             ))}

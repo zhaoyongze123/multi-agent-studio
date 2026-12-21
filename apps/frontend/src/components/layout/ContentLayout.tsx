@@ -27,7 +27,7 @@ export function ContentLayout({
 }: ContentLayoutProps) {
   return (
     <div className="flex-1 overflow-auto p-6">
-      <div className={cn('mx-auto space-y-5', MAX_WIDTH_MAP[maxWidth], className)}>
+      <div className={cn('workspace-pane-enter mx-auto space-y-5', MAX_WIDTH_MAP[maxWidth], className)}>
         <PageHeader title={title} badge={badge} actions={actions} />
         {children}
       </div>

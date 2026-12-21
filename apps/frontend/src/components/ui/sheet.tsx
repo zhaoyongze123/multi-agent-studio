@@ -1,6 +1,8 @@
 import * as React from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
+import { motion } from 'motion/react';
+import { MOTION_SPRING, MOTION_TRANSITION } from '../../lib/motion.ts';
 import { cn } from '../../lib/utils.ts';
 
 export const Sheet = DialogPrimitive.Root;
@@ -17,24 +19,35 @@ export function SheetContent({
 }) {
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px]" />
-      <DialogPrimitive.Content
-        className={cn(
-          'fixed inset-y-0 right-0 z-50 flex h-full w-full max-w-xl flex-col border-l border-[var(--border)] bg-[var(--card)] text-[var(--card-foreground)] shadow-2xl focus:outline-none',
-          className,
-        )}
-        {...props}
-      >
-        {children}
-        {showCloseButton && (
-          <DialogPrimitive.Close
-            aria-label="关闭"
-            className="absolute right-4 top-4 rounded-md p-1 opacity-70 transition-opacity hover:bg-[var(--muted)] hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-          >
-            <X className="h-4 w-4" />
-            <span className="sr-only">关闭</span>
-          </DialogPrimitive.Close>
-        )}
+      <DialogPrimitive.Overlay asChild>
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={MOTION_TRANSITION.fast}
+          className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px]"
+        />
+      </DialogPrimitive.Overlay>
+      <DialogPrimitive.Content asChild {...props}>
+        <motion.div
+          initial={{ x: '100%' }}
+          animate={{ x: 0 }}
+          transition={MOTION_SPRING.morph}
+          className={cn(
+            'fixed inset-y-0 right-0 z-50 flex h-full w-full max-w-xl flex-col border-l border-[var(--border)] bg-[var(--card)] text-[var(--card-foreground)] shadow-2xl focus:outline-none',
+            className,
+          )}
+        >
+          {children}
+          {showCloseButton && (
+            <DialogPrimitive.Close
+              aria-label="关闭"
+              className="interactive-surface absolute right-4 top-4 rounded-md p-1 opacity-70 hover:bg-[var(--muted)] hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+            >
+              <X className="h-4 w-4" />
+              <span className="sr-only">关闭</span>
+            </DialogPrimitive.Close>
+          )}
+        </motion.div>
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
   );

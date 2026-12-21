@@ -18,6 +18,8 @@ import {
   DataTableToolbar,
   type FacetedFilterConfig,
 } from '../blocks/data-table/DataTableToolbar.tsx';
+import { TransitionPanel } from '../motion-primitives/transition-panel.tsx';
+import { MOTION_TRANSITION } from '../../lib/motion.ts';
 import { Skeleton } from '../ui/skeleton.tsx';
 import {
   Table,
@@ -115,51 +117,58 @@ export function DataTable<TData>({
         />
       )}
 
-      {isLoading ? (
-        <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
-          <Skeleton className="h-8 w-full" />
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
-        </div>
-      ) : table.getRowModel().rows.length === 0 ? (
-        <EmptyState title={emptyTitle} description={emptyDescription} />
-      ) : (
-        <>
-          <Table>
-            <TableHeader>
-              {table.getHeaderGroups().map((hg) => (
-                <TableRow key={hg.id}>
-                  {hg.headers.map((header) => (
-                    <TableHead key={header.id}>
-                      {header.isPlaceholder
-                        ? null
-                        : flexRender(header.column.columnDef.header, header.getContext())}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              ))}
-            </TableHeader>
-            <TableBody>
-              {table.getRowModel().rows.map((row) => (
-                <TableRow
-                  key={row.id}
-                  onClick={onRowClick ? () => onRowClick(row.original) : undefined}
-                  className={onRowClick ? 'cursor-pointer' : undefined}
-                >
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+      <TransitionPanel
+        activeKey={
+          isLoading ? 'loading' : table.getRowModel().rows.length === 0 ? 'empty' : 'table'
+        }
+        transition={MOTION_TRANSITION.fast}
+      >
+        {isLoading ? (
+          <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+          </div>
+        ) : table.getRowModel().rows.length === 0 ? (
+          <EmptyState title={emptyTitle} description={emptyDescription} />
+        ) : (
+          <div className="space-y-3">
+            <Table>
+              <TableHeader>
+                {table.getHeaderGroups().map((hg) => (
+                  <TableRow key={hg.id}>
+                    {hg.headers.map((header) => (
+                      <TableHead key={header.id}>
+                        {header.isPlaceholder
+                          ? null
+                          : flexRender(header.column.columnDef.header, header.getContext())}
+                      </TableHead>
+                    ))}
+                  </TableRow>
+                ))}
+              </TableHeader>
+              <TableBody>
+                {table.getRowModel().rows.map((row) => (
+                  <TableRow
+                    key={row.id}
+                    onClick={onRowClick ? () => onRowClick(row.original) : undefined}
+                    className={onRowClick ? 'cursor-pointer' : undefined}
+                  >
+                    {row.getVisibleCells().map((cell) => (
+                      <TableCell key={cell.id}>
+                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
 
-          <DataTablePagination table={table} />
-        </>
-      )}
+            <DataTablePagination table={table} />
+          </div>
+        )}
+      </TransitionPanel>
     </div>
   );
 }

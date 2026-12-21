@@ -6,6 +6,7 @@ import {
   DisclosureTrigger,
 } from '@/components/motion-primitives/disclosure';
 import { SlidingNumber } from '@/components/motion-primitives/sliding-number';
+import { ExpandableSection } from '@/components/patterns';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import {
@@ -80,28 +81,19 @@ export function ToolCallCard({
 
   if (effectiveVariant === 'inline') {
     return (
-      <div
+      <ExpandableSection
         data-testid={
           mode === 'diagnostic'
             ? `playground-tool-trace-${tool.toolName}`
             : `tool-call-card-${tool.toolName}`
         }
         data-main-tool-status={tool.status}
-        className={cn('min-w-0 text-xs', className)}
-      >
-        <button
-          type="button"
-          onClick={() => hasDetails && setOpen((prev) => !prev)}
-          disabled={!hasDetails}
-          aria-expanded={hasDetails ? open : undefined}
-          className={cn(
-            'group flex w-full min-w-0 items-center justify-between gap-2 rounded-md px-1 py-1 text-left transition-colors',
-            hasDetails
-              ? 'cursor-pointer hover:bg-[var(--muted)]/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]'
-              : 'cursor-default',
-          )}
-        >
-          <span className="flex min-w-0 flex-1 items-center gap-1.5">
+        className={className}
+        open={open}
+        onOpenChange={setOpen}
+        collapsible={hasDetails}
+        title={
+          <>
             {tool.status === 'running' ? (
               <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--running)] motion-reduce:animate-none" />
             ) : tool.status === 'failed' ? (
@@ -125,26 +117,20 @@ export function ToolCallCard({
                 · {summaryText}
               </span>
             ) : null}
-          </span>
-
-          <span className="flex shrink-0 items-center gap-1.5 text-[11px] text-[var(--muted-foreground)]">
+          </>
+        }
+        trailing={
+          <>
             {durationLabel ? (
               <span className="font-mono tabular-nums">{durationLabel}</span>
             ) : null}
             {tool.status === 'failed' && (
               <span className="font-medium text-[var(--destructive)]">{statusLabel}</span>
             )}
-            {hasDetails ? (
-              open ? (
-                <ChevronDown className="h-3 w-3 text-[var(--muted-foreground)]" />
-              ) : (
-                <ChevronRight className="h-3 w-3 text-[var(--muted-foreground)] opacity-70 group-hover:opacity-100" />
-              )
-            ) : null}
-          </span>
-        </button>
-
-        {open && hasDetails ? (
+          </>
+        }
+      >
+        {hasDetails ? (
           <div className="ml-2 mt-1 space-y-2 border-l border-[var(--border)]/70 pl-3 pb-1">
             {hasTechnicalAlias ? (
               <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--muted-foreground)]">
@@ -181,7 +167,7 @@ export function ToolCallCard({
             ) : null}
           </div>
         ) : null}
-      </div>
+      </ExpandableSection>
     );
   }
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   AttachmentPrimitive,
   ComposerPrimitive,
@@ -19,7 +19,9 @@ import {
 } from 'lucide-react';
 import { renderAttachmentIcon } from '@/components/composite/AttachmentItem';
 import { loadComposerDraft, saveComposerDraft } from '@/components/blocks/ai-elements/chat-utils';
+import { TextShimmer } from '@/components/motion-primitives/text-shimmer';
 import { Button } from '@/components/ui/button';
+import { MOTION_TRANSITION, MOTION_VARIANTS } from '@/lib/motion';
 import type { ConversationQuote } from './conversation-helpers';
 
 export interface ComposerDraft {
@@ -245,36 +247,47 @@ export function ComposerDock({
   return (
     <div className="border-t border-[var(--border)] bg-[var(--background)] px-2.5 py-1.5 sm:px-4 sm:py-2">
       <div className="mx-auto w-full max-w-3xl space-y-1.5">
-        {isRunActive && activeRunId && (
-          <div
-            data-testid="active-workflow-bar"
-            className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--muted)]/50 px-2.5 py-1.5 text-xs sm:px-3"
-          >
-            <div className="flex min-w-0 items-center gap-1.5 text-[var(--foreground)] sm:gap-2">
-              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--primary)] motion-reduce:animate-none" />
-              <span className="truncate">
-                <span className="hidden sm:inline">
-                  后台工作流执行中，你可以继续向主 Agent 提问或追问概念
+        <AnimatePresence initial={false}>
+          {isRunActive && activeRunId && (
+            <motion.div
+              key="active-workflow-bar"
+              variants={MOTION_VARIANTS.fadeSlideUp}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              data-testid="active-workflow-bar"
+              className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--muted)]/50 px-2.5 py-1.5 text-xs sm:px-3"
+            >
+              <div className="flex min-w-0 items-center gap-1.5 text-[var(--foreground)] sm:gap-2">
+                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--primary)] motion-reduce:animate-none" />
+                <span className="truncate">
+                  <span className="hidden sm:inline">
+                    <TextShimmer as="span">
+                      后台工作流执行中，你可以继续向主 Agent 提问或追问概念
+                    </TextShimmer>
+                  </span>
+                  <span className="sm:hidden">
+                    <TextShimmer as="span">后台工作流执行中</TextShimmer>
+                  </span>
                 </span>
-                <span className="sm:hidden">后台工作流执行中</span>
-              </span>
-            </div>
-            <div className="flex shrink-0 items-center gap-1">
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                disabled={stopDisabled}
-                data-testid="cancel-run-btn"
-                onClick={onCancelWorkflowRun}
-                className="h-6 gap-1 px-2 text-[11px]"
-              >
-                <Square className="h-2.5 w-2.5" />
-                {stopDisabled ? '取消中...' : '停止'}
-              </Button>
-            </div>
-          </div>
-        )}
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  disabled={stopDisabled}
+                  data-testid="cancel-run-btn"
+                  onClick={onCancelWorkflowRun}
+                  className="interactive-surface h-6 gap-1 px-2 text-[11px]"
+                >
+                  <Square className="h-2.5 w-2.5" />
+                  {stopDisabled ? '取消中...' : '停止'}
+                </Button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {readOnlyNotice && (
           <div
@@ -293,7 +306,7 @@ export function ComposerDock({
                 key={s}
                 type="button"
                 onClick={() => aui.composer().setText(s)}
-                className="inline-flex max-w-full items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--card)] px-2.5 py-1 text-left text-[11px] text-[var(--muted-foreground)] transition-colors hover:border-[var(--primary)]/50 hover:text-[var(--foreground)]"
+                className="interactive-surface inline-flex max-w-full items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--card)] px-2.5 py-1 text-left text-[11px] text-[var(--muted-foreground)] hover:border-[var(--primary)]/50 hover:text-[var(--foreground)]"
               >
                 <Sparkles className="h-3 w-3 shrink-0 text-[var(--primary)]" />
                 <span className="truncate">{s}</span>
@@ -302,9 +315,9 @@ export function ComposerDock({
           </div>
         )}
 
-        <motion.div layout transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}>
+        <motion.div layout transition={MOTION_TRANSITION.normal}>
           <ComposerPrimitive.Root className="rounded-xl border border-[var(--border)] bg-[var(--card)] px-2.5 py-1.5 shadow-xs transition-all duration-150 focus-within:border-[var(--primary)]/45 focus-within:ring-2 focus-within:ring-[var(--ring)]/20 sm:rounded-2xl sm:px-3">
-          <motion.div layout transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}>
+          <motion.div layout transition={MOTION_TRANSITION.fast}>
             <ComposerPrimitive.Quote
               data-testid="composer-quote-preview"
               className="mb-1.5 flex items-start justify-between gap-2 rounded-lg border-l-2 border-[var(--primary)]/70 bg-[var(--muted)]/60 px-2.5 py-1.5"

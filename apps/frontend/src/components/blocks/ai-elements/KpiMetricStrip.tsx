@@ -1,4 +1,5 @@
 import { BarChart3 } from 'lucide-react';
+import { SlidingNumber } from '@/components/motion-primitives/sliding-number';
 import { cn } from '@/lib/utils';
 import type { ChartDataPoint, KpiMetricItem, SourceCitationItem } from './chat-utils';
 import { ResourceReferenceStrip } from './ResourceReferenceChip';
@@ -35,14 +36,18 @@ export function KpiMetricStrip({
           </div>
           <div
             className={cn(
-              'mt-1 truncate text-lg font-bold tracking-tight tabular-nums',
+              'mt-1 truncate text-lg font-bold tracking-tight font-mono tabular-nums',
               metric.tone === 'warning' && 'text-[var(--warning)]',
               metric.tone === 'danger' && 'text-[var(--destructive)]',
               metric.tone === 'success' && 'text-[var(--success)]',
               (!metric.tone || metric.tone === 'default') && 'text-[var(--foreground)]',
             )}
           >
-            {metric.value}
+            {typeof metric.value === 'number' && Number.isFinite(metric.value) ? (
+              <SlidingNumber value={metric.value} />
+            ) : (
+              metric.value
+            )}
           </div>
         </div>
       ))}

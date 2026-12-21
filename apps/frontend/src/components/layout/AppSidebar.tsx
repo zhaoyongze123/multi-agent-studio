@@ -15,6 +15,8 @@ import {
   Workflow as WorkflowIcon,
 } from 'lucide-react';
 import { NavLink, useLocation } from 'react-router-dom';
+import { AnimatedBackgroundIndicator } from '@/components/motion-primitives/animated-background';
+import { SlidingNumber } from '@/components/motion-primitives/sliding-number';
 import {
   Sidebar,
   SidebarContent,
@@ -33,6 +35,7 @@ import {
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useProviderCapabilities } from '@/hooks/useProviderCapabilities';
 import { studioApi } from '@/lib/api';
+import { MOTION_TRANSITION } from '@/lib/motion';
 import { prefetchRoutePath } from '@/lib/route-loaders';
 import { UserAccountMenu } from './UserAccountMenu.tsx';
 
@@ -147,11 +150,20 @@ export function AppSidebar({ dark, onToggleDark }: AppSidebarProps) {
                             data-testid={testId}
                             onMouseEnter={() => prefetchRoutePath(item.to)}
                             onFocus={() => prefetchRoutePath(item.to)}
+                            className="relative"
                           >
-                            <Icon className="h-4 w-4 shrink-0" />
-                            {!collapsed && <span className="truncate">{item.label}</span>}
+                            <AnimatedBackgroundIndicator
+                              active={active}
+                              layoutGroupId="app-sidebar-active"
+                              transition={MOTION_TRANSITION.layout}
+                              className="rounded-md bg-[var(--sidebar-accent)]"
+                            />
+                            <Icon className="relative z-10 h-4 w-4 shrink-0" />
+                            {!collapsed && <span className="relative z-10 truncate">{item.label}</span>}
                             {item.showPendingBadge && pendingCount > 0 && (
-                              <SidebarMenuBadge>{pendingCount}</SidebarMenuBadge>
+                              <SidebarMenuBadge className="relative z-10 font-mono tabular-nums">
+                                <SlidingNumber value={pendingCount} />
+                              </SidebarMenuBadge>
                             )}
                           </NavLink>
                         </SidebarMenuButton>

@@ -22,10 +22,10 @@ import type { WorkflowDSL } from '@studio/workflow-dsl';
 import { EmptyState } from '@/components/composite/EmptyState';
 import { ErrorState } from '@/components/composite/ErrorState';
 import { IconActionButton } from '@/components/composite/IconActionButton';
-import { AnimatedBackgroundIndicator } from '@/components/motion-primitives/animated-background';
 import { AnimatedGroup } from '@/components/motion-primitives/animated-group';
 import { ScrollProgress } from '@/components/motion-primitives/scroll-progress';
 import { TransitionPanel } from '@/components/motion-primitives/transition-panel';
+import { AnimatedTabTrigger } from '@/components/patterns';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Button } from '@/components/ui/button';
 import {
@@ -36,7 +36,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsList } from '@/components/ui/tabs';
 import { ArtifactViewer } from '@/components/workflow/ArtifactViewer';
 import { ExecutionInspector } from '@/components/workflow/ExecutionInspector';
 import { FilePreviewRenderer } from '@/components/workflow/FilePreviewRenderer';
@@ -47,6 +47,7 @@ import {
   type StreamConnectionState,
 } from '@/hooks/useRunStream';
 import { studioApi } from '@/lib/api';
+import { MOTION_STAGGER, MOTION_TRANSITION } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 import { useCanvasWorkspace } from '@/stores/runtime-store';
 import {
@@ -465,27 +466,23 @@ export function TabbedSideWorkspace({
                     : 'border-transparent text-[var(--muted-foreground)] hover:bg-[var(--muted)] hover:text-[var(--foreground)]',
                 )}
               >
-                <TabsTrigger
+                <AnimatedTabTrigger
                   value={tab.id}
+                  active={tab.id === activeTab.id}
+                  layoutGroupId="workspace-tabs-bg"
                   data-testid={`workspace-tab-${tab.id}`}
-                  className="relative flex h-7 items-center gap-1.5 bg-transparent px-2 py-1 text-xs shadow-none data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+                  className="flex h-7 items-center gap-1.5 px-2 py-1 text-xs"
                 >
-                  <AnimatedBackgroundIndicator
-                    active={tab.id === activeTab.id}
-                    layoutGroupId="workspace-tabs-bg"
-                  />
-                  <span className="relative z-10 flex items-center gap-1.5">
-                    {tab.kind === 'topology' && <GitBranch className="h-3.5 w-3.5" />}
-                    {(tab.kind === 'files' ||
-                      tab.kind === 'overview' ||
-                      tab.kind === 'runs') &&
-                      renderCorePanelIcon(tab.kind)}
-                    {tab.kind === 'node' && <Bot className="h-3.5 w-3.5" />}
-                    {tab.kind === 'artifact' && <FileText className="h-3.5 w-3.5" />}
-                    {tab.kind === 'attachment' && <Paperclip className="h-3.5 w-3.5" />}
-                    <span className="max-w-[120px] truncate">{tab.title}</span>
-                  </span>
-                </TabsTrigger>
+                  {tab.kind === 'topology' && <GitBranch className="h-3.5 w-3.5" />}
+                  {(tab.kind === 'files' ||
+                    tab.kind === 'overview' ||
+                    tab.kind === 'runs') &&
+                    renderCorePanelIcon(tab.kind)}
+                  {tab.kind === 'node' && <Bot className="h-3.5 w-3.5" />}
+                  {tab.kind === 'artifact' && <FileText className="h-3.5 w-3.5" />}
+                  {tab.kind === 'attachment' && <Paperclip className="h-3.5 w-3.5" />}
+                  <span className="max-w-[120px] truncate">{tab.title}</span>
+                </AnimatedTabTrigger>
                 {tab.closable && (
                   <button
                     type="button"
@@ -610,6 +607,7 @@ export function TabbedSideWorkspace({
       {/* 标签页内容区（非拓扑画布使用 TransitionPanel 平滑切换） */}
       <TransitionPanel
         activeKey={activeTab.id}
+        transition={MOTION_TRANSITION.normal}
         className={cn('min-h-0 flex-1 overflow-hidden', activeTab.kind === 'topology' && 'hidden')}
       >
         {activeTab.kind === 'overview' && (
@@ -647,7 +645,7 @@ export function TabbedSideWorkspace({
               {attachments.length === 0 ? (
                 <p className="text-xs text-[var(--muted-foreground)]">暂无上传附件</p>
               ) : (
-                <AnimatedGroup preset="slide" staggerChildren={0.03} className="space-y-1.5">
+                <AnimatedGroup preset="slide" staggerChildren={MOTION_STAGGER.tight} className="space-y-1.5">
                   {attachments.map((att) => (
                     <button
                       key={att.id}
@@ -675,7 +673,7 @@ export function TabbedSideWorkspace({
               {runArtifacts.length === 0 ? (
                 <p className="text-xs text-[var(--muted-foreground)]">暂无生成产物</p>
               ) : (
-                <AnimatedGroup preset="slide" staggerChildren={0.03} className="space-y-1.5">
+                <AnimatedGroup preset="slide" staggerChildren={MOTION_STAGGER.tight} className="space-y-1.5">
                   {runArtifacts.map((art) => (
                     <button
                       key={art.artifactId}

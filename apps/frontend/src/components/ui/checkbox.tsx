@@ -1,6 +1,7 @@
 import * as React from 'react';
 import * as CheckboxPrimitive from '@radix-ui/react-checkbox';
-import { Check } from 'lucide-react';
+import { motion } from 'motion/react';
+import { MOTION_TRANSITION } from '../../lib/motion.ts';
 import { cn } from '../../lib/utils.ts';
 
 export const Checkbox = React.forwardRef<
@@ -16,7 +17,18 @@ export const Checkbox = React.forwardRef<
     {...props}
   >
     <CheckboxPrimitive.Indicator className="flex items-center justify-center text-current">
-      <Check className="h-3 w-3 stroke-[3]" />
+      <svg viewBox="0 0 14 14" fill="none" className="h-3 w-3" aria-hidden="true">
+        <motion.path
+          d="M2.5 7.5L5.5 10.5L11.5 3.5"
+          stroke="currentColor"
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          initial={{ pathLength: 0 }}
+          animate={{ pathLength: 1 }}
+          transition={MOTION_TRANSITION.fast}
+        />
+      </svg>
     </CheckboxPrimitive.Indicator>
   </CheckboxPrimitive.Root>
 ));

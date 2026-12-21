@@ -1,5 +1,6 @@
 import type * as React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
+import { TextMorph } from '../motion-primitives/text-morph.tsx';
 import { cn } from '../../lib/utils.ts';
 
 const badgeVariants = cva(
@@ -25,8 +26,19 @@ const badgeVariants = cva(
 
 export interface BadgeProps
   extends React.HTMLAttributes<HTMLSpanElement>,
-    VariantProps<typeof badgeVariants> {}
+    VariantProps<typeof badgeVariants> {
+  /** 为动态状态文字启用 TextMorph 平滑变形 */
+  morph?: boolean;
+}
 
-export function Badge({ className, variant, ...props }: BadgeProps) {
-  return <span className={cn(badgeVariants({ variant }), className)} {...props} />;
+export function Badge({ className, variant, morph = false, children, ...props }: BadgeProps) {
+  return (
+    <span className={cn(badgeVariants({ variant }), className)} {...props}>
+      {morph && typeof children === 'string' ? (
+        <TextMorph as="span">{children}</TextMorph>
+      ) : (
+        children
+      )}
+    </span>
+  );
 }

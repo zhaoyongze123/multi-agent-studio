@@ -2,6 +2,8 @@ import type { RunSnapshot } from '@studio/contracts';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
 import { Bot, CheckCircle2, CircleDashed, GitBranch, Loader2, UserCheck, XCircle } from 'lucide-react';
 import { StatusBadge } from '@/components/composite/StatusBadge';
+import { AnimatedBackgroundIndicator } from '@/components/motion-primitives/animated-background';
+import { MOTION_TRANSITION } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 
 export interface TaskProgressListProps {
@@ -13,7 +15,7 @@ export interface TaskProgressListProps {
 
 function renderStepIcon(status: string, nodeType: string) {
   if (status === 'running' || status === 'retrying') {
-    return <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--running)]" />;
+    return <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--running)] motion-reduce:animate-none" />;
   }
   if (status === 'succeeded') {
     return <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--success)]" />;
@@ -61,13 +63,19 @@ export function TaskProgressList({
               type="button"
               onClick={() => onSelectNode(node.id)}
               className={cn(
-                'flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors',
+                'interactive-surface relative flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left text-xs',
                 isSelected
-                  ? 'border-[var(--primary)] bg-[var(--accent)]'
+                  ? 'border-[var(--primary)] bg-transparent'
                   : 'border-[var(--border)] bg-[var(--background)] hover:bg-[var(--muted)]/50',
               )}
             >
-              <div className="flex min-w-0 items-center gap-2">
+              <AnimatedBackgroundIndicator
+                active={isSelected}
+                layoutGroupId="task-progress-active"
+                transition={MOTION_TRANSITION.layout}
+                className="rounded-lg bg-[var(--accent)]"
+              />
+              <div className="relative z-10 flex min-w-0 items-center gap-2">
                 {renderStepIcon(status, node.type)}
                 <div className="min-w-0">
                   <div className="truncate font-medium text-[var(--foreground)]">
@@ -82,7 +90,11 @@ export function TaskProgressList({
                   )}
                 </div>
               </div>
-              {status !== 'pending' && <StatusBadge status={status} />}
+              {status !== 'pending' && (
+                <span className="relative z-10">
+                  <StatusBadge status={status} />
+                </span>
+              )}
             </button>
           );
         })}

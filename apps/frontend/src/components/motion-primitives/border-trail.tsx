@@ -1,5 +1,5 @@
 // Adapted from ibelick/motion-primitives (MIT License)
-import { motion, type Transition } from 'motion/react';
+import { motion, useReducedMotion, type Transition } from 'motion/react';
 import type { CSSProperties } from 'react';
 import { cn } from '@/lib/utils';
 
@@ -21,11 +21,21 @@ export function BorderTrail({
   onAnimationComplete,
   style,
 }: BorderTrailProps) {
+  const prefersReducedMotion = useReducedMotion();
   const defaultTransition: Transition = {
     repeat: Infinity,
     duration: 5,
     ease: 'linear',
   };
+
+  if (prefersReducedMotion) {
+    return (
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 rounded-[inherit] border border-[var(--running)]/50"
+      />
+    );
+  }
 
   return (
     <div

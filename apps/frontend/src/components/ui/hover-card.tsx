@@ -1,5 +1,7 @@
 import * as React from 'react';
 import * as PopoverPrimitive from '@radix-ui/react-popover';
+import { motion } from 'motion/react';
+import { MOTION_SPRING } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 
 interface HoverCardContextValue {
@@ -83,13 +85,20 @@ export function HoverCardContent({
         onMouseEnter={() => ctx?.onOpen()}
         onMouseLeave={() => ctx?.onClose()}
         onOpenAutoFocus={(e) => e.preventDefault()}
-        className={cn(
-          'z-50 w-64 rounded-lg border border-[var(--border)] bg-[var(--popover)] p-3 text-xs text-[var(--popover-foreground)] shadow-lg outline-none',
-          className,
-        )}
+        asChild
         {...props}
       >
-        {children}
+        <motion.div
+          initial={{ opacity: 0, scale: 0.96, y: 3 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          transition={MOTION_SPRING.snappy}
+          className={cn(
+            'z-50 w-64 rounded-lg border border-[var(--border)] bg-[var(--popover)] p-3 text-xs text-[var(--popover-foreground)] shadow-lg outline-none',
+            className,
+          )}
+        >
+          {children}
+        </motion.div>
       </PopoverPrimitive.Content>
     </PopoverPrimitive.Portal>
   );

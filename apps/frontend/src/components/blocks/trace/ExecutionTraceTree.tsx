@@ -13,7 +13,9 @@ import {
   XCircle,
 } from 'lucide-react';
 import { StatusBadge } from '@/components/composite/StatusBadge';
+import { AnimatedBackgroundIndicator } from '@/components/motion-primitives/animated-background';
 import { selectTraceTreeVM } from '@/features/runtime/view-models';
+import { MOTION_TRANSITION } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 import { useCanvasWorkspace, type ExecutionFocus } from '@/stores/runtime-store';
 
@@ -26,7 +28,7 @@ export interface ExecutionTraceTreeProps {
 
 function traceIcon(status: string, type: string) {
   if (status === 'running' || status === 'retrying') {
-    return <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--running)]" />;
+    return <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--running)] motion-reduce:animate-none" />;
   }
   if (status === 'succeeded') {
     return <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--success)]" />;
@@ -93,17 +95,27 @@ export function ExecutionTraceTree({
               type="button"
               onClick={() => handleSelect(node.nodeId)}
               className={cn(
-                'flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors',
+                'interactive-surface relative flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left',
                 node.isSelected
-                  ? 'border-[var(--primary)] bg-[var(--accent)]'
+                  ? 'border-[var(--primary)] bg-transparent'
                   : 'border-[var(--border)] bg-[var(--background)] hover:bg-[var(--muted)]/50',
               )}
             >
-              <div className="flex min-w-0 items-center gap-2">
+              <AnimatedBackgroundIndicator
+                active={node.isSelected}
+                layoutGroupId="trace-tree-active"
+                transition={MOTION_TRANSITION.layout}
+                className="rounded-lg bg-[var(--accent)]"
+              />
+              <div className="relative z-10 flex min-w-0 items-center gap-2">
                 {traceIcon(node.status, node.nodeType)}
                 <span className="truncate font-medium text-[var(--foreground)]">{node.label}</span>
               </div>
-              {node.status !== 'pending' && <StatusBadge status={node.status} />}
+              {node.status !== 'pending' && (
+                <span className="relative z-10">
+                  <StatusBadge status={node.status} />
+                </span>
+              )}
             </button>
 
             {node.attempts.length > 0 && (

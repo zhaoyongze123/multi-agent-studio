@@ -373,7 +373,7 @@ function StudioPageInner() {
             <ResizableHandle withHandle />
             <ResizablePanel defaultSize="30%" minSize="22%" maxSize="45%">
               <NodeConfigForm
-                className="flex h-full w-full flex-col bg-[var(--card)]"
+                className="workspace-pane-enter flex h-full w-full flex-col bg-[var(--card)]"
                 dsl={dsl}
                 agents={agentsQuery.data?.agents ?? []}
                 workflows={workflowsQuery.data?.workflows ?? []}
@@ -468,7 +468,7 @@ function StudioPageInner() {
         {!selectedNodeId && selectedEdgeId && (
           <>
             <ResizableHandle withHandle />
-            <ResizablePanel defaultSize="26%" minSize="20%" maxSize="40%">
+            <ResizablePanel defaultSize="26%" minSize="20%" maxSize="40%" className="workspace-pane-enter">
               <EdgeInspector
                 dsl={dsl}
                 edgeId={selectedEdgeId}

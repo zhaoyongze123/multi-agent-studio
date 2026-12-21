@@ -67,7 +67,7 @@ const STATUS_META: Record<string, StatusMeta> = {
   running: {
     label: '执行中',
     variant: 'info',
-    icon: <Loader2 className="h-3 w-3 animate-spin" />,
+    icon: <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" />,
   },
   retrying: { label: '重试中', variant: 'warning', icon: <RefreshCw className="h-3 w-3" /> },
   waiting_human: {
@@ -83,7 +83,7 @@ const STATUS_META: Record<string, StatusMeta> = {
   cancelling: {
     label: '取消中',
     variant: 'warning',
-    icon: <Loader2 className="h-3 w-3 animate-spin" />,
+    icon: <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" />,
   },
   cancel_failed: {
     label: '取消失败',
@@ -99,12 +99,12 @@ const STATUS_META: Record<string, StatusMeta> = {
   connecting: {
     label: '连接中',
     variant: 'info',
-    icon: <Loader2 className="h-3 w-3 animate-spin" />,
+    icon: <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" />,
   },
   reconnecting: {
     label: '重连中',
     variant: 'warning',
-    icon: <RefreshCw className="h-3 w-3 animate-spin" />,
+    icon: <RefreshCw className="h-3 w-3 animate-spin motion-reduce:animate-none" />,
   },
   degraded: { label: '降级', variant: 'warning', icon: <AlertTriangle className="h-3 w-3" /> },
   disconnected: { label: '未连接', variant: 'danger', icon: <WifiOff className="h-3 w-3" /> },
@@ -162,13 +162,14 @@ export function StatusBadge({
 
   return (
     <Badge
+      morph
       variant={meta.variant}
       data-testid={testId}
       data-status-category={category}
       className={className ? `gap-1 ${className}` : 'gap-1'}
     >
       {meta.icon}
-      <span>{label ?? meta.label}</span>
+      {label ?? meta.label}
     </Badge>
   );
 }

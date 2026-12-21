@@ -29,9 +29,7 @@ import { ClarificationPromptCard } from '@/components/blocks/ai-elements/Clarifi
 import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Button } from '@/components/ui/button';
-import { SlidingNumber } from '@/components/motion-primitives/sliding-number';
-import { TextMorph } from '@/components/motion-primitives/text-morph';
-import { TextShimmer } from '@/components/motion-primitives/text-shimmer';
+import { ProcessingStatusLine } from '@/components/patterns';
 import { useElapsedSeconds } from '@/hooks/useElapsedTimer';
 import { useRunData } from '@/hooks/useRunStream';
 import type { AgentItem } from '@/lib/api';
@@ -216,32 +214,28 @@ export function UserMessageRow() {
   );
 }
 
-function ElapsedTimerChip({
-  startedAt,
+function LiveStatusWithElapsed({
+  label,
+  detail,
   active,
+  startedAt,
   finalDurationMs,
 }: {
-  startedAt?: string | null;
+  label: string;
+  detail: string;
   active: boolean;
+  startedAt?: string | null;
   finalDurationMs?: number | null;
 }) {
   const elapsed = useElapsedSeconds(startedAt, active, finalDurationMs);
-  if (!elapsed.hasValue) return null;
-  if (elapsed.totalSeconds === 0 && elapsed.ms > 0 && elapsed.ms < 1000) {
-    return <span className="font-mono text-[11px] tabular-nums">· {elapsed.ms}ms</span>;
-  }
   return (
-    <span className="inline-flex items-center gap-0.5 font-mono text-[11px] tabular-nums">
-      <span>·</span>
-      {elapsed.minutes > 0 && (
-        <>
-          <SlidingNumber value={elapsed.minutes} />
-          <span>m</span>
-        </>
-      )}
-      <SlidingNumber value={elapsed.seconds} padStart={elapsed.minutes > 0} />
-      <span>s</span>
-    </span>
+    <ProcessingStatusLine
+      data-testid="agent-live-status"
+      label={label}
+      detail={detail}
+      active={active}
+      elapsed={elapsed}
+    />
   );
 }
 
@@ -448,30 +442,13 @@ const AssistantMessageBody = memo(function AssistantMessageBody({
           ? formatToolDisplayName(runningTool.toolName)
           : '协同处理中...';
         return (
-          <div
-            data-testid="agent-live-status"
-            className="inline-flex flex-wrap items-center gap-1.5 py-0.5 text-xs text-[var(--muted-foreground)]"
-          >
-            <TextMorph
-              as="span"
-              className={cn(
-                'text-xs font-medium',
-                isStreaming ? 'text-[var(--foreground)]' : 'text-[var(--muted-foreground)]',
-              )}
-            >
-              {stageLabel}
-            </TextMorph>
-            {isStreaming && (
-              <TextShimmer as="span" className="text-[11px]">
-                {stageDetail}
-              </TextShimmer>
-            )}
-            <ElapsedTimerChip
-              startedAt={msg.createdAt}
-              active={isStreaming}
-              finalDurationMs={durationMs}
-            />
-          </div>
+          <LiveStatusWithElapsed
+            label={stageLabel}
+            detail={stageDetail}
+            active={isStreaming}
+            startedAt={msg.createdAt}
+            finalDurationMs={durationMs}
+          />
         );
       })()}
 

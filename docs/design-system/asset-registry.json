@@ -166,13 +166,14 @@
     {
       "id": "motion-primitives",
       "upstream": "ibelick/motion-primitives",
-      "sourcePath": "components/motion-primitives (text-effect, text-shimmer, text-morph, sliding-number, disclosure, animated-group, animated-background, transition-panel, border-trail, morphing-popover, morphing-dialog, scroll-progress)",
-      "revision": "beta-mit-2026-12",
+      "sourcePath": "components/motion-primitives (text-effect, text-shimmer, text-morph, sliding-number, disclosure, animated-group, animated-background, transition-panel, border-trail, morphing-popover, morphing-dialog, scroll-progress, spotlight, progressive-blur)",
+      "revision": "commit-120f64f6ca-mit",
       "license": "MIT",
       "strategy": "source-adaptation",
       "status": "active",
       "consumers": [
         "components/motion-primitives/*",
+        "lib/motion.ts",
         "MessageRows",
         "MessageActionBar",
         "SelectionToolbar",
@@ -184,6 +185,21 @@
         "SuggestedFollowups",
         "PortalShell",
         "AppsPortalPage"
+      ]
+    },
+    {
+      "id": "motion-ai-kit",
+      "upstream": "motiondivision/ai-kit",
+      "sourcePath": "skills/animate + skills/docs + skills/css-spring + https://mcp.motion.dev (free tier)",
+      "revision": "commit-293de53a12-mit",
+      "license": "MIT",
+      "strategy": "agent-skill-and-mcp",
+      "status": "active",
+      "consumers": [
+        ".agents/skills/motion-animate/*",
+        ".agents/skills/motion-docs/*",
+        ".agents/skills/motion-css-spring/*",
+        "mcp://mcp.motion.dev"
       ]
     }
   ]

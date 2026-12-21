@@ -1,8 +1,11 @@
 import { FlaskConical, Play, Redo2, Save, Undo2, UploadCloud } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Link } from 'react-router-dom';
 import { StatusBadge } from '../../components/composite/StatusBadge.tsx';
+import { TextMorph } from '../../components/motion-primitives/text-morph.tsx';
 import { Button } from '../../components/ui/button.tsx';
 import { Hint } from '../../components/ui/tooltip.tsx';
+import { MOTION_VARIANTS } from '../../lib/motion.ts';
 
 export interface StudioToolbarProps {
   workflowId: string;
@@ -50,11 +53,21 @@ export function StudioToolbar({
           status={valid ? 'published' : 'waiting_human'}
           label={valid ? '校验通过' : `${issueCount} 项校验提示`}
         />
-        {statusMsg && (
-          <span data-testid="studio-status-msg" className="text-xs text-[var(--muted-foreground)]">
-            {statusMsg}
-          </span>
-        )}
+        <AnimatePresence mode="wait">
+          {statusMsg && (
+            <motion.span
+              key={statusMsg}
+              variants={MOTION_VARIANTS.fadeSlideX}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              data-testid="studio-status-msg"
+              className="text-xs text-[var(--muted-foreground)]"
+            >
+              {statusMsg}
+            </motion.span>
+          )}
+        </AnimatePresence>
       </div>
 
       <div className="flex items-center gap-1.5">
@@ -86,8 +99,10 @@ export function StudioToolbar({
           data-testid="save-workflow-btn"
           disabled={saving}
           onClick={onSave}
+          className="interactive-surface"
         >
-          <Save className="h-3.5 w-3.5" /> {saving ? '保存中...' : '保存'}
+          <Save className="h-3.5 w-3.5" />
+          <TextMorph as="span">{saving ? '保存中...' : '保存'}</TextMorph>
         </Button>
         <Button
           variant="outline"
@@ -95,8 +110,10 @@ export function StudioToolbar({
           data-testid="publish-workflow-btn"
           disabled={!valid || publishing}
           onClick={onPublish}
+          className="interactive-surface"
         >
-          <UploadCloud className="h-3.5 w-3.5" /> {publishing ? '发布中...' : '发布'}
+          <UploadCloud className="h-3.5 w-3.5" />
+          <TextMorph as="span">{publishing ? '发布中...' : '发布'}</TextMorph>
         </Button>
         {onToggleTest && (
           <Button
@@ -105,6 +122,7 @@ export function StudioToolbar({
             size="sm"
             data-testid="studio-test-btn"
             onClick={onToggleTest}
+            className="interactive-surface"
           >
             <FlaskConical className="h-3.5 w-3.5" /> 测试
           </Button>
