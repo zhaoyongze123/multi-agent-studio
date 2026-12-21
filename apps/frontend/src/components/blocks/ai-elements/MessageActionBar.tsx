@@ -5,6 +5,7 @@ import {
   Download,
   MoreHorizontal,
   Play,
+  Quote as QuoteIcon,
   RefreshCw,
   RotateCcw,
   ThumbsDown,
@@ -27,6 +28,8 @@ export interface MessageActionBarProps {
   exportFilenamePrefix?: string;
   createdAt?: string;
   durationMs?: number | null;
+  /** Quote the whole assistant reply into the composer (never auto-sends) */
+  onQuote?: () => void;
   /** Plain conversational regenerate (ONLY for non-workflow replies without business side effects) */
   onRegenerate?: () => void;
   /** Read-only re-summarization of an existing completed Workflow Run (never triggers side effects) */
@@ -63,6 +66,7 @@ export function MessageActionBar({
   exportFilenamePrefix = 'agent-reply',
   createdAt,
   durationMs,
+  onQuote,
   onRegenerate,
   onResummarize,
   onRerun,
@@ -104,7 +108,9 @@ export function MessageActionBar({
   const btnBase =
     'inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-1.5 text-[11px] text-[var(--muted-foreground)] transition-colors duration-150 hover:bg-[var(--accent)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-40';
 
-  const hasOverflowActions = Boolean(exportText || onRegenerate || onResummarize || onRerun);
+  const hasOverflowActions = Boolean(
+    exportText || onQuote || onRegenerate || onResummarize || onRerun,
+  );
 
   const content = (
     <>
@@ -125,6 +131,20 @@ export function MessageActionBar({
       ) : null}
 
       {/* Desktop inline secondary actions */}
+      {onQuote ? (
+        <button
+          type="button"
+          onClick={onQuote}
+          className={cn(btnBase, 'hidden sm:inline-flex')}
+          title="引用整条回答到输入框（不会自动发送）"
+          aria-label="引用整条回答"
+          data-testid="msg-action-quote"
+        >
+          <QuoteIcon className="h-3 w-3" />
+          <span>引用</span>
+        </button>
+      ) : null}
+
       {onRegenerate ? (
         <button
           type="button"
@@ -234,6 +254,20 @@ export function MessageActionBar({
               </button>
             </PopoverTrigger>
             <PopoverContent align="start" className="w-40 p-1" role="menu">
+              {onQuote ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onQuote();
+                  }}
+                  className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-[var(--foreground)] hover:bg-[var(--accent)]"
+                >
+                  <QuoteIcon className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
+                  引用回答
+                </button>
+              ) : null}
               {onRegenerate ? (
                 <button
                   type="button"

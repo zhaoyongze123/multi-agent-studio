@@ -4,8 +4,10 @@ import { Check, Copy, GitBranch, Loader2, Sparkles } from 'lucide-react';
 import type {
   ArtifactRefDto,
   AttachmentRefDto,
+  ConversationMessagePartDto,
   HumanTaskDto,
   MessageDto,
+  MessageIntent,
   ResourceAvatarDto,
 } from '@studio/contracts';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
@@ -35,6 +37,7 @@ import {
   readMessageFeedback,
 } from './conversation-helpers';
 import { MessagePartRenderer } from '@/components/blocks/ai-elements/MessagePartRenderer';
+import { SentQuoteBlock } from './QuoteBlocks';
 
 export interface ConversationWorkspaceContextValue {
   applicationName: string;
@@ -44,6 +47,7 @@ export interface ConversationWorkspaceContextValue {
   messageById: Map<string, MessageDto>;
   lastAssistantMessageId: string | null;
   isBusy: boolean;
+  isReadOnlyApp: boolean;
   activeRunId: string | null;
   streamDsl: WorkflowDSL | null;
   pendingHumanTasks: HumanTaskDto[];
@@ -66,6 +70,12 @@ export interface ConversationWorkspaceContextValue {
   onRerunFromMessage: (assistantMessageId: string) => void;
   onFeedbackMessage: (messageId: string, rating: MessageFeedbackRating) => void;
   onSubmitClarification: (values: Record<string, string>) => void;
+  onLocateMessage: (messageId: string) => void;
+  onQuoteMessage: (quote: { text: string; messageId: string }) => void;
+  onSelectionAction: (
+    intent: MessageIntent,
+    payload: { text: string; messageId: string; prompt: string },
+  ) => Promise<void>;
   onRefreshConversation?: () => void;
 }
 
@@ -103,8 +113,22 @@ export function UserMessageRow() {
   const fullTime = formatFullTimestamp(msg.createdAt);
 
   return (
-    <MessagePrimitive.Root className="group flex flex-col items-end gap-1">
+    <MessagePrimitive.Root
+      className="group flex flex-col items-end gap-1"
+      // 用户消息不作为引用来源（不能引用自己），且不参与划选引用
+      data-aui-quote-selectable="false"
+    >
       <div className="max-w-[88%] break-words rounded-2xl bg-[var(--muted)] px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap text-[var(--foreground)] [overflow-wrap:anywhere] sm:max-w-[78%] sm:px-4 sm:py-2.5">
+        <MessagePrimitive.Quote>
+          {({ text, messageId: sourceMessageId }) => (
+            <SentQuoteBlock
+              text={text}
+              sourceMessageId={sourceMessageId}
+              onLocate={ctx.onLocateMessage}
+              className="mb-1.5"
+            />
+          )}
+        </MessagePrimitive.Quote>
         {msg.content}
       </div>
       {msg.attachments.length > 0 && (
@@ -216,6 +240,13 @@ function OrderedAssistantContent({ text }: { text: string }) {
   const isRunCompleted = runStatus === 'completed';
   const isRunFailedOrCancelled =
     runStatus === 'failed' || runStatus === 'cancelled' || runStatus === 'cancel_failed';
+  const textPartsText = normalizedParts
+    .filter((p): p is Extract<ConversationMessagePartDto, { kind: 'text' }> => p.kind === 'text')
+    .map((p) => p.text.trim())
+    .filter(Boolean)
+    .join('\n\n');
+  // 整条引用只引用可见正文（文本 parts 或落库正文），不含业务卡片与操作栏
+  const quoteSourceText = (textPartsText || msg.content || '').trim();
 
   return (
     <div
@@ -226,6 +257,8 @@ function OrderedAssistantContent({ text }: { text: string }) {
             ? 'wakeup-summary-msg'
             : 'main-agent-msg'
       }
+      // 默认排除整个消息区域；仅内部文本正文标记为可选区，业务卡片/工具调用/操作栏不可引用
+      data-aui-quote-selectable="false"
       className="group/msg space-y-2.5"
     >
       <div
@@ -387,6 +420,11 @@ function OrderedAssistantContent({ text }: { text: string }) {
         <MessageActionBar
           exportText={text}
           exportFilenamePrefix={ctx.applicationName}
+          onQuote={
+            quoteSourceText && !ctx.isReadOnlyApp
+              ? () => ctx.onQuoteMessage({ text: quoteSourceText, messageId: msgId })
+              : undefined
+          }
           onRegenerate={!linkedRunId ? () => ctx.onRegenerateMessage(msgId) : undefined}
           onResummarize={
             linkedRunId && (isRunCompleted || isWakeup)
@@ -414,7 +452,10 @@ export function AssistantMessageRow() {
   const msg = ctx?.messageById.get(msgId);
   if (!msg) return null;
   return (
-    <MessagePrimitive.Root className="w-full max-w-full sm:max-w-[94%]">
+    <MessagePrimitive.Root
+      className="w-full max-w-full sm:max-w-[94%]"
+      data-aui-quote-selectable="false"
+    >
       <MessagePrimitive.Parts
         components={{
           Text: OrderedAssistantContent,

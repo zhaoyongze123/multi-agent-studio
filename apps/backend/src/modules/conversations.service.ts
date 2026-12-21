@@ -143,6 +143,41 @@ function deriveIdempotentMessageId(
   return `msg_${digest}`;
 }
 
+/** 去除 Markdown 标记与空白，用于校验从渲染文本中划选的引用摘录确实源自原消息 */
+function normalizeQuoteMatchText(raw: string): string {
+  return raw
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/```[a-zA-Z0-9_-]*\n?/g, '')
+    .replace(/[`*_~#>|\\]/g, '')
+    .replace(/\s+/g, '')
+    .toLowerCase();
+}
+
+/** 引用摘录可匹配消息正文或可见文本 parts（兼容 Markdown 渲染后划选与流式文本） */
+function messageMatchesQuoteExcerpt(
+  row: typeof messages.$inferSelect,
+  excerpt: string,
+): boolean {
+  const candidates = [row.content ?? ''];
+  const meta = row.metadata as Record<string, unknown> | null;
+  if (Array.isArray(meta?.parts)) {
+    for (const part of meta.parts) {
+      if (!part || typeof part !== 'object') continue;
+      const textPart = part as { kind?: unknown; text?: unknown };
+      if (textPart.kind === 'text' && typeof textPart.text === 'string') {
+        candidates.push(textPart.text);
+      }
+    }
+  }
+  if (candidates.some((candidate) => candidate.includes(excerpt))) return true;
+  const normalizedExcerpt = normalizeQuoteMatchText(excerpt);
+  if (!normalizedExcerpt) return false;
+  return candidates.some((candidate) =>
+    normalizeQuoteMatchText(candidate).includes(normalizedExcerpt),
+  );
+}
+
 function toAttachmentPreviewDto(row: AttachmentPreviewRow): AttachmentRefDto {
   return {
     id: row.id,
@@ -748,7 +783,11 @@ export class ConversationsService {
           throw new BadRequestException(`引用的消息不存在或不属于当前会话：${ref.sourceId}`);
         }
         const content = messageRow.content ?? '';
-        if (ref.excerpt && ref.excerpt.length > 0 && !content.includes(ref.excerpt)) {
+        if (
+          ref.excerpt &&
+          ref.excerpt.length > 0 &&
+          !messageMatchesQuoteExcerpt(messageRow, ref.excerpt)
+        ) {
           throw new BadRequestException('引用内容与原始消息不一致，已拒绝该引用');
         }
         const excerpt = (ref.excerpt && ref.excerpt.length > 0 ? ref.excerpt : content).slice(

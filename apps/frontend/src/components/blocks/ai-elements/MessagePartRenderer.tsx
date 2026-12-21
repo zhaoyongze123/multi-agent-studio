@@ -313,7 +313,12 @@ export function MessagePartRenderer({
           if (!part.text.trim()) return null;
           const isConclusion = !effectiveCompact && part.phase === 'conclusion';
           return (
-            <div key={key} className={isConclusion ? 'pt-0.5' : undefined}>
+            <div
+              key={key}
+              // 仅已完成的自然语言正文可被划选引用；流式变化中的内容不建立固定引用
+              data-aui-quote-selectable={isStreaming ? undefined : ''}
+              className={isConclusion ? 'pt-0.5' : undefined}
+            >
               <MarkdownContent
                 content={part.text}
                 isAnimating={isStreaming && idx === lastTextIdx}

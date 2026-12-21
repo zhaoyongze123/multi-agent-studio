@@ -467,6 +467,42 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
         ['msg_legacy_ref_test', conv.id, JSON.stringify({ batchId: 'BATCH-OLD' })],
       );
 
+      // 带 Markdown 格式的助手消息：从渲染文本划选的纯文本摘录应通过校验（去除格式符与空白后匹配）
+      await pool.query(
+        `INSERT INTO messages (id, conversation_id, role, content, metadata)
+         VALUES ($1, $2, 'assistant', $3, $4::jsonb)`,
+        [
+          'msg_md_quote_test',
+          conv.id,
+          '核验结论：差异率为 **0.00%**，符合规则。',
+          JSON.stringify({
+            status: 'completed',
+            parts: [{ kind: 'text', id: 'part_md', text: '核验结论：差异率为 **0.00%**，符合规则。' }],
+          }),
+        ],
+      );
+      const mdRefRes = await fetch(`${baseUrl}/api/conversations/${conv.id}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          content: '请解释这段内容',
+          intent: 'explain',
+          references: [
+            {
+              id: 'ref_md_1',
+              kind: 'message',
+              sourceId: 'msg_md_quote_test',
+              excerpt: '差异率为 0.00%',
+            },
+          ],
+        }),
+      });
+      expect(mdRefRes.status).toBe(201);
+      const mdRefSent = (await mdRefRes.json()) as {
+        userMessage: { references: Array<{ excerpt?: string }> };
+      };
+      expect(mdRefSent.userMessage.references[0]?.excerpt).toBe('差异率为 0.00%');
+
       const refRes = await fetch(`${baseUrl}/api/conversations/${conv.id}/messages`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

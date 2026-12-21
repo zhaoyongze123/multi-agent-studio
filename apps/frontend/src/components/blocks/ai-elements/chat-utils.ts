@@ -514,6 +514,55 @@ export function saveDraftText(scopeKey: string, text: string): void {
   }
 }
 
+export interface PersistedComposerDraft {
+  text: string;
+  quote?: { text: string; messageId: string };
+}
+
+/** 读取输入草稿（含引用）；兼容旧版本仅存纯文本的草稿格式 */
+export function loadComposerDraft(scopeKey: string): PersistedComposerDraft {
+  const raw = loadDraftText(scopeKey);
+  if (!raw) return { text: '' };
+  if (raw.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(raw) as { text?: unknown; quote?: unknown };
+      const text = typeof parsed.text === 'string' ? parsed.text : '';
+      const rawQuote = parsed.quote;
+      const quote =
+        rawQuote &&
+        typeof rawQuote === 'object' &&
+        typeof (rawQuote as { text?: unknown }).text === 'string' &&
+        typeof (rawQuote as { messageId?: unknown }).messageId === 'string'
+          ? {
+              text: (rawQuote as { text: string }).text,
+              messageId: (rawQuote as { messageId: string }).messageId,
+            }
+          : undefined;
+      return quote ? { text, quote } : { text };
+    } catch {
+      return { text: raw };
+    }
+  }
+  return { text: raw };
+}
+
+/** 保存输入草稿（含引用）；无引用时保持旧纯文本格式，减少对既有草稿的破坏 */
+export function saveComposerDraft(scopeKey: string, draft: PersistedComposerDraft): void {
+  if (typeof window === 'undefined' || !scopeKey) return;
+  try {
+    const key = `${DRAFT_PREFIX}${scopeKey}`;
+    if (!draft.text.trim() && !draft.quote) {
+      window.localStorage.removeItem(key);
+    } else if (draft.quote) {
+      window.localStorage.setItem(key, JSON.stringify({ text: draft.text, quote: draft.quote }));
+    } else {
+      window.localStorage.setItem(key, draft.text);
+    }
+  } catch {
+    // Ignore storage quota / private mode failures
+  }
+}
+
 export const CITE_HASH_PREFIX = '#studio-cite-';
 
 /**

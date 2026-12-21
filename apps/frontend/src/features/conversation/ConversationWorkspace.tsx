@@ -28,10 +28,12 @@ import type {
   ApplicationDto,
   ArtifactRefDto,
   AttachmentRefDto,
+  ContextReference,
   ConversationDto,
   ConversationMessagePartDto,
   ConversationStreamEvent,
   MessageDto,
+  MessageIntent,
 } from '@studio/contracts';
 import {
   ConnectionStatusBanner,
@@ -53,15 +55,23 @@ import {
 import { studioApi } from '@/lib/api';
 import { CanvasWorkspaceProvider, useCanvasWorkspace } from '@/stores/runtime-store';
 import { extractBusinessCopyText } from './AgentReportCard';
-import { ComposerDock, type ComposerDraft } from './ComposerDock';
+import {
+  ComposerDock,
+  type ComposerDraft,
+  type ComposerQuoteAction,
+} from './ComposerDock';
 import {
   BINARY_ATTACHMENT_EXTENSIONS,
+  buildQuoteReference,
   createClientRequestId,
   fileToBase64,
   FIXED_WORKSPACE_TABS,
   MAX_ATTACHMENT_BYTES,
+  MAX_QUOTE_EXCERPT_CHARS,
   PANEL_WIDTH_STORAGE_KEY,
+  readAppendQuote,
   readMessageParts,
+  readPersistedMessageQuote,
   readSavedPanelPercent,
   SUPPORTED_EXTENSIONS,
 } from './conversation-helpers';
@@ -71,6 +81,7 @@ import {
   type ConversationWorkspaceContextValue,
   UserMessageRow,
 } from './MessageRows';
+import { MessageSelectionToolbar } from './SelectionToolbar';
 import type { WorkspaceTab } from './TabbedSideWorkspace';
 
 const TabbedSideWorkspace = lazy(() =>
@@ -129,6 +140,10 @@ function ConversationWorkspaceInner({
   const composerRestoreRef = useRef<((draft: ComposerDraft) => void) | null>(null);
   const registerRestoreDraft = useCallback((fn: (draft: ComposerDraft) => void) => {
     composerRestoreRef.current = fn;
+  }, []);
+  const composerQuoteActionRef = useRef<ComposerQuoteAction | null>(null);
+  const registerQuoteAction = useCallback((actions: ComposerQuoteAction) => {
+    composerQuoteActionRef.current = actions;
   }, []);
 
   const setSelectedNodeId = useCanvasWorkspace((s) => s.setSelectedNodeId);
@@ -600,10 +615,13 @@ function ConversationWorkspaceInner({
     },
     convertMessage: (m) => {
       if (m.role === 'user') {
+        const quote = readPersistedMessageQuote(m);
         return {
           id: m.id,
           role: 'user',
           content: [{ type: 'text', text: m.content || ' ' }],
+          // 将已持久化的消息引用映射为 assistant-ui 原生 quote 元数据，供 MessagePrimitive.Quote 展示
+          ...(quote ? { metadata: { custom: { quote } } } : {}),
           createdAt: new Date(m.createdAt),
         };
       }
@@ -642,28 +660,28 @@ function ConversationWorkspaceInner({
         .join('\n')
         .trim();
       if (!text || sendingRef.current || isMainAgentStreaming) return;
+      // 引用由 assistant-ui Composer 原生 quote 状态带入 AppendMessage.metadata.custom.quote
+      const quote = readAppendQuote(append);
       sendingRef.current = true;
       setSending(true);
       try {
-        const targetConvId = await ensureConversationId(text);
         const attachmentIds = (append.attachments ?? []).map((att) => att.id).filter(Boolean);
-        const res = await studioApi.sendMessage(targetConvId, {
+        await submitConversationMessage({
           content: text,
-          ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
-          clientRequestId: createClientRequestId(),
+          attachmentIds,
+          ...(quote
+            ? { references: [buildQuoteReference(quote)], intent: 'ask' as MessageIntent }
+            : {}),
         });
-        if (res.run?.runId) {
-          setLiveRunId(res.run.runId);
-          setInspectedRunId(res.run.runId);
-          setPanelOpen(true);
-          setActiveTabId('topology');
-        }
-        upsertSentMessagesCache(targetConvId, res);
       } catch (err) {
         const failedFiles = (append.attachments ?? [])
           .map((att) => att.file)
           .filter((f): f is File => Boolean(f));
-        composerRestoreRef.current?.({ text, files: failedFiles });
+        composerRestoreRef.current?.({
+          text,
+          files: failedFiles,
+          ...(quote ? { quote } : {}),
+        });
         toast.error(err instanceof Error ? err.message : '发送消息失败，已恢复输入内容');
       } finally {
         sendingRef.current = false;
@@ -804,6 +822,37 @@ function ConversationWorkspaceInner({
     setPanelOpen(true);
   }
 
+  const submitConversationMessage = useCallback(
+    async (payload: {
+      content: string;
+      attachmentIds?: string[];
+      references?: ContextReference[];
+      intent?: MessageIntent;
+    }) => {
+      const targetConvId = await ensureConversationId(payload.content);
+      const res = await studioApi.sendMessage(targetConvId, {
+        content: payload.content,
+        ...(payload.attachmentIds && payload.attachmentIds.length > 0
+          ? { attachmentIds: payload.attachmentIds }
+          : {}),
+        ...(payload.references && payload.references.length > 0
+          ? { references: payload.references }
+          : {}),
+        ...(payload.intent ? { intent: payload.intent } : {}),
+        clientRequestId: createClientRequestId(),
+      });
+      if (res.run?.runId) {
+        setLiveRunId(res.run.runId);
+        setInspectedRunId(res.run.runId);
+        setPanelOpen(true);
+        setActiveTabId('topology');
+      }
+      upsertSentMessagesCache(targetConvId, res);
+      return res;
+    },
+    [ensureConversationId, upsertSentMessagesCache],
+  );
+
   const sendPlainMessage = useCallback(
     async (text: string) => {
       const trimmed = text.trim();
@@ -811,18 +860,7 @@ function ConversationWorkspaceInner({
       sendingRef.current = true;
       setSending(true);
       try {
-        const targetConvId = await ensureConversationId(trimmed);
-        const res = await studioApi.sendMessage(targetConvId, {
-          content: trimmed,
-          clientRequestId: createClientRequestId(),
-        });
-        if (res.run?.runId) {
-          setLiveRunId(res.run.runId);
-          setInspectedRunId(res.run.runId);
-          setPanelOpen(true);
-          setActiveTabId('topology');
-        }
-        upsertSentMessagesCache(targetConvId, res);
+        await submitConversationMessage({ content: trimmed });
       } catch (err) {
         toast.error(err instanceof Error ? err.message : '发送消息失败');
       } finally {
@@ -830,7 +868,7 @@ function ConversationWorkspaceInner({
         setSending(false);
       }
     },
-    [ensureConversationId, isMainAgentStreaming, upsertSentMessagesCache],
+    [isMainAgentStreaming, submitConversationMessage],
   );
 
   const handleRegenerateMessage = useCallback(
@@ -932,6 +970,82 @@ function ConversationWorkspaceInner({
     [sendPlainMessage],
   );
 
+  const handleLocateMessage = useCallback((messageId: string) => {
+    const escaped =
+      typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+        ? CSS.escape(messageId)
+        : messageId.replace(/["\\]/g, '\\$&');
+    const el = document.querySelector<HTMLElement>(`[data-message-id="${escaped}"]`);
+    if (!el) {
+      toast.info('原消息不在当前会话或尚未加载，无法定位');
+      return;
+    }
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (typeof el.animate === 'function') {
+      el.animate(
+        [
+          { outline: '2px solid var(--primary)', outlineOffset: '4px' },
+          { outline: '2px solid transparent', outlineOffset: '4px' },
+        ],
+        { duration: 1600, easing: 'ease-out' },
+      );
+    }
+  }, []);
+
+  const handleQuoteMessage = useCallback(
+    (quote: { text: string; messageId: string }) => {
+      if (isReadOnlyApp) {
+        toast.info('当前应用为只读状态，无法发起新的提问');
+        return;
+      }
+      if (sendingRef.current || isMainAgentStreaming) {
+        toast.info('正在生成回复，请稍后再引用');
+        return;
+      }
+      const text = quote.text.trim().slice(0, MAX_QUOTE_EXCERPT_CHARS);
+      if (!text || !quote.messageId) return;
+      const replaced = composerQuoteActionRef.current?.setQuote({
+        text,
+        messageId: quote.messageId,
+      });
+      toast.success(replaced ? '已替换引用内容' : '已引用回答到输入框，可继续输入问题');
+    },
+    [isMainAgentStreaming, isReadOnlyApp],
+  );
+
+  const handleSelectionAction = useCallback(
+    async (
+      intent: MessageIntent,
+      payload: { text: string; messageId: string; prompt: string },
+    ): Promise<void> => {
+      if (isReadOnlyApp) {
+        toast.info('当前应用为只读状态，无法发起新的提问');
+        return;
+      }
+      if (sendingRef.current || isMainAgentStreaming) {
+        toast.info('正在生成回复，请稍后再试');
+        return;
+      }
+      const excerpt = payload.text.trim().slice(0, MAX_QUOTE_EXCERPT_CHARS);
+      if (!excerpt || !payload.messageId) return;
+      sendingRef.current = true;
+      setSending(true);
+      try {
+        await submitConversationMessage({
+          content: payload.prompt,
+          intent,
+          references: [buildQuoteReference({ text: excerpt, messageId: payload.messageId })],
+        });
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : '局部操作发送失败');
+      } finally {
+        sendingRef.current = false;
+        setSending(false);
+      }
+    },
+    [isMainAgentStreaming, isReadOnlyApp, submitConversationMessage],
+  );
+
   const messageById = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
   const lastAssistantMessageId = useMemo(() => {
     for (let i = messages.length - 1; i >= 0; i--) {
@@ -962,6 +1076,7 @@ function ConversationWorkspaceInner({
       messageById,
       lastAssistantMessageId,
       isBusy: sending || isMainAgentStreaming,
+      isReadOnlyApp,
       activeRunId: liveRunId,
       streamDsl: stream.dsl,
       pendingHumanTasks: stream.humanTasks,
@@ -978,6 +1093,9 @@ function ConversationWorkspaceInner({
       onRerunFromMessage: handleRerunFromMessage,
       onFeedbackMessage: (msgId, rating) => void handleFeedbackMessage(msgId, rating),
       onSubmitClarification: handleSubmitClarification,
+      onLocateMessage: handleLocateMessage,
+      onQuoteMessage: handleQuoteMessage,
+      onSelectionAction: handleSelectionAction,
       onRefreshConversation: () => {
         if (activeConvId) {
           void queryClient.invalidateQueries({ queryKey: ['conversation', activeConvId] });
@@ -993,6 +1111,7 @@ function ConversationWorkspaceInner({
       lastAssistantMessageId,
       sending,
       isMainAgentStreaming,
+      isReadOnlyApp,
       liveRunId,
       stream.dsl,
       stream.humanTasks,
@@ -1009,6 +1128,9 @@ function ConversationWorkspaceInner({
       handleRerunFromMessage,
       handleFeedbackMessage,
       handleSubmitClarification,
+      handleLocateMessage,
+      handleQuoteMessage,
+      handleSelectionAction,
     ],
   );
 
@@ -1211,6 +1333,8 @@ function ConversationWorkspaceInner({
             </ThreadPrimitive.ScrollToBottom>
           </div>
 
+          <MessageSelectionToolbar />
+
           <ComposerDock
             applicationId={application.id}
             activeConvId={activeConvId}
@@ -1226,6 +1350,7 @@ function ConversationWorkspaceInner({
             onOpenTopology={handleOpenTopology}
             onCancelWorkflowRun={() => void handleCancelRun()}
             onRegisterRestoreDraft={registerRestoreDraft}
+            onRegisterQuoteAction={registerQuoteAction}
           />
         </ThreadPrimitive.Root>
       </AssistantRuntimeProvider>
