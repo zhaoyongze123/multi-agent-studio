@@ -327,6 +327,8 @@ export interface FilePreviewRendererProps {
   binaryUrl?: string;
   /** 来源引用的文件定位信息（PDF 页码 / Excel Sheet+范围 / Markdown 标题+行 / JSON Path / 代码行号） */
   locator?: ContextReferenceLocator;
+  /** 隐藏顶部格式/文件名栏（嵌入已有标题栏的预览容器时使用） */
+  hideHeader?: boolean;
   className?: string;
 }
 
@@ -340,6 +342,7 @@ export function FilePreviewRenderer({
   contentText = '',
   binaryUrl,
   locator,
+  hideHeader = false,
   className,
 }: FilePreviewRendererProps) {
   const format = useMemo(() => detectPreviewFormat(name, mimeType), [name, mimeType]);
@@ -432,70 +435,72 @@ export function FilePreviewRenderer({
 
   return (
     <div className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', className)}>
-      <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-3 py-1.5">
-        <span className="truncate text-[11px] font-medium text-[var(--muted-foreground)]">
-          {format.toUpperCase()} · {name}
-        </span>
-        <div className="flex items-center gap-1">
-          {format === 'image' && mode === 'preview' && (
-            <>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))}
-                aria-label="缩小图片"
-                className="h-6 w-6"
-              >
-                <ZoomOut className="h-3.5 w-3.5" />
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={() => setZoom(1)}
-                aria-label="适应窗口"
-                title="适应窗口"
-                className="h-6 w-6"
-              >
-                <Maximize2 className="h-3 w-3" />
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={() => setZoom((z) => Math.min(2.5, z + 0.25))}
-                aria-label="放大图片"
-                className="h-6 w-6"
-              >
-                <ZoomIn className="h-3.5 w-3.5" />
-              </Button>
-            </>
-          )}
-          <Button
-            type="button"
-            variant={mode === 'preview' ? 'outline' : 'ghost'}
-            size="sm"
-            data-testid="file-preview-mode-btn"
-            onClick={() => setMode('preview')}
-            className="h-6 gap-1 px-2 text-[11px]"
-          >
-            <Eye className="h-3 w-3" />
-            预览
-          </Button>
-          <Button
-            type="button"
-            variant={mode === 'source' ? 'outline' : 'ghost'}
-            size="sm"
-            data-testid="file-source-mode-btn"
-            onClick={() => setMode('source')}
-            className="h-6 gap-1 px-2 text-[11px]"
-          >
-            <Code2 className="h-3 w-3" />
-            源码
-          </Button>
+      {!hideHeader && (
+        <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-3 py-1.5">
+          <span className="truncate text-[11px] font-medium text-[var(--muted-foreground)]">
+            {format.toUpperCase()} · {name}
+          </span>
+          <div className="flex items-center gap-1">
+            {format === 'image' && mode === 'preview' && (
+              <>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))}
+                  aria-label="缩小图片"
+                  className="h-6 w-6"
+                >
+                  <ZoomOut className="h-3.5 w-3.5" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setZoom(1)}
+                  aria-label="适应窗口"
+                  title="适应窗口"
+                  className="h-6 w-6"
+                >
+                  <Maximize2 className="h-3 w-3" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setZoom((z) => Math.min(2.5, z + 0.25))}
+                  aria-label="放大图片"
+                  className="h-6 w-6"
+                >
+                  <ZoomIn className="h-3.5 w-3.5" />
+                </Button>
+              </>
+            )}
+            <Button
+              type="button"
+              variant={mode === 'preview' ? 'outline' : 'ghost'}
+              size="sm"
+              data-testid="file-preview-mode-btn"
+              onClick={() => setMode('preview')}
+              className="h-6 gap-1 px-2 text-[11px]"
+            >
+              <Eye className="h-3 w-3" />
+              预览
+            </Button>
+            <Button
+              type="button"
+              variant={mode === 'source' ? 'outline' : 'ghost'}
+              size="sm"
+              data-testid="file-source-mode-btn"
+              onClick={() => setMode('source')}
+              className="h-6 gap-1 px-2 text-[11px]"
+            >
+              <Code2 className="h-3 w-3" />
+              源码
+            </Button>
+          </div>
         </div>
-      </div>
+      )}
 
       {locatorLabel && (
         <div
@@ -507,7 +512,7 @@ export function FilePreviewRenderer({
         </div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-auto p-4">
+      <div className={cn('min-h-0 flex-1 overflow-auto', hideHeader ? 'p-3' : 'p-4')}>
         {mode === 'source' ? (
           <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-[var(--foreground)]">
             {contentText || '（暂无文本源码）'}

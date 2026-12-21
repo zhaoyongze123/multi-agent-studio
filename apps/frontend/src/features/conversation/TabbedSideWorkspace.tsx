@@ -185,12 +185,13 @@ function AttachmentPreviewPane({
           下载
         </Button>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-4">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <FilePreviewRenderer
           name={att.name}
           mimeType={att.mimeType}
           contentText={att.contentText}
           binaryUrl={binaryUrl}
+          hideHeader
         />
       </div>
     </div>
@@ -331,7 +332,7 @@ export function TabbedSideWorkspace({
   return (
     <aside
       data-testid="execution-side-panel"
-      className="flex h-full min-h-0 flex-1 flex-col bg-[var(--background)]"
+      className="flex h-full min-h-0 flex-1 flex-col border-l border-[var(--border)] bg-[var(--card)]"
     >
       {/* 顶部标签栏与工作区控制 */}
       <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--card)] px-2 py-1.5">
@@ -480,6 +481,7 @@ export function TabbedSideWorkspace({
           <RunRecordsPanel
             runId={runId}
             snapshot={baseSnapshot}
+            dsl={baseDsl}
             humanTasks={topologyRun.humanTasks}
             onResolveHumanTask={handleResolveHumanTask}
             onInspectNode={(nodeId, _targetRunId, label) => onOpenNodeTab(nodeId, label)}

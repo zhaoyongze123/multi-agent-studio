@@ -43,12 +43,12 @@ export function ClarificationPromptCard({
       onSubmit={handleSubmit}
       data-testid="clarification-prompt-card"
       className={cn(
-        'mt-2.5 rounded-xl border border-[var(--warning)]/40 bg-[var(--card)] p-3.5 shadow-xs',
+        'mt-2.5 rounded-xl border border-[var(--border)] bg-[var(--card)] p-3.5 shadow-xs',
         className,
       )}
     >
       <div className="flex items-start gap-2">
-        <HelpCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--warning)]" />
+        <HelpCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--muted-foreground)]" />
         <div className="min-w-0 flex-1">
           <div className="text-xs font-semibold text-[var(--foreground)]">{spec.title}</div>
           <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--muted-foreground)]">

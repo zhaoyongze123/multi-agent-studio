@@ -99,12 +99,24 @@ describe('chat-utils', () => {
     expect(fromSections?.points.map((p) => p.label)).toEqual(['实发数量', '开票数量']);
   });
 
-  it('detects clarification prompts for missing batchId', () => {
-    const msg: MessageDto = {
+  it('detects clarification prompt only from missing_parameters tool calls', () => {
+    const plainTextMsg: MessageDto = {
       id: 'm1',
       conversationId: 'c1',
       role: 'assistant',
-      content: '启动出库核验流程前，请提供目标出库批次号（例如 BATCH-2026-001）。',
+      content: '请提供批次号 batchId（例如 BATCH-2026-001）以便继续。',
+      runId: null,
+      metadata: { status: 'completed', parts: [] },
+      attachments: [],
+      createdAt: '2026-06-15T12:00:00.000Z',
+    };
+    expect(detectClarificationPrompt(plainTextMsg)).toBeNull();
+
+    const msg: MessageDto = {
+      id: 'm2',
+      conversationId: 'c1',
+      role: 'assistant',
+      content: '启动流程前，请补充以下参数。',
       runId: null,
       metadata: {
         status: 'completed',
@@ -112,21 +124,29 @@ describe('chat-utils', () => {
           {
             kind: 'tool_call',
             callId: 'tc1',
-            toolName: 'start_workflow_outbound',
+            toolName: 'start_workflow_task',
             status: 'completed',
             summary: 'missing_parameters',
-            result: { status: 'missing_parameters', missingFields: ['batchId'] },
+            result: {
+              status: 'missing_parameters',
+              missingFields: [
+                { key: 'targetId', label: '目标编号', description: '请输入目标单据编号' },
+                'region',
+              ],
+            },
           },
         ],
       },
       attachments: [],
-      createdAt: '2026-06-15T12:00:00.000Z',
+      createdAt: '2026-06-15T12:00:01.000Z',
     };
 
     const spec = detectClarificationPrompt(msg);
     expect(spec).not.toBeNull();
-    expect(spec?.fields[0]?.key).toBe('batchId');
-    expect(spec?.fields[0]?.presets).toContain('BATCH-2026-001');
+    expect(spec?.fields).toEqual([
+      { key: 'targetId', label: '目标编号', placeholder: '请输入目标单据编号' },
+      { key: 'region', label: 'region', placeholder: '请输入 region' },
+    ]);
   });
 
   it('formats durations, tool names, and markdown export filenames cleanly', () => {

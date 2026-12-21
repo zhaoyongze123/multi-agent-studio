@@ -16,7 +16,7 @@ import { resolveAgentProviderMode } from '../adapters/provider-config.js';
 import { WorkbenchAgentAdapter } from '../adapters/workbench-agent.adapter.js';
 import type { RequestActor } from '../common/actor.guard.js';
 import type { StudioDb } from '../db/client.js';
-import { conversations, workflowRuns, workflows, workflowVersions } from '../db/schema.js';
+import { conversations, humanTasks, workflowRuns, workflows, workflowVersions } from '../db/schema.js';
 import { EventStoreService } from '../runtime/event-store.service.js';
 import { getRuntimeBridge } from '../runtime/runtime-bridge.js';
 import { executeStudioWorkflow } from '../runtime/workflow-interpreter.js';
@@ -309,6 +309,16 @@ export class RunsService {
         `Run ${runId} transitioned to (${current?.status ?? 'unknown'}) before cancellation completed`,
       );
     }
+
+    await this.db
+      .update(humanTasks)
+      .set({ status: 'expired', resolvedAt: new Date() })
+      .where(
+        and(
+          eq(humanTasks.runId, runId),
+          inArray(humanTasks.status, ['pending', 'resolving']),
+        ),
+      );
 
     await this.eventStore.appendEvent({
       runId,

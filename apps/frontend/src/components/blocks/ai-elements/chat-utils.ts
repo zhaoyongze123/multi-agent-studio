@@ -504,46 +504,37 @@ export function detectClarificationPrompt(message: MessageDto): ClarificationPro
           (p.result as Record<string, unknown>).status === 'missing_parameters')),
   );
 
-  const missingFieldsFromTool: string[] = [];
+  const missingFieldsFromTool: Array<{ key: string; label: string; description?: string }> = [];
   if (missingTool && missingTool.result && typeof missingTool.result === 'object') {
     const rawMissing = (missingTool.result as Record<string, unknown>).missingFields;
     if (Array.isArray(rawMissing)) {
       for (const item of rawMissing) {
         if (typeof item === 'string' && item.trim()) {
-          missingFieldsFromTool.push(item.trim());
+          const key = item.trim();
+          missingFieldsFromTool.push({ key, label: key });
+        } else if (item && typeof item === 'object') {
+          const obj = item as Record<string, unknown>;
+          const key = typeof obj.key === 'string' ? obj.key.trim() : '';
+          if (!key) continue;
+          const label = typeof obj.label === 'string' && obj.label.trim() ? obj.label.trim() : key;
+          const description =
+            typeof obj.description === 'string' && obj.description.trim()
+              ? obj.description.trim()
+              : undefined;
+          missingFieldsFromTool.push({ key, label, description });
         }
       }
     }
-  }
-
-  const text = message.content ?? '';
-  const asksForBatchId =
-    missingFieldsFromTool.includes('batchId') ||
-    (/批次号|batchId/i.test(text) && /请提供|请补充|请把.*告诉我|告诉我|缺少|哪一|指定|输入/i.test(text));
-
-  if (asksForBatchId) {
-    return {
-      title: '补充执行参数',
-      description: '选择预设测试批次或填写目标批次号后，主 Agent 将立即调度后台核验流程。',
-      fields: [
-        {
-          key: 'batchId',
-          label: '出库批次号 (batchId)',
-          placeholder: '例如 BATCH-2026-001',
-          presets: ['BATCH-2026-001', 'BATCH-2026-002', 'BATCH-MAX-LOOP'],
-        },
-      ],
-    };
   }
 
   if (missingFieldsFromTool.length > 0) {
     return {
       title: '补充必填参数',
       description: '请补充以下关键信息以便继续执行任务。',
-      fields: missingFieldsFromTool.slice(0, 3).map((key) => ({
-        key,
-        label: key,
-        placeholder: `请输入 ${key}`,
+      fields: missingFieldsFromTool.slice(0, 3).map((field) => ({
+        key: field.key,
+        label: field.label,
+        placeholder: field.description ?? `请输入 ${field.label}`,
       })),
     };
   }

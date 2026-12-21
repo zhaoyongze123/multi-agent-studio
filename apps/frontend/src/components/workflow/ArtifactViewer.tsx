@@ -360,6 +360,7 @@ export function ArtifactViewer({
                     contentText={preview}
                     binaryUrl={`/api/runs/${encodeURIComponent(art.runId)}/artifacts/${encodeURIComponent(art.artifactId)}/download`}
                     locator={art.artifactId === initialSelectedId ? locator : undefined}
+                    hideHeader
                   />
                 </div>
               )

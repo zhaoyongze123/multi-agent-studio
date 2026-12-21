@@ -4,6 +4,7 @@ import type {
   HumanTaskDto,
   RunSnapshot,
 } from '@studio/contracts';
+import type { WorkflowDSL } from '@studio/workflow-dsl';
 import { CheckCircle2, Clock, FileText, GitBranch, ListChecks, Paperclip, XCircle } from 'lucide-react';
 import { EmptyState } from '@/components/composite/EmptyState';
 import { StatusBadge } from '@/components/composite/StatusBadge';
@@ -57,7 +58,8 @@ export function TaskOverviewPanel({
 
   const nodes = Object.values(snapshot?.nodes ?? {});
   const succeededNodes = nodes.filter((n) => n.status === 'succeeded').length;
-  const pendingHumans = humanTasks.filter((t) => t.status === 'pending');
+  const pendingHumans =
+    snapshot?.status === 'waiting_human' ? humanTasks.filter((t) => t.status === 'pending') : [];
 
   return (
     <div data-testid="workspace-overview-panel" className="h-full space-y-4 overflow-y-auto p-4 text-xs">
@@ -192,15 +194,33 @@ export function TaskOverviewPanel({
   );
 }
 
+export function resolveBusinessNodeLabel(
+  nodeId: string,
+  dsl?: WorkflowDSL | null,
+  snapshot?: RunSnapshot | null,
+): string {
+  const dslNode = dsl?.nodes?.find((n) => n.id === nodeId);
+  if (dslNode?.label?.trim()) {
+    return dslNode.label.trim();
+  }
+  const snapNode = snapshot?.nodes?.[nodeId] as { label?: string } | undefined;
+  if (snapNode?.label?.trim()) {
+    return snapNode.label.trim();
+  }
+  return nodeId;
+}
+
 export function RunRecordsPanel({
   runId,
   snapshot,
+  dsl,
   humanTasks,
   onResolveHumanTask,
   onInspectNode,
 }: {
   runId: string | null;
   snapshot: RunSnapshot | null;
+  dsl?: WorkflowDSL | null;
   humanTasks: HumanTaskDto[];
   onResolveHumanTask: (taskId: string, response: Record<string, unknown>) => Promise<void>;
   onInspectNode: (nodeId: string, targetRunId: string, label?: string, attempt?: number) => void;
@@ -216,7 +236,8 @@ export function RunRecordsPanel({
     );
   }
 
-  const pendingHumans = humanTasks.filter((t) => t.status === 'pending');
+  const pendingHumans =
+    snapshot.status === 'waiting_human' ? humanTasks.filter((t) => t.status === 'pending') : [];
   const nodes = Object.values(snapshot.nodes ?? {});
 
   return (
@@ -273,18 +294,19 @@ export function RunRecordsPanel({
           <div className="space-y-1.5">
             {nodes.map((node) => {
               const lastAttempt = node.attempts[node.attempts.length - 1];
+              const nodeLabel = resolveBusinessNodeLabel(node.nodeId, dsl, snapshot);
               return (
                 <button
                   key={node.nodeId}
                   type="button"
                   onClick={() =>
-                    onInspectNode(node.nodeId, runId, node.nodeId, node.currentAttempt || 1)
+                    onInspectNode(node.nodeId, runId, nodeLabel, node.currentAttempt || 1)
                   }
                   className="interactive-surface flex w-full items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-left hover:border-[var(--primary)]/40"
                 >
                   <div className="min-w-0">
                     <div className="truncate font-medium text-[var(--foreground)]">
-                      {node.nodeId}
+                      {nodeLabel}
                     </div>
                     <div className="text-[11px] text-[var(--muted-foreground)]">
                       第 {node.currentAttempt || 1} 轮
