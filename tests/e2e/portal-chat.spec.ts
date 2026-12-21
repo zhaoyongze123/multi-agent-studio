@@ -189,7 +189,9 @@ test('Admin /applications -> End-User Portal /apps -> Attachment Upload -> Tabbe
   await page.reload();
   const reloadedReport = page.locator('[data-testid^="agent-report-"]').last();
   const reloadedToggle = reloadedReport.getByTestId('subagent-trace-toggle');
-  await expect(reloadedToggle).toContainText('已完成 3 个智能体协作步骤', { timeout: 15_000 });
+  await expect(reloadedToggle).toContainText(/已完成\s*3 个 Agent/, { timeout: 15_000 });
+  await expect(reloadedToggle).toContainText('2 轮执行');
+  await expect(reloadedToggle).toContainText('1 次返工');
   if ((await reloadedToggle.getAttribute('aria-expanded')) !== 'true') {
     await reloadedToggle.click();
   }

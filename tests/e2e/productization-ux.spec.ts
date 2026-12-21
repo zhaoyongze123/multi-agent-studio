@@ -128,7 +128,11 @@ test('Productization UX: Draft round-trip, Historical vs Live isolation, Full Co
   await waitForNoOverlappingNodes(sidePanel);
 
   // Verify full business result copy (contains structured fields, not just placeholder)
-  const copyBtn = reportA.getByTestId('msg-copy-btn');
+  const reportMessageA = page
+    .locator('[data-testid^="assistant-workflow-msg-"]')
+    .filter({ has: page.locator('[data-testid^="agent-report-"]') })
+    .first();
+  const copyBtn = reportMessageA.getByTestId('msg-copy-btn');
   await copyBtn.click();
   const copiedText = await page.evaluate(() => navigator.clipboard.readText());
   expect(copiedText.trim().length).toBeGreaterThan(20);
@@ -141,7 +145,7 @@ test('Productization UX: Draft round-trip, Historical vs Live isolation, Full Co
   await page.getByTestId('chat-send-btn').click();
   const reportB = page.locator('[data-testid^="agent-report-"]').nth(1);
   await expect(reportB).toBeVisible({ timeout: 15_000 });
-  await reportA.getByRole('button', { name: '执行拓扑' }).click();
+  await reportMessageA.getByRole('button', { name: '执行拓扑' }).click();
   await expect(page.getByTestId('business-result-card').last()).toBeVisible({ timeout: 25_000 });
 
   await page.screenshot({ path: 'tests/e2e/screenshots/productization-chat-1440-light.png' });
