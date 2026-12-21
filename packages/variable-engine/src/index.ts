@@ -1,9 +1,10 @@
-import type {
-  BindingExpr,
-  RefBinding,
-  ValueType,
-  WorkflowDSL,
-  WorkflowNode,
+import {
+  resolveWorkflowInputs,
+  type BindingExpr,
+  type RefBinding,
+  type ValueType,
+  type WorkflowDSL,
+  type WorkflowNode,
 } from '@studio/workflow-dsl';
 
 export interface ScopedVariableOption {
@@ -40,16 +41,8 @@ export function resolveAvailableVariables(
   const options: ScopedVariableOption[] = [];
   const nodeMap = new Map<string, WorkflowNode>(dsl.nodes.map((n) => [n.id, n]));
 
-  // 1. Start inputs (merge start node config.inputs with top-level dsl.inputs; start node takes precedence)
-  const startNode = dsl.nodes.find((n) => n.type === 'start');
-  const seenInputKeys = new Set<string>();
-  const mergedInputs = [
-    ...(startNode && startNode.type === 'start' ? startNode.config.inputs : []),
-    ...dsl.inputs,
-  ];
-  for (const input of mergedInputs) {
-    if (seenInputKeys.has(input.key)) continue;
-    seenInputKeys.add(input.key);
+  // 1. Start inputs（单一事实源：由 workflow-dsl 兼容层统一解析）
+  for (const input of resolveWorkflowInputs(dsl)) {
     options.push({
       token: `start.${input.key}`,
       label: `Start.${input.key}`,

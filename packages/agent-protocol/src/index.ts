@@ -95,6 +95,7 @@ export type {
   ConversationRunDigest,
   ConversationToolDefinition,
   MainAgentAdapter,
+  MainAgentAttachmentContext,
   MainAgentHistoryMessage,
   MainAgentStreamEvent,
   MainAgentToolExecutor,

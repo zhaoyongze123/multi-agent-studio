@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
+import { resolveWorkflowInputs } from '@studio/workflow-dsl';
 import { TaskProgressList } from '../components/blocks/ai-elements/TaskProgressList.tsx';
 import { DynamicSchemaForm } from '../components/composite/DynamicSchemaForm.tsx';
 import { EmptyState } from '../components/composite/EmptyState.tsx';
@@ -141,7 +142,7 @@ function WorkspacePageInner() {
             />
           ) : publishedDsl ? (
             <DynamicSchemaForm
-              fields={publishedDsl.inputs}
+              fields={resolveWorkflowInputs(publishedDsl)}
               submitLabel="启动协作执行"
               submitting={submittingRun}
               onSubmit={handleStartRun}

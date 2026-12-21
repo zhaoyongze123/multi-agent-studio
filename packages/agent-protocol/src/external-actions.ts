@@ -62,6 +62,8 @@ export function resolveExternalActionScopes(kind: ConversationToolDefinition['ki
     case 'workflow_control':
     case 'human_input':
       return ['workflow.control'];
+    case 'attachment_read':
+      return ['attachment.read'];
   }
 }
 

@@ -1,11 +1,12 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Link2, Plus, Trash2, X } from 'lucide-react';
 import { resolveAvailableVariables } from '@studio/variable-engine';
-import type {
-  BindingExpr,
-  SessionPolicy,
-  WorkflowDSL,
-  WorkflowNode,
+import {
+  resolveWorkflowInputs,
+  type BindingExpr,
+  type SessionPolicy,
+  type WorkflowDSL,
+  type WorkflowNode,
 } from '@studio/workflow-dsl';
 import type { AgentItem, WorkflowRecord } from '../../lib/api.ts';
 import { getSourcePorts, syncInstructionRefs } from '../../lib/dsl-utils.ts';
@@ -183,7 +184,7 @@ export function NodeConfigForm({
               title="用户需要填写的信息"
               addLabel="添加输入项"
               emptyHint="暂无输入项，点击右上角添加"
-              variables={node.config.inputs.length > 0 ? node.config.inputs : dsl.inputs}
+              variables={resolveWorkflowInputs(dsl)}
               onChange={(nextInputs) => {
                 if (onUpdateDsl) {
                   onUpdateDsl((prev) => ({

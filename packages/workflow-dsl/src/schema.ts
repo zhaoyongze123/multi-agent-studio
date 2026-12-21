@@ -343,7 +343,7 @@ export const NodeLayoutSchema = z.object({
 });
 export type NodeLayout = z.infer<typeof NodeLayoutSchema>;
 
-export const WorkflowDSLSchema = z.object({
+const WorkflowDSLBaseSchema = z.object({
   schemaVersion: z.literal('1.0'),
   workflowId: z.string().min(1),
   meta: z.object({
@@ -376,4 +376,48 @@ export const WorkflowDSLSchema = z.object({
     })
     .optional(),
 });
-export type WorkflowDSL = z.infer<typeof WorkflowDSLSchema>;
+export type WorkflowDSL = z.infer<typeof WorkflowDSLBaseSchema>;
+
+// 统一输入定义：旧格式顶层 dsl.inputs 在此兼容层归一化，运行时只消费一份定义
+export const WorkflowDSLSchema = WorkflowDSLBaseSchema.transform((dsl) =>
+  normalizeWorkflowInputs(dsl),
+);
+
+export interface WorkflowInputSource {
+  inputs?: VariableDef[];
+  nodes: WorkflowNode[];
+}
+
+/**
+ * 解析工作流输入定义（单一事实源）。
+ *
+ * 规范位置为开始节点 config.inputs；旧格式顶层 dsl.inputs 仅作为兼容输入，
+ * 两者按 key 合并（开始节点优先），避免多处各自读取造成不一致。
+ */
+export function resolveWorkflowInputs(dsl: WorkflowInputSource): VariableDef[] {
+  const startNode = dsl.nodes.find((n) => n.type === 'start');
+  const startInputs = startNode && startNode.type === 'start' ? startNode.config.inputs ?? [] : [];
+  const merged: VariableDef[] = [];
+  const seen = new Set<string>();
+  for (const field of [...startInputs, ...(dsl.inputs ?? [])]) {
+    if (seen.has(field.key)) continue;
+    seen.add(field.key);
+    merged.push(field);
+  }
+  return merged;
+}
+
+/**
+ * 将旧格式输入定义归一化：开始节点 config.inputs 与顶层 dsl.inputs 写为同一份，
+ * 使后续读取不再依赖两份可能分叉的定义。
+ */
+export function normalizeWorkflowInputs(dsl: WorkflowDSL): WorkflowDSL {
+  const inputs = resolveWorkflowInputs(dsl);
+  return {
+    ...dsl,
+    inputs,
+    nodes: dsl.nodes.map((n) =>
+      n.type === 'start' ? { ...n, config: { ...n.config, inputs } } : n,
+    ),
+  };
+}

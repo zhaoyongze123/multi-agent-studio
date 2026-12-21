@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { FlaskConical, Play, Square, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ArtifactRefDto } from '@studio/contracts';
-import type { WorkflowDSL } from '@studio/workflow-dsl';
+import { resolveWorkflowInputs, type WorkflowDSL } from '@studio/workflow-dsl';
 import { DynamicSchemaForm } from '@/components/composite/DynamicSchemaForm';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Button } from '@/components/ui/button';
@@ -63,13 +63,7 @@ export function StudioTestConsole({
     };
   }, [setMode, onActiveRunChange]);
 
-  const startInputs = useMemo(() => {
-    const startNode = dsl.nodes.find((n) => n.type === 'start');
-    if (startNode && startNode.type === 'start' && startNode.config.inputs.length > 0) {
-      return startNode.config.inputs;
-    }
-    return dsl.inputs;
-  }, [dsl]);
+  const startInputs = useMemo(() => resolveWorkflowInputs(dsl), [dsl]);
 
   const isCancelling = cancelling || snapshot?.status === 'cancelling';
   const isRunning = Boolean(

@@ -1,12 +1,24 @@
-import type { VariableDef, WorkflowDSL } from '@studio/workflow-dsl';
+import { resolveWorkflowInputs, type VariableDef, type WorkflowDSL } from '@studio/workflow-dsl';
 
 export interface ConversationToolDefinition {
   name: string;
   description: string;
   parametersSchema: Record<string, unknown>;
-  kind: 'workflow_start' | 'workflow_read' | 'workflow_control' | 'human_input';
+  kind: 'workflow_start' | 'workflow_read' | 'workflow_control' | 'human_input' | 'attachment_read';
   workflowId?: string;
   workflowName?: string;
+}
+
+/**
+ * 交给主 Agent 的会话附件资源引用。
+ * 仅包含元数据与文本预览，不包含完整二进制内容，避免 Base64 挤占模型上下文。
+ */
+export interface MainAgentAttachmentContext {
+  id: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  previewText: string;
 }
 
 export interface ConversationRunDigest {
@@ -43,6 +55,7 @@ export interface MainAgentTurnRequest {
   history: MainAgentHistoryMessage[];
   runDigests: ConversationRunDigest[];
   tools: ConversationToolDefinition[];
+  attachments?: MainAgentAttachmentContext[];
   trigger: 'user_message' | 'workflow_wakeup';
   wakeupContext?: {
     runId: string;
@@ -151,17 +164,7 @@ export function sanitizeWorkflowToolName(workflowId: string, alias?: string): st
 }
 
 export function extractStartInputSchema(dsl: WorkflowDSL): VariableDef[] {
-  const byKey = new Map<string, VariableDef>();
-  for (const field of dsl.inputs ?? []) {
-    byKey.set(field.key, field);
-  }
-  const startNode = dsl.nodes.find((n) => n.type === 'start');
-  if (startNode && startNode.type === 'start') {
-    for (const field of startNode.config.inputs ?? []) {
-      byKey.set(field.key, field);
-    }
-  }
-  return Array.from(byKey.values());
+  return resolveWorkflowInputs(dsl);
 }
 
 /**
@@ -237,13 +240,24 @@ export function validateWorkflowToolArgs(
   const invalidFields: WorkflowToolArgValidation['invalidFields'] = [];
 
   for (const field of inputSchema) {
-    const val = normalizedArgs[field.key];
+    let val = normalizedArgs[field.key];
     const isEmpty =
       val === undefined ||
       val === null ||
       (typeof val === 'string' && val.trim().length === 0);
 
-    if (isEmpty) {
+    // 字段缺省时按输入定义填充默认值，再参与必填与类型校验
+    if (isEmpty && field.defaultValue !== undefined) {
+      val = field.defaultValue;
+      normalizedArgs[field.key] = val;
+    }
+
+    const stillEmpty =
+      val === undefined ||
+      val === null ||
+      (typeof val === 'string' && val.trim().length === 0);
+
+    if (stillEmpty) {
       if (field.required) {
         missingFields.push({
           key: field.key,
