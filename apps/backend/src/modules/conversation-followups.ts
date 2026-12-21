@@ -238,7 +238,7 @@ export function buildSuggestedFollowups(input: BuildSuggestedFollowupsInput): Su
       prompt: runId
         ? '基于本次分析结果，请给出可直接落地的后续跟进建议。'
         : '请将上面的回答提炼为三条以内的核心要点。',
-      intent: runId ? 'refine' : 'summarize',
+      intent: runId ? 'ask' : 'summarize',
       ...(runRef ? { references: [runRef] } : {}),
     });
   }

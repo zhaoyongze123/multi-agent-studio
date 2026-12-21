@@ -46,7 +46,7 @@ describe('buildSuggestedFollowups', () => {
     expect(followups[0]?.intent).toBe('explain');
     expect(followups[1]?.label).toContain('核验报告.md');
     expect(followups[1]?.references?.[0]).toMatchObject({ kind: 'artifact', sourceId: 'art_1' });
-    expect(followups[2]?.intent).toBe('refine');
+    expect(followups[2]?.intent).toBe('ask');
   });
 
   it('only recommends execute retry when the workflow run failed or was cancelled', () => {
