@@ -8,10 +8,33 @@ interface ConversationApiMessage {
   content: string;
   intent?: string;
   runId?: string | null;
+  metadata?: {
+    kind?: string;
+    status?: string;
+    sourceRunId?: string;
+    parts?: Array<{
+      kind: string;
+      id?: string;
+      refType?: string;
+      label?: string;
+      runId?: string;
+      nodeId?: string;
+      artifactId?: string;
+      version?: number;
+      locator?: Record<string, unknown>;
+    }>;
+  };
   references?: Array<{
     kind: string;
     sourceId: string;
     excerpt?: string;
+  }>;
+  suggestedFollowups?: Array<{
+    id: string;
+    label: string;
+    prompt: string;
+    intent: string;
+    references?: unknown[];
   }>;
 }
 
@@ -444,4 +467,263 @@ test('整条消息引用、引用草稿恢复与会话切换隔离', async ({ pa
   expect(quotedUserMessage!.references?.[0]?.sourceId).toBe(assistantGreeting!.id);
   expect(quotedUserMessage!.references?.[0]?.excerpt).toContain(snippet);
   await page.unroute('**/api/conversations/*/messages');
+});
+
+test('证据溯源：来源引用真实可定位、文件定位、历史来源不跳最新 Run、无效来源真实状态', async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await openFreshConversation(page);
+  await sendPlainText(page, '请核算出库批次 BATCH-2026-001，businessRule=差异率<=2%，并完成维护检查');
+  const convId = page.url().split('/chat/')[1]!;
+
+  // 等待异步结果汇报（最终回答）完成
+  const firstWakeup = page.getByTestId('wakeup-summary-msg').first();
+  await expect(firstWakeup).toBeVisible({ timeout: 90_000 });
+  await expect(firstWakeup.getByTestId('msg-action-quote')).toBeVisible({ timeout: 60_000 });
+
+  // 等待服务端基于真实执行结果生成的来源引用与异步推荐追问持久化
+  await expect
+    .poll(
+      async () => {
+        const detail = await fetchConversation(page, convId);
+        const summary = detail.messages.find(
+          (m) => m.role === 'assistant' && m.metadata?.kind === 'wakeup_summary',
+        );
+        return (summary?.metadata?.parts ?? []).filter((p) => p.kind === 'citation').length;
+      },
+      { timeout: 30_000 },
+    )
+    .toBeGreaterThan(0);
+  await expect
+    .poll(
+      async () => {
+        const detail = await fetchConversation(page, convId);
+        const summary = detail.messages.find(
+          (m) => m.role === 'assistant' && m.metadata?.kind === 'wakeup_summary',
+        );
+        return summary?.suggestedFollowups?.length ?? 0;
+      },
+      { timeout: 15_000 },
+    )
+    .toBeGreaterThan(0);
+
+  const detail = await fetchConversation(page, convId);
+  const summary = detail.messages.find(
+    (m) => m.role === 'assistant' && m.metadata?.kind === 'wakeup_summary',
+  )!;
+  const runId = summary.runId ?? summary.metadata?.sourceRunId ?? '';
+  expect(runId).toBeTruthy();
+  const citationParts = (summary.metadata?.parts ?? []).filter((p) => p.kind === 'citation');
+  const executionCitation = citationParts.find((p) => p.refType === 'execution');
+  const artifactCitation = citationParts.find((p) => p.refType === 'artifact');
+  expect(executionCitation).toBeTruthy();
+  expect(artifactCitation).toBeTruthy();
+  expect(executionCitation?.runId).toBe(runId);
+  expect(artifactCitation?.runId).toBe(runId);
+  expect(artifactCitation?.version).toBeGreaterThanOrEqual(1);
+  expect(artifactCitation?.locator).toBeTruthy();
+  // 模型输出未写 [n] 时，服务端验证过的来源仍应汇总展示
+  const executionIndex = citationParts.findIndex((p) => p.id === executionCitation!.id) + 1;
+  const artifactIndex = citationParts.findIndex((p) => p.id === artifactCitation!.id) + 1;
+
+  // 推荐追问最多三条，包含只读与需确认的执行类追问
+  expect((summary.suggestedFollowups ?? []).length).toBeLessThanOrEqual(3);
+  await expect(firstWakeup.getByTestId('suggested-followups')).toBeVisible({ timeout: 15_000 });
+  const followupButtons = firstWakeup.locator(
+    '[data-testid="suggested-followups"] [data-testid^="suggested-followup-"]',
+  );
+  expect(await followupButtons.count()).toBeLessThanOrEqual(3);
+  const executeFollowupButton = firstWakeup
+    .locator('[data-testid="suggested-followups"] [data-intent="execute"]')
+    .first();
+  await expect(executeFollowupButton).toBeVisible();
+
+  // 展开来源汇总并验证执行/产物引用真实存在
+  const sourceToggle = firstWakeup.getByTestId('source-citations-toggle');
+  await expect(sourceToggle).toBeVisible();
+  await sourceToggle.click();
+  const executionChip = firstWakeup
+    .getByTestId(`citation-execution-${executionCitation!.nodeId}`)
+    .first();
+  const artifactChip = firstWakeup
+    .getByTestId(`citation-artifact-${artifactCitation!.artifactId}`)
+    .first();
+  await expect(executionChip).toBeVisible();
+  await expect(artifactChip).toBeVisible();
+
+  // 点击执行来源：打开正确 Run 与节点的执行记录
+  await executionChip.click();
+  const executionPopover = page.getByTestId(`citation-popover-${executionIndex}`);
+  await expect(executionPopover).toBeVisible();
+  await page.getByTestId(`citation-jump-${executionIndex}`).click();
+  const workspace = page.getByTestId('execution-side-panel');
+  await expect(workspace).toBeVisible();
+  await expect(
+    page.locator(`[data-testid^="workspace-tab-node:${runId}:${executionCitation!.nodeId}:"]`).first(),
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('agent-inspector')).toBeVisible({ timeout: 15_000 });
+
+  // 点击产物来源：弹出定位信息并打开正确文件与定位条
+  await artifactChip.click();
+  const artifactPopover = page.getByTestId(`citation-popover-${artifactIndex}`);
+  await expect(artifactPopover).toBeVisible();
+  await expect(page.getByTestId(`citation-locator-${artifactIndex}`)).toContainText('定位：');
+  await artifactPopover.getByRole('button', { name: '预览文件' }).click();
+  await expect(page.getByTestId(`workspace-tab-artifact:${artifactCitation!.artifactId}`)).toBeVisible(
+    { timeout: 15_000 },
+  );
+  await expect(page.getByTestId(`artifact-card-${artifactCitation!.artifactId}`)).toBeVisible({
+    timeout: 15_000,
+  });
+  const locatorBar = page.getByTestId('file-locator-bar');
+  await expect(locatorBar).toBeVisible();
+  await expect(locatorBar).toContainText('定位：');
+  await expect(locatorBar).toContainText(/标题|Sheet|页|JSON|行/);
+
+  // 执行类推荐追问必须经过确认：直接点击不发送，取消不发送，确认才携带 intent=execute & confirmed=true
+  const messagesBeforeExecute = (await fetchConversation(page, convId)).messages.length;
+  await executeFollowupButton.click();
+  const executeDialog = page.getByTestId('execute-followup-dialog');
+  await expect(executeDialog).toBeVisible();
+  expect((await fetchConversation(page, convId)).messages.length).toBe(messagesBeforeExecute);
+  await page.getByTestId('cancel-execute-followup-btn').click();
+  await expect(executeDialog).toHaveCount(0);
+  expect((await fetchConversation(page, convId)).messages.length).toBe(messagesBeforeExecute);
+
+  let capturedExecuteBody: Record<string, unknown> | null = null;
+  await page.route('**/api/conversations/*/messages', async (route) => {
+    if (route.request().method() === 'POST') {
+      capturedExecuteBody = route.request().postDataJSON() as Record<string, unknown>;
+      await route.abort('failed');
+      return;
+    }
+    await route.continue();
+  });
+  await executeFollowupButton.click();
+  await page.getByTestId('confirm-execute-followup-btn').click();
+  await expect.poll(() => capturedExecuteBody !== null).toBe(true);
+  expect(capturedExecuteBody?.intent).toBe('execute');
+  expect(capturedExecuteBody?.confirmed).toBe(true);
+  await page.unroute('**/api/conversations/*/messages');
+
+  // 启动第二个 Run 后点击第一条历史来源：必须定位到原 Run，而不是最新 Run
+  const secondRunId = await page.evaluate(async (id) => {
+    const res = await fetch(`/api/conversations/${id}/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        content: '请核算出库批次 BATCH-2026-002',
+        input: { batchId: 'BATCH-2026-002', businessRule: '差异率 <= 2%' },
+      }),
+    });
+    if (!res.ok) throw new Error(`启动第二个 Run 失败 HTTP ${res.status}`);
+    const body = (await res.json()) as { run?: { runId?: string } | null };
+    return body.run?.runId ?? '';
+  }, convId);
+  expect(secondRunId).toBeTruthy();
+  expect(secondRunId).not.toBe(runId);
+  await expect(page.locator(`[data-testid="assistant-workflow-msg-${secondRunId}"]`)).toBeVisible({
+    timeout: 20_000,
+  });
+  await executionChip.click();
+  await expect(executionPopover).toBeVisible();
+  await page.getByTestId(`citation-jump-${executionIndex}`).click();
+  await expect(
+    page.locator(`[data-testid^="workspace-tab-node:${runId}:${executionCitation!.nodeId}:"]`).first(),
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(`[data-testid^="workspace-tab-node:${secondRunId}:"]`)).toHaveCount(0);
+  await page.evaluate(async (targetRunId) => {
+    await fetch(`/api/runs/${targetRunId}/cancel`, { method: 'POST' });
+  }, secondRunId);
+
+  // 无效/不可访问来源：刷新后拦截快照请求返回 404，点击来源展示真实错误状态
+  await page.route('**/api/runs/*/snapshot', async (route) => {
+    await route.fulfill({
+      status: 404,
+      contentType: 'application/json',
+      body: JSON.stringify({ message: 'Run not found' }),
+    });
+  });
+  await page.reload();
+  const reloadedWakeup = page.getByTestId('wakeup-summary-msg').first();
+  await expect(reloadedWakeup).toBeVisible({ timeout: 30_000 });
+  await reloadedWakeup.getByTestId('source-citations-toggle').click();
+  const reloadedArtifactChip = reloadedWakeup
+    .getByTestId(`citation-artifact-${artifactCitation!.artifactId}`)
+    .first();
+  await expect(reloadedArtifactChip).toBeVisible();
+  await reloadedArtifactChip.click();
+  await page
+    .getByTestId(`citation-popover-${artifactIndex}`)
+    .getByRole('button', { name: '预览文件' })
+    .click();
+  await expect(
+    page.getByTestId('artifact-load-error-state').or(page.getByTestId('artifact-missing-state')),
+  ).toBeVisible({ timeout: 15_000 });
+  await page.unroute('**/api/runs/*/snapshot');
+});
+
+test('推荐追问：不阻塞回答、仅最新回答展示、最多三条、刷新恢复、只读直接发送且不产生工作流', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await openFreshConversation(page);
+  await sendPlainText(page, '你好');
+  const firstReply = await waitForAssistantReply(page, 1);
+  const firstFollowups = firstReply.getByTestId('suggested-followups');
+  await expect(firstFollowups).toBeVisible({ timeout: 20_000 });
+  const firstButtons = firstFollowups.locator('[data-testid^="suggested-followup-"]');
+  const firstCount = await firstButtons.count();
+  expect(firstCount).toBeGreaterThan(0);
+  expect(firstCount).toBeLessThanOrEqual(3);
+  await expect(firstFollowups.locator('[data-intent="execute"]')).toHaveCount(0);
+  const firstLabels = await firstButtons.allInnerTexts();
+  expect(firstLabels.every((label) => label.trim().length > 0)).toBe(true);
+
+  const convId = page.url().split('/chat/')[1]!;
+  const persistedBefore = await fetchConversation(page, convId);
+  expect(persistedBefore.messages.some((m) => m.runId)).toBe(false);
+  const firstAssistant = persistedBefore.messages.find((m) => m.role === 'assistant')!;
+  expect(firstAssistant.suggestedFollowups?.length ?? 0).toBeGreaterThan(0);
+  expect(firstAssistant.suggestedFollowups!.length).toBeLessThanOrEqual(3);
+
+  // 刷新后推荐问题仍然能够恢复，且不重复请求/不产生额外工作流
+  await page.reload();
+  const reloadedFirst = page.locator('[data-testid="main-agent-msg"]').first();
+  await expect(reloadedFirst.getByTestId('suggested-followups')).toBeVisible({ timeout: 30_000 });
+  const persistedAfterReload = await fetchConversation(page, convId);
+  expect(persistedAfterReload.messages.length).toBe(persistedBefore.messages.length);
+  expect(
+    persistedAfterReload.messages.find((m) => m.role === 'assistant')?.suggestedFollowups,
+  ).toEqual(firstAssistant.suggestedFollowups);
+
+  // 第二条回答完成后，推荐追问仅显示在最新有效回答下
+  await sendPlainText(page, '请介绍一下你能做什么');
+  const secondReply = await waitForAssistantReply(page, 2);
+  const secondFollowups = secondReply.getByTestId('suggested-followups');
+  await expect(secondFollowups).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('[data-testid="suggested-followups"]')).toHaveCount(1);
+  await expect(
+    page.locator('[data-testid="main-agent-msg"]').first().getByTestId('suggested-followups'),
+  ).toHaveCount(0);
+  const secondButtons = secondFollowups.locator('[data-testid^="suggested-followup-"]');
+  expect(await secondButtons.count()).toBeLessThanOrEqual(3);
+
+  const beforeClick = await fetchConversation(page, convId);
+  const latestAssistantBefore = [...beforeClick.messages]
+    .reverse()
+    .find((m) => m.role === 'assistant')!;
+  const clickedFollowup = latestAssistantBefore.suggestedFollowups![0]!;
+  await expect(secondButtons.first()).toContainText(clickedFollowup.label);
+  await secondButtons.first().click();
+  await waitForAssistantReply(page, 3);
+
+  const persistedAfterClick = await fetchConversation(page, convId);
+  expect(persistedAfterClick.messages.some((m) => m.runId)).toBe(false);
+  const clickedUser = [...persistedAfterClick.messages]
+    .reverse()
+    .find((m) => m.role === 'user' && m.content === clickedFollowup.prompt);
+  expect(clickedUser).toBeTruthy();
+  expect(clickedUser!.intent).toBe(clickedFollowup.intent);
 });

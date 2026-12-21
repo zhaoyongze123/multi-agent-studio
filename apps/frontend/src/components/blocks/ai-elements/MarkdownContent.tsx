@@ -120,6 +120,7 @@ export function MarkdownContent({
   onSelectCitation,
   onDownloadArtifact,
   onOpenTopology,
+  onAskCitation,
   className,
 }: {
   content: string;
@@ -131,6 +132,7 @@ export function MarkdownContent({
   onSelectCitation?: (citation: SourceCitationItem) => void;
   onDownloadArtifact?: (citation: SourceCitationItem) => void;
   onOpenTopology?: (runId: string) => void;
+  onAskCitation?: (citation: SourceCitationItem) => void;
   className?: string;
 }) {
   const citationMap = useMemo(() => {
@@ -188,6 +190,7 @@ export function MarkdownContent({
                 onSelect={onSelectCitation}
                 onDownloadArtifact={onDownloadArtifact}
                 onOpenTopology={onOpenTopology}
+                onAskCitation={onAskCitation}
               />
             );
           }
@@ -206,6 +209,7 @@ export function MarkdownContent({
     onSelectCitation,
     onDownloadArtifact,
     onOpenTopology,
+    onAskCitation,
   ]);
 
   return (

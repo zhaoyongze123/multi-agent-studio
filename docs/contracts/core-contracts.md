@@ -53,3 +53,10 @@
 - **发送幂等**：`clientRequestId` 派生确定性用户/助手消息 ID，主键唯一约束保证并发重复提交只写入一组消息；重放直接返回已有消息与 Run；同 key 不同内容返回 409；已写入但回复尚未创建时返回 409 处理中。
 - **Provider 适配**：`MainAgentTurnRequest` 增加 `references` 与 `intent`。Sandbox 将引用块与只读说明注入 system prompt，并仅向模型暴露查询类工具；Workbench 将引用块注入本轮 message 文本。无模型兜底路径同样基于引用内容响应只读操作。
 - **只读边界**：只读意图禁止携带结构化 `input`（400）；Sandbox 执行器仅放行 `workflow_read` 标准工具与 `read_attachment`，写工具调用返回 `readonly_intent_blocked`；流程唤醒与重新汇总使用只读策略。Workbench 平台暂不能保证远端 Action 只读隔离，只读意图在 Workbench 模式下返回 403 安全禁用，不以 Prompt 约束冒充权限控制。
+
+## 11. 证据溯源与推荐追问（#71）
+- **来源引用扩展**：`ConversationCitationPartSchema` 增加可选 `version`、`mimeType`、`sizeBytes`、`locator`（复用 `ContextReferenceLocator`），兼容历史 citation parts；`buildRunCitations` 仅从真实 Run 快照（节点/调用/尝试/输出）、`artifacts` 表（同名取最新版本）与 Run 输出提取业务实体构建 citation parts，服务端持久化到最终回答 `messages.metadata.parts`，不解析模型正文生成资源 ID。
+- **文件定位**：`buildFileLocator` 按文件类型生成定位——PDF `page`、Excel/CSV `sheet`+`range`、Markdown `heading`+行号、JSON `jsonPath`、代码/文本行号；前端 `FilePreviewRenderer` 展示定位条并定位 PDF 页/Sheet/JSON 节点。
+- **来源追问**：`citationToContextReference` 将 citation 转为统一 `ContextReference`（artifact 含 `runId`/`version`/`locator`，execution 含 `runId`+`locator.nodeId/invocationId/attempt`）；缺少必要标识返回 `null`，不构造伪引用；发送复用现有 `references` 校验链路与只读 `explain` 意图。
+- **推荐追问契约**：`SuggestedFollowupSchema`（`id`/`label`≤60/`prompt`≤400/`intent`/`references?`），`sanitizeSuggestedFollowups` 逐条校验、去空、按标签/问题去重并限制最多 3 条；`MessageSchema` 与 `MessageDto` 增加 `suggestedFollowups`（旧消息缺省为空，无需迁移）。
+- **异步生成与执行确认**：回答完成后服务端以最终回答 + 真实 Run 结果确定性生成推荐追问并异步写入 `messages.metadata.suggestedFollowups`，通过 `message.updated` 推送；生成失败静默降级不影响原回答，不调用模型、不启动工作流。`SendMessageRequest` 增加 `confirmed?`：`intent=execute` 未携带 `confirmed=true` 时服务端返回 400，前端执行类推荐追问必须经确认弹窗后发送。

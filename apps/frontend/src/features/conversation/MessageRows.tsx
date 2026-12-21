@@ -1,14 +1,18 @@
 import { createContext, useContext } from 'react';
 import { ActionBarPrimitive, MessagePrimitive, useAuiState } from '@assistant-ui/react';
 import { Check, Copy, GitBranch, Loader2, Sparkles } from 'lucide-react';
-import type {
-  ArtifactRefDto,
-  AttachmentRefDto,
-  ConversationMessagePartDto,
-  HumanTaskDto,
-  MessageDto,
-  MessageIntent,
-  ResourceAvatarDto,
+import { toast } from 'sonner';
+import {
+  sanitizeSuggestedFollowups,
+  type ArtifactRefDto,
+  type AttachmentRefDto,
+  type ContextReferenceLocator,
+  type ConversationMessagePartDto,
+  type HumanTaskDto,
+  type MessageDto,
+  type MessageIntent,
+  type ResourceAvatarDto,
+  type SuggestedFollowup,
 } from '@studio/contracts';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
 import { AttachmentChips } from '@/components/blocks/ai-elements/AttachmentChips';
@@ -38,6 +42,7 @@ import {
 } from './conversation-helpers';
 import { MessagePartRenderer } from '@/components/blocks/ai-elements/MessagePartRenderer';
 import { SentQuoteBlock } from './QuoteBlocks';
+import { SuggestedFollowups } from './SuggestedFollowups';
 
 export interface ConversationWorkspaceContextValue {
   applicationName: string;
@@ -60,9 +65,15 @@ export interface ConversationWorkspaceContextValue {
     invocationId?: string,
   ) => void;
   onFocusEdge: (edgeId: string, runId: string) => void;
-  onSelectArtifact: (artifact: ArtifactRefDto, runId: string) => void;
+  onSelectArtifact: (
+    artifact: ArtifactRefDto,
+    runId: string,
+    locator?: ContextReferenceLocator,
+  ) => void;
   onDownloadArtifact: (artifact: ArtifactRefDto, runId: string) => void;
   onOpenTopology: (runId: string) => void;
+  onAskCitation: (citation: SourceCitationItem) => void;
+  onSuggestedFollowup: (followup: SuggestedFollowup) => void;
   onResolveHumanTask: (taskId: string, response: Record<string, unknown>) => Promise<void>;
   onOpenAttachmentTab: (attachment: AttachmentRefDto) => void;
   onRegenerateMessage: (assistantMessageId: string) => void;
@@ -176,6 +187,14 @@ function OrderedAssistantContent({ text }: { text: string }) {
   const isWakeup = msg.metadata?.kind === 'wakeup_summary';
   const isLastAssistant = ctx.lastAssistantMessageId === msgId;
   const feedback = readMessageFeedback(msg);
+  const suggestedFollowups = sanitizeSuggestedFollowups(msg.suggestedFollowups);
+  const canShowFollowups =
+    isLastAssistant &&
+    !isStreaming &&
+    status === 'completed' &&
+    !ctx.isBusy &&
+    !ctx.isReadOnlyApp &&
+    suggestedFollowups.length > 0;
   const hasWorkflowCallPart = normalizedParts.some((p) => p.kind === 'workflow_call');
 
   const runDurationMs =
@@ -206,25 +225,29 @@ function OrderedAssistantContent({ text }: { text: string }) {
       : null;
 
   const handleCitationSelect = (citation: SourceCitationItem) => {
+    // 始终优先使用来源自身的 runId，避免历史来源被错误定位到最新 Run
     const targetRunId = citation.runId ?? linkedRunId;
-    if (!targetRunId) return;
+    if (!targetRunId) {
+      toast.info('来源缺少执行记录标识，暂时无法定位');
+      return;
+    }
     if (citation.kind === 'artifact') {
-      const matchedArt = (runSnapshot?.artifacts ?? []).find(
-        (a) => a.artifactId === citation.targetId,
-      );
-      ctx.onSelectArtifact(
-        matchedArt ?? {
-          artifactId: citation.targetId,
-          runId: targetRunId,
-          nodeId: '',
-          attempt: citation.attempt ?? 1,
-          name: citation.label,
-          mimeType: 'text/markdown',
-          sizeBytes: 0,
-          version: Number(citation.detail?.replace(/^v/i, '')) || 1,
-        },
-        targetRunId,
-      );
+      const matchedArt =
+        citation.runId && citation.runId !== linkedRunId
+          ? undefined
+          : (runSnapshot?.artifacts ?? []).find((a) => a.artifactId === citation.targetId);
+      // 引用元数据来自服务端真实产物记录；不伪造文件类型，资源缺失由侧栏展示真实状态
+      const citationArtifact: ArtifactRefDto = {
+        artifactId: citation.targetId,
+        runId: targetRunId,
+        nodeId: citation.nodeId ?? '',
+        attempt: citation.attempt ?? 1,
+        name: citation.label,
+        mimeType: citation.mimeType ?? 'application/octet-stream',
+        sizeBytes: citation.sizeBytes ?? 0,
+        version: citation.version ?? (Number(citation.detail?.replace(/^v/i, '')) || 1),
+      };
+      ctx.onSelectArtifact(matchedArt ?? citationArtifact, targetRunId, citation.locator);
     } else if (citation.kind === 'execution' || citation.kind === 'node') {
       ctx.onInspectNode(
         citation.targetId,
@@ -335,6 +358,7 @@ function OrderedAssistantContent({ text }: { text: string }) {
           onDownloadArtifact={(art) => ctx.onDownloadArtifact(art, art.runId || linkedRunId || '')}
           onSelectCitation={handleCitationSelect}
           onOpenTopology={ctx.onOpenTopology}
+          onAskCitation={ctx.onAskCitation}
           renderWorkflowCall={(wfPart) => (
             <AgentReportCard
               applicationName={ctx.applicationName}
@@ -365,6 +389,14 @@ function OrderedAssistantContent({ text }: { text: string }) {
           <span>主 Agent 正在思考...</span>
         </div>
       ) : null}
+
+      {canShowFollowups && (
+        <SuggestedFollowups
+          followups={suggestedFollowups}
+          disabled={ctx.isBusy}
+          onSelect={ctx.onSuggestedFollowup}
+        />
+      )}
 
       {needsLegacyResultFallback && msg.runId && (
         <BusinessResultCard

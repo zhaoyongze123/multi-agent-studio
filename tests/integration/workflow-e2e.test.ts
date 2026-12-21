@@ -919,6 +919,235 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
     }
   });
 
+  it('persists real run citations and async suggested followups, validates source followups and execute confirmation', async () => {
+    const convRes = await fetch(`${baseUrl}/api/applications/app_outbound_calc/conversations`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: '证据溯源与推荐追问集成测试' }),
+    });
+    expect(convRes.status).toBe(201);
+    const conv = (await convRes.json()) as { id: string };
+    const pool = createDbPool(DB_URL);
+
+    type CitationPart = {
+      kind: string;
+      id: string;
+      refType?: string;
+      label?: string;
+      runId?: string;
+      nodeId?: string;
+      invocationId?: string;
+      artifactId?: string;
+      version?: number;
+      locator?: Record<string, unknown>;
+      excerpt?: string;
+    };
+    type ApiMessage = {
+      id: string;
+      role: string;
+      content: string;
+      intent?: string;
+      runId?: string | null;
+      metadata?: Record<string, unknown> & { parts?: CitationPart[] };
+      references?: Array<Record<string, unknown>>;
+      suggestedFollowups?: Array<{
+        id: string;
+        label: string;
+        prompt: string;
+        intent: string;
+        references?: Array<Record<string, unknown>>;
+      }>;
+    };
+    const fetchDetail = async () => {
+      const res = await fetch(`${baseUrl}/api/conversations/${conv.id}`);
+      expect(res.status).toBe(200);
+      return (await res.json()) as { messages: ApiMessage[] };
+    };
+
+    try {
+      // 1. 显式结构化输入启动真实工作流（不依赖模型话术）
+      const sendRes = await fetch(`${baseUrl}/api/conversations/${conv.id}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          content: '请核算出库批次 BATCH-2026-EVID',
+          input: { batchId: 'BATCH-2026-EVID', businessRule: '差异率 <= 2%' },
+        }),
+      });
+      expect(sendRes.status).toBe(201);
+      const sent = (await sendRes.json()) as {
+        assistantMessage: { id: string; suggestedFollowups?: unknown[] };
+        run: { runId: string } | null;
+      };
+      expect(sent.run?.runId).toBeTruthy();
+      const runId = sent.run!.runId;
+      // 主回答返回时推荐追问尚未生成（异步补充，不阻塞主回答）
+      expect(sent.assistantMessage.suggestedFollowups ?? []).toEqual([]);
+
+      // 2. 等待异步结果汇报完成，校验服务端基于真实执行结果生成的来源引用
+      const withSummary = await pollUntil(
+        fetchDetail,
+        (detail) =>
+          detail.messages.some(
+            (m) =>
+              m.role === 'assistant' &&
+              m.metadata?.kind === 'wakeup_summary' &&
+              m.metadata?.status === 'completed',
+          ),
+        40_000,
+      );
+      const summary = withSummary.messages.find(
+        (m) => m.role === 'assistant' && m.metadata?.kind === 'wakeup_summary',
+      )!;
+      const citations = (summary.metadata?.parts ?? []).filter((p) => p.kind === 'citation');
+      expect(citations.length).toBeGreaterThan(0);
+
+      const executionCitations = citations.filter((c) => c.refType === 'execution');
+      expect(executionCitations.length).toBeGreaterThan(0);
+      expect(executionCitations.every((c) => c.runId === runId)).toBe(true);
+      expect(
+        executionCitations.some((c) => c.nodeId === 'nd_calc' && Boolean(c.invocationId)),
+      ).toBe(true);
+
+      const artifactCitation = citations.find((c) => c.refType === 'artifact');
+      expect(artifactCitation).toBeTruthy();
+      expect(artifactCitation?.artifactId).toBeTruthy();
+      expect(artifactCitation?.version).toBeGreaterThanOrEqual(1);
+      expect(artifactCitation?.locator).toBeTruthy();
+      const artifactRow = await pool.query(
+        'SELECT id, run_id, name, version FROM artifacts WHERE id = $1',
+        [artifactCitation!.artifactId],
+      );
+      expect(artifactRow.rows[0]?.run_id).toBe(runId);
+      expect(artifactRow.rows[0]?.version).toBe(artifactCitation!.version);
+
+      // 3. 推荐追问异步持久化：最多三条、非空、包含只读与执行类追问，且不产生额外工作流
+      const withFollowups = await pollUntil(
+        fetchDetail,
+        (detail) => {
+          const fresh = detail.messages.find((m) => m.id === summary.id);
+          return (fresh?.suggestedFollowups?.length ?? 0) > 0;
+        },
+        10_000,
+      );
+      const freshSummary = withFollowups.messages.find((m) => m.id === summary.id)!;
+      const followups = freshSummary.suggestedFollowups ?? [];
+      expect(followups.length).toBeGreaterThan(0);
+      expect(followups.length).toBeLessThanOrEqual(3);
+      expect(followups.every((f) => f.label.trim() && f.prompt.trim())).toBe(true);
+      expect(followups.some((f) => f.intent === 'execute')).toBe(true);
+      expect(followups.some((f) => f.intent !== 'execute')).toBe(true);
+      const runCountBeforeFollowup = await pool.query(
+        'SELECT COUNT(*)::int AS count FROM workflow_runs WHERE conversation_id = $1',
+        [conv.id],
+      );
+      expect(runCountBeforeFollowup.rows[0]?.count).toBe(1);
+
+      // 4. 来源追问：将真实产物引用转为 ContextReference 发送，服务端校验版本与定位，不触发新 Run
+      const askRes = await fetch(`${baseUrl}/api/conversations/${conv.id}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          content: `请基于来源「${artifactCitation!.label}」说明判断依据。`,
+          intent: 'explain',
+          references: [
+            {
+              id: 'ref_src_artifact',
+              kind: 'artifact',
+              sourceId: artifactCitation!.artifactId,
+              runId,
+              version: artifactCitation!.version,
+              locator: artifactCitation!.locator,
+              excerpt: artifactCitation!.excerpt,
+            },
+          ],
+        }),
+      });
+      expect(askRes.status).toBe(201);
+      const askBody = (await askRes.json()) as {
+        userMessage: { intent?: string; references?: Array<Record<string, unknown>> };
+        assistantMessage: { content: string };
+        run: unknown;
+      };
+      expect(askBody.run).toBeNull();
+      expect(askBody.userMessage.intent).toBe('explain');
+      expect(askBody.userMessage.references?.[0]).toMatchObject({
+        kind: 'artifact',
+        sourceId: artifactCitation!.artifactId,
+        version: artifactCitation!.version,
+      });
+      // 引用实际进入主 Agent 输入（Sandbox 只读兜底直接使用引用标签/摘录）
+      expect(askBody.assistantMessage.content).toContain('只读');
+
+      // 5. 无效来源（版本不符/伪造 Run）被真实拒绝，不静默替换
+      const badVersionRes = await fetch(`${baseUrl}/api/conversations/${conv.id}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          content: '请解释',
+          intent: 'explain',
+          references: [
+            {
+              kind: 'artifact',
+              sourceId: artifactCitation!.artifactId,
+              version: (artifactCitation!.version ?? 1) + 99,
+            },
+          ],
+        }),
+      });
+      expect(badVersionRes.status).toBe(400);
+      const forgedRunRes = await fetch(`${baseUrl}/api/conversations/${conv.id}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          content: '请解释',
+          intent: 'explain',
+          references: [{ kind: 'run', sourceId: 'run_forged_does_not_exist' }],
+        }),
+      });
+      expect(forgedRunRes.status).toBe(400);
+
+      // 6. 执行类追问未确认必须拒绝且不落库；确认后才接受
+      const executeFollowup = followups.find((f) => f.intent === 'execute')!;
+      const messagesBeforeExecute = (await fetchDetail()).messages.length;
+      const unconfirmedRes = await fetch(`${baseUrl}/api/conversations/${conv.id}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          content: executeFollowup.prompt,
+          intent: 'execute',
+          references: executeFollowup.references,
+        }),
+      });
+      expect(unconfirmedRes.status).toBe(400);
+      expect((await fetchDetail()).messages.length).toBe(messagesBeforeExecute);
+
+      const confirmedRes = await fetch(`${baseUrl}/api/conversations/${conv.id}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          content: executeFollowup.prompt,
+          intent: 'execute',
+          confirmed: true,
+          references: executeFollowup.references,
+        }),
+      });
+      expect(confirmedRes.status).toBe(201);
+      const confirmedBody = (await confirmedRes.json()) as {
+        userMessage: { intent?: string };
+        run: { runId: string } | null;
+      };
+      expect(confirmedBody.userMessage.intent).toBe('execute');
+      if (confirmedBody.run?.runId) {
+        await fetch(`${baseUrl}/api/runs/${confirmedBody.run.runId}/cancel`, { method: 'POST' });
+      }
+    } finally {
+      await pool.query('DELETE FROM workflow_runs WHERE conversation_id = $1', [conv.id]);
+      await pool.query('DELETE FROM conversations WHERE id = $1', [conv.id]);
+      await pool.end();
+    }
+  });
+
   it('executes a supervisor node workflow end-to-end without unsupported node errors', async () => {
     const wfId = `wf_sup_${Date.now()}`;
     const dsl = {

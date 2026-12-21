@@ -8,6 +8,8 @@ import {
   FileText,
   GitBranch,
   Hash,
+  MapPin,
+  MessageCircle,
   Paperclip,
   ShieldCheck,
 } from 'lucide-react';
@@ -16,7 +18,7 @@ import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { formatFileSize } from '@/lib/format-time';
 import { cn } from '@/lib/utils';
-import type { SourceCitationItem } from './chat-utils';
+import { formatCitationLocator, type SourceCitationItem } from './chat-utils';
 
 export interface ResourceReferenceChipProps {
   citation: SourceCitationItem;
@@ -25,6 +27,7 @@ export interface ResourceReferenceChipProps {
   onSelect?: (citation: SourceCitationItem) => void;
   onDownloadArtifact?: (citation: SourceCitationItem) => void;
   onOpenTopology?: (runId: string) => void;
+  onAskCitation?: (citation: SourceCitationItem) => void;
   showIndex?: boolean;
 }
 
@@ -76,11 +79,13 @@ function CitationPopoverBody({
   onSelect,
   onDownloadArtifact,
   onOpenTopology,
+  onAskCitation,
 }: {
   citation: SourceCitationItem;
   onSelect?: (citation: SourceCitationItem) => void;
   onDownloadArtifact?: (citation: SourceCitationItem) => void;
   onOpenTopology?: (runId: string) => void;
+  onAskCitation?: (citation: SourceCitationItem) => void;
 }) {
   const { Icon, kindLabel } = getCitationMeta(citation);
   const entries =
@@ -88,6 +93,7 @@ function CitationPopoverBody({
       ? Object.entries(citation.payload)
       : [];
   const sizeLabel = formatFileSize(citation.sizeBytes);
+  const locatorLabel = formatCitationLocator(citation.locator);
 
   return (
     <div
@@ -176,11 +182,38 @@ function CitationPopoverBody({
             {sizeLabel && <span>{sizeLabel}</span>}
             {citation.detail && <span>{citation.detail}</span>}
           </div>
+          {locatorLabel && (
+            <div
+              data-testid={`citation-locator-${citation.index}`}
+              className="flex items-start gap-1 rounded-md bg-[var(--muted)]/50 px-2 py-1 text-[11px] text-[var(--foreground)]/90"
+            >
+              <MapPin className="mt-0.5 h-3 w-3 shrink-0 text-[var(--primary)]" />
+              <span className="min-w-0 break-words">定位：{locatorLabel}</span>
+            </div>
+          )}
+          {citation.excerpt && (
+            <p className="rounded-md bg-[var(--muted)]/35 px-2 py-1.5 text-[11px] leading-relaxed text-[var(--foreground)]/85">
+              {citation.excerpt}
+            </p>
+          )}
         </div>
       )}
 
       {/* Contextual action bar */}
       <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-[var(--border)] pt-2">
+        {onAskCitation && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            data-testid={`citation-ask-${citation.index}`}
+            onClick={() => onAskCitation(citation)}
+            className="h-6 gap-1 px-2 text-[11px] text-[var(--primary)]"
+          >
+            <MessageCircle className="h-3 w-3" />
+            追问此来源
+          </Button>
+        )}
         {(citation.kind === 'artifact' || citation.kind === 'attachment') && (
           <>
             {onDownloadArtifact && citation.kind === 'artifact' && (
@@ -254,6 +287,7 @@ export function InlineCitationBadge({
   onSelect,
   onDownloadArtifact,
   onOpenTopology,
+  onAskCitation,
 }: {
   citation: SourceCitationItem;
   highlighted?: boolean;
@@ -261,6 +295,7 @@ export function InlineCitationBadge({
   onSelect?: (citation: SourceCitationItem) => void;
   onDownloadArtifact?: (citation: SourceCitationItem) => void;
   onOpenTopology?: (runId: string) => void;
+  onAskCitation?: (citation: SourceCitationItem) => void;
 }) {
   const { kindLabel } = getCitationMeta(citation);
   const badgeClass = cn(
@@ -295,6 +330,7 @@ export function InlineCitationBadge({
           onSelect={onSelect}
           onDownloadArtifact={onDownloadArtifact}
           onOpenTopology={onOpenTopology}
+          onAskCitation={onAskCitation}
         />
       </PopoverContent>
     </Popover>
@@ -312,6 +348,7 @@ export function ResourceReferenceChip({
   onSelect,
   onDownloadArtifact,
   onOpenTopology,
+  onAskCitation,
   showIndex = true,
 }: ResourceReferenceChipProps) {
   const { Icon, kindLabel } = getCitationMeta(citation);
@@ -370,6 +407,7 @@ export function ResourceReferenceChip({
           onSelect={onSelect}
           onDownloadArtifact={onDownloadArtifact}
           onOpenTopology={onOpenTopology}
+          onAskCitation={onAskCitation}
         />
       </PopoverContent>
     </Popover>
@@ -386,6 +424,7 @@ export function ResourceReferenceStrip({
   onSelect,
   onDownloadArtifact,
   onOpenTopology,
+  onAskCitation,
   className,
 }: {
   citations: SourceCitationItem[];
@@ -397,6 +436,7 @@ export function ResourceReferenceStrip({
   onSelect?: (citation: SourceCitationItem) => void;
   onDownloadArtifact?: (citation: SourceCitationItem) => void;
   onOpenTopology?: (runId: string) => void;
+  onAskCitation?: (citation: SourceCitationItem) => void;
   className?: string;
 }) {
   const [open, setOpen] = useState(defaultOpen);
@@ -443,6 +483,7 @@ export function ResourceReferenceStrip({
                   onSelect={onSelect}
                   onDownloadArtifact={onDownloadArtifact}
                   onOpenTopology={onOpenTopology}
+                  onAskCitation={onAskCitation}
                 />
               ))}
             </div>
@@ -472,6 +513,7 @@ export function ResourceReferenceStrip({
           onSelect={onSelect}
           onDownloadArtifact={onDownloadArtifact}
           onOpenTopology={onOpenTopology}
+          onAskCitation={onAskCitation}
         />
       ))}
     </div>

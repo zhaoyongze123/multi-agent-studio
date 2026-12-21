@@ -5,12 +5,15 @@ import {
   Code2,
   Copy,
   Eye,
+  MapPin,
   Maximize2,
   RotateCcw,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import type { ContextReferenceLocator } from '@studio/contracts';
+import { formatCitationLocator } from '@/components/blocks/ai-elements/chat-utils';
 import { MarkdownContent } from '@/components/blocks/ai-elements/MarkdownContent';
 import { Button } from '@/components/ui/button';
 import {
@@ -63,13 +66,17 @@ function JsonNode({
   value,
   depth = 0,
   path = '$',
+  focusPath,
 }: {
   label?: string;
   value: unknown;
   depth?: number;
   path?: string;
+  focusPath?: string;
 }) {
-  const [open, setOpen] = useState(depth < 2);
+  const isFocused = Boolean(focusPath && focusPath === path);
+  const onFocusAncestor = Boolean(focusPath && focusPath.startsWith(path));
+  const [open, setOpen] = useState(depth < 2 || onFocusAncestor);
   const isObj = value !== null && typeof value === 'object';
 
   const handleCopyPath = async (e: React.MouseEvent) => {
@@ -84,7 +91,13 @@ function JsonNode({
 
   if (!isObj) {
     return (
-      <div className="group flex items-baseline gap-1.5 py-0.5 font-mono text-xs">
+      <div
+        data-json-path={path}
+        className={cn(
+          'group flex items-baseline gap-1.5 py-0.5 font-mono text-xs',
+          isFocused && 'rounded bg-[var(--primary)]/10 ring-1 ring-[var(--primary)]/40',
+        )}
+      >
         {label !== undefined && (
           <span className="text-[var(--muted-foreground)]">{label}:</span>
         )}
@@ -109,8 +122,13 @@ function JsonNode({
     : Object.entries(value as Record<string, unknown>);
 
   return (
-    <div className="font-mono text-xs">
-      <div className="group flex items-center gap-1">
+    <div className="font-mono text-xs" data-json-path={path}>
+      <div
+        className={cn(
+          'group flex items-center gap-1',
+          isFocused && 'rounded bg-[var(--primary)]/10 ring-1 ring-[var(--primary)]/40',
+        )}
+      >
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
@@ -142,6 +160,7 @@ function JsonNode({
               value={v}
               depth={depth + 1}
               path={formatJsonChildPath(path, k, isArr)}
+              focusPath={focusPath}
             />
           ))}
         </div>
@@ -150,13 +169,27 @@ function JsonNode({
   );
 }
 
-function PdfCanvasPreview({ contentText, url }: { contentText?: string; url?: string }) {
+function PdfCanvasPreview({
+  contentText,
+  url,
+  initialPage,
+}: {
+  contentText?: string;
+  url?: string;
+  initialPage?: number;
+}) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [pageNum, setPageNum] = useState(1);
+  const [pageNum, setPageNum] = useState(Math.max(1, initialPage ?? 1));
   const [numPages, setNumPages] = useState(0);
   const [scale, setScale] = useState(1.2);
   const [retrySeq, setRetrySeq] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof initialPage === 'number' && initialPage > 0) {
+      setPageNum(initialPage);
+    }
+  }, [initialPage]);
 
   useEffect(() => {
     let cancelled = false;
@@ -292,6 +325,8 @@ export interface FilePreviewRendererProps {
   mimeType?: string;
   contentText?: string;
   binaryUrl?: string;
+  /** 来源引用的文件定位信息（PDF 页码 / Excel Sheet+范围 / Markdown 标题+行 / JSON Path / 代码行号） */
+  locator?: ContextReferenceLocator;
   className?: string;
 }
 
@@ -304,9 +339,11 @@ export function FilePreviewRenderer({
   mimeType = 'text/plain',
   contentText = '',
   binaryUrl,
+  locator,
   className,
 }: FilePreviewRendererProps) {
   const format = useMemo(() => detectPreviewFormat(name, mimeType), [name, mimeType]);
+  const locatorLabel = formatCitationLocator(locator);
   const [mode, setMode] = useState<'preview' | 'source'>('preview');
   const [zoom, setZoom] = useState(1);
   const [sheets, setSheets] = useState<ParsedSheet[]>([]);
@@ -358,7 +395,10 @@ export function FilePreviewRenderer({
         }).filter((s) => s.rows.length > 0);
         if (!cancelled) {
           setSheets(parsed);
-          setActiveSheetIdx(0);
+          const preferredIdx = locator?.sheet
+            ? parsed.findIndex((s) => s.name === locator.sheet)
+            : -1;
+          setActiveSheetIdx(preferredIdx >= 0 ? preferredIdx : 0);
           setTablePage(0);
         }
       } catch {
@@ -369,7 +409,16 @@ export function FilePreviewRenderer({
     return () => {
       cancelled = true;
     };
-  }, [binaryUrl, contentText, format, mimeType, name]);
+  }, [binaryUrl, contentText, format, locator?.sheet, mimeType, name]);
+
+  useEffect(() => {
+    if (!locator?.sheet || sheets.length === 0) return;
+    const idx = sheets.findIndex((s) => s.name === locator.sheet);
+    if (idx >= 0) {
+      setActiveSheetIdx(idx);
+      setTablePage(0);
+    }
+  }, [locator?.sheet, sheets]);
 
   const activeSheet = sheets[activeSheetIdx] ?? sheets[0];
   const headerRow = activeSheet?.rows[0] ?? [];
@@ -448,6 +497,16 @@ export function FilePreviewRenderer({
         </div>
       </div>
 
+      {locatorLabel && (
+        <div
+          data-testid="file-locator-bar"
+          className="flex shrink-0 items-center gap-1.5 border-b border-[var(--border)] bg-[var(--primary)]/[0.04] px-3 py-1.5 text-[11px] text-[var(--foreground)]"
+        >
+          <MapPin className="h-3 w-3 shrink-0 text-[var(--primary)]" />
+          <span className="min-w-0 break-words">定位：{locatorLabel}</span>
+        </div>
+      )}
+
       <div className="min-h-0 flex-1 overflow-auto p-4">
         {mode === 'source' ? (
           <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-[var(--foreground)]">
@@ -460,7 +519,7 @@ export function FilePreviewRenderer({
             data-testid="json-tree-viewer"
             className="rounded-md border border-[var(--border)] bg-[var(--card)] p-3"
           >
-            <JsonNode value={parsedJson} />
+            <JsonNode value={parsedJson} focusPath={locator?.jsonPath} />
           </div>
         ) : format === 'table' && activeSheet ? (
           <div className="space-y-3">
@@ -546,7 +605,11 @@ export function FilePreviewRenderer({
             )}
           </div>
         ) : format === 'pdf' ? (
-          <PdfCanvasPreview contentText={contentText} url={binaryUrl} />
+          <PdfCanvasPreview
+            contentText={contentText}
+            url={binaryUrl}
+            initialPage={locator?.page}
+          />
         ) : format === 'image' && (binaryUrl || contentText) ? (
           <div className="flex justify-center overflow-auto">
             <img

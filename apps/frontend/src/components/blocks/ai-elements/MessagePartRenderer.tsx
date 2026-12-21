@@ -47,6 +47,7 @@ export interface MessagePartRendererProps {
   onDownloadArtifact?: (artifact: ArtifactRefDto) => void;
   onSelectCitation?: (citation: SourceCitationItem) => void;
   onOpenTopology?: (runId: string) => void;
+  onAskCitation?: (citation: SourceCitationItem) => void;
   onRetryError?: (partId?: string) => void;
   renderWorkflowCall?: (
     part: Extract<ConversationMessagePartDto, { kind: 'workflow_call' }>,
@@ -194,6 +195,7 @@ export function MessagePartRenderer({
   onDownloadArtifact,
   onSelectCitation,
   onOpenTopology,
+  onAskCitation,
   onRetryError,
   renderWorkflowCall,
 }: MessagePartRendererProps) {
@@ -249,6 +251,11 @@ export function MessagePartRenderer({
           ? Object.entries(part.metrics).map(([label, value]) => ({ label, value }))
           : undefined,
         entityType: part.entityType,
+        nodeId: part.nodeId,
+        mimeType: part.mimeType,
+        sizeBytes: part.sizeBytes,
+        version: part.version,
+        locator: part.locator,
         payload: part.payload,
       });
     } else if (part.kind === 'artifact') {
@@ -329,6 +336,7 @@ export function MessagePartRenderer({
                 onSelectCitation={onSelectCitation}
                 onDownloadArtifact={handleDownloadCitationArtifact}
                 onOpenTopology={onOpenTopology}
+                onAskCitation={onAskCitation}
               />
             </div>
           );
@@ -481,10 +489,13 @@ export function MessagePartRenderer({
               n.part.kind === 'text',
           )
           .map((n) => n.part.text);
-        const visibleCitations =
+        const referencedCitations =
           surface === 'diagnostic' || surface === 'debug'
             ? citationParts
             : filterReferencedCitations(visibleTexts, citationParts);
+        // 服务端依据真实执行记录生成的来源引用即使正文未写 [n] 也必须可核验，避免证据被隐藏
+        const visibleCitations =
+          referencedCitations.length > 0 ? referencedCitations : citationParts;
         if (visibleCitations.length === 0) return null;
         return (
           <ResourceReferenceStrip
@@ -497,6 +508,7 @@ export function MessagePartRenderer({
             onSelect={onSelectCitation}
             onDownloadArtifact={handleDownloadCitationArtifact}
             onOpenTopology={onOpenTopology}
+            onAskCitation={onAskCitation}
           />
         );
       })()}

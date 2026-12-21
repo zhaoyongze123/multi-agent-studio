@@ -83,6 +83,45 @@ export const ContextReferenceSchema = z.object({
 });
 export type ContextReference = z.infer<typeof ContextReferenceSchema>;
 
+export const MAX_SUGGESTED_FOLLOWUPS = 3;
+export const MAX_FOLLOWUP_LABEL_CHARS = 60;
+export const MAX_FOLLOWUP_PROMPT_CHARS = 400;
+
+/**
+ * 推荐追问：回答的附加结构化内容，不混入 Markdown 正文。
+ * 与管理员配置的 Application.suggestedPrompts（开场提示）语义独立。
+ */
+export const SuggestedFollowupSchema = z.object({
+  id: z.string().trim().min(1).max(80),
+  label: z.string().trim().min(1).max(MAX_FOLLOWUP_LABEL_CHARS),
+  prompt: z.string().trim().min(1).max(MAX_FOLLOWUP_PROMPT_CHARS),
+  intent: MessageIntentSchema,
+  references: z.array(ContextReferenceSchema).max(MAX_CONTEXT_REFERENCES).optional(),
+});
+export type SuggestedFollowup = z.infer<typeof SuggestedFollowupSchema>;
+
+/** 结构化校验推荐追问：逐条校验、拒绝空值、按标签/问题去重并限制最多三条。 */
+export function sanitizeSuggestedFollowups(raw: unknown): SuggestedFollowup[] {
+  if (!Array.isArray(raw)) return [];
+  const result: SuggestedFollowup[] = [];
+  const normalize = (value: string) => value.replace(/\s+/g, '').toLowerCase();
+  for (const item of raw) {
+    const parsed = SuggestedFollowupSchema.safeParse(item);
+    if (!parsed.success) continue;
+    const labelKey = normalize(parsed.data.label);
+    const promptKey = normalize(parsed.data.prompt);
+    if (!labelKey || !promptKey) continue;
+    const duplicated = result.some(
+      (existing) =>
+        normalize(existing.label) === labelKey || normalize(existing.prompt) === promptKey,
+    );
+    if (duplicated) continue;
+    result.push(parsed.data);
+    if (result.length >= MAX_SUGGESTED_FOLLOWUPS) break;
+  }
+  return result;
+}
+
 /** 对引用集合应用单条与总上下文预算限制，防止大文本引用挤占模型上下文。 */
 export function fitContextReferencesToBudget(
   references: ContextReference[],

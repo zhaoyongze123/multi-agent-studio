@@ -29,11 +29,13 @@ import type {
   ArtifactRefDto,
   AttachmentRefDto,
   ContextReference,
+  ContextReferenceLocator,
   ConversationDto,
   ConversationMessagePartDto,
   ConversationStreamEvent,
   MessageDto,
   MessageIntent,
+  SuggestedFollowup,
 } from '@studio/contracts';
 import {
   ConnectionStatusBanner,
@@ -43,6 +45,13 @@ import { type MessageFeedbackRating } from '@/components/blocks/ai-elements/Mess
 import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
 import { SidebarTrigger } from '@/components/ui/sidebar';
@@ -54,6 +63,10 @@ import {
 } from '@/hooks/useRunStream';
 import { studioApi } from '@/lib/api';
 import { CanvasWorkspaceProvider, useCanvasWorkspace } from '@/stores/runtime-store';
+import {
+  citationToContextReference,
+  type SourceCitationItem,
+} from '@/components/blocks/ai-elements/chat-utils';
 import { extractBusinessCopyText } from './AgentReportCard';
 import {
   ComposerDock,
@@ -123,6 +136,9 @@ function ConversationWorkspaceInner({
   const [panelSizePercent] = useState<number>(readSavedPanelPercent);
 
   const [sending, setSending] = useState(false);
+  const [pendingExecuteFollowup, setPendingExecuteFollowup] = useState<SuggestedFollowup | null>(
+    null,
+  );
   const [cancelling, setCancelling] = useState(false);
   const [convConnectionState, setConvConnectionState] = useState<ChatConnectionState>('idle');
   const [convReconnectSeq, setConvReconnectSeq] = useState(0);
@@ -701,7 +717,11 @@ function ConversationWorkspaceInner({
   }
 
   function upsertAndFocusTab(newTab: WorkspaceTab) {
-    setTabs((prev) => (prev.some((t) => t.id === newTab.id) ? prev : [...prev, newTab]));
+    setTabs((prev) =>
+      prev.some((t) => t.id === newTab.id)
+        ? prev.map((t) => (t.id === newTab.id ? newTab : t))
+        : [...prev, newTab],
+    );
     setActiveTabId(newTab.id);
     setPanelOpen(true);
   }
@@ -724,6 +744,10 @@ function ConversationWorkspaceInner({
     invocationId?: string,
   ) {
     const targetRunId = runId ?? inspectedRunId ?? liveRunId ?? 'current';
+    if (targetRunId !== 'current') {
+      // 来源定位到历史 Run 时同步切换检视上下文，避免侧栏仍指向最新 Run
+      setInspectedRunId(targetRunId);
+    }
     if (targetRunId === liveRunId) {
       setSelectedNodeId(nodeId);
     }
@@ -763,13 +787,22 @@ function ConversationWorkspaceInner({
     setPanelOpen(true);
   }
 
-  function handleOpenArtifactTab(artifact: ArtifactRefDto, runId?: string) {
+  function handleOpenArtifactTab(
+    artifact: ArtifactRefDto,
+    runId?: string,
+    locator?: ContextReferenceLocator,
+  ) {
     const targetRunId = runId ?? artifact.runId ?? inspectedRunId ?? liveRunId ?? undefined;
+    if (targetRunId) {
+      // 打开历史来源产物时同步检视上下文到来源 Run
+      setInspectedRunId(targetRunId);
+    }
     upsertAndFocusTab({
       id: `artifact:${artifact.artifactId}`,
       kind: 'artifact',
       artifactId: artifact.artifactId,
       ...(targetRunId ? { runId: targetRunId } : {}),
+      ...(locator ? { locator } : {}),
       title: artifact.name,
       closable: true,
     });
@@ -828,6 +861,7 @@ function ConversationWorkspaceInner({
       attachmentIds?: string[];
       references?: ContextReference[];
       intent?: MessageIntent;
+      confirmed?: boolean;
     }) => {
       const targetConvId = await ensureConversationId(payload.content);
       const res = await studioApi.sendMessage(targetConvId, {
@@ -839,6 +873,7 @@ function ConversationWorkspaceInner({
           ? { references: payload.references }
           : {}),
         ...(payload.intent ? { intent: payload.intent } : {}),
+        ...(payload.confirmed ? { confirmed: true } : {}),
         clientRequestId: createClientRequestId(),
       });
       if (res.run?.runId) {
@@ -1046,6 +1081,97 @@ function ConversationWorkspaceInner({
     [isMainAgentStreaming, isReadOnlyApp, submitConversationMessage],
   );
 
+  const handleAskCitation = useCallback(
+    (citation: SourceCitationItem) => {
+      if (isReadOnlyApp) {
+        toast.info('当前应用为只读状态，无法发起新的提问');
+        return;
+      }
+      if (sendingRef.current || isMainAgentStreaming) {
+        toast.info('正在生成回复，请稍后再试');
+        return;
+      }
+      const reference = citationToContextReference(citation);
+      if (!reference) {
+        toast.error('来源缺少可校验的资源标识，无法追问');
+        return;
+      }
+      const sourceLabel = citation.nodeLabel ?? citation.label;
+      sendingRef.current = true;
+      setSending(true);
+      // 来源追问统一走只读 explain 意图，携带服务端可校验的 ContextReference，不产生业务副作用
+      void submitConversationMessage({
+        content: `请基于来源「${sourceLabel}」说明判断依据。`,
+        intent: 'explain',
+        references: [reference],
+      })
+        .catch((err) => toast.error(err instanceof Error ? err.message : '来源追问发送失败'))
+        .finally(() => {
+          sendingRef.current = false;
+          setSending(false);
+        });
+    },
+    [isMainAgentStreaming, isReadOnlyApp, submitConversationMessage],
+  );
+
+  const handleSuggestedFollowup = useCallback(
+    (followup: SuggestedFollowup) => {
+      if (isReadOnlyApp) {
+        toast.info('当前应用为只读状态，无法发起新的提问');
+        return;
+      }
+      if (sendingRef.current || isMainAgentStreaming) {
+        toast.info('正在生成回复，请稍后再试');
+        return;
+      }
+      // 执行类追问必须经过用户明确确认，不直接发送
+      if (followup.intent === 'execute') {
+        setPendingExecuteFollowup(followup);
+        return;
+      }
+      sendingRef.current = true;
+      setSending(true);
+      void submitConversationMessage({
+        content: followup.prompt,
+        intent: followup.intent,
+        ...(followup.references && followup.references.length > 0
+          ? { references: followup.references }
+          : {}),
+      })
+        .catch((err) => toast.error(err instanceof Error ? err.message : '推荐追问发送失败'))
+        .finally(() => {
+          sendingRef.current = false;
+          setSending(false);
+        });
+    },
+    [isMainAgentStreaming, isReadOnlyApp, submitConversationMessage],
+  );
+
+  const handleConfirmExecuteFollowup = useCallback(() => {
+    const followup = pendingExecuteFollowup;
+    if (!followup) return;
+    if (sendingRef.current || isMainAgentStreaming) {
+      toast.info('正在生成回复，请稍后再试');
+      return;
+    }
+    setPendingExecuteFollowup(null);
+    sendingRef.current = true;
+    setSending(true);
+    void submitConversationMessage({
+      content: followup.prompt,
+      intent: 'execute',
+      confirmed: true,
+      ...(followup.references && followup.references.length > 0
+        ? { references: followup.references }
+        : {}),
+    })
+      .catch((err) => toast.error(err instanceof Error ? err.message : '执行类追问发送失败'))
+      .finally(() => {
+        sendingRef.current = false;
+        setSending(false);
+      });
+  }, [isMainAgentStreaming, pendingExecuteFollowup, submitConversationMessage]);
+
   const messageById = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
   const lastAssistantMessageId = useMemo(() => {
     for (let i = messages.length - 1; i >= 0; i--) {
@@ -1086,6 +1212,8 @@ function ConversationWorkspaceInner({
       onSelectArtifact: handleOpenArtifactTab,
       onDownloadArtifact: (art, rId) => void handleDownloadArtifact(art, rId),
       onOpenTopology: handleOpenTopology,
+      onAskCitation: handleAskCitation,
+      onSuggestedFollowup: handleSuggestedFollowup,
       onResolveHumanTask: handleResolveHumanTask,
       onOpenAttachmentTab: handleOpenAttachmentTab,
       onRegenerateMessage: handleRegenerateMessage,
@@ -1121,6 +1249,8 @@ function ConversationWorkspaceInner({
       handleOpenArtifactTab,
       handleDownloadArtifact,
       handleOpenTopology,
+      handleAskCitation,
+      handleSuggestedFollowup,
       handleResolveHumanTask,
       handleOpenAttachmentTab,
       handleRegenerateMessage,
@@ -1475,6 +1605,50 @@ function ConversationWorkspaceInner({
           {sideWorkspace}
         </div>
       )}
+
+      <Dialog
+        open={Boolean(pendingExecuteFollowup)}
+        onOpenChange={(open) => {
+          if (!open) setPendingExecuteFollowup(null);
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <div data-testid="execute-followup-dialog" className="space-y-3">
+            <DialogHeader>
+              <DialogTitle>确认执行该推荐追问？</DialogTitle>
+              <DialogDescription>
+                该追问可能启动新的业务流程并产生业务副作用，只有在你明确确认后才会发送。
+              </DialogDescription>
+            </DialogHeader>
+            {pendingExecuteFollowup && (
+              <div className="space-y-3 text-xs">
+                <div className="rounded-md border border-[var(--border)] bg-[var(--muted)]/40 p-2.5 text-[var(--foreground)]">
+                  {pendingExecuteFollowup.prompt}
+                </div>
+                <div className="flex items-center justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    data-testid="cancel-execute-followup-btn"
+                    onClick={() => setPendingExecuteFollowup(null)}
+                  >
+                    取消
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    data-testid="confirm-execute-followup-btn"
+                    onClick={handleConfirmExecuteFollowup}
+                  >
+                    确认发送
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

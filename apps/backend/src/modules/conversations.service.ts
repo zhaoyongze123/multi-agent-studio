@@ -16,11 +16,13 @@ import {
   MessageFeedbackRequestSchema,
   MessageIntentSchema,
   resolveMessageIntentPolicy,
+  sanitizeSuggestedFollowups,
   SendMessageRequestSchema,
   UpdateConversationRequestSchema,
   UploadAttachmentRequestSchema,
   type AttachmentRefDto,
   type ContextReference,
+  type ConversationCitationPartDto,
   type ConversationDto,
   type ConversationMessagePartDto,
   type ConversationStreamEvent,
@@ -52,6 +54,8 @@ import {
 import { EventStoreService } from '../runtime/event-store.service.js';
 import type { ConversationWakeupPayload } from '../runtime/runtime-bridge.js';
 import { ApplicationsService } from './applications.service.js';
+import { buildRunCitations } from './conversation-citations.js';
+import { buildSuggestedFollowups } from './conversation-followups.js';
 import { RunsService } from './runs.service.js';
 import { STUDIO_DB } from './studio.tokens.js';
 import { WorkflowToolAdapter } from './workflow-tool.adapter.js';
@@ -227,6 +231,7 @@ function toMessageDto(
     attachments: msgAttachments,
     references: parsedReferences,
     intent: parsedIntent.success ? parsedIntent.data : 'ask',
+    suggestedFollowups: sanitizeSuggestedFollowups(meta?.suggestedFollowups),
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -921,6 +926,122 @@ export class ConversationsService {
     return fitContextReferencesToBudget(resolved);
   }
 
+  /** 读取真实 Run 执行记录并构建来源引用（仅使用持久化的快照、产物与输出） */
+  private async loadRunCitationBundle(runId: string): Promise<{
+    citations: ConversationCitationPartDto[];
+    workflowName: string | null;
+    runInput: Record<string, unknown> | null;
+    runOutput: Record<string, unknown> | null;
+  }> {
+    const [runRow] = await this.db
+      .select()
+      .from(workflowRuns)
+      .where(eq(workflowRuns.id, runId))
+      .limit(1);
+    if (!runRow) {
+      return { citations: [], workflowName: null, runInput: null, runOutput: null };
+    }
+    const [snapshot, artifactRows, workflowRows] = await Promise.all([
+      this.eventStore.getSnapshot(runId).catch(() => null),
+      this.db
+        .select()
+        .from(artifacts)
+        .where(eq(artifacts.runId, runId))
+        .orderBy(asc(artifacts.createdAt)),
+      this.db
+        .select({ name: workflows.name })
+        .from(workflows)
+        .where(eq(workflows.id, runRow.workflowId))
+        .limit(1),
+    ]);
+    const runInput = (runRow.inputJson as Record<string, unknown> | null) ?? null;
+    const runOutput = (runRow.outputJson as Record<string, unknown> | null) ?? null;
+    const workflowName = workflowRows[0]?.name ?? null;
+    const citations = buildRunCitations({
+      runId,
+      workflowName,
+      snapshot,
+      runOutput,
+      artifacts: artifactRows.map((a) => ({
+        id: a.id,
+        runId: a.runId,
+        nodeId: a.nodeId,
+        attempt: a.attempt,
+        name: a.name,
+        mimeType: a.mimeType,
+        sizeBytes: a.sizeBytes,
+        version: a.version,
+        contentText: a.contentText,
+      })),
+    });
+    return { citations, workflowName, runInput, runOutput };
+  }
+
+  /** 回答完成后异步补充推荐追问；失败静默降级，不阻塞主回答，不产生额外工作流 */
+  private scheduleSuggestedFollowups(params: {
+    conversationId: string;
+    messageId: string;
+    answerText: string;
+    runId?: string | null;
+    workflowName?: string | null;
+    runInput?: Record<string, unknown> | null;
+    citations?: ConversationCitationPartDto[];
+  }): void {
+    if (!params.answerText.trim()) return;
+    void Promise.resolve()
+      .then(() => this.persistSuggestedFollowups(params))
+      .catch(() => undefined);
+  }
+
+  private async persistSuggestedFollowups(params: {
+    conversationId: string;
+    messageId: string;
+    answerText: string;
+    runId?: string | null;
+    workflowName?: string | null;
+    runInput?: Record<string, unknown> | null;
+    citations?: ConversationCitationPartDto[];
+  }): Promise<void> {
+    try {
+      const [row] = await this.db
+        .select()
+        .from(messages)
+        .where(
+          and(
+            eq(messages.id, params.messageId),
+            eq(messages.conversationId, params.conversationId),
+          ),
+        )
+        .limit(1);
+      if (!row) return;
+      const meta = (row.metadata as Record<string, unknown> | null) ?? {};
+      // 已生成过推荐追问则不再重复请求或覆盖
+      if (Array.isArray(meta.suggestedFollowups) && meta.suggestedFollowups.length > 0) return;
+      const followups = buildSuggestedFollowups({
+        messageId: params.messageId,
+        answerText: params.answerText,
+        runId: params.runId ?? null,
+        workflowName: params.workflowName ?? null,
+        runInput: params.runInput ?? null,
+        citations: params.citations ?? [],
+      });
+      if (followups.length === 0) return;
+      const [updated] = await this.db
+        .update(messages)
+        .set({ metadata: { ...meta, suggestedFollowups: followups } })
+        .where(eq(messages.id, params.messageId))
+        .returning();
+      if (!updated) return;
+      this.emitConversationEvent(params.conversationId, {
+        type: 'message.updated',
+        conversationId: params.conversationId,
+        message: toMessageDto(updated),
+      });
+    } catch {
+      // 推荐追问失败降级：不写入、不伪造问题，不影响原回答
+    }
+  }
+
   /** 幂等重放：同一 clientRequestId 已落库时直接返回既有消息与 Run，不重复写入或启动任务 */
   private async loadIdempotentSendResult(
     conversationId: string,
@@ -1013,6 +1134,9 @@ export class ConversationsService {
 
     const intent: MessageIntent = parsed.data.intent ?? 'ask';
     const intentPolicy = resolveMessageIntentPolicy(intent);
+    if (intent === 'execute' && parsed.data.confirmed !== true) {
+      throw new BadRequestException('执行类操作必须经用户明确确认后才能发送');
+    }
     const clientRequestId = parsed.data.clientRequestId?.trim() || null;
     const explicitInput = parsed.data.input;
     const hasExplicitInput = Boolean(explicitInput && Object.keys(explicitInput).length > 0);
@@ -1402,6 +1526,14 @@ export class ConversationsService {
       message: assistantMsgDto,
     });
 
+    if (!startedRun) {
+      this.scheduleSuggestedFollowups({
+        conversationId,
+        messageId: assistantMsgId,
+        answerText: finalText,
+      });
+    }
+
     return {
       userMessage: userMsgDto,
       assistantMessage: assistantMsgDto,
@@ -1666,6 +1798,8 @@ export class ConversationsService {
             .where(eq(conversations.id, conversationId));
         }
 
+        const citationBundle = await this.loadRunCitationBundle(payload.runId).catch(() => null);
+        const citations = citationBundle?.citations ?? [];
         const completedParts: ConversationMessagePartDto[] = [
           {
             kind: 'text',
@@ -1674,6 +1808,7 @@ export class ConversationsService {
             sourceRunId: payload.runId,
             text: finalText,
           },
+          ...citations,
         ];
 
         const [updated] = await this.db
@@ -1699,6 +1834,15 @@ export class ConversationsService {
             type: 'message.completed',
             conversationId,
             message: toMessageDto(updated),
+          });
+          this.scheduleSuggestedFollowups({
+            conversationId,
+            messageId: summaryMsgId,
+            answerText: finalText,
+            runId: payload.runId,
+            workflowName: citationBundle?.workflowName ?? null,
+            runInput: citationBundle?.runInput ?? null,
+            citations,
           });
         }
       } catch {
@@ -1826,8 +1970,11 @@ export class ConversationsService {
         .where(eq(conversations.id, conversationId));
     }
 
+    const citationBundle = await this.loadRunCitationBundle(runId).catch(() => null);
+    const citations = citationBundle?.citations ?? [];
     const parts: ConversationMessagePartDto[] = [
       { kind: 'text', id: partId, phase: 'conclusion', sourceRunId: runId, text: result.finalText },
+      ...citations,
     ];
     const [inserted] = await this.db
       .insert(messages)
@@ -1854,6 +2001,15 @@ export class ConversationsService {
       type: 'message.created',
       conversationId,
       message: dto,
+    });
+    this.scheduleSuggestedFollowups({
+      conversationId,
+      messageId: summaryMsgId,
+      answerText: result.finalText,
+      runId,
+      workflowName: citationBundle?.workflowName ?? null,
+      runInput: citationBundle?.runInput ?? null,
+      citations,
     });
     return { message: dto };
   }
