@@ -7,7 +7,6 @@ import {
 } from 'react';
 import { Check, ChevronDown, ChevronUp, Copy } from 'lucide-react';
 import { Streamdown } from 'streamdown';
-import { Table } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 import {
   bindInlineCitationLinks,
@@ -171,13 +170,7 @@ export function MarkdownContent({
         </h3>
       ),
       pre: CodeBlockWrapper,
-      table: ({ children, className: tableClass, ...rest }: ComponentPropsWithoutRef<'table'>) => (
-        <div className="my-2 w-full overflow-x-auto rounded-md border border-[var(--border)]">
-          <Table {...rest} className={cn('w-full border-collapse text-xs', tableClass)}>
-            {children}
-          </Table>
-        </div>
-      ),
+      // 表格保留 Streamdown 原生渲染，复用其表格复制/下载/全屏操作栏，不手搓覆盖组件
     };
     if (citationMap.size === 0) return baseComponents;
     return {
