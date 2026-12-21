@@ -1,23 +1,15 @@
 import {
-  createContext,
   lazy,
   Suspense,
   useCallback,
-  useContext,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
 import {
-  ActionBarPrimitive,
   AssistantRuntimeProvider,
-  AttachmentPrimitive,
-  ComposerPrimitive,
-  MessagePrimitive,
   ThreadPrimitive,
-  useAui,
-  useAuiState,
   useExternalStoreRuntime,
   type AttachmentAdapter,
   type CompleteAttachment,
@@ -25,19 +17,11 @@ import {
 } from '@assistant-ui/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  AlertCircle,
   ArrowDown,
-  Check,
-  Copy,
   FolderOpen,
   GitBranch,
-  Loader2,
   MoreHorizontal,
-  Paperclip,
-  Send,
   Sparkles,
-  Square,
-  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import type {
@@ -47,32 +31,15 @@ import type {
   ConversationDto,
   ConversationMessagePartDto,
   ConversationStreamEvent,
-  HumanTaskDto,
   MessageDto,
-  ResourceAvatarDto,
 } from '@studio/contracts';
-import type { WorkflowDSL } from '@studio/workflow-dsl';
-import { AttachmentChips } from '@/components/blocks/ai-elements/AttachmentChips';
-import {
-  detectClarificationPrompt,
-  loadDraftText,
-  saveDraftText,
-  type SourceCitationItem,
-} from '@/components/blocks/ai-elements/chat-utils';
-import { ClarificationPromptCard } from '@/components/blocks/ai-elements/ClarificationPromptCard';
 import {
   ConnectionStatusBanner,
   type ChatConnectionState,
 } from '@/components/blocks/ai-elements/ConnectionStatusBanner';
-import {
-  MessageActionBar,
-  type MessageFeedbackRating,
-} from '@/components/blocks/ai-elements/MessageActionBar';
-import { MessagePartRenderer } from '@/components/blocks/ai-elements/MessagePartRenderer';
-import { renderAttachmentIcon } from '@/components/composite/AttachmentItem';
+import { type MessageFeedbackRating } from '@/components/blocks/ai-elements/MessageActionBar';
 import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
 import { StatusBadge } from '@/components/composite/StatusBadge';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
@@ -80,820 +47,39 @@ import { SidebarTrigger } from '@/components/ui/sidebar';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   runSnapshotQueryKey,
-  useRunData,
   useRunStream,
   type RunSnapshotQueryData,
 } from '@/hooks/useRunStream';
-import { studioApi, type AgentItem } from '@/lib/api';
-import { formatDurationMs, formatFullTimestamp, formatMessageTime } from '@/lib/format-time';
-import { cn } from '@/lib/utils';
+import { studioApi } from '@/lib/api';
 import { CanvasWorkspaceProvider, useCanvasWorkspace } from '@/stores/runtime-store';
-import { BusinessResultCard } from './activity/BusinessResultCard';
-import { AgentReportCard, extractBusinessCopyText } from './AgentReportCard';
+import { extractBusinessCopyText } from './AgentReportCard';
+import { ComposerDock, type ComposerDraft } from './ComposerDock';
+import {
+  BINARY_ATTACHMENT_EXTENSIONS,
+  fileToBase64,
+  FIXED_WORKSPACE_TABS,
+  MAX_ATTACHMENT_BYTES,
+  PANEL_WIDTH_STORAGE_KEY,
+  readMessageParts,
+  readSavedPanelPercent,
+  SUPPORTED_EXTENSIONS,
+} from './conversation-helpers';
+import {
+  AssistantMessageRow,
+  ConversationWorkspaceContext,
+  type ConversationWorkspaceContextValue,
+  UserMessageRow,
+} from './MessageRows';
 import type { WorkspaceTab } from './TabbedSideWorkspace';
 
 const TabbedSideWorkspace = lazy(() =>
   import('./TabbedSideWorkspace').then((m) => ({ default: m.TabbedSideWorkspace })),
 );
 
-const FIXED_WORKSPACE_TABS: WorkspaceTab[] = [
-  { id: 'topology', kind: 'topology', title: '执行拓扑', closable: false },
-  { id: 'files', kind: 'files', title: '产物与附件', closable: false },
-];
-
-const PANEL_WIDTH_STORAGE_KEY = 'studio.workspace.panelSize';
-const SUPPORTED_EXTENSIONS = /\.(md|txt|json|csv|tsv|xml|yaml|yml|log)$/i;
-const MAX_ATTACHMENT_BYTES = 2 * 1024 * 1024;
-
-function readSavedPanelPercent(): number {
-  if (typeof window === 'undefined') return 42;
-  const raw = Number(window.localStorage.getItem(PANEL_WIDTH_STORAGE_KEY));
-  if (Number.isFinite(raw) && raw >= 28 && raw <= 68) return raw;
-  return 42;
-}
-
 export interface ConversationWorkspaceProps {
   application: ApplicationDto;
   initialConversationId?: string;
   onConversationChange?: (conversationId: string) => void;
-}
-
-function ComposerAttachmentItem({ attachmentId }: { attachmentId: string }) {
-  const attName = useAuiState((s) => s.attachment?.name ?? '附件');
-  return (
-    <AttachmentPrimitive.Root asChild>
-      <div
-        data-testid={`composer-attachment-${attachmentId}`}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--muted)]/50 px-2.5 py-1 text-xs text-[var(--foreground)]"
-      >
-        {renderAttachmentIcon(attName, undefined, 'h-3 w-3')}
-        <span className="max-w-[160px] truncate font-medium" title={attName}>
-          <AttachmentPrimitive.Name />
-        </span>
-        <AttachmentPrimitive.Remove
-          aria-label="移除附件"
-          className="rounded p-0.5 text-[var(--muted-foreground)] hover:bg-[var(--background)] hover:text-[var(--foreground)]"
-        >
-          <X className="h-3 w-3" />
-        </AttachmentPrimitive.Remove>
-      </div>
-    </AttachmentPrimitive.Root>
-  );
-}
-
-interface ConversationWorkspaceContextValue {
-  applicationName: string;
-  applicationAvatar?: ResourceAvatarDto | null;
-  agentCatalog: Map<string, AgentItem>;
-  messages: MessageDto[];
-  messageById: Map<string, MessageDto>;
-  lastAssistantMessageId: string | null;
-  isBusy: boolean;
-  activeRunId: string | null;
-  streamDsl: WorkflowDSL | null;
-  pendingHumanTasks: HumanTaskDto[];
-  onFocusNode: (nodeId: string, runId: string, attempt?: number, invocationId?: string) => void;
-  onInspectNode: (
-    nodeId: string,
-    runId: string,
-    label?: string,
-    attempt?: number,
-    invocationId?: string,
-  ) => void;
-  onFocusEdge: (edgeId: string, runId: string) => void;
-  onSelectArtifact: (artifact: ArtifactRefDto, runId: string) => void;
-  onDownloadArtifact: (artifact: ArtifactRefDto, runId: string) => void;
-  onOpenTopology: (runId: string) => void;
-  onResolveHumanTask: (taskId: string, response: Record<string, unknown>) => Promise<void>;
-  onOpenAttachmentTab: (attachment: AttachmentRefDto) => void;
-  onRegenerateMessage: (assistantMessageId: string) => void;
-  onResummarizeRun: (runId: string) => void;
-  onRerunFromMessage: (assistantMessageId: string) => void;
-  onFeedbackMessage: (messageId: string, rating: MessageFeedbackRating) => void;
-  onSubmitClarification: (values: Record<string, string>) => void;
-  onRefreshConversation?: () => void;
-}
-
-const ConversationWorkspaceContext = createContext<ConversationWorkspaceContextValue | null>(null);
-
-function MessageCopyButton() {
-  const isCopied = useAuiState((s) => s.message.isCopied);
-  return (
-    <ActionBarPrimitive.Copy asChild>
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        title={isCopied ? '已复制' : '复制内容'}
-        data-testid="msg-copy-btn"
-        className={cn(
-          'h-6 gap-1 px-1.5 text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]',
-          isCopied && 'text-[var(--success)]',
-        )}
-      >
-        {isCopied ? (
-          <Check className="h-3 w-3" />
-        ) : (
-          <Copy className="h-3 w-3" />
-        )}
-        {isCopied ? '已复制' : '复制'}
-      </Button>
-    </ActionBarPrimitive.Copy>
-  );
-}
-
-function UserMessageRow() {
-  const ctx = useContext(ConversationWorkspaceContext);
-  const msgId = useAuiState((s) => s.message.id);
-  const msg = ctx?.messageById.get(msgId);
-  if (!msg || !ctx) return null;
-  const timeLabel = formatMessageTime(msg.createdAt);
-  const fullTime = formatFullTimestamp(msg.createdAt);
-
-  return (
-    <MessagePrimitive.Root className="group flex flex-col items-end gap-1">
-      <div className="max-w-[88%] break-words rounded-2xl bg-[var(--muted)] px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap text-[var(--foreground)] [overflow-wrap:anywhere] sm:max-w-[78%] sm:px-4 sm:py-2.5">
-        {msg.content}
-      </div>
-      {msg.attachments.length > 0 && (
-        <AttachmentChips
-          items={msg.attachments}
-          testIdPrefix="msg-attachment"
-          onSelect={(item) => {
-            const found = msg.attachments.find((a) => a.id === item.id);
-            if (found) ctx.onOpenAttachmentTab(found);
-          }}
-        />
-      )}
-      <div className="flex h-6 items-center gap-1.5 pr-0.5 text-[11px] tabular-nums text-[var(--muted-foreground)]">
-        <ActionBarPrimitive.Root className="opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100">
-          <MessageCopyButton />
-        </ActionBarPrimitive.Root>
-        {timeLabel && <span title={fullTime}>{timeLabel}</span>}
-      </div>
-    </MessagePrimitive.Root>
-  );
-}
-
-function readMessageParts(msg?: MessageDto): ConversationMessagePartDto[] {
-  const raw = msg?.metadata?.parts;
-  if (!Array.isArray(raw)) return [];
-  return raw.filter(
-    (p): p is ConversationMessagePartDto =>
-      Boolean(p) &&
-      typeof p === 'object' &&
-      typeof (p as { kind?: unknown }).kind === 'string',
-  );
-}
-
-function readMessageFeedback(msg?: MessageDto): MessageFeedbackRating {
-  const raw = msg?.metadata?.feedback as { rating?: unknown } | undefined;
-  if (raw?.rating === 'up' || raw?.rating === 'down') return raw.rating;
-  return null;
-}
-
-function readMessageDurationMs(msg?: MessageDto): number | undefined {
-  const raw = msg?.metadata?.durationMs;
-  return typeof raw === 'number' && Number.isFinite(raw) ? raw : undefined;
-}
-
-function normalizeMessageParts(
-  msg: MessageDto,
-  fallbackWorkflowName?: string | null,
-): ConversationMessagePartDto[] {
-  const rawParts = readMessageParts(msg);
-  const parts: ConversationMessagePartDto[] = [...rawParts];
-
-  const hasTextPart = parts.some((p) => p.kind === 'text' && p.text.trim().length > 0);
-  const hasWorkflowPart = parts.some((p) => p.kind === 'workflow_call');
-
-  if (msg.runId && !hasWorkflowPart) {
-    parts.push({
-      kind: 'workflow_call',
-      callId: `wf_${msg.runId}`,
-      toolName: 'start_workflow',
-      workflowId: msg.runId,
-      workflowName: fallbackWorkflowName?.trim() || '协作流程',
-      runId: msg.runId,
-      status: 'completed',
-    });
-  }
-
-  if (!hasTextPart && msg.content.trim().length > 0) {
-    const firstWorkflowIdx = parts.findIndex((p) => p.kind === 'workflow_call');
-    const textPart: ConversationMessagePartDto = {
-      kind: 'text',
-      id: `part_fallback_${msg.id}`,
-      phase: firstWorkflowIdx >= 0 ? 'intro' : 'reply',
-      text: msg.content,
-    };
-    if (firstWorkflowIdx >= 0) {
-      parts.splice(firstWorkflowIdx, 0, textPart);
-    } else {
-      parts.unshift(textPart);
-    }
-  }
-
-  return parts;
-}
-
-/**
- * 统一 Assistant 消息渲染（单一信息层级）：
- * 1. 置顶 Assistant 身份头（头像 + 应用名 + 时间/耗时 + 状态 + 执行拓扑入口）
- * 2. 有序 Message Parts 流（intro -> tool_call -> workflow_call[仅协作时间线] -> conclusion[内联引用] -> structured_result[去卡片化] -> deliverable -> 折叠来源）
- * 3. 单一底部消息操作栏（副作用安全：关联工作流消息禁显示普通重新生成）
- */
-function OrderedAssistantContent({ text }: { text: string }) {
-  const ctx = useContext(ConversationWorkspaceContext);
-  const msgId = useAuiState((s) => s.message.id);
-  const msg = ctx?.messageById.get(msgId);
-  const sourceRunId =
-    typeof msg?.metadata?.sourceRunId === 'string' ? msg.metadata.sourceRunId : null;
-  const linkedRunId = msg?.runId ?? sourceRunId;
-
-  const runData = useRunData(linkedRunId, {
-    live: Boolean(linkedRunId && linkedRunId === ctx?.activeRunId),
-    includeEvents: false,
-  });
-
-  if (!msg || !ctx) return null;
-
-  const runSnapshot = runData.snapshot;
-  const resolvedDsl =
-    (linkedRunId && linkedRunId === ctx.activeRunId ? ctx.streamDsl : null) ?? runData.dsl;
-
-  const normalizedParts = normalizeMessageParts(msg, resolvedDsl?.meta.name);
-  const status = typeof msg.metadata?.status === 'string' ? msg.metadata.status : 'completed';
-  const isStreaming = status === 'streaming';
-  const isWakeup = msg.metadata?.kind === 'wakeup_summary';
-  const isLastAssistant = ctx.lastAssistantMessageId === msgId;
-  const feedback = readMessageFeedback(msg);
-  const hasWorkflowCallPart = normalizedParts.some((p) => p.kind === 'workflow_call');
-
-  const runDurationMs =
-    runSnapshot?.startedAt && runSnapshot?.finishedAt
-      ? Math.max(
-          0,
-          new Date(runSnapshot.finishedAt).getTime() - new Date(runSnapshot.startedAt).getTime(),
-        )
-      : undefined;
-  const durationMs = readMessageDurationMs(msg) ?? runDurationMs;
-  const timeLabel = formatMessageTime(msg.createdAt);
-  const fullTimeTitle = formatFullTimestamp(msg.createdAt);
-  const durationLabel = formatDurationMs(durationMs);
-
-  const hasVisibleContent = normalizedParts.some((p) =>
-    p.kind === 'text' ? p.text.trim().length > 0 : true,
-  );
-  const hasStructuredResultPart = normalizedParts.some((p) => p.kind === 'structured_result');
-  const needsLegacyResultFallback =
-    Boolean(msg.runId) &&
-    runSnapshot?.status === 'completed' &&
-    !hasStructuredResultPart &&
-    Boolean(runData.runRecord?.outputJson ?? runSnapshot?.output);
-
-  const clarificationSpec =
-    isLastAssistant && !isStreaming && !isWakeup && !linkedRunId
-      ? detectClarificationPrompt(msg)
-      : null;
-
-  const handleCitationSelect = (citation: SourceCitationItem) => {
-    const targetRunId = citation.runId ?? linkedRunId;
-    if (!targetRunId) return;
-    if (citation.kind === 'artifact') {
-      const matchedArt = (runSnapshot?.artifacts ?? []).find(
-        (a) => a.artifactId === citation.targetId,
-      );
-      ctx.onSelectArtifact(
-        matchedArt ?? {
-          artifactId: citation.targetId,
-          runId: targetRunId,
-          nodeId: '',
-          attempt: citation.attempt ?? 1,
-          name: citation.label,
-          mimeType: 'text/markdown',
-          sizeBytes: 0,
-          version: Number(citation.detail?.replace(/^v/i, '')) || 1,
-        },
-        targetRunId,
-      );
-    } else if (citation.kind === 'execution' || citation.kind === 'node') {
-      ctx.onInspectNode(
-        citation.targetId,
-        targetRunId,
-        citation.label,
-        citation.attempt,
-        citation.invocationId,
-      );
-    }
-  };
-
-  const runStatus = runSnapshot?.status;
-  const isRunCompleted = runStatus === 'completed';
-  const isRunFailedOrCancelled =
-    runStatus === 'failed' || runStatus === 'cancelled' || runStatus === 'cancel_failed';
-
-  return (
-    <div
-      data-testid={
-        msg.runId
-          ? `assistant-workflow-msg-${msg.runId}`
-          : isWakeup
-            ? 'wakeup-summary-msg'
-            : 'main-agent-msg'
-      }
-      className="group/msg space-y-2.5"
-    >
-      {/* 1. 置顶统一 Assistant 身份头 */}
-      <div
-        data-testid="assistant-identity-header"
-        className="flex flex-wrap items-center justify-between gap-2"
-      >
-        <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-[var(--muted-foreground)]">
-          <ResourceAvatar
-            avatar={ctx.applicationAvatar}
-            name={ctx.applicationName}
-            fallbackIcon="layers"
-            size="xs"
-            shape="circle"
-            data-testid="assistant-brand-avatar"
-          />
-          <span className="break-words font-medium text-[var(--foreground)]">
-            {ctx.applicationName}
-          </span>
-          {timeLabel && (
-            <span
-              title={fullTimeTitle}
-              className="shrink-0 text-[11px] tabular-nums text-[var(--muted-foreground)]"
-            >
-              {timeLabel}
-              {durationLabel ? ` · 耗时 ${durationLabel}` : ''}
-            </span>
-          )}
-          {isWakeup && (
-            <span className="inline-flex items-center gap-1 rounded bg-[var(--primary)]/10 px-1.5 py-0.5 text-[10px] font-medium text-[var(--primary)]">
-              <Sparkles className="h-2.5 w-2.5 shrink-0" />
-              异步结果汇报
-            </span>
-          )}
-          {status === 'cancelled' && (
-            <Badge variant="warning" className="text-[10px]">
-              已停止生成
-            </Badge>
-          )}
-          {status === 'failed' && (
-            <Badge variant="danger" className="text-[10px]">
-              响应异常
-            </Badge>
-          )}
-          {runSnapshot && runSnapshot.status !== 'completed' && !isWakeup && (
-            <StatusBadge status={runSnapshot.status} />
-          )}
-        </div>
-
-        {linkedRunId && !hasWorkflowCallPart && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => ctx.onOpenTopology(linkedRunId)}
-            className="h-7 shrink-0 gap-1 px-2 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-          >
-            <GitBranch className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">执行拓扑</span>
-            <span className="sm:hidden">拓扑</span>
-          </Button>
-        )}
-      </div>
-
-      {/* 2. 有序 Message Parts 主体 */}
-      {hasVisibleContent ? (
-        <MessagePartRenderer
-          parts={normalizedParts}
-          surface="reading"
-          mode="business"
-          isStreaming={isStreaming}
-          runId={linkedRunId}
-          dsl={resolvedDsl}
-          collapsibleCitations
-          onSelectArtifact={(art) => ctx.onSelectArtifact(art, art.runId || linkedRunId || '')}
-          onDownloadArtifact={(art) => ctx.onDownloadArtifact(art, art.runId || linkedRunId || '')}
-          onSelectCitation={handleCitationSelect}
-          onOpenTopology={ctx.onOpenTopology}
-          renderWorkflowCall={(wfPart) => (
-            <AgentReportCard
-              applicationName={ctx.applicationName}
-              applicationAvatar={ctx.applicationAvatar}
-              workflowName={wfPart.workflowName}
-              agentCatalog={ctx.agentCatalog}
-              messageId={msg.id}
-              runId={wfPart.runId}
-              dsl={wfPart.runId === ctx.activeRunId ? ctx.streamDsl : null}
-              fallbackContent={msg.content}
-              createdAt={msg.createdAt}
-              isActiveRun={wfPart.runId === ctx.activeRunId}
-              embeddedInOrderedParts
-              pendingHumanTasks={ctx.pendingHumanTasks}
-              onFocusNode={ctx.onFocusNode}
-              onInspectNode={ctx.onInspectNode}
-              onFocusEdge={ctx.onFocusEdge}
-              onSelectArtifact={ctx.onSelectArtifact}
-              onDownloadArtifact={ctx.onDownloadArtifact}
-              onOpenTopology={ctx.onOpenTopology}
-              onResolveHumanTask={ctx.onResolveHumanTask}
-            />
-          )}
-        />
-      ) : isStreaming ? (
-        <div className="inline-flex items-center gap-1.5 py-1 text-xs text-[var(--muted-foreground)]">
-          <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--primary)] motion-reduce:animate-none" />
-          <span>主 Agent 正在思考...</span>
-        </div>
-      ) : null}
-
-      {/* 历史兼容兜底：旧版仅含 runId 无 structured_result part 的已完成消息 */}
-      {needsLegacyResultFallback && msg.runId && (
-        <BusinessResultCard
-          output={runData.runRecord?.outputJson ?? runSnapshot?.output ?? null}
-          dsl={resolvedDsl}
-          runId={msg.runId}
-          artifacts={runSnapshot?.artifacts ?? []}
-          onSelectArtifact={(art) => ctx.onSelectArtifact(art, msg.runId!)}
-          onDownloadArtifact={(art) => ctx.onDownloadArtifact(art, msg.runId!)}
-          onSelectCitation={handleCitationSelect}
-          onOpenTopology={ctx.onOpenTopology}
-        />
-      )}
-
-      {isStreaming && hasVisibleContent && (
-        <div className="inline-flex items-center gap-1.5 text-[11px] text-[var(--muted-foreground)]">
-          <Loader2 className="h-3 w-3 animate-spin text-[var(--primary)] motion-reduce:animate-none" />
-          <span>正在生成…</span>
-        </div>
-      )}
-
-      {clarificationSpec && (
-        <ClarificationPromptCard
-          spec={clarificationSpec}
-          disabled={ctx.isBusy}
-          onSubmit={ctx.onSubmitClarification}
-        />
-      )}
-
-      {msg.metadata?.interactionRequired === true && !isStreaming && (
-        <div
-          data-testid="interaction-required-card"
-          className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-[var(--foreground)]"
-        >
-          <div className="font-medium text-amber-700 dark:text-amber-300">
-            需要外部平台人工交互确认
-          </div>
-          <p className="text-[11px] text-[var(--muted-foreground)]">
-            当前 Agent 在外部运行平台发起了交互确认请求，外部通道无法代为作答。请前往对应平台完成交互，或点击下方按钮刷新最新状态。
-          </p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              void ctx.onRefreshConversation?.()
-            }
-          >
-            刷新最新状态
-          </Button>
-        </div>
-      )}
-
-      {/* 3. 单一底部消息操作栏（严格区分普通对话与副作用工作流；时间与耗时已在顶部身份栏展示） */}
-      {!isStreaming && (
-        <MessageActionBar
-          exportText={text}
-          exportFilenamePrefix={ctx.applicationName}
-          onRegenerate={!linkedRunId ? () => ctx.onRegenerateMessage(msgId) : undefined}
-          onResummarize={
-            linkedRunId && (isRunCompleted || isWakeup)
-              ? () => ctx.onResummarizeRun(linkedRunId)
-              : undefined
-          }
-          onRerun={
-            msg.runId && isRunFailedOrCancelled
-              ? () => ctx.onRerunFromMessage(msgId)
-              : undefined
-          }
-          regenerating={ctx.isBusy}
-          feedback={feedback}
-          onFeedback={(next) => ctx.onFeedbackMessage(msgId, next)}
-          alwaysVisible={isLastAssistant}
-        />
-      )}
-    </div>
-  );
-}
-
-function AssistantMessageRow() {
-  const ctx = useContext(ConversationWorkspaceContext);
-  const msgId = useAuiState((s) => s.message.id);
-  const msg = ctx?.messageById.get(msgId);
-  if (!msg) return null;
-  return (
-    <MessagePrimitive.Root className="w-full max-w-full sm:max-w-[94%]">
-      <MessagePrimitive.Parts
-        components={{
-          Text: OrderedAssistantContent,
-        }}
-      />
-    </MessagePrimitive.Root>
-  );
-}
-
-interface ComposerDraft {
-  text: string;
-  files: File[];
-}
-
-function ComposerDock({
-  applicationId,
-  activeConvId,
-  readOnlyNotice,
-  showSuggestions,
-  suggestions,
-  sending,
-  isMainAgentStreaming,
-  isRunActive,
-  activeRunId,
-  cancelling,
-  isCancellingState,
-  onOpenTopology,
-  onCancelWorkflowRun,
-  onRegisterRestoreDraft,
-}: {
-  applicationId: string;
-  activeConvId: string | null;
-  readOnlyNotice?: string | null;
-  showSuggestions: boolean;
-  suggestions: string[];
-  sending: boolean;
-  isMainAgentStreaming: boolean;
-  isRunActive: boolean;
-  activeRunId: string | null;
-  cancelling: boolean;
-  isCancellingState: boolean;
-  onOpenTopology: (runId: string) => void;
-  onCancelWorkflowRun: () => void;
-  onRegisterRestoreDraft: (fn: (draft: ComposerDraft) => void) => void;
-}) {
-  const aui = useAui();
-  const composerText = useAuiState((s) => s.composer.text);
-  const composerAttachments = useAuiState((s) => s.composer.attachments);
-  const isReadOnly = Boolean(readOnlyNotice);
-  const canSend =
-    !isReadOnly && composerText.trim().length > 0 && !sending && !isMainAgentStreaming;
-  const draftScopeKey = activeConvId ? `conv:${activeConvId}` : `new:${applicationId}`;
-  const draftsByConvRef = useRef<Record<string, ComposerDraft>>({});
-  const prevConvKeyRef = useRef<string>(draftScopeKey);
-  const hydratedRef = useRef(false);
-  const latestDraftRef = useRef<ComposerDraft>({ text: composerText, files: [] });
-  latestDraftRef.current = {
-    text: composerText,
-    files: composerAttachments.map((a) => a.file).filter((f): f is File => Boolean(f)),
-  };
-
-  useEffect(() => {
-    onRegisterRestoreDraft((draft: ComposerDraft) => {
-      aui.composer().setText(draft.text);
-      for (const file of draft.files) {
-        void aui
-          .composer()
-          .addAttachment(file)
-          .catch(() => undefined);
-      }
-    });
-  }, [aui, onRegisterRestoreDraft]);
-
-  // Hydrate initial localStorage draft once on mount
-  useEffect(() => {
-    if (hydratedRef.current) return;
-    hydratedRef.current = true;
-    const saved = loadDraftText(draftScopeKey);
-    if (saved && !latestDraftRef.current.text) {
-      aui.composer().setText(saved);
-    }
-  }, [aui, draftScopeKey]);
-
-  const inputRef = useRef<HTMLTextAreaElement | null>(null);
-
-  // Persist current composer text to localStorage
-  useEffect(() => {
-    saveDraftText(draftScopeKey, composerText);
-  }, [draftScopeKey, composerText]);
-
-  // Smooth auto-grow textarea keeping single-row compact idle height on mobile
-  useEffect(() => {
-    const el = inputRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 144)}px`;
-  }, [composerText]);
-
-  useEffect(() => {
-    const nextKey = draftScopeKey;
-    const prevKey = prevConvKeyRef.current;
-    if (prevKey !== nextKey) {
-      draftsByConvRef.current[prevKey] = {
-        text: latestDraftRef.current.text,
-        files: [...latestDraftRef.current.files],
-      };
-      saveDraftText(prevKey, latestDraftRef.current.text);
-      prevConvKeyRef.current = nextKey;
-      const savedDraft = draftsByConvRef.current[nextKey] ?? {
-        text: loadDraftText(nextKey),
-        files: [],
-      };
-      if (savedDraft.text !== latestDraftRef.current.text) {
-        aui.composer().setText(savedDraft.text);
-      }
-      void aui
-        .composer()
-        .clearAttachments()
-        .then(async () => {
-          for (const file of savedDraft.files) {
-            await aui
-              .composer()
-              .addAttachment(file)
-              .catch(() => undefined);
-          }
-        })
-        .catch(() => undefined);
-    }
-  }, [draftScopeKey, aui]);
-
-  const stopDisabled = cancelling || isCancellingState;
-
-  return (
-    <div className="border-t border-[var(--border)] bg-[var(--background)] px-2.5 py-1.5 sm:px-4 sm:py-2">
-      <div className="mx-auto w-full max-w-3xl space-y-1.5">
-        {isRunActive && activeRunId && (
-          <div
-            data-testid="active-workflow-bar"
-            className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--muted)]/50 px-2.5 py-1.5 text-xs sm:px-3"
-          >
-            <div className="flex min-w-0 items-center gap-1.5 text-[var(--foreground)] sm:gap-2">
-              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--primary)] motion-reduce:animate-none" />
-              <span className="truncate">
-                <span className="hidden sm:inline">
-                  后台工作流执行中，你可以继续向主 Agent 提问或追问概念
-                </span>
-                <span className="sm:hidden">后台工作流执行中</span>
-              </span>
-            </div>
-            <div className="flex shrink-0 items-center gap-1">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => onOpenTopology(activeRunId)}
-                className="h-6 gap-1 px-2 text-[11px]"
-              >
-                <GitBranch className="h-3 w-3" />
-                <span className="hidden sm:inline">查看拓扑</span>
-                <span className="sm:hidden">拓扑</span>
-              </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                disabled={stopDisabled}
-                data-testid="cancel-run-btn"
-                onClick={onCancelWorkflowRun}
-                className="h-6 gap-1 px-2 text-[11px]"
-              >
-                <Square className="h-2.5 w-2.5" />
-                {stopDisabled ? '取消中...' : '停止'}
-              </Button>
-            </div>
-          </div>
-        )}
-
-        {readOnlyNotice && (
-          <div
-            data-testid="app-readonly-banner"
-            className="flex items-center gap-2 rounded-xl border border-[var(--warning)]/35 bg-[var(--warning)]/10 px-3 py-2 text-xs text-[var(--foreground)]"
-          >
-            <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[var(--warning)]" />
-            <span>{readOnlyNotice}</span>
-          </div>
-        )}
-
-        {showSuggestions && !isReadOnly && (
-          <div className="flex flex-wrap gap-1.5">
-            {suggestions.map((s) => (
-              <button
-                key={s}
-                type="button"
-                onClick={() => aui.composer().setText(s)}
-                className="inline-flex max-w-full items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--card)] px-2.5 py-1 text-left text-[11px] text-[var(--muted-foreground)] transition-colors hover:border-[var(--primary)]/50 hover:text-[var(--foreground)]"
-              >
-                <Sparkles className="h-3 w-3 shrink-0 text-[var(--primary)]" />
-                <span className="truncate">{s}</span>
-              </button>
-            ))}
-          </div>
-        )}
-
-        <ComposerPrimitive.Root className="rounded-xl border border-[var(--border)] bg-[var(--card)] px-2.5 py-1.5 shadow-xs transition-all duration-150 focus-within:border-[var(--primary)]/45 focus-within:ring-2 focus-within:ring-[var(--ring)]/20 sm:rounded-2xl sm:px-3">
-          <ComposerPrimitive.AttachmentDropzone className="space-y-1 rounded-xl transition-colors data-[dragging=true]:bg-[var(--primary)]/[0.04]">
-            <div className="flex flex-wrap gap-1.5 empty:hidden">
-              <ComposerPrimitive.Attachments>
-                {({ attachment }) => (
-                  <ComposerAttachmentItem key={attachment.id} attachmentId={attachment.id} />
-                )}
-              </ComposerPrimitive.Attachments>
-            </div>
-
-            <ComposerPrimitive.Input
-              ref={inputRef}
-              data-testid="chat-input"
-              rows={1}
-              disabled={isReadOnly}
-              placeholder={
-                isReadOnly
-                  ? '该应用已停用或归档，仅支持查阅历史记录...'
-                  : '输入业务任务指令，可拖拽或粘贴文件...'
-              }
-              onPaste={(e) => {
-                if (isReadOnly) return;
-                const files = Array.from(e.clipboardData?.files ?? []);
-                if (files.length === 0) return;
-                e.preventDefault();
-                for (const file of files) {
-                  void aui
-                    .composer()
-                    .addAttachment(file)
-                    .catch(() => undefined);
-                }
-              }}
-              className="min-h-[30px] max-h-36 w-full resize-none border-0 bg-transparent px-0.5 py-0.5 text-sm leading-snug text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-[34px]"
-            />
-
-            <div className="flex items-center justify-between gap-2 border-t border-[var(--border)]/50 pt-1">
-              <div className="flex items-center gap-2">
-                <ComposerPrimitive.AddAttachment asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={sending || isReadOnly}
-                    data-testid="chat-add-attachment-btn"
-                    aria-label="上传附件"
-                    title="上传附件"
-                    className="h-7 gap-1 px-1.5 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] sm:px-2"
-                  >
-                    <Paperclip className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">添加附件</span>
-                  </Button>
-                </ComposerPrimitive.AddAttachment>
-                <span className="hidden text-[11px] text-[var(--muted-foreground)] sm:inline">
-                  Enter 发送 · Shift+Enter 换行
-                </span>
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                <ThreadPrimitive.If running>
-                  <ComposerPrimitive.Cancel asChild>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      data-testid="cancel-turn-btn"
-                      className="h-7 shrink-0 gap-1 rounded-lg px-2.5 text-xs"
-                    >
-                      <Square className="h-3 w-3" />
-                      停止回复
-                    </Button>
-                  </ComposerPrimitive.Cancel>
-                </ThreadPrimitive.If>
-
-                <ThreadPrimitive.If running={false}>
-                  <ComposerPrimitive.Send asChild>
-                    <Button
-                      type="submit"
-                      size="sm"
-                      disabled={!canSend}
-                      data-testid="chat-send-btn"
-                      className="h-7 shrink-0 gap-1 rounded-lg px-2.5 text-xs sm:px-3"
-                    >
-                      <Send className="h-3 w-3" />
-                      发送
-                    </Button>
-                  </ComposerPrimitive.Send>
-                </ThreadPrimitive.If>
-              </div>
-            </div>
-          </ComposerPrimitive.AttachmentDropzone>
-        </ComposerPrimitive.Root>
-      </div>
-    </div>
-  );
 }
 
 /**
@@ -1334,15 +520,16 @@ function ConversationWorkspaceInner({
 
   const attachmentAdapter = useMemo<AttachmentAdapter>(
     () => ({
-      accept: '.md,.txt,.json,.csv,.tsv,.xml,.yaml,.yml,.log,text/*,application/json',
+      accept:
+        '.md,.txt,.json,.csv,.tsv,.xml,.yaml,.yml,.log,.pdf,.xlsx,.xls,.png,.jpg,.jpeg,.webp,.svg,text/*,application/json,application/pdf,image/*',
       async add({ file }): Promise<PendingAttachment> {
         if (!SUPPORTED_EXTENSIONS.test(file.name)) {
-          const msg = `暂不支持二进制或非文本格式「${file.name}」，请上传 .md/.txt/.json/.csv/.yaml 文件`;
+          const msg = `暂不支持该文件格式「${file.name}」，请上传文本、PDF、Excel 或图片文件`;
           toast.error(msg);
           throw new Error(msg);
         }
         if (file.size > MAX_ATTACHMENT_BYTES) {
-          const msg = `文件「${file.name}」超过 2MB 限制`;
+          const msg = `文件「${file.name}」超过 10MB 限制`;
           toast.error(msg);
           throw new Error(msg);
         }
@@ -1350,18 +537,23 @@ function ConversationWorkspaceInner({
           id: `pending_${crypto.randomUUID().slice(0, 8)}`,
           type: 'document',
           name: file.name,
-          contentType: file.type || 'text/plain',
+          contentType: file.type || 'application/octet-stream',
           file,
           status: { type: 'requires-action', reason: 'composer-send' },
         };
       },
       async send(attachment): Promise<CompleteAttachment> {
         const convId = await ensureConversationId(attachment.name);
-        const contentText = await attachment.file.text();
+        const isBinary = BINARY_ATTACHMENT_EXTENSIONS.test(attachment.name);
+        const contentBase64 = isBinary ? await fileToBase64(attachment.file) : undefined;
+        const contentText = isBinary
+          ? `[二进制文件: ${attachment.name} (${attachment.file.size} bytes)]`
+          : await attachment.file.text();
         const uploaded = await studioApi.uploadAttachment(convId, {
           name: attachment.name,
-          mimeType: attachment.contentType || 'text/plain',
+          mimeType: attachment.contentType || 'application/octet-stream',
           contentText,
+          ...(contentBase64 ? { contentBase64 } : {}),
         });
         return {
           ...attachment,

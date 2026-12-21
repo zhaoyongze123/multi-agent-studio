@@ -111,16 +111,37 @@ export interface AgentItem {
   systemPrompt?: string;
 }
 
-export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
+export function buildAuthHeaders(extra?: HeadersInit): Record<string, string> {
   const devRole =
     typeof window !== 'undefined' ? window.sessionStorage.getItem('studio.devRole') : null;
+  const base: Record<string, string> = {
+    ...(devRole ? { 'x-dev-role': devRole } : {}),
+  };
+  if (!extra) return base;
+  if (extra instanceof Headers) {
+    extra.forEach((v, k) => {
+      base[k] = v;
+    });
+    return base;
+  }
+  if (Array.isArray(extra)) {
+    for (const [k, v] of extra) {
+      base[k] = v;
+    }
+    return base;
+  }
+  return { ...base, ...extra };
+}
+
+export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     ...init,
-    headers: {
+    headers: buildAuthHeaders({
       'Content-Type': 'application/json',
-      ...(devRole ? { 'x-dev-role': devRole } : {}),
-      ...(init?.headers ?? {}),
-    },
+      ...(init?.headers && !(init.headers instanceof Headers) && !Array.isArray(init.headers)
+        ? init.headers
+        : {}),
+    }),
   });
   if (!res.ok) {
     const text = await res.text();
@@ -360,6 +381,38 @@ export const studioApi = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
+  getAttachmentDownloadUrl: (conversationId: string, attachmentId: string) =>
+    `/api/conversations/${encodeURIComponent(conversationId)}/attachments/${encodeURIComponent(attachmentId)}/download`,
+  downloadAttachmentBlob: async (conversationId: string, attachmentId: string): Promise<Blob> => {
+    const res = await fetch(
+      `/api/conversations/${encodeURIComponent(conversationId)}/attachments/${encodeURIComponent(attachmentId)}/download`,
+      { headers: buildAuthHeaders() },
+    );
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}: 无法下载附件`);
+    }
+    return res.blob();
+  },
+  downloadRunArtifactBlob: async (runId: string, artifactId: string): Promise<Blob> => {
+    const res = await fetch(
+      `/api/runs/${encodeURIComponent(runId)}/artifacts/${encodeURIComponent(artifactId)}/download`,
+      { headers: buildAuthHeaders() },
+    );
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}: 无法下载产物`);
+    }
+    return res.blob();
+  },
+  fetchRunArtifactText: async (runId: string, artifactId: string): Promise<string> => {
+    const res = await fetch(
+      `/api/runs/${encodeURIComponent(runId)}/artifacts/${encodeURIComponent(artifactId)}/download`,
+      { headers: buildAuthHeaders() },
+    );
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}: 无法读取产物内容`);
+    }
+    return res.text();
+  },
   previewExternalActionContract: (appId: string) =>
     fetchJson<ExternalActionContractPreviewDto>(
       `/api/applications/${appId}/external-actions/contract`,

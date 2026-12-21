@@ -1,0 +1,425 @@
+import { createContext, useContext } from 'react';
+import { ActionBarPrimitive, MessagePrimitive, useAuiState } from '@assistant-ui/react';
+import { Check, Copy, GitBranch, Loader2, Sparkles } from 'lucide-react';
+import type {
+  ArtifactRefDto,
+  AttachmentRefDto,
+  HumanTaskDto,
+  MessageDto,
+  ResourceAvatarDto,
+} from '@studio/contracts';
+import type { WorkflowDSL } from '@studio/workflow-dsl';
+import { AttachmentChips } from '@/components/blocks/ai-elements/AttachmentChips';
+import {
+  MessageActionBar,
+  type MessageFeedbackRating,
+} from '@/components/blocks/ai-elements/MessageActionBar';
+import {
+  detectClarificationPrompt,
+  type SourceCitationItem,
+} from '@/components/blocks/ai-elements/chat-utils';
+import { ClarificationPromptCard } from '@/components/blocks/ai-elements/ClarificationPromptCard';
+import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
+import { StatusBadge } from '@/components/composite/StatusBadge';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { useRunData } from '@/hooks/useRunStream';
+import type { AgentItem } from '@/lib/api';
+import { formatDurationMs, formatFullTimestamp, formatMessageTime } from '@/lib/format-time';
+import { cn } from '@/lib/utils';
+import { BusinessResultCard } from './activity/BusinessResultCard';
+import { AgentReportCard } from './AgentReportCard';
+import {
+  normalizeMessageParts,
+  readMessageDurationMs,
+  readMessageFeedback,
+} from './conversation-helpers';
+import { MessagePartRenderer } from '@/components/blocks/ai-elements/MessagePartRenderer';
+
+export interface ConversationWorkspaceContextValue {
+  applicationName: string;
+  applicationAvatar?: ResourceAvatarDto | null;
+  agentCatalog: Map<string, AgentItem>;
+  messages: MessageDto[];
+  messageById: Map<string, MessageDto>;
+  lastAssistantMessageId: string | null;
+  isBusy: boolean;
+  activeRunId: string | null;
+  streamDsl: WorkflowDSL | null;
+  pendingHumanTasks: HumanTaskDto[];
+  onFocusNode: (nodeId: string, runId: string, attempt?: number, invocationId?: string) => void;
+  onInspectNode: (
+    nodeId: string,
+    runId: string,
+    label?: string,
+    attempt?: number,
+    invocationId?: string,
+  ) => void;
+  onFocusEdge: (edgeId: string, runId: string) => void;
+  onSelectArtifact: (artifact: ArtifactRefDto, runId: string) => void;
+  onDownloadArtifact: (artifact: ArtifactRefDto, runId: string) => void;
+  onOpenTopology: (runId: string) => void;
+  onResolveHumanTask: (taskId: string, response: Record<string, unknown>) => Promise<void>;
+  onOpenAttachmentTab: (attachment: AttachmentRefDto) => void;
+  onRegenerateMessage: (assistantMessageId: string) => void;
+  onResummarizeRun: (runId: string) => void;
+  onRerunFromMessage: (assistantMessageId: string) => void;
+  onFeedbackMessage: (messageId: string, rating: MessageFeedbackRating) => void;
+  onSubmitClarification: (values: Record<string, string>) => void;
+  onRefreshConversation?: () => void;
+}
+
+export const ConversationWorkspaceContext =
+  createContext<ConversationWorkspaceContextValue | null>(null);
+
+function MessageCopyButton() {
+  const isCopied = useAuiState((s) => s.message.isCopied);
+  return (
+    <ActionBarPrimitive.Copy asChild>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        title={isCopied ? '已复制' : '复制内容'}
+        data-testid="msg-copy-btn"
+        className={cn(
+          'h-6 gap-1 px-1.5 text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]',
+          isCopied && 'text-[var(--success)]',
+        )}
+      >
+        {isCopied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+        {isCopied ? '已复制' : '复制'}
+      </Button>
+    </ActionBarPrimitive.Copy>
+  );
+}
+
+export function UserMessageRow() {
+  const ctx = useContext(ConversationWorkspaceContext);
+  const msgId = useAuiState((s) => s.message.id);
+  const msg = ctx?.messageById.get(msgId);
+  if (!msg || !ctx) return null;
+  const timeLabel = formatMessageTime(msg.createdAt);
+  const fullTime = formatFullTimestamp(msg.createdAt);
+
+  return (
+    <MessagePrimitive.Root className="group flex flex-col items-end gap-1">
+      <div className="max-w-[88%] break-words rounded-2xl bg-[var(--muted)] px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap text-[var(--foreground)] [overflow-wrap:anywhere] sm:max-w-[78%] sm:px-4 sm:py-2.5">
+        {msg.content}
+      </div>
+      {msg.attachments.length > 0 && (
+        <AttachmentChips
+          items={msg.attachments}
+          testIdPrefix="msg-attachment"
+          onSelect={(item) => {
+            const found = msg.attachments.find((a) => a.id === item.id);
+            if (found) ctx.onOpenAttachmentTab(found);
+          }}
+        />
+      )}
+      <div className="flex h-6 items-center gap-1.5 pr-0.5 text-[11px] tabular-nums text-[var(--muted-foreground)]">
+        <ActionBarPrimitive.Root className="opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100">
+          <MessageCopyButton />
+        </ActionBarPrimitive.Root>
+        {timeLabel && <span title={fullTime}>{timeLabel}</span>}
+      </div>
+    </MessagePrimitive.Root>
+  );
+}
+
+function OrderedAssistantContent({ text }: { text: string }) {
+  const ctx = useContext(ConversationWorkspaceContext);
+  const msgId = useAuiState((s) => s.message.id);
+  const msg = ctx?.messageById.get(msgId);
+  const sourceRunId =
+    typeof msg?.metadata?.sourceRunId === 'string' ? msg.metadata.sourceRunId : null;
+  const linkedRunId = msg?.runId ?? sourceRunId;
+
+  const runData = useRunData(linkedRunId, {
+    live: Boolean(linkedRunId && linkedRunId === ctx?.activeRunId),
+    includeEvents: false,
+  });
+
+  if (!msg || !ctx) return null;
+
+  const runSnapshot = runData.snapshot;
+  const resolvedDsl =
+    (linkedRunId && linkedRunId === ctx.activeRunId ? ctx.streamDsl : null) ?? runData.dsl;
+
+  const normalizedParts = normalizeMessageParts(msg, resolvedDsl?.meta.name);
+  const status = typeof msg.metadata?.status === 'string' ? msg.metadata.status : 'completed';
+  const isStreaming = status === 'streaming';
+  const isWakeup = msg.metadata?.kind === 'wakeup_summary';
+  const isLastAssistant = ctx.lastAssistantMessageId === msgId;
+  const feedback = readMessageFeedback(msg);
+  const hasWorkflowCallPart = normalizedParts.some((p) => p.kind === 'workflow_call');
+
+  const runDurationMs =
+    runSnapshot?.startedAt && runSnapshot?.finishedAt
+      ? Math.max(
+          0,
+          new Date(runSnapshot.finishedAt).getTime() - new Date(runSnapshot.startedAt).getTime(),
+        )
+      : undefined;
+  const durationMs = readMessageDurationMs(msg) ?? runDurationMs;
+  const timeLabel = formatMessageTime(msg.createdAt);
+  const fullTimeTitle = formatFullTimestamp(msg.createdAt);
+  const durationLabel = formatDurationMs(durationMs);
+
+  const hasVisibleContent = normalizedParts.some((p) =>
+    p.kind === 'text' ? p.text.trim().length > 0 : true,
+  );
+  const hasStructuredResultPart = normalizedParts.some((p) => p.kind === 'structured_result');
+  const needsLegacyResultFallback =
+    Boolean(msg.runId) &&
+    runSnapshot?.status === 'completed' &&
+    !hasStructuredResultPart &&
+    Boolean(runData.runRecord?.outputJson ?? runSnapshot?.output);
+
+  const clarificationSpec =
+    isLastAssistant && !isStreaming && !isWakeup && !linkedRunId
+      ? detectClarificationPrompt(msg)
+      : null;
+
+  const handleCitationSelect = (citation: SourceCitationItem) => {
+    const targetRunId = citation.runId ?? linkedRunId;
+    if (!targetRunId) return;
+    if (citation.kind === 'artifact') {
+      const matchedArt = (runSnapshot?.artifacts ?? []).find(
+        (a) => a.artifactId === citation.targetId,
+      );
+      ctx.onSelectArtifact(
+        matchedArt ?? {
+          artifactId: citation.targetId,
+          runId: targetRunId,
+          nodeId: '',
+          attempt: citation.attempt ?? 1,
+          name: citation.label,
+          mimeType: 'text/markdown',
+          sizeBytes: 0,
+          version: Number(citation.detail?.replace(/^v/i, '')) || 1,
+        },
+        targetRunId,
+      );
+    } else if (citation.kind === 'execution' || citation.kind === 'node') {
+      ctx.onInspectNode(
+        citation.targetId,
+        targetRunId,
+        citation.label,
+        citation.attempt,
+        citation.invocationId,
+      );
+    }
+  };
+
+  const runStatus = runSnapshot?.status;
+  const isRunCompleted = runStatus === 'completed';
+  const isRunFailedOrCancelled =
+    runStatus === 'failed' || runStatus === 'cancelled' || runStatus === 'cancel_failed';
+
+  return (
+    <div
+      data-testid={
+        msg.runId
+          ? `assistant-workflow-msg-${msg.runId}`
+          : isWakeup
+            ? 'wakeup-summary-msg'
+            : 'main-agent-msg'
+      }
+      className="group/msg space-y-2.5"
+    >
+      <div
+        data-testid="assistant-identity-header"
+        className="flex flex-wrap items-center justify-between gap-2"
+      >
+        <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-[var(--muted-foreground)]">
+          <ResourceAvatar
+            avatar={ctx.applicationAvatar}
+            name={ctx.applicationName}
+            fallbackIcon="layers"
+            size="xs"
+            shape="circle"
+            data-testid="assistant-brand-avatar"
+          />
+          <span className="break-words font-medium text-[var(--foreground)]">
+            {ctx.applicationName}
+          </span>
+          {timeLabel && (
+            <span
+              title={fullTimeTitle}
+              className="shrink-0 text-[11px] tabular-nums text-[var(--muted-foreground)]"
+            >
+              {timeLabel}
+              {durationLabel ? ` · 耗时 ${durationLabel}` : ''}
+            </span>
+          )}
+          {isWakeup && (
+            <span className="inline-flex items-center gap-1 rounded bg-[var(--primary)]/10 px-1.5 py-0.5 text-[10px] font-medium text-[var(--primary)]">
+              <Sparkles className="h-2.5 w-2.5 shrink-0" />
+              异步结果汇报
+            </span>
+          )}
+          {status === 'cancelled' && (
+            <Badge variant="warning" className="text-[10px]">
+              已停止生成
+            </Badge>
+          )}
+          {status === 'failed' && (
+            <Badge variant="danger" className="text-[10px]">
+              响应异常
+            </Badge>
+          )}
+          {runSnapshot && runSnapshot.status !== 'completed' && !isWakeup && (
+            <StatusBadge status={runSnapshot.status} />
+          )}
+        </div>
+
+        {linkedRunId && !hasWorkflowCallPart && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => ctx.onOpenTopology(linkedRunId)}
+            className="h-7 shrink-0 gap-1 px-2 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+          >
+            <GitBranch className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">执行拓扑</span>
+            <span className="sm:hidden">拓扑</span>
+          </Button>
+        )}
+      </div>
+
+      {hasVisibleContent ? (
+        <MessagePartRenderer
+          parts={normalizedParts}
+          surface="reading"
+          mode="business"
+          isStreaming={isStreaming}
+          runId={linkedRunId}
+          dsl={resolvedDsl}
+          collapsibleCitations
+          onSelectArtifact={(art) => ctx.onSelectArtifact(art, art.runId || linkedRunId || '')}
+          onDownloadArtifact={(art) => ctx.onDownloadArtifact(art, art.runId || linkedRunId || '')}
+          onSelectCitation={handleCitationSelect}
+          onOpenTopology={ctx.onOpenTopology}
+          renderWorkflowCall={(wfPart) => (
+            <AgentReportCard
+              applicationName={ctx.applicationName}
+              applicationAvatar={ctx.applicationAvatar}
+              workflowName={wfPart.workflowName}
+              agentCatalog={ctx.agentCatalog}
+              messageId={msg.id}
+              runId={wfPart.runId}
+              dsl={wfPart.runId === ctx.activeRunId ? ctx.streamDsl : null}
+              fallbackContent={msg.content}
+              createdAt={msg.createdAt}
+              isActiveRun={wfPart.runId === ctx.activeRunId}
+              embeddedInOrderedParts
+              pendingHumanTasks={ctx.pendingHumanTasks}
+              onFocusNode={ctx.onFocusNode}
+              onInspectNode={ctx.onInspectNode}
+              onFocusEdge={ctx.onFocusEdge}
+              onSelectArtifact={ctx.onSelectArtifact}
+              onDownloadArtifact={ctx.onDownloadArtifact}
+              onOpenTopology={ctx.onOpenTopology}
+              onResolveHumanTask={ctx.onResolveHumanTask}
+            />
+          )}
+        />
+      ) : isStreaming ? (
+        <div className="inline-flex items-center gap-1.5 py-1 text-xs text-[var(--muted-foreground)]">
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--primary)] motion-reduce:animate-none" />
+          <span>主 Agent 正在思考...</span>
+        </div>
+      ) : null}
+
+      {needsLegacyResultFallback && msg.runId && (
+        <BusinessResultCard
+          output={runData.runRecord?.outputJson ?? runSnapshot?.output ?? null}
+          dsl={resolvedDsl}
+          runId={msg.runId}
+          artifacts={runSnapshot?.artifacts ?? []}
+          onSelectArtifact={(art) => ctx.onSelectArtifact(art, msg.runId!)}
+          onDownloadArtifact={(art) => ctx.onDownloadArtifact(art, msg.runId!)}
+          onSelectCitation={handleCitationSelect}
+          onOpenTopology={ctx.onOpenTopology}
+        />
+      )}
+
+      {isStreaming && hasVisibleContent && (
+        <div className="inline-flex items-center gap-1.5 text-[11px] text-[var(--muted-foreground)]">
+          <Loader2 className="h-3 w-3 animate-spin text-[var(--primary)] motion-reduce:animate-none" />
+          <span>正在生成…</span>
+        </div>
+      )}
+
+      {clarificationSpec && (
+        <ClarificationPromptCard
+          spec={clarificationSpec}
+          disabled={ctx.isBusy}
+          onSubmit={ctx.onSubmitClarification}
+        />
+      )}
+
+      {msg.metadata?.interactionRequired === true && !isStreaming && (
+        <div
+          data-testid="interaction-required-card"
+          className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-[var(--foreground)]"
+        >
+          <div className="font-medium text-amber-700 dark:text-amber-300">
+            需要外部平台人工交互确认
+          </div>
+          <p className="text-[11px] text-[var(--muted-foreground)]">
+            当前 Agent 在外部运行平台发起了交互确认请求，外部通道无法代为作答。请前往对应平台完成交互，或点击下方按钮刷新最新状态。
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void ctx.onRefreshConversation?.()}
+          >
+            刷新最新状态
+          </Button>
+        </div>
+      )}
+
+      {!isStreaming && (
+        <MessageActionBar
+          exportText={text}
+          exportFilenamePrefix={ctx.applicationName}
+          onRegenerate={!linkedRunId ? () => ctx.onRegenerateMessage(msgId) : undefined}
+          onResummarize={
+            linkedRunId && (isRunCompleted || isWakeup)
+              ? () => ctx.onResummarizeRun(linkedRunId)
+              : undefined
+          }
+          onRerun={
+            msg.runId && isRunFailedOrCancelled
+              ? () => ctx.onRerunFromMessage(msgId)
+              : undefined
+          }
+          regenerating={ctx.isBusy}
+          feedback={feedback}
+          onFeedback={(next) => ctx.onFeedbackMessage(msgId, next)}
+          alwaysVisible={isLastAssistant}
+        />
+      )}
+    </div>
+  );
+}
+
+export function AssistantMessageRow() {
+  const ctx = useContext(ConversationWorkspaceContext);
+  const msgId = useAuiState((s) => s.message.id);
+  const msg = ctx?.messageById.get(msgId);
+  if (!msg) return null;
+  return (
+    <MessagePrimitive.Root className="w-full max-w-full sm:max-w-[94%]">
+      <MessagePrimitive.Parts
+        components={{
+          Text: OrderedAssistantContent,
+        }}
+      />
+    </MessagePrimitive.Root>
+  );
+}

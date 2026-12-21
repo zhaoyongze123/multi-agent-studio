@@ -117,4 +117,20 @@ export class ConversationsController {
   ) {
     return this.conversationsService.getAttachment(id, attachmentId);
   }
+
+  @Get('conversations/:id/attachments/:attachmentId/download')
+  async downloadAttachment(
+    @Param('id') id: string,
+    @Param('attachmentId') attachmentId: string,
+    @Res() res: Response,
+  ) {
+    const file = await this.conversationsService.getAttachmentBinary(id, attachmentId);
+    res.setHeader('Content-Type', file.mimeType);
+    res.setHeader(
+      'Content-Disposition',
+      `inline; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+    );
+    res.setHeader('Content-Length', String(file.buffer.byteLength));
+    res.send(file.buffer);
+  }
 }

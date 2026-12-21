@@ -121,15 +121,26 @@ function AttachmentPreviewPane({
   }
 
   const att = attQuery.data;
+  const binaryUrl = studioApi.getAttachmentDownloadUrl(conversationId, att.id);
 
-  function handleDownload() {
-    const blob = new Blob([att.contentText], { type: att.mimeType });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = att.name;
-    a.click();
-    URL.revokeObjectURL(url);
+  async function handleDownload() {
+    try {
+      const blob = await studioApi.downloadAttachmentBlob(conversationId, att.id);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = att.name;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      const blob = new Blob([att.contentText], { type: att.mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = att.name;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
   }
 
   return (
@@ -145,7 +156,7 @@ function AttachmentPreviewPane({
           type="button"
           variant="outline"
           size="sm"
-          onClick={handleDownload}
+          onClick={() => void handleDownload()}
           className="h-7 gap-1 text-xs"
         >
           <Download className="h-3.5 w-3.5" />
@@ -157,6 +168,7 @@ function AttachmentPreviewPane({
           name={att.name}
           mimeType={att.mimeType}
           contentText={att.contentText}
+          binaryUrl={binaryUrl}
         />
       </div>
     </div>

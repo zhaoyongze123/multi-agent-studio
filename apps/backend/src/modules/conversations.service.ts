@@ -414,7 +414,10 @@ export class ConversationsService {
     }
 
     const id = `att_${crypto.randomUUID().slice(0, 12)}`;
-    const sizeBytes = Buffer.byteLength(parsed.data.contentText, 'utf8');
+    const contentBase64 = parsed.data.contentBase64?.trim() || null;
+    const sizeBytes = contentBase64
+      ? Buffer.from(contentBase64, 'base64').byteLength
+      : Buffer.byteLength(parsed.data.contentText, 'utf8');
     const [inserted] = await this.db
       .insert(attachments)
       .values({
@@ -425,6 +428,7 @@ export class ConversationsService {
         mimeType: parsed.data.mimeType,
         sizeBytes,
         contentText: parsed.data.contentText,
+        contentBase64,
         uploadedBy,
       })
       .returning();
@@ -469,6 +473,33 @@ export class ConversationsService {
     return {
       ...toAttachmentDto(row),
       contentText: row.contentText,
+    };
+  }
+
+  async getAttachmentBinary(
+    conversationId: string,
+    attachmentId: string,
+  ): Promise<{ name: string; mimeType: string; buffer: Buffer }> {
+    const [row] = await this.db
+      .select()
+      .from(attachments)
+      .where(
+        and(
+          eq(attachments.id, attachmentId),
+          eq(attachments.conversationId, conversationId),
+        ),
+      )
+      .limit(1);
+    if (!row) {
+      throw new NotFoundException(`Attachment ${attachmentId} not found`);
+    }
+    const buffer = row.contentBase64
+      ? Buffer.from(row.contentBase64, 'base64')
+      : Buffer.from(row.contentText, 'utf8');
+    return {
+      name: row.name,
+      mimeType: row.mimeType || 'application/octet-stream',
+      buffer,
     };
   }
 

@@ -1,0 +1,331 @@
+import { useEffect, useRef } from 'react';
+import {
+  AttachmentPrimitive,
+  ComposerPrimitive,
+  ThreadPrimitive,
+  useAui,
+  useAuiState,
+} from '@assistant-ui/react';
+import {
+  AlertCircle,
+  GitBranch,
+  Loader2,
+  Paperclip,
+  Send,
+  Sparkles,
+  Square,
+  X,
+} from 'lucide-react';
+import { renderAttachmentIcon } from '@/components/composite/AttachmentItem';
+import { loadDraftText, saveDraftText } from '@/components/blocks/ai-elements/chat-utils';
+import { Button } from '@/components/ui/button';
+
+export interface ComposerDraft {
+  text: string;
+  files: File[];
+}
+
+function ComposerAttachmentItem({ attachmentId }: { attachmentId: string }) {
+  const attName = useAuiState((s) => s.attachment?.name ?? '附件');
+  return (
+    <AttachmentPrimitive.Root asChild>
+      <div
+        data-testid={`composer-attachment-${attachmentId}`}
+        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--muted)]/50 px-2.5 py-1 text-xs text-[var(--foreground)]"
+      >
+        {renderAttachmentIcon(attName, undefined, 'h-3 w-3')}
+        <span className="max-w-[160px] truncate font-medium" title={attName}>
+          <AttachmentPrimitive.Name />
+        </span>
+        <AttachmentPrimitive.Remove
+          aria-label="移除附件"
+          className="rounded p-0.5 text-[var(--muted-foreground)] hover:bg-[var(--background)] hover:text-[var(--foreground)]"
+        >
+          <X className="h-3 w-3" />
+        </AttachmentPrimitive.Remove>
+      </div>
+    </AttachmentPrimitive.Root>
+  );
+}
+
+export function ComposerDock({
+  applicationId,
+  activeConvId,
+  readOnlyNotice,
+  showSuggestions,
+  suggestions,
+  sending,
+  isMainAgentStreaming,
+  isRunActive,
+  activeRunId,
+  cancelling,
+  isCancellingState,
+  onOpenTopology,
+  onCancelWorkflowRun,
+  onRegisterRestoreDraft,
+}: {
+  applicationId: string;
+  activeConvId: string | null;
+  readOnlyNotice?: string | null;
+  showSuggestions: boolean;
+  suggestions: string[];
+  sending: boolean;
+  isMainAgentStreaming: boolean;
+  isRunActive: boolean;
+  activeRunId: string | null;
+  cancelling: boolean;
+  isCancellingState: boolean;
+  onOpenTopology: (runId: string) => void;
+  onCancelWorkflowRun: () => void;
+  onRegisterRestoreDraft: (fn: (draft: ComposerDraft) => void) => void;
+}) {
+  const aui = useAui();
+  const composerText = useAuiState((s) => s.composer.text);
+  const composerAttachments = useAuiState((s) => s.composer.attachments);
+  const isReadOnly = Boolean(readOnlyNotice);
+  const canSend =
+    !isReadOnly && composerText.trim().length > 0 && !sending && !isMainAgentStreaming;
+  const draftScopeKey = activeConvId ? `conv:${activeConvId}` : `new:${applicationId}`;
+  const draftsByConvRef = useRef<Record<string, ComposerDraft>>({});
+  const prevConvKeyRef = useRef<string>(draftScopeKey);
+  const hydratedRef = useRef(false);
+  const latestDraftRef = useRef<ComposerDraft>({ text: composerText, files: [] });
+  latestDraftRef.current = {
+    text: composerText,
+    files: composerAttachments.map((a) => a.file).filter((f): f is File => Boolean(f)),
+  };
+
+  useEffect(() => {
+    onRegisterRestoreDraft((draft: ComposerDraft) => {
+      aui.composer().setText(draft.text);
+      for (const file of draft.files) {
+        void aui
+          .composer()
+          .addAttachment(file)
+          .catch(() => undefined);
+      }
+    });
+  }, [aui, onRegisterRestoreDraft]);
+
+  useEffect(() => {
+    if (hydratedRef.current) return;
+    hydratedRef.current = true;
+    const saved = loadDraftText(draftScopeKey);
+    if (saved && !latestDraftRef.current.text) {
+      aui.composer().setText(saved);
+    }
+  }, [aui, draftScopeKey]);
+
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    saveDraftText(draftScopeKey, composerText);
+  }, [draftScopeKey, composerText]);
+
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 144)}px`;
+  }, [composerText]);
+
+  useEffect(() => {
+    const nextKey = draftScopeKey;
+    const prevKey = prevConvKeyRef.current;
+    if (prevKey !== nextKey) {
+      draftsByConvRef.current[prevKey] = {
+        text: latestDraftRef.current.text,
+        files: [...latestDraftRef.current.files],
+      };
+      saveDraftText(prevKey, latestDraftRef.current.text);
+      prevConvKeyRef.current = nextKey;
+      const savedDraft = draftsByConvRef.current[nextKey] ?? {
+        text: loadDraftText(nextKey),
+        files: [],
+      };
+      if (savedDraft.text !== latestDraftRef.current.text) {
+        aui.composer().setText(savedDraft.text);
+      }
+      void aui
+        .composer()
+        .clearAttachments()
+        .then(async () => {
+          for (const file of savedDraft.files) {
+            await aui
+              .composer()
+              .addAttachment(file)
+              .catch(() => undefined);
+          }
+        })
+        .catch(() => undefined);
+    }
+  }, [draftScopeKey, aui]);
+
+  const stopDisabled = cancelling || isCancellingState;
+
+  return (
+    <div className="border-t border-[var(--border)] bg-[var(--background)] px-2.5 py-1.5 sm:px-4 sm:py-2">
+      <div className="mx-auto w-full max-w-3xl space-y-1.5">
+        {isRunActive && activeRunId && (
+          <div
+            data-testid="active-workflow-bar"
+            className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--muted)]/50 px-2.5 py-1.5 text-xs sm:px-3"
+          >
+            <div className="flex min-w-0 items-center gap-1.5 text-[var(--foreground)] sm:gap-2">
+              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--primary)] motion-reduce:animate-none" />
+              <span className="truncate">
+                <span className="hidden sm:inline">
+                  后台工作流执行中，你可以继续向主 Agent 提问或追问概念
+                </span>
+                <span className="sm:hidden">后台工作流执行中</span>
+              </span>
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => onOpenTopology(activeRunId)}
+                className="h-6 gap-1 px-2 text-[11px]"
+              >
+                <GitBranch className="h-3 w-3" />
+                <span className="hidden sm:inline">查看拓扑</span>
+                <span className="sm:hidden">拓扑</span>
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                disabled={stopDisabled}
+                data-testid="cancel-run-btn"
+                onClick={onCancelWorkflowRun}
+                className="h-6 gap-1 px-2 text-[11px]"
+              >
+                <Square className="h-2.5 w-2.5" />
+                {stopDisabled ? '取消中...' : '停止'}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {readOnlyNotice && (
+          <div
+            data-testid="app-readonly-banner"
+            className="flex items-center gap-2 rounded-xl border border-[var(--warning)]/35 bg-[var(--warning)]/10 px-3 py-2 text-xs text-[var(--foreground)]"
+          >
+            <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[var(--warning)]" />
+            <span>{readOnlyNotice}</span>
+          </div>
+        )}
+
+        {showSuggestions && !isReadOnly && (
+          <div className="flex flex-wrap gap-1.5">
+            {suggestions.map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => aui.composer().setText(s)}
+                className="inline-flex max-w-full items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--card)] px-2.5 py-1 text-left text-[11px] text-[var(--muted-foreground)] transition-colors hover:border-[var(--primary)]/50 hover:text-[var(--foreground)]"
+              >
+                <Sparkles className="h-3 w-3 shrink-0 text-[var(--primary)]" />
+                <span className="truncate">{s}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        <ComposerPrimitive.Root className="rounded-xl border border-[var(--border)] bg-[var(--card)] px-2.5 py-1.5 shadow-xs transition-all duration-150 focus-within:border-[var(--primary)]/45 focus-within:ring-2 focus-within:ring-[var(--ring)]/20 sm:rounded-2xl sm:px-3">
+          <ComposerPrimitive.AttachmentDropzone className="space-y-1 rounded-xl transition-colors data-[dragging=true]:bg-[var(--primary)]/[0.04]">
+            <div className="flex flex-wrap gap-1.5 empty:hidden">
+              <ComposerPrimitive.Attachments>
+                {({ attachment }) => (
+                  <ComposerAttachmentItem key={attachment.id} attachmentId={attachment.id} />
+                )}
+              </ComposerPrimitive.Attachments>
+            </div>
+
+            <ComposerPrimitive.Input
+              ref={inputRef}
+              data-testid="chat-input"
+              rows={1}
+              disabled={isReadOnly}
+              placeholder={
+                isReadOnly
+                  ? '该应用已停用或归档，仅支持查阅历史记录...'
+                  : '输入业务任务指令，可拖拽或粘贴文件...'
+              }
+              onPaste={(e) => {
+                if (isReadOnly) return;
+                const files = Array.from(e.clipboardData?.files ?? []);
+                if (files.length === 0) return;
+                e.preventDefault();
+                for (const file of files) {
+                  void aui
+                    .composer()
+                    .addAttachment(file)
+                    .catch(() => undefined);
+                }
+              }}
+              className="min-h-[30px] max-h-36 w-full resize-none border-0 bg-transparent px-0.5 py-0.5 text-sm leading-snug text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-[34px]"
+            />
+
+            <div className="flex items-center justify-between gap-2 border-t border-[var(--border)]/50 pt-1">
+              <div className="flex items-center gap-2">
+                <ComposerPrimitive.AddAttachment asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={sending || isReadOnly}
+                    data-testid="chat-add-attachment-btn"
+                    aria-label="上传附件"
+                    title="上传附件"
+                    className="h-7 gap-1 px-1.5 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] sm:px-2"
+                  >
+                    <Paperclip className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">添加附件</span>
+                  </Button>
+                </ComposerPrimitive.AddAttachment>
+                <span className="hidden text-[11px] text-[var(--muted-foreground)] sm:inline">
+                  Enter 发送 · Shift+Enter 换行
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <ThreadPrimitive.If running>
+                  <ComposerPrimitive.Cancel asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      data-testid="cancel-turn-btn"
+                      className="h-7 shrink-0 gap-1 rounded-lg px-2.5 text-xs"
+                    >
+                      <Square className="h-3 w-3" />
+                      停止回复
+                    </Button>
+                  </ComposerPrimitive.Cancel>
+                </ThreadPrimitive.If>
+
+                <ThreadPrimitive.If running={false}>
+                  <ComposerPrimitive.Send asChild>
+                    <Button
+                      type="submit"
+                      size="sm"
+                      disabled={!canSend}
+                      data-testid="chat-send-btn"
+                      className="h-7 shrink-0 gap-1 rounded-lg px-2.5 text-xs sm:px-3"
+                    >
+                      <Send className="h-3 w-3" />
+                      发送
+                    </Button>
+                  </ComposerPrimitive.Send>
+                </ThreadPrimitive.If>
+              </div>
+            </div>
+          </ComposerPrimitive.AttachmentDropzone>
+        </ComposerPrimitive.Root>
+      </div>
+    </div>
+  );
+}

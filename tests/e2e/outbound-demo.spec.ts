@@ -162,7 +162,7 @@ test.describe('Multi-Agent Studio Productized E2E', () => {
     await expect(page.getByTestId('status-database')).toHaveText('已连接');
     await expect(page.getByTestId('status-engine')).toHaveText('已连接');
     await expect(page.getByTestId('status-a2a')).toHaveText('已连接');
-    await expect(page.getByTestId('status-workbench')).toHaveText('待平台开放');
+    await expect(page.getByTestId('status-workbench')).toHaveText('未配置');
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '07-settings-status.png') });
   });
 });

@@ -1,5 +1,13 @@
-import { useMemo, type ComponentPropsWithoutRef } from 'react';
+import {
+  isValidElement,
+  useMemo,
+  useState,
+  type ComponentPropsWithoutRef,
+  type ReactNode,
+} from 'react';
+import { Check, ChevronDown, ChevronUp, Copy } from 'lucide-react';
 import { Streamdown } from 'streamdown';
+import { Table } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 import {
   bindInlineCitationLinks,
@@ -8,9 +16,100 @@ import {
 } from './chat-utils';
 import { InlineCitationBadge } from './ResourceReferenceChip';
 
+const COLLAPSE_LINE_THRESHOLD = 18;
+
+function extractCodeTextAndLang(children: ReactNode): { text: string; lang: string } {
+  if (isValidElement<{ className?: string; children?: ReactNode }>(children)) {
+    const className = children.props?.className ?? '';
+    const langMatch = className.match(/language-([a-zA-Z0-9_-]+)/);
+    const raw = children.props?.children;
+    const text = Array.isArray(raw) ? raw.join('') : typeof raw === 'string' ? raw : '';
+    return { text, lang: langMatch?.[1] ?? 'text' };
+  }
+  return { text: typeof children === 'string' ? children : '', lang: 'text' };
+}
+
+function CodeBlockWrapper({
+  children,
+  className,
+  ...rest
+}: ComponentPropsWithoutRef<'pre'>) {
+  const { text, lang } = extractCodeTextAndLang(children);
+  const [copied, setCopied] = useState(false);
+  const lineCount = text ? text.split('\n').length : 0;
+  const isLong = lineCount > COLLAPSE_LINE_THRESHOLD;
+  const [collapsed, setCollapsed] = useState(isLong);
+
+  const handleCopy = async () => {
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  return (
+    <div className="my-2 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--card)]">
+      <div className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--muted)]/40 px-3 py-1 text-[11px] text-[var(--muted-foreground)]">
+        <span className="font-mono uppercase">{lang}</span>
+        <div className="flex items-center gap-2">
+          {isLong && (
+            <button
+              type="button"
+              onClick={() => setCollapsed((v) => !v)}
+              className="inline-flex items-center gap-1 hover:text-[var(--foreground)]"
+            >
+              {collapsed ? (
+                <>
+                  <ChevronDown className="h-3 w-3" />
+                  展开 ({lineCount} 行)
+                </>
+              ) : (
+                <>
+                  <ChevronUp className="h-3 w-3" />
+                  收起
+                </>
+              )}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => void handleCopy()}
+            className="inline-flex items-center gap-1 hover:text-[var(--foreground)]"
+          >
+            {copied ? (
+              <>
+                <Check className="h-3 w-3 text-[var(--success)]" />
+                已复制
+              </>
+            ) : (
+              <>
+                <Copy className="h-3 w-3" />
+                复制
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+      <pre
+        {...rest}
+        className={cn(
+          'overflow-x-auto p-3 text-xs leading-relaxed',
+          collapsed && 'max-h-[260px] overflow-y-hidden',
+          className,
+        )}
+      >
+        {children}
+      </pre>
+    </div>
+  );
+}
+
 /**
- * 业务容器仅负责基础字号、行高、内联引用绑定与前景色适配；
- * 表格、代码块、操作栏等布局与交互全部交给 Streamdown 原生实现（样式由 @source 扫描生成）。
+ * 业务容器仅负责基础字号、行高、内联引用绑定、代码块交互增强与宽表格横向滚动。
  */
 export function MarkdownContent({
   content,
@@ -54,7 +153,7 @@ export function MarkdownContent({
   }, [content, citations, leadConclusion]);
 
   const components = useMemo(() => {
-    const headingComponents = {
+    const baseComponents = {
       h2: ({ children, ...rest }: ComponentPropsWithoutRef<'h2'>) => (
         <h2
           {...rest}
@@ -71,10 +170,18 @@ export function MarkdownContent({
           {children}
         </h3>
       ),
+      pre: CodeBlockWrapper,
+      table: ({ children, className: tableClass, ...rest }: ComponentPropsWithoutRef<'table'>) => (
+        <div className="my-2 w-full overflow-x-auto rounded-md border border-[var(--border)]">
+          <Table {...rest} className={cn('w-full border-collapse text-xs', tableClass)}>
+            {children}
+          </Table>
+        </div>
+      ),
     };
-    if (citationMap.size === 0) return headingComponents;
+    if (citationMap.size === 0) return baseComponents;
     return {
-      ...headingComponents,
+      ...baseComponents,
       a: ({ href, children, ...rest }: ComponentPropsWithoutRef<'a'>) => {
         if (typeof href === 'string' && href.startsWith(CITE_HASH_PREFIX)) {
           const idx = Number(href.slice(CITE_HASH_PREFIX.length));

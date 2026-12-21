@@ -300,6 +300,7 @@ export const attachments = pgTable(
     mimeType: text('mime_type').notNull().default('text/plain'),
     sizeBytes: integer('size_bytes').notNull().default(0),
     contentText: text('content_text').notNull().default(''),
+    contentBase64: text('content_base64'),
     uploadedBy: text('uploaded_by').notNull().default('system'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },

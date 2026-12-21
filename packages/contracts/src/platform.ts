@@ -221,6 +221,7 @@ export const UploadAttachmentRequestSchema = z.object({
   name: z.string().min(1).max(255),
   mimeType: z.string().min(1).max(120).default('text/plain'),
   contentText: z.string().max(2_000_000),
+  contentBase64: z.string().max(15_000_000).optional(),
 });
 
 export type UploadAttachmentRequest = z.infer<typeof UploadAttachmentRequestSchema>;

@@ -1,0 +1,95 @@
+import type { ConversationMessagePartDto, MessageDto } from '@studio/contracts';
+import type { MessageFeedbackRating } from '@/components/blocks/ai-elements/MessageActionBar';
+import type { WorkspaceTab } from './TabbedSideWorkspace';
+
+export const FIXED_WORKSPACE_TABS: WorkspaceTab[] = [
+  { id: 'topology', kind: 'topology', title: '执行拓扑', closable: false },
+  { id: 'files', kind: 'files', title: '产物与附件', closable: false },
+];
+
+export const PANEL_WIDTH_STORAGE_KEY = 'studio.workspace.panelSize';
+export const SUPPORTED_EXTENSIONS =
+  /\.(md|txt|json|csv|tsv|xml|yaml|yml|log|pdf|xlsx|xls|png|jpe?g|webp|svg)$/i;
+export const BINARY_ATTACHMENT_EXTENSIONS = /\.(pdf|xlsx|xls|png|jpe?g|webp)$/i;
+export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+
+export function readSavedPanelPercent(): number {
+  if (typeof window === 'undefined') return 42;
+  const raw = Number(window.localStorage.getItem(PANEL_WIDTH_STORAGE_KEY));
+  if (Number.isFinite(raw) && raw >= 28 && raw <= 68) return raw;
+  return 42;
+}
+
+export async function fileToBase64(file: File): Promise<string> {
+  const buffer = await file.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const chunk = bytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode(...chunk);
+  }
+  return btoa(binary);
+}
+
+export function readMessageParts(msg?: MessageDto): ConversationMessagePartDto[] {
+  const raw = msg?.metadata?.parts;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (p): p is ConversationMessagePartDto =>
+      Boolean(p) &&
+      typeof p === 'object' &&
+      typeof (p as { kind?: unknown }).kind === 'string',
+  );
+}
+
+export function readMessageFeedback(msg?: MessageDto): MessageFeedbackRating {
+  const raw = msg?.metadata?.feedback as { rating?: unknown } | undefined;
+  if (raw?.rating === 'up' || raw?.rating === 'down') return raw.rating;
+  return null;
+}
+
+export function readMessageDurationMs(msg?: MessageDto): number | undefined {
+  const raw = msg?.metadata?.durationMs;
+  return typeof raw === 'number' && Number.isFinite(raw) ? raw : undefined;
+}
+
+export function normalizeMessageParts(
+  msg: MessageDto,
+  fallbackWorkflowName?: string | null,
+): ConversationMessagePartDto[] {
+  const rawParts = readMessageParts(msg);
+  const parts: ConversationMessagePartDto[] = [...rawParts];
+
+  const hasTextPart = parts.some((p) => p.kind === 'text' && p.text.trim().length > 0);
+  const hasWorkflowPart = parts.some((p) => p.kind === 'workflow_call');
+
+  if (msg.runId && !hasWorkflowPart) {
+    parts.push({
+      kind: 'workflow_call',
+      callId: `wf_${msg.runId}`,
+      toolName: 'start_workflow',
+      workflowId: msg.runId,
+      workflowName: fallbackWorkflowName?.trim() || '协作流程',
+      runId: msg.runId,
+      status: 'completed',
+    });
+  }
+
+  if (!hasTextPart && msg.content.trim().length > 0) {
+    const firstWorkflowIdx = parts.findIndex((p) => p.kind === 'workflow_call');
+    const textPart: ConversationMessagePartDto = {
+      kind: 'text',
+      id: `part_fallback_${msg.id}`,
+      phase: firstWorkflowIdx >= 0 ? 'intro' : 'reply',
+      text: msg.content,
+    };
+    if (firstWorkflowIdx >= 0) {
+      parts.splice(firstWorkflowIdx, 0, textPart);
+    } else {
+      parts.unshift(textPart);
+    }
+  }
+
+  return parts;
+}

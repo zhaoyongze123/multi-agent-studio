@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import 'reflect-metadata';
+import express from 'express';
 import { DBOS } from '@dbos-inc/dbos-sdk';
 import { NestFactory } from '@nestjs/core';
 import type { INestApplication } from '@nestjs/common';
@@ -56,6 +57,7 @@ export async function startBackend(options?: {
     { cors: true },
   );
 
+  app.use(express.json({ limit: '15mb' }));
   app.use(createBackendCompressionMiddleware());
   await app.init();
 

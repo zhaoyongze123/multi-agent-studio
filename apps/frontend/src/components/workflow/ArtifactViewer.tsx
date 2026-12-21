@@ -1,12 +1,14 @@
-import { Check, Copy, Download, Edit3, FileText, Save, X } from 'lucide-react';
+import { Check, Copy, Download, Edit3, Eye, FileText, Save, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import type { ArtifactRefDto } from '@studio/contracts';
+import { MarkdownContent } from '@/components/blocks/ai-elements/MarkdownContent';
+import { CodeArtifactEditor } from '@/components/editor/CodeArtifactEditor';
+import { studioApi } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { EmptyState } from '../composite/EmptyState.tsx';
 import { Badge } from '../ui/badge.tsx';
 import { Button } from '../ui/button.tsx';
-import { Textarea } from '../ui/textarea.tsx';
 import { FilePreviewRenderer } from './FilePreviewRenderer.tsx';
 
 export interface ArtifactViewerProps {
@@ -63,6 +65,7 @@ export function ArtifactViewer({
   const [editDraft, setEditDraft] = useState('');
   const [loadingEdit, setLoadingEdit] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [previewingMarkdown, setPreviewingMarkdown] = useState(false);
 
   const grouped = useMemo(() => {
     const map = new Map<string, ArtifactRefDto[]>();
@@ -104,13 +107,7 @@ export function ArtifactViewer({
     if (downloadingId) return;
     setDownloadingId(art.artifactId);
     try {
-      const res = await fetch(
-        `/api/runs/${encodeURIComponent(art.runId)}/artifacts/${encodeURIComponent(art.artifactId)}/download`,
-      );
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status}: 无法下载产物`);
-      }
-      const blob = await res.blob();
+      const blob = await studioApi.downloadRunArtifactBlob(art.runId, art.artifactId);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -129,14 +126,13 @@ export function ArtifactViewer({
     if (loadingEdit) return;
     setLoadingEdit(true);
     try {
-      const res = await fetch(
-        `/api/runs/${encodeURIComponent(art.runId)}/artifacts/${encodeURIComponent(art.artifactId)}/download`,
-      );
-      const fullText = res.ok ? await res.text() : (formatPreview(art) ?? '');
+      const fullText = await studioApi.fetchRunArtifactText(art.runId, art.artifactId);
       setEditDraft(fullText);
+      setPreviewingMarkdown(false);
       setEditingId(art.artifactId);
     } catch {
       setEditDraft(formatPreview(art) ?? '');
+      setPreviewingMarkdown(false);
       setEditingId(art.artifactId);
     } finally {
       setLoadingEdit(false);
@@ -269,13 +265,60 @@ export function ArtifactViewer({
 
             {isEditing ? (
               <div className="mt-2.5 space-y-2">
-                <Textarea
-                  value={editDraft}
-                  onChange={(e) => setEditDraft(e.target.value)}
-                  rows={12}
-                  data-testid="artifact-editor-textarea"
-                  className="font-mono text-xs leading-relaxed"
-                />
+                {(() => {
+                  const isJsonArt =
+                    art.mimeType.toLowerCase().includes('json') ||
+                    art.name.toLowerCase().endsWith('.json');
+                  const isMdArt =
+                    art.mimeType.toLowerCase().includes('markdown') ||
+                    art.name.toLowerCase().endsWith('.md');
+                  let jsonError: string | null = null;
+                  if (isJsonArt) {
+                    try {
+                      JSON.parse(editDraft);
+                    } catch (err) {
+                      jsonError = err instanceof Error ? err.message : 'JSON 语法错误';
+                    }
+                  }
+                  return (
+                    <>
+                      <div className="flex items-center justify-between text-[11px]">
+                        {isJsonArt ? (
+                          <span
+                            className={
+                              jsonError ? 'text-[var(--destructive)]' : 'text-[var(--success)]'
+                            }
+                          >
+                            {jsonError ? `JSON 语法错误: ${jsonError}` : 'JSON 格式有效'}
+                          </span>
+                        ) : (
+                          <span className="text-[var(--muted-foreground)]">
+                            {art.name} · CodeMirror 编辑
+                          </span>
+                        )}
+                        {isMdArt && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setPreviewingMarkdown((v) => !v)}
+                            className="h-6 gap-1 px-2 text-[11px]"
+                          >
+                            <Eye className="h-3 w-3" />
+                            {previewingMarkdown ? '返回编辑' : '实时预览'}
+                          </Button>
+                        )}
+                      </div>
+                      {previewingMarkdown && isMdArt ? (
+                        <div className="max-h-[340px] overflow-auto rounded-md border border-[var(--border)] bg-[var(--background)] p-3">
+                          <MarkdownContent content={editDraft} />
+                        </div>
+                      ) : (
+                        <CodeArtifactEditor value={editDraft} onChange={setEditDraft} />
+                      )}
+                    </>
+                  );
+                })()}
                 <div className="flex items-center justify-end gap-1.5">
                   <Button
                     type="button"

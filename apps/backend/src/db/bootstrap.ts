@@ -215,9 +215,11 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       mime_type TEXT NOT NULL DEFAULT 'text/plain',
       size_bytes INTEGER NOT NULL DEFAULT 0,
       content_text TEXT NOT NULL DEFAULT '',
+      content_base64 TEXT,
       uploaded_by TEXT NOT NULL DEFAULT 'system',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+    ALTER TABLE attachments ADD COLUMN IF NOT EXISTS content_base64 TEXT;
 
     CREATE TABLE IF NOT EXISTS avatar_assets (
       id TEXT PRIMARY KEY,
