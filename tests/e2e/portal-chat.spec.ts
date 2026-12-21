@@ -64,8 +64,10 @@ test('Admin /applications -> End-User Portal /apps -> Attachment Upload -> Tabbe
 
   // Wait for completion and verify BusinessResultCard & RunActivityTimeline (including round 1 & round 2 rework)
   const traceToggle = reportCard.getByTestId('subagent-trace-toggle');
-  await expect(traceToggle).toContainText('已完成 3 个智能体协作步骤', { timeout: 15_000 });
-  await expect(page.getByTestId('part-structured-result').last()).toBeVisible();
+  await expect(traceToggle).toContainText(/已完成\s*3 个 Agent/, { timeout: 15_000 });
+  await expect(traceToggle).toContainText('2 轮执行');
+  await expect(traceToggle).toContainText('1 次返工');
+  await expect(page.getByTestId('business-result-card').last()).toBeVisible();
   if ((await traceToggle.getAttribute('aria-expanded')) !== 'true') {
     await traceToggle.click();
   }

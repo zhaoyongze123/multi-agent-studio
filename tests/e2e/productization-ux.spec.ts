@@ -102,7 +102,7 @@ test('Productization UX: Draft round-trip, Historical vs Live isolation, Full Co
 
   const reportA = page.locator('[data-testid^="agent-report-"]').first();
   await expect(reportA).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId('part-structured-result').last()).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByTestId('business-result-card').last()).toBeVisible({ timeout: 25_000 });
 
   // Verify Chat side workspace ELK layout has no overlapping nodes
   const sidePanel = page.getByTestId('execution-side-panel');
@@ -124,7 +124,7 @@ test('Productization UX: Draft round-trip, Historical vs Live isolation, Full Co
   const reportB = page.locator('[data-testid^="agent-report-"]').nth(1);
   await expect(reportB).toBeVisible({ timeout: 15_000 });
   await reportA.getByRole('button', { name: '执行拓扑' }).click();
-  await expect(page.getByTestId('part-structured-result').last()).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByTestId('business-result-card').last()).toBeVisible({ timeout: 25_000 });
 
   await page.screenshot({ path: 'tests/e2e/screenshots/productization-chat-1440-light.png' });
 });
@@ -137,6 +137,8 @@ test('Productization UX (Studio): ELK non-overlap, EdgeInspector, Undo/Redo, Sav
   // 3. Studio: ELK auto-layout non-overlapping nodes + EdgeInspector + Undo/Redo + Save & Reload
   await page.goto('/studio/wf_outbound_calc_maintenance');
   await expect(page.getByTestId('auto-layout-btn')).toBeVisible({ timeout: 15_000 });
+  // 等待字体加载完成，避免布局时节点测量尺寸与最终渲染尺寸不一致
+  await page.evaluate(() => document.fonts.ready);
   await page.getByTestId('auto-layout-btn').click();
   await waitForNoOverlappingNodes(page.locator('.react-flow'));
 

@@ -87,7 +87,7 @@ test('Portal supervisor group keeps planned member order and exact invocation in
     path: 'tests/e2e/screenshots/supervisor-parallel-live.png',
     animations: 'disabled',
   });
-  await expect(page.getByTestId('part-structured-result').last()).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByTestId('business-result-card').last()).toBeVisible({ timeout: 25_000 });
   const trace = report.getByTestId('subagent-trace-toggle');
   if ((await trace.getAttribute('aria-expanded')) !== 'true') await trace.click();
   const group = report.getByTestId('collaboration-group');
@@ -108,7 +108,7 @@ test('Portal supervisor group keeps planned member order and exact invocation in
   await expect(page.getByTestId('agent-inspector')).not.toContainText('成员 A 已完成核验');
   await page.screenshot({ path: 'tests/e2e/screenshots/supervisor-parallel-light.png' });
   await page.reload();
-  await expect(page.getByTestId('part-structured-result').last()).toBeVisible();
+  await expect(page.getByTestId('business-result-card').last()).toBeVisible();
   if ((await trace.getAttribute('aria-expanded')) !== 'true') await trace.click();
   if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
   expect(
