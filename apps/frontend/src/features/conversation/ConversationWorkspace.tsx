@@ -615,17 +615,22 @@ function ConversationWorkspaceInner({
       const sourceRunId =
         m.runId ?? (typeof m.metadata?.sourceRunId === 'string' ? m.metadata.sourceRunId : null);
       let copyableText = textFromParts || m.content;
-      if (sourceRunId && !textFromParts) {
+      if (sourceRunId) {
         const cached = queryClient.getQueryData<RunSnapshotQueryData>(
           runSnapshotQueryKey(sourceRunId),
         );
         const snap = liveSnapshot?.runId === sourceRunId ? liveSnapshot : (cached?.snapshot ?? null);
-        copyableText = extractBusinessCopyText(
+        const businessCopy = extractBusinessCopyText(
           cached?.run?.outputJson,
           snap,
           m.content,
           cached?.dsl ?? stream.dsl,
         );
+        // 工作流消息复制需要包含完整业务结果，而不是只复制主 Agent 的确认语
+        copyableText =
+          businessCopy && businessCopy !== textFromParts && businessCopy !== m.content
+            ? [textFromParts, businessCopy].filter(Boolean).join('\n\n')
+            : businessCopy || textFromParts || m.content;
       }
       return {
         id: m.id,
