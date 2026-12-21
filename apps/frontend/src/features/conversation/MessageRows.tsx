@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, memo, useContext, useEffect, useState } from 'react';
 import { ActionBarPrimitive, MessagePrimitive, useAuiState } from '@assistant-ui/react';
 import { Check, Copy } from 'lucide-react';
 import { toast } from 'sonner';
@@ -121,15 +121,22 @@ function MessageCopyButton() {
   );
 }
 
-export function UserMessageRow() {
-  const ctx = useContext(ConversationWorkspaceContext);
-  const msgId = useAuiState((s) => s.message.id);
+interface UserMessageBodyProps {
+  msg: MessageDto;
+  dateDivider?: string;
+  onLocateMessage: (messageId: string) => void;
+  onOpenAttachmentTab: (attachment: AttachmentRefDto) => void;
+}
+
+const UserMessageBody = memo(function UserMessageBody({
+  msg,
+  dateDivider,
+  onLocateMessage,
+  onOpenAttachmentTab,
+}: UserMessageBodyProps) {
   const [expanded, setExpanded] = useState(false);
-  const msg = ctx?.messageById.get(msgId);
-  if (!msg || !ctx) return null;
   const timeLabel = formatMessageTime(msg.createdAt);
   const fullTime = formatFullTimestamp(msg.createdAt);
-  const dateDivider = ctx.dateDividerByMessageId?.get(msgId);
   const isLong = msg.content.length > 360 || msg.content.split('\n').length > 8;
 
   return (
@@ -155,7 +162,7 @@ export function UserMessageRow() {
               <SentQuoteBlock
                 text={text}
                 sourceMessageId={sourceMessageId}
-                onLocate={ctx.onLocateMessage}
+                onLocate={onLocateMessage}
                 className="mb-1.5"
               />
             )}
@@ -171,24 +178,41 @@ export function UserMessageRow() {
             </button>
           )}
         </div>
-      {msg.attachments.length > 0 && (
-        <AttachmentChips
-          items={msg.attachments}
-          testIdPrefix="msg-attachment"
-          onSelect={(item) => {
-            const found = msg.attachments.find((a) => a.id === item.id);
-            if (found) ctx.onOpenAttachmentTab(found);
-          }}
-        />
-      )}
-      <div className="flex h-6 items-center gap-1.5 pr-0.5 text-[11px] tabular-nums text-[var(--muted-foreground)]">
-        <ActionBarPrimitive.Root className="opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100">
-          <MessageCopyButton />
-        </ActionBarPrimitive.Root>
-        {timeLabel && <span title={fullTime}>{timeLabel}</span>}
-      </div>
-    </MessagePrimitive.Root>
+        {msg.attachments.length > 0 && (
+          <AttachmentChips
+            items={msg.attachments}
+            testIdPrefix="msg-attachment"
+            onSelect={(item) => {
+              const found = msg.attachments.find((a) => a.id === item.id);
+              if (found) onOpenAttachmentTab(found);
+            }}
+          />
+        )}
+        <div className="flex h-6 items-center gap-1.5 pr-0.5 text-[11px] tabular-nums text-[var(--muted-foreground)]">
+          <ActionBarPrimitive.Root className="opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100">
+            <MessageCopyButton />
+          </ActionBarPrimitive.Root>
+          {timeLabel && <span title={fullTime}>{timeLabel}</span>}
+        </div>
+      </MessagePrimitive.Root>
     </>
+  );
+});
+
+export function UserMessageRow() {
+  const ctx = useContext(ConversationWorkspaceContext);
+  const msgId = useAuiState((s) => s.message.id);
+  const msg = ctx?.messageById.get(msgId);
+  if (!msg || !ctx) return null;
+  const dateDivider = ctx.dateDividerByMessageId?.get(msgId);
+
+  return (
+    <UserMessageBody
+      msg={msg}
+      dateDivider={dateDivider}
+      onLocateMessage={ctx.onLocateMessage}
+      onOpenAttachmentTab={ctx.onOpenAttachmentTab}
+    />
   );
 }
 
@@ -236,15 +260,59 @@ function OrderedAssistantContent({ text }: { text: string }) {
 
   if (!msg || !ctx) return null;
 
-  const runSnapshot = runData.snapshot;
   const resolvedDsl =
     (linkedRunId && linkedRunId === ctx.activeRunId ? ctx.streamDsl : null) ?? runData.dsl;
 
+  return (
+    <AssistantMessageBody
+      msgId={msgId}
+      msg={msg}
+      text={text}
+      linkedRunId={linkedRunId}
+      runSnapshot={runData.snapshot}
+      runOutputJson={runData.runRecord?.outputJson}
+      resolvedDsl={resolvedDsl}
+      isLastAssistant={ctx.lastAssistantMessageId === msgId}
+      ctx={ctx}
+    />
+  );
+}
+
+interface AssistantMessageBodyProps {
+  msgId: string;
+  msg: MessageDto;
+  text: string;
+  linkedRunId: string | null;
+  runSnapshot: ReturnType<typeof useRunData>['snapshot'];
+  runOutputJson: Record<string, unknown> | null | undefined;
+  resolvedDsl: WorkflowDSL | null;
+  isLastAssistant: boolean;
+  ctx: ConversationWorkspaceContextValue;
+}
+
+const AssistantMessageBody = memo(function AssistantMessageBody({
+  msgId,
+  msg,
+  text,
+  linkedRunId,
+  runSnapshot,
+  runOutputJson,
+  resolvedDsl,
+  isLastAssistant,
+  ctx,
+}: AssistantMessageBodyProps) {
   const normalizedParts = normalizeMessageParts(msg, resolvedDsl?.meta.name);
   const status = typeof msg.metadata?.status === 'string' ? msg.metadata.status : 'completed';
   const isStreaming = status === 'streaming';
+  const [sawStreaming, setSawStreaming] = useState(isStreaming);
+
+  useEffect(() => {
+    if (isStreaming) {
+      setSawStreaming(true);
+    }
+  }, [isStreaming]);
+
   const isWakeup = msg.metadata?.kind === 'wakeup_summary';
-  const isLastAssistant = ctx.lastAssistantMessageId === msgId;
   const feedback = readMessageFeedback(msg);
   const suggestedFollowups = sanitizeSuggestedFollowups(msg.suggestedFollowups);
   const canShowFollowups =
@@ -272,7 +340,7 @@ function OrderedAssistantContent({ text }: { text: string }) {
     Boolean(msg.runId) &&
     runSnapshot?.status === 'completed' &&
     !hasStructuredResultPart &&
-    Boolean(runData.runRecord?.outputJson ?? runSnapshot?.output);
+    Boolean(runOutputJson ?? runSnapshot?.output);
 
   const clarificationSpec =
     isLastAssistant && !isStreaming && !isWakeup && !linkedRunId
@@ -361,7 +429,7 @@ function OrderedAssistantContent({ text }: { text: string }) {
         </div>
       </div>
 
-      {isStreaming && (() => {
+      {(isStreaming || sawStreaming) && (() => {
         const runningTool = normalizedParts.find(
           (p): p is Extract<ConversationMessagePartDto, { kind: 'tool_call' }> =>
             p.kind === 'tool_call' && p.status === 'running',
@@ -369,11 +437,13 @@ function OrderedAssistantContent({ text }: { text: string }) {
         const hasVisibleText = normalizedParts.some(
           (p) => p.kind === 'text' && p.text.trim().length > 0,
         );
-        const stageLabel = runningTool
-          ? '正在调用工具'
-          : hasVisibleText
-            ? '正在生成回答'
-            : '正在思考';
+        const stageLabel = isStreaming
+          ? runningTool
+            ? '正在调用工具'
+            : hasVisibleText
+              ? '正在生成回答'
+              : '正在思考'
+          : '已完成';
         const stageDetail = runningTool
           ? formatToolDisplayName(runningTool.toolName)
           : '协同处理中...';
@@ -382,12 +452,20 @@ function OrderedAssistantContent({ text }: { text: string }) {
             data-testid="agent-live-status"
             className="inline-flex flex-wrap items-center gap-1.5 py-0.5 text-xs text-[var(--muted-foreground)]"
           >
-            <TextMorph as="span" className="text-xs font-medium text-[var(--foreground)]">
+            <TextMorph
+              as="span"
+              className={cn(
+                'text-xs font-medium',
+                isStreaming ? 'text-[var(--foreground)]' : 'text-[var(--muted-foreground)]',
+              )}
+            >
               {stageLabel}
             </TextMorph>
-            <TextShimmer as="span" className="text-[11px]">
-              {stageDetail}
-            </TextShimmer>
+            {isStreaming && (
+              <TextShimmer as="span" className="text-[11px]">
+                {stageDetail}
+              </TextShimmer>
+            )}
             <ElapsedTimerChip
               startedAt={msg.createdAt}
               active={isStreaming}
@@ -439,7 +517,7 @@ function OrderedAssistantContent({ text }: { text: string }) {
 
       {needsLegacyResultFallback && msg.runId && (
         <BusinessResultCard
-          output={runData.runRecord?.outputJson ?? runSnapshot?.output ?? null}
+          output={runOutputJson ?? runSnapshot?.output ?? null}
           dsl={resolvedDsl}
           runId={msg.runId}
           artifacts={runSnapshot?.artifacts ?? []}
@@ -518,7 +596,7 @@ function OrderedAssistantContent({ text }: { text: string }) {
       )}
     </div>
   );
-}
+});
 
 export function AssistantMessageRow() {
   const ctx = useContext(ConversationWorkspaceContext);

@@ -16,6 +16,7 @@ import {
   type PendingAttachment,
 } from '@assistant-ui/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { GripVertical } from 'lucide-react';
 import {
   ArrowDown,
   PanelRight,
@@ -57,7 +58,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -169,7 +169,18 @@ function ConversationWorkspaceInner({
   tabsRef.current = tabs;
   const activeTabIdRef = useRef(activeTabId);
   activeTabIdRef.current = activeTabId;
-  const [panelSizePercent] = useState<number>(readSavedPanelPercent);
+  const [panelWidthPct, setPanelWidthPct] = useState<number>(readSavedPanelPercent);
+  const [isDraggingPanel, setIsDraggingPanel] = useState(false);
+  const [hasOpenedPanel, setHasOpenedPanel] = useState(false);
+  const workspaceRowRef = useRef<HTMLDivElement | null>(null);
+  const panelWidthPctRef = useRef(panelWidthPct);
+  panelWidthPctRef.current = panelWidthPct;
+
+  useEffect(() => {
+    if (panelOpen) {
+      setHasOpenedPanel(true);
+    }
+  }, [panelOpen]);
 
   const [sending, setSending] = useState(false);
   const [pendingExecuteFollowup, setPendingExecuteFollowup] = useState<SuggestedFollowup | null>(
@@ -1569,11 +1580,11 @@ function ConversationWorkspaceInner({
                   <MessageSelectionToolbar />
 
                   <motion.div
-                    layout="position"
-                    transition={{ type: 'spring', stiffness: 320, damping: 32 }}
+                    layout
+                    transition={{ type: 'spring', stiffness: 300, damping: 32 }}
                     className={cn(
                       'w-full shrink-0',
-                      isWelcomeState ? 'mx-auto max-w-2xl' : '',
+                      isWelcomeState ? 'mx-auto max-w-2xl' : 'mx-auto max-w-3xl',
                     )}
                   >
                     <ComposerDock
@@ -1680,60 +1691,87 @@ function ConversationWorkspaceInner({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [maximized, isMainAgentStreaming, handleCancelTurn]);
 
+  const startPanelResize = useCallback((startEvent: React.PointerEvent<HTMLDivElement>) => {
+    if (!workspaceRowRef.current) return;
+    startEvent.preventDefault();
+    setIsDraggingPanel(true);
+
+    const onPointerMove = (moveEvent: PointerEvent) => {
+      const rect = workspaceRowRef.current?.getBoundingClientRect();
+      if (!rect || rect.width <= 0) return;
+      const rawPct = ((rect.right - moveEvent.clientX) / rect.width) * 100;
+      const clamped = Math.min(68, Math.max(28, rawPct));
+      setPanelWidthPct(clamped);
+    };
+
+    const onPointerUp = () => {
+      setIsDraggingPanel(false);
+      window.localStorage.setItem(
+        PANEL_WIDTH_STORAGE_KEY,
+        String(Math.round(panelWidthPctRef.current)),
+      );
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+  }, []);
+
   return (
-    <div className="relative flex min-h-0 flex-1 overflow-hidden bg-[var(--background)]">
-      {/* ResizablePanelGroup 与 Chat 面板常驻同一位置，避免开合侧边工作区时 Chat 重挂载丢失展开/输入状态 */}
-      <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
-        <ResizablePanel defaultSize={`${100 - panelSizePercent}%`} minSize="32%">
-          <div
-            className="flex h-full min-h-0 min-w-0 flex-col"
-            inert={sideOverlayVisible}
-            aria-hidden={sideOverlayVisible || undefined}
-          >
-            {chatPane}
-          </div>
-        </ResizablePanel>
-        {panelOpen && !sideOverlayVisible && (
-          <>
-            <ResizableHandle withHandle />
-            <ResizablePanel
-              defaultSize={`${panelSizePercent}%`}
-              minSize="28%"
-              maxSize="68%"
-              onResize={(size) => {
-                const pct = typeof size === 'number' ? size : size.asPercentage;
-                if (Number.isFinite(pct) && pct >= 28 && pct <= 68) {
-                  window.localStorage.setItem(PANEL_WIDTH_STORAGE_KEY, String(Math.round(pct)));
-                }
-              }}
-            >
-              <motion.div
-                initial={{ opacity: 0, x: 18 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                className="flex h-full min-h-0 flex-col"
-              >
-                {sideWorkspace}
-              </motion.div>
-            </ResizablePanel>
-          </>
+    <div
+      ref={workspaceRowRef}
+      className="relative flex min-h-0 flex-1 overflow-hidden bg-[var(--background)]"
+    >
+      {/* 单一弹性主容器：Chat 面板与侧边工作区通过同一容器同步伸缩，最大化/收起不卸载 sideWorkspace */}
+      <div
+        className={cn(
+          'flex h-full min-h-0 min-w-0 flex-col overflow-hidden',
+          sideOverlayVisible
+            ? 'pointer-events-none w-0 flex-none opacity-0'
+            : 'flex-1',
+          !isDraggingPanel &&
+            'transition-[flex-grow,width,opacity] duration-250 ease-[cubic-bezier(0.16,1,0.3,1)]',
         )}
-      </ResizablePanelGroup>
-      {sideOverlayVisible && (
-        <motion.div
-          key="side-workspace-overlay"
-          ref={overlayRef}
-          role="region"
-          aria-label="侧边工作区"
-          tabIndex={-1}
-          initial={{ opacity: 0, x: 20 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-          className="absolute inset-0 z-10 flex min-h-0 min-w-0 flex-col bg-[var(--background)] outline-none"
+        inert={sideOverlayVisible || undefined}
+        aria-hidden={sideOverlayVisible || undefined}
+      >
+        {chatPane}
+      </div>
+
+      {panelOpen && !maximized && !isNarrowViewport && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="调整工作区宽度"
+          onPointerDown={startPanelResize}
+          className="relative z-10 flex w-px shrink-0 cursor-col-resize items-center justify-center bg-[var(--border)] transition-colors hover:bg-[var(--primary)]/50"
         >
-          {sideWorkspace}
-        </motion.div>
+          <div className="z-10 flex h-6 w-3 items-center justify-center rounded-sm border border-[var(--border)] bg-[var(--card)]">
+            <GripVertical className="h-3 w-3 text-[var(--muted-foreground)]" />
+          </div>
+        </div>
       )}
+
+      <div
+        ref={overlayRef}
+        role={sideOverlayVisible ? 'region' : undefined}
+        aria-label={sideOverlayVisible ? '侧边工作区' : undefined}
+        tabIndex={sideOverlayVisible ? -1 : undefined}
+        style={{
+          width: !panelOpen ? '0%' : sideOverlayVisible ? '100%' : `${panelWidthPct}%`,
+        }}
+        inert={!panelOpen || undefined}
+        aria-hidden={!panelOpen || undefined}
+        className={cn(
+          'relative flex h-full min-h-0 shrink-0 flex-col overflow-hidden outline-none',
+          !panelOpen && 'pointer-events-none invisible opacity-0',
+          !isDraggingPanel &&
+            'transition-[width,opacity,visibility] duration-250 ease-[cubic-bezier(0.16,1,0.3,1)]',
+        )}
+      >
+        {hasOpenedPanel ? sideWorkspace : null}
+      </div>
 
       <Dialog
         open={Boolean(pendingExecuteFollowup)}

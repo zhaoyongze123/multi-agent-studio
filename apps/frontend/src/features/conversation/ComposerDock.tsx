@@ -302,7 +302,8 @@ export function ComposerDock({
           </div>
         )}
 
-        <ComposerPrimitive.Root className="rounded-xl border border-[var(--border)] bg-[var(--card)] px-2.5 py-1.5 shadow-xs transition-all duration-150 focus-within:border-[var(--primary)]/45 focus-within:ring-2 focus-within:ring-[var(--ring)]/20 sm:rounded-2xl sm:px-3">
+        <motion.div layout transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}>
+          <ComposerPrimitive.Root className="rounded-xl border border-[var(--border)] bg-[var(--card)] px-2.5 py-1.5 shadow-xs transition-all duration-150 focus-within:border-[var(--primary)]/45 focus-within:ring-2 focus-within:ring-[var(--ring)]/20 sm:rounded-2xl sm:px-3">
           <motion.div layout transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}>
             <ComposerPrimitive.Quote
               data-testid="composer-quote-preview"
@@ -339,7 +340,7 @@ export function ComposerDock({
               </ComposerPrimitive.Attachments>
             </motion.div>
 
-            <div className="relative">
+            <motion.div layout="position" className="relative">
               {ghostSuffix && (
                 <div
                   aria-hidden="true"
@@ -395,9 +396,12 @@ export function ComposerDock({
                 }}
                 className="relative z-10 min-h-[30px] max-h-36 w-full resize-none border-0 bg-transparent px-0.5 py-0.5 text-sm leading-snug text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-[34px]"
               />
-            </div>
+            </motion.div>
 
-            <div className="flex items-center justify-between gap-2 border-t border-[var(--border)]/50 pt-1">
+            <motion.div
+              layout="position"
+              className="flex items-center justify-between gap-2 border-t border-[var(--border)]/50 pt-1"
+            >
               <div className="flex items-center">
                 <ComposerPrimitive.AddAttachment asChild>
                   <Button
@@ -462,9 +466,10 @@ export function ComposerDock({
                   </ComposerPrimitive.Send>
                 </ThreadPrimitive.If>
               </div>
-            </div>
+            </motion.div>
           </ComposerPrimitive.AttachmentDropzone>
         </ComposerPrimitive.Root>
+        </motion.div>
       </div>
     </div>
   );

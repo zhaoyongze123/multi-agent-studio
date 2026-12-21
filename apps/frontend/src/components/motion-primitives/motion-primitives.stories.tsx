@@ -32,7 +32,7 @@ import { TransitionPanel } from './transition-panel.tsx';
 
 function MotionPrimitivesShowcase() {
   const [tab, setTab] = useState<'a' | 'b'>('a');
-  const [stageText, setStageText] = useState<'正在思考' | '正在调用工具' | '正在生成回答'>('正在思考');
+  const [stageText, setStageText] = useState<'正在思考' | '正在调用工具' | '正在生成回答' | '已完成'>('正在思考');
   const [elapsedSec, setElapsedSec] = useState(12);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
@@ -71,6 +71,12 @@ function MotionPrimitivesShowcase() {
         </div>
         <div className="flex items-center gap-3">
           <TextMorph className="text-sm font-medium">{stageText}</TextMorph>
+          {stageText !== '已完成' && (
+            <TextShimmer className="text-[11px]">协同处理中...</TextShimmer>
+          )}
+          <span className="inline-flex items-center gap-0.5 font-mono tabular-nums text-[var(--muted-foreground)]">
+            · <SlidingNumber value={elapsedSec} />s
+          </span>
           <Button
             type="button"
             size="sm"
@@ -81,7 +87,9 @@ function MotionPrimitivesShowcase() {
                   ? '正在调用工具'
                   : prev === '正在调用工具'
                     ? '正在生成回答'
-                    : '正在思考',
+                    : prev === '正在生成回答'
+                      ? '已完成'
+                      : '正在思考',
               )
             }
           >
