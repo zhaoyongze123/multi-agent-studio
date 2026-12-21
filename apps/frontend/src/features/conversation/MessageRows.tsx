@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useState } from 'react';
 import { ActionBarPrimitive, MessagePrimitive, useAuiState } from '@assistant-ui/react';
 import { Check, Copy, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -28,9 +28,12 @@ import { ClarificationPromptCard } from '@/components/blocks/ai-elements/Clarifi
 import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Button } from '@/components/ui/button';
+import { TextMorph } from '@/components/motion-primitives/text-morph';
+import { TextShimmer } from '@/components/motion-primitives/text-shimmer';
+import { useElapsedTimer } from '@/hooks/useElapsedTimer';
 import { useRunData } from '@/hooks/useRunStream';
 import type { AgentItem } from '@/lib/api';
-import { formatDurationMs, formatFullTimestamp, formatMessageTime } from '@/lib/format-time';
+import { formatFullTimestamp, formatMessageTime } from '@/lib/format-time';
 import { cn } from '@/lib/utils';
 import { BusinessResultCard } from './activity/BusinessResultCard';
 import { AgentReportCard } from './AgentReportCard';
@@ -40,7 +43,6 @@ import {
   readMessageFeedback,
 } from './conversation-helpers';
 import { MessagePartRenderer } from '@/components/blocks/ai-elements/MessagePartRenderer';
-import { TextShimmer } from '@/components/motion-primitives/text-shimmer';
 import { SentQuoteBlock } from './QuoteBlocks';
 import { SuggestedFollowups } from './SuggestedFollowups';
 
@@ -87,6 +89,8 @@ export interface ConversationWorkspaceContextValue {
     intent: MessageIntent,
     payload: { text: string; messageId: string; prompt: string },
   ) => Promise<void>;
+  /** 跨日期分隔标签（仅当天首条消息存在） */
+  dateDividerByMessageId?: Map<string, string>;
   onRefreshConversation?: () => void;
 }
 
@@ -100,16 +104,16 @@ function MessageCopyButton() {
       <Button
         type="button"
         variant="ghost"
-        size="sm"
-        title={isCopied ? '已复制' : '复制内容'}
+        size="icon"
+        title={isCopied ? '已复制' : '复制'}
+        aria-label={isCopied ? '已复制' : '复制'}
         data-testid="msg-copy-btn"
         className={cn(
-          'h-6 gap-1 px-1.5 text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]',
+          'h-6 w-6 text-[var(--muted-foreground)] hover:text-[var(--foreground)]',
           isCopied && 'text-[var(--success)]',
         )}
       >
         {isCopied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-        {isCopied ? '已复制' : '复制'}
       </Button>
     </ActionBarPrimitive.Copy>
   );
@@ -118,30 +122,53 @@ function MessageCopyButton() {
 export function UserMessageRow() {
   const ctx = useContext(ConversationWorkspaceContext);
   const msgId = useAuiState((s) => s.message.id);
+  const [expanded, setExpanded] = useState(false);
   const msg = ctx?.messageById.get(msgId);
   if (!msg || !ctx) return null;
   const timeLabel = formatMessageTime(msg.createdAt);
   const fullTime = formatFullTimestamp(msg.createdAt);
+  const dateDivider = ctx.dateDividerByMessageId?.get(msgId);
+  const isLong = msg.content.length > 360 || msg.content.split('\n').length > 8;
 
   return (
-    <MessagePrimitive.Root
-      className="group flex flex-col items-end gap-1"
-      // 用户消息不作为引用来源（不能引用自己），且不参与划选引用
-      data-aui-quote-selectable="false"
-    >
-      <div className="max-w-[88%] break-words rounded-2xl bg-[var(--muted)] px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap text-[var(--foreground)] [overflow-wrap:anywhere] sm:max-w-[78%] sm:px-4 sm:py-2.5">
-        <MessagePrimitive.Quote>
-          {({ text, messageId: sourceMessageId }) => (
-            <SentQuoteBlock
-              text={text}
-              sourceMessageId={sourceMessageId}
-              onLocate={ctx.onLocateMessage}
-              className="mb-1.5"
-            />
+    <>
+      {dateDivider && (
+        <div
+          data-testid="date-divider"
+          className="my-2 flex items-center gap-3 text-[11px] text-[var(--muted-foreground)]"
+        >
+          <span className="h-px flex-1 bg-[var(--border)]/60" />
+          <span>{dateDivider}</span>
+          <span className="h-px flex-1 bg-[var(--border)]/60" />
+        </div>
+      )}
+      <MessagePrimitive.Root
+        className="group flex flex-col items-end gap-1"
+        // 用户消息不作为引用来源（不能引用自己），且不参与划选引用
+        data-aui-quote-selectable="false"
+      >
+        <div className="max-w-[88%] break-words rounded-2xl bg-[var(--muted)] px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap text-[var(--foreground)] [overflow-wrap:anywhere] sm:max-w-[78%] sm:px-4 sm:py-2.5">
+          <MessagePrimitive.Quote>
+            {({ text, messageId: sourceMessageId }) => (
+              <SentQuoteBlock
+                text={text}
+                sourceMessageId={sourceMessageId}
+                onLocate={ctx.onLocateMessage}
+                className="mb-1.5"
+              />
+            )}
+          </MessagePrimitive.Quote>
+          <div className={cn(isLong && !expanded && 'line-clamp-6')}>{msg.content}</div>
+          {isLong && (
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              className="mt-1 text-[11px] font-medium text-[var(--primary)] hover:underline"
+            >
+              {expanded ? '收起' : '展开全部'}
+            </button>
           )}
-        </MessagePrimitive.Quote>
-        {msg.content}
-      </div>
+        </div>
       {msg.attachments.length > 0 && (
         <AttachmentChips
           items={msg.attachments}
@@ -159,6 +186,7 @@ export function UserMessageRow() {
         {timeLabel && <span title={fullTime}>{timeLabel}</span>}
       </div>
     </MessagePrimitive.Root>
+    </>
   );
 }
 
@@ -174,6 +202,15 @@ function OrderedAssistantContent({ text }: { text: string }) {
     live: Boolean(linkedRunId && linkedRunId === ctx?.activeRunId),
     includeEvents: false,
   });
+
+  const rawStreaming = Boolean(
+    msg && typeof msg.metadata?.status === 'string' && msg.metadata.status === 'streaming',
+  );
+  const elapsedLabel = useElapsedTimer(
+    msg?.createdAt,
+    rawStreaming,
+    msg ? readMessageDurationMs(msg) : undefined,
+  );
 
   if (!msg || !ctx) return null;
 
@@ -204,9 +241,6 @@ function OrderedAssistantContent({ text }: { text: string }) {
         )
       : undefined;
   const durationMs = readMessageDurationMs(msg) ?? runDurationMs;
-  const timeLabel = formatMessageTime(msg.createdAt);
-  const fullTimeTitle = formatFullTimestamp(msg.createdAt);
-  const durationLabel = formatDurationMs(durationMs);
 
   const hasVisibleContent = normalizedParts.some((p) =>
     p.kind === 'text' ? p.text.trim().length > 0 : true,
@@ -301,15 +335,6 @@ function OrderedAssistantContent({ text }: { text: string }) {
           <span className="break-words font-medium text-[var(--foreground)]">
             {ctx.applicationName}
           </span>
-          {timeLabel && (
-            <span
-              title={fullTimeTitle}
-              className="shrink-0 text-[11px] tabular-nums text-[var(--muted-foreground)]"
-            >
-              {timeLabel}
-              {durationLabel ? ` · 耗时 ${durationLabel}` : ''}
-            </span>
-          )}
           {runSnapshot && runSnapshot.status !== 'completed' && !isWakeup && (
             <StatusBadge status={runSnapshot.status} />
           )}
@@ -355,9 +380,19 @@ function OrderedAssistantContent({ text }: { text: string }) {
           )}
         />
       ) : isStreaming ? (
-        <div className="inline-flex items-center gap-1.5 py-1 text-xs text-[var(--muted-foreground)]">
+        <div
+          data-testid="agent-live-status"
+          className="inline-flex items-center gap-1.5 py-1 text-xs text-[var(--muted-foreground)]"
+        >
           <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--primary)] motion-reduce:animate-none" />
-          <TextShimmer>主 Agent 正在思考...</TextShimmer>
+          <TextMorph>
+            {normalizedParts.some((p) => p.kind === 'tool_call' && p.status === 'running')
+              ? '正在调用工具'
+              : '正在思考'}
+          </TextMorph>
+          {elapsedLabel && (
+            <span className="font-mono text-[11px] tabular-nums">· {elapsedLabel}</span>
+          )}
         </div>
       ) : null}
 
@@ -375,9 +410,13 @@ function OrderedAssistantContent({ text }: { text: string }) {
       )}
 
       {isStreaming && hasVisibleContent && (
-        <div className="inline-flex items-center gap-1.5 text-[11px] text-[var(--muted-foreground)]">
+        <div
+          data-testid="agent-live-status"
+          className="inline-flex items-center gap-1.5 text-[11px] text-[var(--muted-foreground)]"
+        >
           <Loader2 className="h-3 w-3 animate-spin text-[var(--primary)] motion-reduce:animate-none" />
-          <TextShimmer>正在生成…</TextShimmer>
+          <TextShimmer>正在生成回答</TextShimmer>
+          {elapsedLabel && <span className="font-mono tabular-nums">· {elapsedLabel}</span>}
         </div>
       )}
 
@@ -415,6 +454,8 @@ function OrderedAssistantContent({ text }: { text: string }) {
         <MessageActionBar
           exportText={text}
           exportFilenamePrefix={ctx.applicationName}
+          createdAt={msg.createdAt}
+          durationMs={durationMs}
           onQuote={
             quoteSourceText && !ctx.isReadOnlyApp
               ? () => ctx.onQuoteMessage({ text: quoteSourceText, messageId: msgId })

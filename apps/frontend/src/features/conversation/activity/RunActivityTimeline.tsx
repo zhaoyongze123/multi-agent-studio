@@ -26,6 +26,7 @@ import {
   ToolCallInlineStrip,
   type UnifiedToolCallItem,
 } from '@/components/blocks/ai-elements/ToolCallCard';
+import { BorderTrail } from '@/components/motion-primitives/border-trail';
 import { AttachmentItem } from '@/components/composite/AttachmentItem';
 import { HumanTaskForm } from '@/components/composite/HumanTaskForm';
 import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
@@ -357,6 +358,7 @@ function SubAgentStepRow({
         !focused && !isStepRunning && 'hover:bg-[var(--muted)]/30',
       )}
     >
+      {isStepRunning && <BorderTrail />}
       {/* Vertical timeline node marker anchored on the parent round rail */}
       <span
         aria-hidden="true"

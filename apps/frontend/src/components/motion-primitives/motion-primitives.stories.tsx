@@ -1,13 +1,17 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { Button } from '../ui/button.tsx';
+import { AnimatedBackgroundIndicator } from './animated-background.tsx';
 import { AnimatedGroup } from './animated-group.tsx';
+import { BorderTrail } from './border-trail.tsx';
 import { Disclosure, DisclosureContent, DisclosureTrigger } from './disclosure.tsx';
+import { TextMorph } from './text-morph.tsx';
 import { TextShimmer } from './text-shimmer.tsx';
 import { TransitionPanel } from './transition-panel.tsx';
 
 function MotionPrimitivesShowcase() {
   const [tab, setTab] = useState<'a' | 'b'>('a');
+  const [stageText, setStageText] = useState<'正在思考' | '正在调用工具'>('正在思考');
   return (
     <div className="max-w-lg space-y-6 p-4 text-xs">
       <div className="space-y-1">
@@ -49,6 +53,49 @@ function MotionPrimitivesShowcase() {
         <div className="rounded-md border border-[var(--border)] p-2">提示卡 1</div>
         <div className="rounded-md border border-[var(--border)] p-2">提示卡 2</div>
       </AnimatedGroup>
+
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <div className="font-medium text-[var(--muted-foreground)]">TextMorph</div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              setStageText((prev) => (prev === '正在思考' ? '正在调用工具' : '正在思考'))
+            }
+          >
+            切换状态
+          </Button>
+        </div>
+        <TextMorph className="text-sm font-medium">{stageText}</TextMorph>
+      </div>
+
+      <div className="space-y-2">
+        <div className="font-medium text-[var(--muted-foreground)]">AnimatedBackgroundIndicator</div>
+        <div className="inline-flex rounded-md border border-[var(--border)] bg-[var(--muted)]/40 p-1">
+          {(['a', 'b'] as const).map((item) => (
+            <button
+              key={item}
+              type="button"
+              onClick={() => setTab(item)}
+              className="relative rounded px-3 py-1 text-xs font-medium"
+            >
+              <AnimatedBackgroundIndicator
+                active={tab === item}
+                layoutGroupId="story-tabs-bg"
+                className="bg-[var(--background)] shadow-sm"
+              />
+              <span className="relative z-10">Tab {item.toUpperCase()}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="relative overflow-hidden rounded-lg border border-[var(--border)] p-3">
+        <BorderTrail />
+        <div className="font-medium">BorderTrail · 运行中节点</div>
+      </div>
     </div>
   );
 }

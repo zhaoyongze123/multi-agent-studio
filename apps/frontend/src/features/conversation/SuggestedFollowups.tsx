@@ -1,5 +1,6 @@
 import { MessageCircle, PlayCircle } from 'lucide-react';
 import type { SuggestedFollowup } from '@studio/contracts';
+import { AnimatedGroup } from '@/components/motion-primitives/animated-group';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -24,7 +25,7 @@ export function SuggestedFollowups({
         <MessageCircle className="h-3 w-3" />
         <span>推荐追问</span>
       </div>
-      <div className="flex flex-wrap items-center gap-1.5">
+      <AnimatedGroup className="flex flex-wrap items-center gap-1.5" staggerChildren={0.04}>
         {followups.map((followup) => {
           const isExecute = followup.intent === 'execute';
           return (
@@ -57,7 +58,7 @@ export function SuggestedFollowups({
             </Button>
           );
         })}
-      </div>
+      </AnimatedGroup>
     </div>
   );
 }

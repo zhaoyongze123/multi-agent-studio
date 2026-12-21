@@ -1269,6 +1269,31 @@ function ConversationWorkspaceInner({
     stream.retry();
   }, [stream]);
 
+  const dateDividerByMessageId = useMemo(() => {
+    const map = new Map<string, string>();
+    const todayKey = new Date().toDateString();
+    const yesterdayDate = new Date();
+    yesterdayDate.setDate(yesterdayDate.getDate() - 1);
+    const yesterdayKey = yesterdayDate.toDateString();
+    let prevDayKey: string | null = null;
+    for (const m of messages) {
+      const d = new Date(m.createdAt);
+      if (Number.isNaN(d.getTime())) continue;
+      const dayKey = d.toDateString();
+      if (dayKey !== prevDayKey) {
+        const label =
+          dayKey === todayKey
+            ? '今天'
+            : dayKey === yesterdayKey
+              ? '昨天'
+              : d.toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' });
+        map.set(m.id, label);
+        prevDayKey = dayKey;
+      }
+    }
+    return map;
+  }, [messages]);
+
   const contextValue = useMemo<ConversationWorkspaceContextValue>(
     () => ({
       applicationName: application.name,
@@ -1277,6 +1302,7 @@ function ConversationWorkspaceInner({
       messages,
       messageById,
       lastAssistantMessageId,
+      dateDividerByMessageId,
       isBusy: sending || isMainAgentStreaming,
       isReadOnlyApp,
       activeRunId: liveRunId,

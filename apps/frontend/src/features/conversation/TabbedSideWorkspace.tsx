@@ -22,6 +22,7 @@ import type { WorkflowDSL } from '@studio/workflow-dsl';
 import { EmptyState } from '@/components/composite/EmptyState';
 import { ErrorState } from '@/components/composite/ErrorState';
 import { IconActionButton } from '@/components/composite/IconActionButton';
+import { AnimatedBackgroundIndicator } from '@/components/motion-primitives/animated-background';
 import { TransitionPanel } from '@/components/motion-primitives/transition-panel';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Button } from '@/components/ui/button';
@@ -373,17 +374,23 @@ export function TabbedSideWorkspace({
                 <TabsTrigger
                   value={tab.id}
                   data-testid={`workspace-tab-${tab.id}`}
-                  className="flex h-7 items-center gap-1.5 bg-transparent px-2 py-1 text-xs shadow-none data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+                  className="relative flex h-7 items-center gap-1.5 bg-transparent px-2 py-1 text-xs shadow-none data-[state=active]:bg-transparent data-[state=active]:shadow-none"
                 >
-                  {tab.kind === 'topology' && <GitBranch className="h-3.5 w-3.5" />}
-                  {(tab.kind === 'files' ||
-                    tab.kind === 'overview' ||
-                    tab.kind === 'runs') &&
-                    renderCorePanelIcon(tab.kind)}
-                  {tab.kind === 'node' && <Bot className="h-3.5 w-3.5" />}
-                  {tab.kind === 'artifact' && <FileText className="h-3.5 w-3.5" />}
-                  {tab.kind === 'attachment' && <Paperclip className="h-3.5 w-3.5" />}
-                  <span className="max-w-[120px] truncate">{tab.title}</span>
+                  <AnimatedBackgroundIndicator
+                    active={tab.id === activeTab.id}
+                    layoutGroupId="workspace-tabs-bg"
+                  />
+                  <span className="relative z-10 flex items-center gap-1.5">
+                    {tab.kind === 'topology' && <GitBranch className="h-3.5 w-3.5" />}
+                    {(tab.kind === 'files' ||
+                      tab.kind === 'overview' ||
+                      tab.kind === 'runs') &&
+                      renderCorePanelIcon(tab.kind)}
+                    {tab.kind === 'node' && <Bot className="h-3.5 w-3.5" />}
+                    {tab.kind === 'artifact' && <FileText className="h-3.5 w-3.5" />}
+                    {tab.kind === 'attachment' && <Paperclip className="h-3.5 w-3.5" />}
+                    <span className="max-w-[120px] truncate">{tab.title}</span>
+                  </span>
                 </TabsTrigger>
                 {tab.closable && (
                   <button

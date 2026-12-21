@@ -23,7 +23,13 @@ test('Chat UX Audit: Run-scoped workspace, typography variants, conversation fol
   await page.getByTestId('chat-send-btn').click();
   await expect(page.getByTestId('main-agent-msg').first()).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('[data-testid^="workspace-tab-topology:"]')).toHaveCount(0);
-  await expect(page.locator('[data-testid="assistant-identity-header"]').getByRole('button', { name: /拓扑/ })).toHaveCount(0);
+  const identityHeader = page.locator('[data-testid="assistant-identity-header"]').first();
+  await expect(identityHeader.getByRole('button', { name: /拓扑/ })).toHaveCount(0);
+  await expect(identityHeader).not.toHaveText(/\b\d{2}:\d{2}\b/);
+  const copyBtns = page.locator('[data-testid="msg-copy-btn"]');
+  if ((await copyBtns.count()) > 0) {
+    expect((await copyBtns.first().innerText()).trim()).toBe('');
+  }
   await expect(page.getByText('异步结果汇报')).toHaveCount(0);
   await expect(page.getByText(/Enter 发送/)).toHaveCount(0);
 

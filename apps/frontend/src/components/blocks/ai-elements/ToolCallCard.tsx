@@ -352,6 +352,12 @@ export function ToolActivityGroup({
     return <ToolCallCard tool={tools[0]!} mode={mode} variant="inline" className={className} />;
   }
 
+  const totalDurationMs = tools.reduce(
+    (sum, t) => sum + (typeof t.durationMs === 'number' && Number.isFinite(t.durationMs) ? t.durationMs : 0),
+    0,
+  );
+  const totalDurationLabel = totalDurationMs > 0 ? formatDurationLabel(totalDurationMs) : '';
+
   const label = hasRunning
     ? `正在执行操作 (${tools.length})`
     : hasFailed
@@ -381,6 +387,11 @@ export function ToolActivityGroup({
             <span className={cn('font-medium', hasFailed && 'text-[var(--destructive)]')}>
               {label}
             </span>
+            {totalDurationLabel && (
+              <span className="font-mono text-[11px] tabular-nums opacity-80">
+                · {totalDurationLabel}
+              </span>
+            )}
             {open ? (
               <ChevronDown className="h-3 w-3 shrink-0" />
             ) : (

@@ -333,9 +333,25 @@ export function MessagePartRenderer({
       }
     : undefined;
 
+  const orderedNodes =
+    effectiveMode === 'business'
+      ? [
+          ...renderedNodes.filter(
+            (n) => n.kind === 'tool_group' || (n.kind === 'part' && n.part.kind === 'workflow_call'),
+          ),
+          ...renderedNodes.filter(
+            (n) =>
+              n.kind === 'part' &&
+              n.part.kind !== 'workflow_call' &&
+              n.part.kind !== 'artifact',
+          ),
+          ...renderedNodes.filter((n) => n.kind === 'part' && n.part.kind === 'artifact'),
+        ]
+      : renderedNodes;
+
   return (
     <div className={effectiveCompact ? 'min-w-0 space-y-2' : 'min-w-0 space-y-3.5'}>
-      {renderedNodes.map((node) => {
+      {orderedNodes.map((node) => {
         if (node.kind === 'tool_group') {
           return <ToolActivityGroup key={node.key} tools={node.tools} mode={effectiveMode} />;
         }

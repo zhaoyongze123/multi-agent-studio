@@ -332,11 +332,13 @@ export function ComposerDock({
                 <div
                   aria-hidden="true"
                   data-testid="composer-ghost-text"
-                  className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words px-0.5 py-0.5 text-sm leading-snug"
+                  className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-1.5 overflow-hidden px-0.5 py-0.5 text-sm leading-snug"
                 >
-                  <span className="invisible">{composerText}</span>
-                  <span className="text-[var(--muted-foreground)]/65">{ghostSuffix}</span>
-                  <kbd className="ml-1.5 inline-flex items-center rounded border border-[var(--border)] bg-[var(--muted)]/80 px-1 py-0.5 align-middle font-mono text-[10px] leading-none text-[var(--muted-foreground)]">
+                  <span className="min-w-0 truncate">
+                    <span className="invisible whitespace-pre">{composerText}</span>
+                    <span className="text-[var(--muted-foreground)]/60">{ghostSuffix}</span>
+                  </span>
+                  <kbd className="inline-flex shrink-0 items-center rounded border border-[var(--border)] bg-[var(--muted)]/80 px-1 py-0.5 font-mono text-[10px] leading-none text-[var(--muted-foreground)]">
                     Tab
                   </kbd>
                 </div>
