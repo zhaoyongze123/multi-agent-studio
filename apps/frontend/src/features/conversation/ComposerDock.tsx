@@ -119,6 +119,8 @@ export function ComposerDock({
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
+    // 会话切换首帧仍持有旧会话文本，必须跳过，避免把旧草稿写到新会话 key 造成草稿串会话
+    if (prevConvKeyRef.current !== draftScopeKey) return;
     saveDraftText(draftScopeKey, composerText);
   }, [draftScopeKey, composerText]);
 
