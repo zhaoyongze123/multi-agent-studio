@@ -131,11 +131,17 @@ export function SettingsPage() {
                         </div>
                         <StatusBadge
                           data-testid="status-provider"
-                          status={status.providerCapabilities.sandboxEnabled ? 'connected' : 'pending'}
+                          status={
+                            status.providerCapabilities.sandboxEnabled ||
+                            status.providerCapabilities.workbenchReady
+                              ? 'connected'
+                              : 'pending'
+                          }
                           label={
-                            status.providerCapabilities.sandboxEnabled
+                            status.providerCapabilities.providerDisplayName ??
+                            (status.providerCapabilities.sandboxEnabled
                               ? 'Agent Sandbox'
-                              : 'Workbench'
+                              : 'Workbench')
                           }
                         />
                       </div>
@@ -143,7 +149,7 @@ export function SettingsPage() {
 
                     <div className="flex items-center justify-between gap-4">
                       <div>
-                        <div className="font-medium">Workbench 正式 Agent 适配器</div>
+                        <div className="font-medium">外部平台运行时连接</div>
                         <div className="text-[11px] text-[var(--muted-foreground)]">
                           {status.workbenchAdapter.detail}
                         </div>
@@ -151,7 +157,15 @@ export function SettingsPage() {
                       <StatusBadge
                         data-testid="status-workbench"
                         status={status.workbenchAdapter.status}
-                        label="待平台开放"
+                        label={
+                          status.workbenchAdapter.status === 'connected'
+                            ? '已连接'
+                            : status.workbenchAdapter.status === 'degraded'
+                              ? '配置不完整'
+                              : status.workbenchAdapter.status === 'disconnected'
+                                ? '未连接'
+                                : '未配置'
+                        }
                       />
                     </div>
                   </>

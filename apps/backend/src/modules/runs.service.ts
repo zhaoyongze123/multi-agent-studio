@@ -11,6 +11,8 @@ import { DBOS } from '@dbos-inc/dbos-sdk';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { WorkflowDSLSchema, validateWorkflow, type WorkflowDSL } from '@studio/workflow-dsl';
 import { A2AAgentAdapter } from '../adapters/a2a-agent.adapter.js';
+import { resolveAgentProviderMode } from '../adapters/provider-config.js';
+import { WorkbenchAgentAdapter } from '../adapters/workbench-agent.adapter.js';
 import type { RequestActor } from '../common/actor.guard.js';
 import type { StudioDb } from '../db/client.js';
 import { conversations, workflowRuns, workflows, workflowVersions } from '../db/schema.js';
@@ -39,6 +41,7 @@ export class RunsService {
     @Inject(STUDIO_DB) private readonly db: StudioDb,
     private readonly eventStore: EventStoreService,
     private readonly agentAdapter: A2AAgentAdapter,
+    private readonly workbenchAgentAdapter: WorkbenchAgentAdapter,
   ) {}
 
   async assertRunAccess(runId: string, actor?: RequestActor) {
@@ -248,7 +251,11 @@ export class RunsService {
     });
 
     try {
-      await this.agentAdapter.cancelRunTasks(runId);
+      const activeAdapter =
+        resolveAgentProviderMode() === 'workbench'
+          ? this.workbenchAgentAdapter
+          : this.agentAdapter;
+      await activeAdapter.cancelRunTasks(runId);
 
       if (cancellingRun.dbosWorkflowId) {
         await DBOS.cancelWorkflow(cancellingRun.dbosWorkflowId);

@@ -1,5 +1,4 @@
 import crypto from 'node:crypto';
-import { DBOS } from '@dbos-inc/dbos-sdk';
 import {
   BadRequestException,
   Inject,
@@ -28,7 +27,6 @@ import type { StudioDb } from '../db/client.js';
 import {
   attachments,
   conversations,
-  humanTasks,
   messages,
   workflowRuns,
 } from '../db/schema.js';
@@ -255,86 +253,13 @@ export class ConversationsService {
           return out;
         }
 
-        const runId = typeof args.runId === 'string' ? args.runId : '';
-
-        if (toolName === 'get_workflow_status' || toolName === 'get_workflow_result') {
-          if (!runId) return { result: { error: 'runId is required' } };
-          const snap = await this.eventStore.getSnapshot(runId);
-          return {
-            result: snap
-              ? {
-                  runId: snap.runId,
-                  status: snap.status,
-                  output: snap.output,
-                  error: snap.error,
-                }
-              : { error: `Run ${runId} not found` },
-          };
-        }
-
-        if (toolName === 'get_workflow_node_detail') {
-          if (!runId) return { result: { error: 'runId is required' } };
-          const snap = await this.eventStore.getSnapshot(runId);
-          if (!snap) return { result: { error: `Run ${runId} not found` } };
-          const nodes = Object.values(snap.nodes).map((n) => {
-            const lastAttempt = n.attempts[n.attempts.length - 1];
-            const outSummary = (lastAttempt?.output as Record<string, unknown> | undefined)?.summary;
-            return {
-              nodeId: n.nodeId,
-              label: n.nodeId,
-              attempt: lastAttempt?.attempt ?? 1,
-              status: n.status,
-              summary: typeof outSummary === 'string' ? outSummary : lastAttempt?.error,
-            };
-          });
-          return { result: { runId, status: snap.status, nodes } };
-        }
-
-        if (toolName === 'cancel_workflow') {
-          if (!runId) return { result: { error: 'runId is required' } };
-          const cancelled = await this.runsService.cancelWorkflowRun(runId, actor);
-          return { result: cancelled };
-        }
-
-        if (toolName === 'provide_human_input') {
-          const taskId = typeof args.taskId === 'string' ? args.taskId : '';
-          if (!taskId) return { result: { error: 'taskId is required' } };
-          const [claimed] = await this.db
-            .update(humanTasks)
-            .set({ status: 'resolving' })
-            .where(and(eq(humanTasks.id, taskId), eq(humanTasks.status, 'pending')))
-            .returning();
-          if (!claimed) {
-            return { result: { error: `HumanTask ${taskId} not found or already resolved` } };
-          }
-          const [runRow] = await this.db
-            .select()
-            .from(workflowRuns)
-            .where(eq(workflowRuns.id, claimed.runId))
-            .limit(1);
-          if (!runRow?.dbosWorkflowId) {
-            await this.db
-              .update(humanTasks)
-              .set({ status: 'pending' })
-              .where(eq(humanTasks.id, taskId));
-            return { result: { error: `DBOS workflow for run ${claimed.runId} not found` } };
-          }
-          const approved = Boolean(args.approved ?? true);
-          const response = {
-            approved,
-            comment: typeof args.comment === 'string' ? args.comment : '',
-          };
-          await DBOS.send(
-            runRow.dbosWorkflowId,
-            response,
-            claimed.resumeTopic,
-            `resolve:${taskId}`,
-          );
-          await this.db
-            .update(humanTasks)
-            .set({ status: 'resolved', responseJson: response, resolvedAt: new Date() })
-            .where(eq(humanTasks.id, taskId));
-          return { result: { ok: true, taskId, approved } };
+        const lifecycleResult = await this.workflowToolAdapter.executeStandardLifecycleTool(
+          toolName,
+          args,
+          actor,
+        );
+        if (lifecycleResult) {
+          return lifecycleResult;
         }
 
         return { result: { error: `Unknown tool: ${toolName}` } };
@@ -766,6 +691,7 @@ export class ConversationsService {
     this.activeTurns.set(conversationId, controller);
     const parts: ConversationMessagePartDto[] = [{ kind: 'text', id: partId, text: '' }];
     let finalText = '';
+    let resolvedSessionCode = conv.mainAgentSessionCode ?? null;
 
     try {
       const adapter = this.resolveMainAgentAdapter();
@@ -785,7 +711,9 @@ export class ConversationsService {
         },
         executor,
         async (ev) => {
-          if (ev.type === 'text_delta') {
+          if (ev.type === 'session') {
+            resolvedSessionCode = ev.sessionCode;
+          } else if (ev.type === 'text_delta') {
             finalText += ev.text;
             const textPart = parts[0];
             if (textPart && textPart.kind === 'text') {
@@ -842,6 +770,9 @@ export class ConversationsService {
         const textPart = parts[0];
         if (textPart && textPart.kind === 'text') textPart.text = result.finalText;
       }
+      if (result.sessionCode) {
+        resolvedSessionCode = result.sessionCode;
+      }
     } finally {
       this.activeTurns.delete(conversationId);
     }
@@ -888,6 +819,9 @@ export class ConversationsService {
       .set({
         updatedAt: new Date(),
         ...(conv.title === '新对话' ? { title: parsed.data.content.slice(0, 40) } : {}),
+        ...(resolvedSessionCode && resolvedSessionCode !== conv.mainAgentSessionCode
+          ? { mainAgentSessionCode: resolvedSessionCode }
+          : {}),
       })
       .where(eq(conversations.id, conversationId));
 
@@ -909,6 +843,96 @@ export class ConversationsService {
           }
         : null,
     };
+  }
+
+  async attachExternalWorkflowRun(params: {
+    conversationId: string;
+    runId: string;
+    workflowId: string;
+    workflowName: string;
+    toolName: string;
+    callId?: string;
+  }): Promise<boolean> {
+    const [conv] = await this.db
+      .select({ id: conversations.id })
+      .from(conversations)
+      .where(eq(conversations.id, params.conversationId))
+      .limit(1);
+    if (!conv) return false;
+
+    const callId = params.callId ?? `ext_${crypto.randomUUID().slice(0, 8)}`;
+    const wfPart: Extract<ConversationMessagePartDto, { kind: 'workflow_call' }> = {
+      kind: 'workflow_call',
+      callId,
+      toolName: params.toolName,
+      runId: params.runId,
+      workflowId: params.workflowId,
+      workflowName: params.workflowName,
+      status: 'running',
+    };
+
+    const [latestAssistant] = await this.db
+      .select()
+      .from(messages)
+      .where(
+        and(
+          eq(messages.conversationId, params.conversationId),
+          eq(messages.role, 'assistant'),
+        ),
+      )
+      .orderBy(desc(messages.createdAt))
+      .limit(1);
+
+    let messageId: string;
+    if (latestAssistant) {
+      messageId = latestAssistant.id;
+      const meta = (latestAssistant.metadata as Record<string, unknown> | null) ?? {};
+      const existingParts = Array.isArray(meta.parts)
+        ? (meta.parts as ConversationMessagePartDto[])
+        : [];
+      const alreadyAttached = existingParts.some(
+        (p) => p.kind === 'workflow_call' && p.runId === params.runId,
+      );
+      if (!alreadyAttached) {
+        const nextParts = [...existingParts, wfPart];
+        await this.db
+          .update(messages)
+          .set({
+            runId: latestAssistant.runId ?? params.runId,
+            metadata: {
+              ...meta,
+              status: 'running',
+              parts: nextParts,
+            },
+          })
+          .where(eq(messages.id, latestAssistant.id));
+      }
+    } else {
+      messageId = `msg_${crypto.randomUUID().slice(0, 12)}`;
+      await this.db.insert(messages).values({
+        id: messageId,
+        conversationId: params.conversationId,
+        role: 'assistant',
+        content: `已启动工作流「${params.workflowName}」。`,
+        runId: params.runId,
+        metadata: {
+          status: 'running',
+          parts: [wfPart],
+        },
+      });
+    }
+
+    this.emitConversationEvent(params.conversationId, {
+      type: 'message.workflow_started',
+      conversationId: params.conversationId,
+      messageId,
+      runId: params.runId,
+      workflowId: params.workflowId,
+      workflowName: params.workflowName,
+      part: wfPart,
+    });
+
+    return true;
   }
 
   async resummarizeRun(conversationId: string, runId: string, actor?: RequestActor) {
@@ -954,6 +978,7 @@ export class ConversationsService {
           : 'workflow.completed';
 
     const adapter = this.resolveMainAgentAdapter();
+    let resolvedSessionCode = conv.mainAgentSessionCode ?? null;
     const result = await adapter.runTurn(
       {
         idempotencyKey: `resummarize:${runId}:${summaryMsgId}`,
@@ -970,7 +995,21 @@ export class ConversationsService {
         wakeupContext: { runId, eventType, seq: runRow.latestSeq },
       },
       executor,
+      async (ev) => {
+        if (ev.type === 'session') {
+          resolvedSessionCode = ev.sessionCode;
+        }
+      },
     );
+    if (result.sessionCode) {
+      resolvedSessionCode = result.sessionCode;
+    }
+    if (resolvedSessionCode && resolvedSessionCode !== conv.mainAgentSessionCode) {
+      await this.db
+        .update(conversations)
+        .set({ mainAgentSessionCode: resolvedSessionCode, updatedAt: new Date() })
+        .where(eq(conversations.id, conversationId));
+    }
 
     const parts: ConversationMessagePartDto[] = [
       { kind: 'text', id: partId, phase: 'conclusion', sourceRunId: runId, text: result.finalText },

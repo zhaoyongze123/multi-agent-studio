@@ -1,2 +1,4 @@
 export const STUDIO_DB = Symbol('STUDIO_DB');
 export const STUDIO_PG_POOL = Symbol('STUDIO_PG_POOL');
+export const EXTERNAL_ACTION_PUBLISHER = Symbol('EXTERNAL_ACTION_PUBLISHER');
+export const INBOUND_ACTION_VERIFIER = Symbol('INBOUND_ACTION_VERIFIER');

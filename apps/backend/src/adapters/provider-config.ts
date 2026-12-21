@@ -41,10 +41,12 @@ export function resolveAllowedApiKeyEnvRefs(
 
 export function getProviderCapabilities(
   env: NodeJS.ProcessEnv = process.env,
+  options?: { workbenchReady?: boolean },
 ): ProviderCapabilitiesDto {
   return buildProviderCapabilities(
     resolveAgentProviderMode(env),
     resolveAllowedApiKeyEnvRefs(env),
+    options,
   );
 }
 

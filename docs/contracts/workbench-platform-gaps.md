@@ -1,29 +1,33 @@
 # Workbench 平台接口现状与能力边界
 
-基于对 `@basilos-ai/workbench-sdk`（`0.1.0-beta.7` 与 `0.1.0-beta.9`）及 `examples/fieldnotes` 的只读源码审计，记录如下边界：
+基于 2026-12-21 对 Workbench 平台仓库（`workbench-backend@fbdacf387`、`workbench-runtime@606532a`、`workbench-sdk@f715ffe`、`workbench-frontend@28b715b2`）的静态契约核查，记录已确认接口、能力边界与 Multi-Agent Studio 的适配策略。
 
-## 1. 已确认接口（SDK 已有实证）
+## 1. 三套外部 / 内部通道定位
 
-- **浏览器身份验签**：`sdk.getBrowserUser(headers, appId)`（`x-workbench-user-assertion`，TTL 最长 45s）。
-- **应用级服务身份**：`sdk.asService().forApp(code).request(...)`（`client_credentials` 模式，支持后台自动刷新）。
-- **网关用户委托上下文**：`sdk.readUserContext(headers)` + `sdk.asUser(context)`（依赖请求头 `x-workbench-request-context`，JWT 存私有 `WeakMap`，无 Refresh Token）。
-- **Chat 基础接口**：`GET /client/chat/models`、`POST /client/chat/sessions/{sessionCode}/messages`（异步返回 `runId`，附件为内联 Base64）、`GET /client/chat/sessions/{sessionCode}/messages`（分页拉取）。
-- **Studio 文件接口**：目录树、结构化搜索、批量详情与预签名下载 URL。
+| 代号 | 路径与鉴权 | 核心路由 | 定位与适用边界 |
+|---|---|---|---|
+| **A（推荐）** | `/basilcraw/api/application/v1/agents/:agentCode`，`Authorization: Bearer <accessToken>`（`audience: 'workbench'`、`scopes: ['agents.invoke']`） | `POST A/chat`、`GET A/U`、`GET A/U/stream` | 应用级与用户委托（`user_delegated`）官方入口。`application` 模式支持 HTTPS URL `attachments`（≤15 项 / 100 MiB）。**无 `cancel` 路由** |
+| **P** | `/basilcraw/api/public/v1/agents/:agentId`，`Authorization: Bearer <API_KEY>`（可选 `X-Workbench-Token`） | `POST P/chat`、`GET P/U`、`GET P/U/stream`、`GET P/models`、`GET P/usage`、`POST P/U/cancel` | 独立 Public API。仅持共享密钥时不含 Studio 最终用户身份，需自行隔离租户与会话 |
+| **C（内部）** | `/basilcraw/api/client/chat`，平台成员登录态 | 成员会话、附件上传、交互恢复、`tool.*` 全量事件 | 仅供平台成员前端使用，**不适用于**业务应用服务端对服务端调用 |
 
-## 2. 尚未开放的平台能力（待平台侧确认）
+> 注：下文 `U` 表示相对路径 `conversations/:conversationId/runs/:runId`，所有雪花 ID 均保持十进制字符串。
 
-1. **Agent 目录发现 API**：列举企业可用 Agent、能力描述、Skills、权限范围与结构化契约。
-2. **指定 Agent 执行 API**：按 `agentId` 发起任务（而非仅指定 `model`）。
-3. **后台无人值守用户委托 / 应用代执行授权**：支撑跨天人工审批恢复、并行长任务与定时触发时的持续鉴权。
-4. **细粒度 SSE 事件流**：Workbench Agent Runtime 对外推送 Token Delta、Tool Call、Sub-Agent 委派与 Artifact 事件；且 SDK 需放开自定义 `Accept: text/event-stream` 请求头。
-5. **跨 Session 原生 Artifact 引用**：避免 512 KiB Base64 内联附件瓶颈。
-6. **主 Agent 动态工具注册与外部回调协议（ADR 0007 新增核验项）**：Workbench 主 Agent 是否允许业务应用基于已发布 Workflow DSL 动态注册外部工具（JSON Schema / MCP / Webhook Tool），并在主 Agent 决定调用工具时将 Function Call 路由回 Studio 的 `WorkflowToolAdapter`。
-7. **主 Agent 异步工具结果回注与服务端主动唤醒（ADR 0007 新增核验项）**：当 `start_workflow` 先异步返回 `{ runId, status: "accepted" }`，数十秒或数小时后 Workflow 完成/挂起人工审批时，Workbench 是否支持在无浏览器请求头（无 `x-workbench-request-context`）场景下，通过应用/委托凭据向指定 `sessionCode` 回注结果并触发主 Agent 生成汇总回复。
-8. **主 Agent 细粒度对话流式事件协议（ADR 0007 新增核验项）**：除 `POST /client/chat/sessions/{sessionCode}/messages` 异步提交 + 分页拉取外，是否开放主 Agent 实时文本 Delta 与 `tool_call` 生命周期 SSE 流。
+## 2. 核心能力核查矩阵与 Studio 适配策略
+
+| 能力 | 平台实证状态 | 平台真实契约 | Studio 适配策略 |
+|---|---|---|---|
+| **1. Agent 目录发现** | 部分支持 | 入口 A 无统一目录和能力/健康查询接口；管理员可查 `GET /basilcraw/api/admin/applications/:applicationId/agents` | Studio 通过 `WORKBENCH_AGENT_CATALOG_JSON` / `WORKBENCH_AGENT_CODES` 及本地 `agent_registry` 维护经管理员确认的 `agentCode` 清单 |
+| **2. 指定 Agent 执行与 SSE 流式** | **已支持** | `POST A/chat` 接收 `{ message (1–10000), conversationId?, requestId?, modelId?, attachments? }`，返回 `{ conversationId, runId, status, resultUrl, streamUrl }`；`streamUrl` 推送 SSE（仅 7 类事件：`run.snapshot`、`message.delta`、`message.segment.completed`、`interaction.requested`、`run.completed`、`run.failed`、`run.cancelled`） | `WorkbenchPlatformClient` + `WorkbenchAgentAdapter` 直接对接入口 A：校验 `streamUrl`/`resultUrl` 同源，消费 7 类 SSE 事件，终态或异常 EOF 后一律 `GET resultUrl` 核对最终 `answer` 与用量；**禁止单按 SSE `id` 去重**（快照与终态可能同 `id`） |
+| **3. 后台无人值守鉴权** | **已支持** | `client.getApplicationToken({ audience: 'workbench', scopes: ['agents.invoke'] })` | 跨天人工审批恢复与后台长任务统一使用应用级凭据，不依赖浏览器请求头 |
+| **4. 结构化输出约束（`outputSchema`）** | **暂不支持** | 无 `outputSchema` / `response_format`；`GET resultUrl` 仅返回拼接后的纯文本 `answer` | 强依赖 `prompt_enforced` + 适配层 `post_parse`（从 `answer` 提取 JSON 并通过 `Ajv` 校验 `outputSchema`） |
+| **5. 工具过程与产物清单** | 部分支持 | `tool.started`/`tool.completed`/`tool.failed` 仅在 C 可见，**A/P 全部过滤**；A/P 无 `artifacts[]` 清单或生成事件 | A/P 链路严禁从自然语言伪造子工具调用卡片或产物下载链接；输入文件仅在 `application` 模式下通过获准公网 HTTPS `attachments` 传递 |
+| **6. 取消执行** | 部分支持 | 入口 A **无 `cancel` 路由**（P 和 C 有） | `WorkbenchAgentAdapter.cancelRunTasks` 执行本地 `AbortController` 中止流读取并标记工作流节点取消（软取消） |
+| **7. 外部 Workflow 工具（Workflow-as-Tool）** | 部分支持 | 不支持每轮动态传 `tools[]` 或 MCP 地址；支持 `WorkbenchClient.publishContract(doc, version, expectedRevision)`（`POST /basilcraw/api/application/contracts`）发布带 `x-workbench-action`、`x-workbench-required-scopes`、`x-workbench-identity-modes` 的 OpenAPI 文档，主 Agent 通过 `workbench_action_search` / `workbench_action_execute` 发现并由平台网关携带 `X-Workbench-Gateway-Actor` 回调 Studio | `WorkbenchActionContractService` 将已发布 Workflow 与标准生命周期工具编译为 OpenAPI 3.0 契约并推送；`WorkbenchActionsController` 使用 `verifyGatewayRequest` 验签（严禁混入 `Authorization`/`Cookie`/`X-Workbench-Token`）后直接复用 `WorkflowToolAdapter` 执行 |
+| **8. 异步工具回注唤醒原 Run** | **暂不支持** | 不支持 HTTP 202 挂起后按 `jobId` 异步回调唤醒原 Run | Studio 管理 `runId <-> conversationId` 绑定：`WorkbenchMainAgentAdapter` 按 `conversationId` 串行排队，待旧 Run 终态完成后，用新的 UUID v4 `requestId` 在同一 `conversationId` 发起新一轮汇总消息（新 Run） |
+| **9. 外部交互等待（`interactionRequired`）** | 外部不可作答 | A/P 仅返回布尔值 `interactionRequired: true`（不暴露 `interactionId` 与 `requestSchema`） | 适配层显式识别 `waiting_human` / `interactionRequired: true` 并上抛 `WorkbenchAgentInteractionRequiredError`，避免静默卡死 |
 
 ## 3. APP 侧隔离策略
 
 - Multi-Agent Studio 通过 `packages/agent-protocol` 定义的 `AgentAdapter`（工作流专业节点）与 `MainAgentAdapter`（对话主 Agent，见 [ADR 0007](../adr/0007-main-agent-conversation-orchestration.md)）屏蔽底层差异。
-- `apps/backend/src/adapters/workbench-agent.adapter.ts` 及后续 `WorkbenchMainAgentAdapter` 仅保留接口骨架并显式抛出 `NotImplementedException`，严禁编造或模拟未开放的 Workbench 接口。
-- 平台开放前，工作流节点与主 Agent 对话编排均通过独立 `apps/agent-test-service`（标准 A2A / HTTP 协议）进行端到端真实验证；禁止将 `@openai/agents-*` 引入 `apps/backend` 生产依赖。
-- 可选 `AGENT_TEST_RUNTIME=agents-sdk` 模式运行真正的单 Agent SDK 工具循环，DeepSeek 为外部模型提供商；业务系统仍为隔离测试数据。通过该模式不构成 Workbench 授权、主 Agent 动态工具回调或事件接口的真实验收。
+- `AGENT_PROVIDER=workbench` 时，[provider-config.ts](../../apps/backend/src/adapters/provider-config.ts) 禁止任何自动回退到 Sandbox；工作流节点由 `WorkbenchAgentAdapter` 执行，对话主 Agent 由 `WorkbenchMainAgentAdapter` 执行。
+- `AGENT_PROVIDER=sandbox` 时，继续通过独立 Sandbox 服务进行端到端验证；禁止将 `@openai/agents-*` 或 Sandbox 测试服务依赖引入 `apps/backend` 生产链路。

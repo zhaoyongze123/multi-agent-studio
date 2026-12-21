@@ -37,6 +37,7 @@ export interface WorkflowRecord {
 
 export interface ProviderCapabilitiesDto {
   provider: 'workbench' | 'sandbox';
+  providerDisplayName?: string;
   sandboxEnabled: boolean;
   canManageAgents: boolean;
   canManageModels: boolean;
@@ -44,6 +45,9 @@ export interface ProviderCapabilitiesDto {
   canManageConnectors: boolean;
   canUsePlayground: boolean;
   workbenchReady: boolean;
+  supportsActionPublish?: boolean;
+  supportsRemoteCancel?: boolean;
+  supportsToolStream?: boolean;
   allowedApiKeyEnvRefs: string[];
   defaultModel?: string;
 }
@@ -57,8 +61,25 @@ export interface SystemStatusResponse {
     agentCount: number;
     detail: string;
   };
-  workbenchAdapter: { status: 'pending'; detail: string };
+  workbenchAdapter: {
+    status: 'connected' | 'degraded' | 'pending' | 'disconnected';
+    origin?: string | null;
+    agentCount?: number;
+    detail: string;
+  };
   providerCapabilities?: ProviderCapabilitiesDto;
+}
+
+export interface ExternalActionContractPreviewDto {
+  applicationId: string;
+  version: string;
+  actionCount: number;
+  targetFormat: string;
+  contractDocument: Record<string, unknown>;
+}
+
+export interface ExternalActionPublishResultDto extends ExternalActionContractPreviewDto {
+  revision: string;
 }
 
 export interface RunRecord {
@@ -339,4 +360,16 @@ export const studioApi = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
+  previewExternalActionContract: (appId: string) =>
+    fetchJson<ExternalActionContractPreviewDto>(
+      `/api/applications/${appId}/external-actions/contract`,
+    ),
+  publishExternalActionContract: (appId: string, expectedRevision?: string | null) =>
+    fetchJson<ExternalActionPublishResultDto>(
+      `/api/applications/${appId}/external-actions/publish`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ expectedRevision: expectedRevision ?? null }),
+      },
+    ),
 };

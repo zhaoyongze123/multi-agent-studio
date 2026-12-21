@@ -1,4 +1,5 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { DBOS } from '@dbos-inc/dbos-sdk';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import {
   buildStandardWorkflowLifecycleTools,
@@ -20,6 +21,7 @@ import {
   workflows,
   workflowVersions,
 } from '../db/schema.js';
+import { EventStoreService } from '../runtime/event-store.service.js';
 import { RunsService } from './runs.service.js';
 import { STUDIO_DB } from './studio.tokens.js';
 
@@ -40,6 +42,7 @@ export class WorkflowToolAdapter {
   constructor(
     @Inject(STUDIO_DB) private readonly db: StudioDb,
     private readonly runsService: RunsService,
+    @Optional() private readonly eventStore?: EventStoreService,
   ) {}
 
   async resolveApplicationCapabilities(applicationId: string): Promise<BoundWorkflowCapability[]> {
@@ -247,5 +250,97 @@ export class WorkflowToolAdapter {
         workflowVersionId: run.workflowVersionId,
       },
     };
+  }
+
+  async executeStandardLifecycleTool(
+    toolName: string,
+    args: Record<string, unknown>,
+    actor?: RequestActor,
+  ): Promise<{ result: Record<string, unknown>; runId?: string } | null> {
+    const runId = typeof args.runId === 'string' ? args.runId : '';
+
+    if (toolName === 'get_workflow_status' || toolName === 'get_workflow_result') {
+      if (!runId) return { result: { error: 'runId is required' } };
+      if (!this.eventStore) return { result: { error: 'EventStoreService unavailable' } };
+      const snap = await this.eventStore.getSnapshot(runId);
+      return {
+        result: snap
+          ? {
+              runId: snap.runId,
+              status: snap.status,
+              output: snap.output,
+              error: snap.error,
+            }
+          : { error: `Run ${runId} not found` },
+      };
+    }
+
+    if (toolName === 'get_workflow_node_detail') {
+      if (!runId) return { result: { error: 'runId is required' } };
+      if (!this.eventStore) return { result: { error: 'EventStoreService unavailable' } };
+      const snap = await this.eventStore.getSnapshot(runId);
+      if (!snap) return { result: { error: `Run ${runId} not found` } };
+      const nodes = Object.values(snap.nodes).map((n) => {
+        const lastAttempt = n.attempts[n.attempts.length - 1];
+        const outSummary = (lastAttempt?.output as Record<string, unknown> | undefined)?.summary;
+        return {
+          nodeId: n.nodeId,
+          label: n.nodeId,
+          attempt: lastAttempt?.attempt ?? 1,
+          status: n.status,
+          summary: typeof outSummary === 'string' ? outSummary : lastAttempt?.error,
+        };
+      });
+      return { result: { runId, status: snap.status, nodes } };
+    }
+
+    if (toolName === 'cancel_workflow') {
+      if (!runId) return { result: { error: 'runId is required' } };
+      const cancelled = await this.runsService.cancelWorkflowRun(runId, actor);
+      return { result: cancelled };
+    }
+
+    if (toolName === 'provide_human_input') {
+      const taskId = typeof args.taskId === 'string' ? args.taskId : '';
+      if (!taskId) return { result: { error: 'taskId is required' } };
+      const [claimed] = await this.db
+        .update(humanTasks)
+        .set({ status: 'resolving' })
+        .where(and(eq(humanTasks.id, taskId), eq(humanTasks.status, 'pending')))
+        .returning();
+      if (!claimed) {
+        return { result: { error: `HumanTask ${taskId} not found or already resolved` } };
+      }
+      const [runRow] = await this.db
+        .select()
+        .from(workflowRuns)
+        .where(eq(workflowRuns.id, claimed.runId))
+        .limit(1);
+      if (!runRow?.dbosWorkflowId) {
+        await this.db
+          .update(humanTasks)
+          .set({ status: 'pending' })
+          .where(eq(humanTasks.id, taskId));
+        return { result: { error: `DBOS workflow for run ${claimed.runId} not found` } };
+      }
+      const approved = Boolean(args.approved ?? true);
+      const response = {
+        approved,
+        comment: typeof args.comment === 'string' ? args.comment : '',
+      };
+      await DBOS.send(
+        runRow.dbosWorkflowId,
+        response,
+        claimed.resumeTopic,
+        `resolve:${taskId}`,
+      );
+      await this.db
+        .update(humanTasks)
+        .set({ status: 'resolved', responseJson: response, resolvedAt: new Date() })
+        .where(eq(humanTasks.id, taskId));
+      return { result: { ok: true, taskId, approved } };
+    }
+
+    return null;
   }
 }

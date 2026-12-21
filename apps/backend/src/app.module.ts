@@ -3,8 +3,13 @@ import { APP_GUARD } from '@nestjs/core';
 import type pg from 'pg';
 import { A2AAgentAdapter } from './adapters/a2a-agent.adapter.js';
 import { TestMainAgentAdapter } from './adapters/test-main-agent.adapter.js';
+import {
+  WorkbenchExternalActionPublisher,
+  WorkbenchInboundActionVerifier,
+} from './adapters/workbench-action.mapper.js';
 import { WorkbenchAgentAdapter } from './adapters/workbench-agent.adapter.js';
 import { WorkbenchMainAgentAdapter } from './adapters/workbench-main-agent.adapter.js';
+import { WorkbenchPlatformClient } from './adapters/workbench-platform.client.js';
 import { ActorGuard } from './common/actor.guard.js';
 import type { StudioDb } from './db/client.js';
 import { AgentsController } from './modules/agents.controller.js';
@@ -19,9 +24,16 @@ import { HumanTasksController } from './modules/human-tasks.controller.js';
 import { RunsController } from './modules/runs.controller.js';
 import { RunsService } from './modules/runs.service.js';
 import { SandboxController } from './modules/sandbox.controller.js';
-import { STUDIO_DB, STUDIO_PG_POOL } from './modules/studio.tokens.js';
+import {
+  EXTERNAL_ACTION_PUBLISHER,
+  INBOUND_ACTION_VERIFIER,
+  STUDIO_DB,
+  STUDIO_PG_POOL,
+} from './modules/studio.tokens.js';
 import { UsersController } from './modules/users.controller.js';
 import { UsersService } from './modules/users.service.js';
+import { WorkbenchActionContractService } from './modules/workbench-action-contract.service.js';
+import { WorkbenchActionsController } from './modules/workbench-actions.controller.js';
 import { WorkflowToolAdapter } from './modules/workflow-tool.adapter.js';
 import { WorkflowsController } from './modules/workflows.controller.js';
 import { EventStoreService } from './runtime/event-store.service.js';
@@ -48,6 +60,7 @@ export class AppModule {
         AssetsController,
         ConversationsController,
         UsersController,
+        WorkbenchActionsController,
       ],
       providers: [
         DashboardService,
@@ -55,8 +68,20 @@ export class AppModule {
         ApplicationsService,
         WorkflowToolAdapter,
         TestMainAgentAdapter,
+        WorkbenchPlatformClient,
         WorkbenchAgentAdapter,
         WorkbenchMainAgentAdapter,
+        WorkbenchExternalActionPublisher,
+        WorkbenchInboundActionVerifier,
+        {
+          provide: EXTERNAL_ACTION_PUBLISHER,
+          useExisting: WorkbenchExternalActionPublisher,
+        },
+        {
+          provide: INBOUND_ACTION_VERIFIER,
+          useExisting: WorkbenchInboundActionVerifier,
+        },
+        WorkbenchActionContractService,
         ConversationsService,
         UsersService,
         { provide: STUDIO_DB, useValue: options.db },
@@ -86,7 +111,20 @@ export class AppModule {
         A2AAgentAdapter,
         WorkflowToolAdapter,
         TestMainAgentAdapter,
+        WorkbenchPlatformClient,
+        WorkbenchAgentAdapter,
         WorkbenchMainAgentAdapter,
+        WorkbenchExternalActionPublisher,
+        WorkbenchInboundActionVerifier,
+        {
+          provide: EXTERNAL_ACTION_PUBLISHER,
+          useExisting: WorkbenchExternalActionPublisher,
+        },
+        {
+          provide: INBOUND_ACTION_VERIFIER,
+          useExisting: WorkbenchInboundActionVerifier,
+        },
+        WorkbenchActionContractService,
       ],
     };
   }

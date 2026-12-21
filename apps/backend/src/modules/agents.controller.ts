@@ -19,6 +19,7 @@ import {
   resolveAgentProviderMode,
 } from '../adapters/provider-config.js';
 import { WorkbenchAgentAdapter } from '../adapters/workbench-agent.adapter.js';
+import { WorkbenchPlatformClient } from '../adapters/workbench-platform.client.js';
 import { RequireRoles } from '../common/roles.decorator.js';
 import type { StudioDb } from '../db/client.js';
 import { agentRegistry, sessionBindings } from '../db/schema.js';
@@ -43,6 +44,7 @@ export class AgentsController {
     @Inject(STUDIO_PG_POOL) private readonly pool: pg.Pool,
     private readonly a2aAdapter: A2AAgentAdapter,
     private readonly workbenchAdapter: WorkbenchAgentAdapter,
+    private readonly workbenchPlatformClient: WorkbenchPlatformClient,
   ) {}
 
   @Get('health')
@@ -54,7 +56,15 @@ export class AgentsController {
   @Get('system/status')
   async systemStatus() {
     const providerMode = resolveAgentProviderMode();
-    const providerCapabilities = getProviderCapabilities();
+    const wbStatus = this.workbenchPlatformClient.getStatus();
+    const workbenchStatus: 'connected' | 'degraded' | 'pending' = !wbStatus.configured
+      ? 'pending'
+      : wbStatus.hasCredentials && wbStatus.catalogCount > 0
+        ? 'connected'
+        : 'degraded';
+    const providerCapabilities = getProviderCapabilities(process.env, {
+      workbenchReady: workbenchStatus === 'connected',
+    });
 
     let dbStatus: 'connected' | 'disconnected' = 'connected';
     let dbDetail = 'PostgreSQL 连接正常';
@@ -104,8 +114,10 @@ export class AgentsController {
         detail: a2aDetail,
       },
       workbenchAdapter: {
-        status: 'pending' as const,
-        detail: '等待平台开放指定 Agent 调用、动态工具回调与后台委托接口',
+        status: workbenchStatus,
+        origin: wbStatus.origin,
+        agentCount: wbStatus.catalogCount,
+        detail: wbStatus.detail,
       },
     };
   }

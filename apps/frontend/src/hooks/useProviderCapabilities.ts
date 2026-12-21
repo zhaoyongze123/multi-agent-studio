@@ -3,6 +3,7 @@ import { studioApi, type ProviderCapabilitiesDto } from '@/lib/api';
 
 const DEFAULT_CAPABILITIES: ProviderCapabilitiesDto = {
   provider: 'workbench',
+  providerDisplayName: 'Workbench',
   sandboxEnabled: false,
   canManageAgents: false,
   canManageModels: false,
@@ -10,6 +11,9 @@ const DEFAULT_CAPABILITIES: ProviderCapabilitiesDto = {
   canManageConnectors: false,
   canUsePlayground: false,
   workbenchReady: false,
+  supportsActionPublish: true,
+  supportsRemoteCancel: false,
+  supportsToolStream: false,
   allowedApiKeyEnvRefs: ['DEEPSEEK_API_KEY', 'OPENAI_API_KEY', 'SANDBOX_MODEL_API_KEY'],
   defaultModel: 'deepseek-flash',
 };

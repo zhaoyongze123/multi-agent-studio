@@ -34,6 +34,8 @@ import { ContentLayout } from '@/components/layout/ContentLayout';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { useProviderCapabilities } from '@/hooks/useProviderCapabilities';
+import type { ExternalActionContractPreviewDto } from '@/lib/api';
 import {
   Select,
   SelectContent,
@@ -118,9 +120,13 @@ export function ApplicationsPage() {
   const [allowedRoles, setAllowedRoles] = useState<UserRole[]>(['end_user', 'operator', 'designer', 'admin']);
   const [publishNote, setPublishNote] = useState('');
 
+  const { capabilities } = useProviderCapabilities();
   const [saving, setSaving] = useState(false);
   const [lifecycleBusy, setLifecycleBusy] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [actionContractBusy, setActionContractBusy] = useState(false);
+  const [actionContractPreview, setActionContractPreview] =
+    useState<ExternalActionContractPreviewDto | null>(null);
 
   const workflows = workflowsQuery.data?.workflows ?? [];
   const agents = agentsQuery.data?.agents ?? [];
@@ -162,6 +168,7 @@ export function ApplicationsPage() {
     setVisibility('all');
     setAllowedRoles(['end_user', 'operator', 'designer', 'admin']);
     setPublishNote('');
+    setActionContractPreview(null);
     setDrawerOpen(true);
   }
 
@@ -190,7 +197,35 @@ export function ApplicationsPage() {
         : ['end_user', 'operator', 'designer', 'admin'],
     );
     setPublishNote('');
+    setActionContractPreview(null);
     setDrawerOpen(true);
+  }
+
+  async function handlePreviewExternalActions() {
+    if (!editingApp) return;
+    setActionContractBusy(true);
+    try {
+      const preview = await studioApi.previewExternalActionContract(editingApp.id);
+      setActionContractPreview(preview);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '外部动作契约预览失败');
+    } finally {
+      setActionContractBusy(false);
+    }
+  }
+
+  async function handlePublishExternalActions() {
+    if (!editingApp) return;
+    setActionContractBusy(true);
+    try {
+      const published = await studioApi.publishExternalActionContract(editingApp.id);
+      setActionContractPreview(published);
+      toast.success(`已同步发布 ${published.actionCount} 个外部动作契约（revision: ${published.revision}）`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '外部动作契约发布失败');
+    } finally {
+      setActionContractBusy(false);
+    }
   }
 
   function toggleCapabilityWorkflow(wfId: string) {
@@ -977,6 +1012,57 @@ export function ApplicationsPage() {
                       {editingApp.publishedAppVersion ? '发布新版本' : '正式发布'}
                     </Button>
                   </div>
+                </div>
+
+                {/* External Action Contract */}
+                <div className="space-y-2.5 rounded-xl border border-[var(--border)] p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="space-y-0.5">
+                      <div className="font-medium text-[var(--foreground)]">
+                        外部动作契约（External Actions）
+                      </div>
+                      <p className="text-[11px] text-[var(--muted-foreground)]">
+                        将当前应用绑定的工作流与生命周期控制能力导出为标准动作契约，供主 Agent 网关发现与调用。
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      data-testid="preview-external-actions-btn"
+                      disabled={actionContractBusy}
+                      onClick={() => void handlePreviewExternalActions()}
+                    >
+                      预览动作契约
+                    </Button>
+                    {capabilities.supportsActionPublish && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        data-testid="publish-external-actions-btn"
+                        disabled={actionContractBusy}
+                        onClick={() => void handlePublishExternalActions()}
+                      >
+                        同步发布契约
+                      </Button>
+                    )}
+                  </div>
+                  {actionContractPreview && (
+                    <div className="space-y-1.5 rounded-lg border border-[var(--border)] bg-[var(--muted)]/20 p-2.5">
+                      <div className="flex items-center justify-between text-[11px] text-[var(--muted-foreground)]">
+                        <span>
+                          格式：{actionContractPreview.targetFormat} · 动作数：
+                          {actionContractPreview.actionCount}
+                        </span>
+                        <span>版本：v{actionContractPreview.version}</span>
+                      </div>
+                      <pre className="max-h-48 overflow-auto rounded bg-[var(--background)] p-2 font-mono text-[11px] text-[var(--foreground)]">
+                        {JSON.stringify(actionContractPreview.contractDocument, null, 2)}
+                      </pre>
+                    </div>
+                  )}
                 </div>
 
                 {/* Lifecycle Operations */}

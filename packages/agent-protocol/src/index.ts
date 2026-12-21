@@ -151,3 +151,16 @@ export {
   sanitizeProtocolText,
 } from './protocol-stream-sanitizer.js';
 export type { ProtocolLeakDiagnostics } from './protocol-stream-sanitizer.js';
+export {
+  buildExternalActionId,
+  buildExternalActionManifest,
+  resolveExternalActionScopes,
+} from './external-actions.js';
+export type {
+  ExternalActionDescriptor,
+  ExternalActionIdentityMode,
+  ExternalActionManifest,
+  ExternalActionPublisher,
+  ExternalActionPublishResult,
+  InboundActionVerifier,
+} from './external-actions.js';

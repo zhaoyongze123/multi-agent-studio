@@ -31,6 +31,7 @@ export function isAllowedApiKeyEnvRef(
 
 export const ProviderCapabilitiesSchema = z.object({
   provider: AgentProviderModeSchema,
+  providerDisplayName: z.string().default('Agent Runtime'),
   sandboxEnabled: z.boolean(),
   canManageAgents: z.boolean(),
   canManageModels: z.boolean(),
@@ -38,6 +39,9 @@ export const ProviderCapabilitiesSchema = z.object({
   canManageConnectors: z.boolean(),
   canUsePlayground: z.boolean(),
   workbenchReady: z.boolean(),
+  supportsActionPublish: z.boolean().default(false),
+  supportsRemoteCancel: z.boolean().default(false),
+  supportsToolStream: z.boolean().default(false),
   allowedApiKeyEnvRefs: z.array(z.string()).default([...DEFAULT_ALLOWED_API_KEY_ENV_REFS]),
 });
 export type ProviderCapabilitiesDto = z.infer<typeof ProviderCapabilitiesSchema>;
@@ -45,17 +49,22 @@ export type ProviderCapabilitiesDto = z.infer<typeof ProviderCapabilitiesSchema>
 export function buildProviderCapabilities(
   provider: AgentProviderMode,
   allowedApiKeyEnvRefs: readonly string[] = DEFAULT_ALLOWED_API_KEY_ENV_REFS,
+  options?: { workbenchReady?: boolean },
 ): ProviderCapabilitiesDto {
   const isSandbox = provider === 'sandbox';
   return {
     provider,
+    providerDisplayName: isSandbox ? 'Agent Sandbox' : 'Workbench',
     sandboxEnabled: isSandbox,
     canManageAgents: isSandbox,
     canManageModels: isSandbox,
     canManageSkills: isSandbox,
     canManageConnectors: isSandbox,
     canUsePlayground: isSandbox,
-    workbenchReady: false,
+    workbenchReady: isSandbox ? false : Boolean(options?.workbenchReady),
+    supportsActionPublish: !isSandbox,
+    supportsRemoteCancel: isSandbox,
+    supportsToolStream: isSandbox,
     allowedApiKeyEnvRefs: [...allowedApiKeyEnvRefs],
   };
 }

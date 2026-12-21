@@ -6,6 +6,8 @@ import { NestFactory } from '@nestjs/core';
 import type { INestApplication } from '@nestjs/common';
 import { AppModule } from './app.module.js';
 import { A2AAgentAdapter } from './adapters/a2a-agent.adapter.js';
+import { resolveAgentProviderMode } from './adapters/provider-config.js';
+import { WorkbenchAgentAdapter } from './adapters/workbench-agent.adapter.js';
 import { createBackendCompressionMiddleware } from './common/compression.middleware.js';
 import { ensureSchema } from './db/bootstrap.js';
 import { createDbPool, createDrizzle } from './db/client.js';
@@ -61,7 +63,10 @@ export async function startBackend(options?: {
     pool,
     eventStore: app.get(EventStoreService),
     sessionManager: app.get(SessionManagerService),
-    agentAdapter: app.get(A2AAgentAdapter),
+    agentAdapter:
+      resolveAgentProviderMode() === 'workbench'
+        ? app.get(WorkbenchAgentAdapter)
+        : app.get(A2AAgentAdapter),
   });
 
   DBOS.setConfig({
