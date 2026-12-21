@@ -12,6 +12,8 @@ import {
   formatDurationLabel,
   formatToolDisplayName,
   groupConversationsByTime,
+  loadComposerDraft,
+  saveComposerDraft,
 } from './chat-utils';
 
 function makeConv(
@@ -199,6 +201,45 @@ describe('chat-utils', () => {
     const cited = filterReferencedCitations(['核验通过[1]，已提交审批[3]。'], citations);
     expect(cited.map((c) => c.index)).toEqual([1, 3]);
     expect(Array.from(extractCitedIndices(['参见[1]与[3]，代码 `[2]` 忽略']))).toEqual([1, 3]);
+  });
+
+  it('persists composer draft with quote while staying compatible with legacy plain-text drafts', () => {
+    const store = new Map<string, string>();
+    const originalWindow = (globalThis as { window?: unknown }).window;
+    (globalThis as { window?: unknown }).window = {
+      localStorage: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          store.set(key, value);
+        },
+        removeItem: (key: string) => {
+          store.delete(key);
+        },
+      },
+    };
+    try {
+      saveComposerDraft('conv:c1', {
+        text: '继续追问',
+        quote: { text: '引用片段', messageId: 'msg_1' },
+      });
+      expect(loadComposerDraft('conv:c1')).toEqual({
+        text: '继续追问',
+        quote: { text: '引用片段', messageId: 'msg_1' },
+      });
+
+      // 无引用时保持旧纯文本格式，旧版本草稿仍可直接读取
+      saveComposerDraft('conv:c1', { text: '仅正文' });
+      expect(store.get('studio.chat.draft:conv:c1')).toBe('仅正文');
+      expect(loadComposerDraft('conv:c1')).toEqual({ text: '仅正文' });
+      store.set('studio.chat.draft:conv:c2', '旧版纯文本草稿');
+      expect(loadComposerDraft('conv:c2')).toEqual({ text: '旧版纯文本草稿' });
+
+      // 正文与引用均为空时清除草稿
+      saveComposerDraft('conv:c1', { text: '  ' });
+      expect(loadComposerDraft('conv:c1')).toEqual({ text: '' });
+    } finally {
+      (globalThis as { window?: unknown }).window = originalWindow;
+    }
   });
 });
 

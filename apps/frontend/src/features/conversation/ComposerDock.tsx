@@ -11,18 +11,26 @@ import {
   GitBranch,
   Loader2,
   Paperclip,
+  Quote as QuoteIcon,
   Send,
   Sparkles,
   Square,
   X,
 } from 'lucide-react';
 import { renderAttachmentIcon } from '@/components/composite/AttachmentItem';
-import { loadDraftText, saveDraftText } from '@/components/blocks/ai-elements/chat-utils';
+import { loadComposerDraft, saveComposerDraft } from '@/components/blocks/ai-elements/chat-utils';
 import { Button } from '@/components/ui/button';
+import type { ConversationQuote } from './conversation-helpers';
 
 export interface ComposerDraft {
   text: string;
   files: File[];
+  quote?: ConversationQuote;
+}
+
+export interface ComposerQuoteAction {
+  setQuote: (quote: ConversationQuote) => boolean;
+  clearQuote: () => void;
 }
 
 function ComposerAttachmentItem({ attachmentId }: { attachmentId: string }) {
@@ -63,6 +71,7 @@ export function ComposerDock({
   onOpenTopology,
   onCancelWorkflowRun,
   onRegisterRestoreDraft,
+  onRegisterQuoteAction,
 }: {
   applicationId: string;
   activeConvId: string | null;
@@ -78,9 +87,11 @@ export function ComposerDock({
   onOpenTopology: (runId: string) => void;
   onCancelWorkflowRun: () => void;
   onRegisterRestoreDraft: (fn: (draft: ComposerDraft) => void) => void;
+  onRegisterQuoteAction: (actions: ComposerQuoteAction) => void;
 }) {
   const aui = useAui();
   const composerText = useAuiState((s) => s.composer.text);
+  const composerQuote = useAuiState((s) => s.composer.quote);
   const composerAttachments = useAuiState((s) => s.composer.attachments);
   const isReadOnly = Boolean(readOnlyNotice);
   const canSend =
@@ -89,15 +100,21 @@ export function ComposerDock({
   const draftsByConvRef = useRef<Record<string, ComposerDraft>>({});
   const prevConvKeyRef = useRef<string>(draftScopeKey);
   const hydratedRef = useRef(false);
+  const composerQuoteRef = useRef<ConversationQuote | undefined>(composerQuote);
+  composerQuoteRef.current = composerQuote;
   const latestDraftRef = useRef<ComposerDraft>({ text: composerText, files: [] });
   latestDraftRef.current = {
     text: composerText,
     files: composerAttachments.map((a) => a.file).filter((f): f is File => Boolean(f)),
+    ...(composerQuote ? { quote: composerQuote } : {}),
   };
 
   useEffect(() => {
     onRegisterRestoreDraft((draft: ComposerDraft) => {
       aui.composer().setText(draft.text);
+      aui.composer().setQuote(
+        draft.quote ? { text: draft.quote.text, messageId: draft.quote.messageId } : undefined,
+      );
       for (const file of draft.files) {
         void aui
           .composer()
@@ -108,11 +125,28 @@ export function ComposerDock({
   }, [aui, onRegisterRestoreDraft]);
 
   useEffect(() => {
+    onRegisterQuoteAction({
+      setQuote: (quote) => {
+        const hadQuote = Boolean(composerQuoteRef.current);
+        aui.composer().setQuote({ text: quote.text, messageId: quote.messageId });
+        return hadQuote;
+      },
+      clearQuote: () => aui.composer().setQuote(undefined),
+    });
+  }, [aui, onRegisterQuoteAction]);
+
+  useEffect(() => {
     if (hydratedRef.current) return;
     hydratedRef.current = true;
-    const saved = loadDraftText(draftScopeKey);
-    if (saved && !latestDraftRef.current.text) {
-      aui.composer().setText(saved);
+    const saved = loadComposerDraft(draftScopeKey);
+    if (saved.text && !latestDraftRef.current.text) {
+      aui.composer().setText(saved.text);
+    }
+    if (saved.quote) {
+      aui.composer().setQuote({
+        text: saved.quote.text,
+        messageId: saved.quote.messageId,
+      });
     }
   }, [aui, draftScopeKey]);
 
@@ -121,8 +155,11 @@ export function ComposerDock({
   useEffect(() => {
     // 会话切换首帧仍持有旧会话文本，必须跳过，避免把旧草稿写到新会话 key 造成草稿串会话
     if (prevConvKeyRef.current !== draftScopeKey) return;
-    saveDraftText(draftScopeKey, composerText);
-  }, [draftScopeKey, composerText]);
+    saveComposerDraft(draftScopeKey, {
+      text: composerText,
+      ...(composerQuote ? { quote: composerQuote } : {}),
+    });
+  }, [draftScopeKey, composerText, composerQuote]);
 
   useEffect(() => {
     const el = inputRef.current;
@@ -138,16 +175,29 @@ export function ComposerDock({
       draftsByConvRef.current[prevKey] = {
         text: latestDraftRef.current.text,
         files: [...latestDraftRef.current.files],
+        ...(latestDraftRef.current.quote ? { quote: latestDraftRef.current.quote } : {}),
       };
-      saveDraftText(prevKey, latestDraftRef.current.text);
+      saveComposerDraft(prevKey, {
+        text: latestDraftRef.current.text,
+        ...(latestDraftRef.current.quote ? { quote: latestDraftRef.current.quote } : {}),
+      });
       prevConvKeyRef.current = nextKey;
-      const savedDraft = draftsByConvRef.current[nextKey] ?? {
-        text: loadDraftText(nextKey),
-        files: [],
-      };
+      const persisted = draftsByConvRef.current[nextKey]
+        ? null
+        : loadComposerDraft(nextKey);
+      const savedDraft: ComposerDraft =
+        draftsByConvRef.current[nextKey] ?? {
+          text: persisted?.text ?? '',
+          files: [],
+          ...(persisted?.quote ? { quote: persisted.quote } : {}),
+        };
       if (savedDraft.text !== latestDraftRef.current.text) {
         aui.composer().setText(savedDraft.text);
       }
+      // 引用随会话草稿切换：无草稿引用时显式清空，避免旧会话引用串入新会话
+      aui.composer().setQuote(
+        savedDraft.quote ? { text: savedDraft.quote.text, messageId: savedDraft.quote.messageId } : undefined,
+      );
       void aui
         .composer()
         .clearAttachments()
@@ -237,6 +287,27 @@ export function ComposerDock({
         )}
 
         <ComposerPrimitive.Root className="rounded-xl border border-[var(--border)] bg-[var(--card)] px-2.5 py-1.5 shadow-xs transition-all duration-150 focus-within:border-[var(--primary)]/45 focus-within:ring-2 focus-within:ring-[var(--ring)]/20 sm:rounded-2xl sm:px-3">
+          <ComposerPrimitive.Quote
+            data-testid="composer-quote-preview"
+            className="mb-1.5 flex items-start justify-between gap-2 rounded-lg border-l-2 border-[var(--primary)]/70 bg-[var(--muted)]/60 px-2.5 py-1.5"
+          >
+            <div className="flex min-w-0 flex-1 items-start gap-1.5">
+              <QuoteIcon className="mt-0.5 h-3 w-3 shrink-0 text-[var(--primary)]" />
+              <div className="min-w-0 flex-1">
+                <div className="text-[10px] font-medium text-[var(--primary)]">引用回答片段</div>
+                <ComposerPrimitive.QuoteText className="line-clamp-2 break-words text-[11px] leading-snug text-[var(--muted-foreground)]" />
+              </div>
+            </div>
+            <ComposerPrimitive.QuoteDismiss
+              data-testid="composer-quote-dismiss"
+              aria-label="取消引用"
+              title="取消引用"
+              className="shrink-0 rounded p-0.5 text-[var(--muted-foreground)] transition-colors hover:bg-[var(--accent)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+            >
+              <X className="h-3.5 w-3.5" />
+            </ComposerPrimitive.QuoteDismiss>
+          </ComposerPrimitive.Quote>
+
           <ComposerPrimitive.AttachmentDropzone className="space-y-1 rounded-xl transition-colors data-[dragging=true]:bg-[var(--primary)]/[0.04]">
             <div className="flex flex-wrap gap-1.5 empty:hidden">
               <ComposerPrimitive.Attachments>

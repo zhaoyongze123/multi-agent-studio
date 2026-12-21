@@ -1,3 +1,4 @@
+import type { ContextReference, MessageIntent } from '@studio/contracts';
 import { resolveWorkflowInputs, type VariableDef, type WorkflowDSL } from '@studio/workflow-dsl';
 
 export interface ConversationToolDefinition {
@@ -56,6 +57,10 @@ export interface MainAgentTurnRequest {
   runDigests: ConversationRunDigest[];
   tools: ConversationToolDefinition[];
   attachments?: MainAgentAttachmentContext[];
+  /** 经服务端校验后的引用上下文（消息片段/产物/执行记录/附件） */
+  references?: ContextReference[];
+  /** 本条消息的用户操作意图，仅表达目的，不替代后端执行策略 */
+  intent?: MessageIntent;
   trigger: 'user_message' | 'workflow_wakeup';
   wakeupContext?: {
     runId: string;

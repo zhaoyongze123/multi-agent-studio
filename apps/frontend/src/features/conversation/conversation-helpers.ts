@@ -1,4 +1,8 @@
-import type { ConversationMessagePartDto, MessageDto } from '@studio/contracts';
+import type {
+  ContextReference,
+  ConversationMessagePartDto,
+  MessageDto,
+} from '@studio/contracts';
 import type { MessageFeedbackRating } from '@/components/blocks/ai-elements/MessageActionBar';
 import type { WorkspaceTab } from './TabbedSideWorkspace';
 
@@ -12,6 +16,59 @@ export const SUPPORTED_EXTENSIONS =
   /\.(md|txt|json|csv|tsv|xml|yaml|yml|log|pdf|xlsx|xls|png|jpe?g|webp|svg)$/i;
 export const BINARY_ATTACHMENT_EXTENSIONS = /\.(pdf|xlsx|xls|png|jpe?g|webp)$/i;
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+
+/** 每次逻辑发送生成一个幂等键，重复提交同一请求时服务端复用已有消息与任务 */
+export function createClientRequestId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `req_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export const MAX_QUOTE_EXCERPT_CHARS = 4000;
+
+/** 与 assistant-ui QuoteInfo 结构兼容的引用快照 */
+export interface ConversationQuote {
+  text: string;
+  messageId: string;
+}
+
+/** 从 assistant-ui AppendMessage.metadata.custom.quote 中提取引用信息 */
+export function readAppendQuote(append: unknown): ConversationQuote | null {
+  const custom = (
+    append as { metadata?: { custom?: { quote?: unknown } } } | null | undefined
+  )?.metadata?.custom;
+  const raw = custom?.quote;
+  if (!raw || typeof raw !== 'object') return null;
+  const quote = raw as { text?: unknown; messageId?: unknown };
+  if (typeof quote.text !== 'string' || typeof quote.messageId !== 'string') return null;
+  const text = quote.text.trim().slice(0, MAX_QUOTE_EXCERPT_CHARS);
+  const messageId = quote.messageId.trim();
+  if (!text || !messageId) return null;
+  return { text, messageId };
+}
+
+/** 将引用快照转换为 PR1 消息引用契约（kind=message），来源与摘录由服务端二次校验 */
+export function buildQuoteReference(quote: ConversationQuote): ContextReference {
+  return {
+    kind: 'message',
+    sourceId: quote.messageId,
+    excerpt: quote.text.slice(0, MAX_QUOTE_EXCERPT_CHARS),
+  };
+}
+
+/** 从已持久化用户消息的 references 中提取用于原生 MessagePrimitive.Quote 展示的引用 */
+export function readPersistedMessageQuote(msg?: MessageDto): ConversationQuote | null {
+  const ref = msg?.references?.find(
+    (item) =>
+      item.kind === 'message' &&
+      typeof item.sourceId === 'string' &&
+      typeof item.excerpt === 'string' &&
+      item.excerpt.trim().length > 0,
+  );
+  if (!ref || !ref.excerpt) return null;
+  return { text: ref.excerpt, messageId: ref.sourceId };
+}
 
 export function readSavedPanelPercent(): number {
   if (typeof window === 'undefined') return 42;

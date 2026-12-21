@@ -103,6 +103,8 @@ export type {
   MainAgentTurnResult,
   WorkflowToolArgValidation,
 } from './main-agent.js';
+export type { ContextReference, MessageIntent } from '@studio/contracts';
+export { isReadOnlyMessageIntent } from '@studio/contracts';
 export {
   AgentAvatarSchema,
   AgentProviderModeSchema,

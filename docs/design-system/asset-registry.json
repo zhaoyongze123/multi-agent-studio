@@ -106,12 +106,17 @@
     {
       "id": "assistant-ui-react",
       "upstream": "assistant-ui/assistant-ui",
-      "sourcePath": "@assistant-ui/react@0.15.40 (ThreadPrimitive, ComposerPrimitive, ThreadPrimitive.If, AttachmentPrimitive, ActionBarPrimitive, MessagePrimitive.Parts, AttachmentAdapter, useExternalStoreRuntime)",
+      "sourcePath": "@assistant-ui/react@0.15.40 (ThreadPrimitive, ComposerPrimitive, ComposerPrimitive.Quote/QuoteText/QuoteDismiss, SelectionToolbarPrimitive.Root/Quote, MessagePrimitive.Parts, MessagePrimitive.Quote, ThreadPrimitive.If, AttachmentPrimitive, ActionBarPrimitive, AttachmentAdapter, useExternalStoreRuntime, composer.setQuote)",
       "revision": "0.15.40",
       "license": "MIT",
       "strategy": "npm-package",
       "status": "active",
-      "consumers": ["features/conversation/ConversationWorkspace.tsx"],
+      "consumers": [
+        "features/conversation/ConversationWorkspace.tsx",
+        "features/conversation/SelectionToolbar.tsx",
+        "features/conversation/ComposerDock.tsx",
+        "features/conversation/MessageRows.tsx"
+      ],
       "retiredCustom": [
         "components/blocks/ai-elements/MessageScroller.tsx",
         "components/blocks/ai-elements/PromptInput.tsx",

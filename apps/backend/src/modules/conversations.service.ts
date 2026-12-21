@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -8,22 +9,33 @@ import {
 } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import {
+  ContextReferenceSchema,
   CreateConversationRequestSchema,
+  fitContextReferencesToBudget,
+  MAX_REFERENCE_EXCERPT_CHARS,
   MessageFeedbackRequestSchema,
+  MessageIntentSchema,
+  resolveMessageIntentPolicy,
+  sanitizeSuggestedFollowups,
   SendMessageRequestSchema,
   UpdateConversationRequestSchema,
   UploadAttachmentRequestSchema,
   type AttachmentRefDto,
+  type ContextReference,
+  type ConversationCitationPartDto,
   type ConversationDto,
   type ConversationMessagePartDto,
   type ConversationStreamEvent,
   type MessageDto,
+  type MessageIntent,
+  type RunSnapshot,
 } from '@studio/contracts';
-import type {
-  ConversationToolDefinition,
-  MainAgentAdapter,
-  MainAgentAttachmentContext,
-  MainAgentToolExecutor,
+import {
+  buildStandardWorkflowLifecycleTools,
+  type ConversationToolDefinition,
+  type MainAgentAdapter,
+  type MainAgentAttachmentContext,
+  type MainAgentToolExecutor,
 } from '@studio/agent-protocol';
 import { resolveAgentProviderMode } from '../adapters/provider-config.js';
 import { TestMainAgentAdapter } from '../adapters/test-main-agent.adapter.js';
@@ -31,14 +43,19 @@ import { WorkbenchMainAgentAdapter } from '../adapters/workbench-main-agent.adap
 import type { RequestActor } from '../common/actor.guard.js';
 import type { StudioDb } from '../db/client.js';
 import {
+  artifacts,
   attachments,
   conversations,
+  executionSnapshots,
   messages,
   workflowRuns,
+  workflows,
 } from '../db/schema.js';
 import { EventStoreService } from '../runtime/event-store.service.js';
 import type { ConversationWakeupPayload } from '../runtime/runtime-bridge.js';
 import { ApplicationsService } from './applications.service.js';
+import { buildRunCitations } from './conversation-citations.js';
+import { buildSuggestedFollowups } from './conversation-followups.js';
 import { RunsService } from './runs.service.js';
 import { STUDIO_DB } from './studio.tokens.js';
 import { WorkflowToolAdapter } from './workflow-tool.adapter.js';
@@ -102,6 +119,69 @@ const ATTACHMENT_PREVIEW_SELECT = {
   createdAt: attachments.createdAt,
 };
 
+type ToolExecutionPolicy = 'full' | 'read_only';
+
+// 只读意图下仅允许查询类标准工具；写工具（启动/取消工作流、提交人工审批）在执行器层直接拦截
+const READ_ONLY_STANDARD_TOOL_NAMES = new Set(
+  buildStandardWorkflowLifecycleTools()
+    .filter((tool) => tool.kind === 'workflow_read')
+    .map((tool) => tool.name),
+);
+
+const READ_ONLY_BLOCKED_RESULT = {
+  error: 'readonly_intent_blocked',
+  message: '当前为只读分析操作，已阻止会改变业务状态或启动工作流的工具调用。',
+};
+
+/** 由 clientRequestId 派生确定性消息 ID，配合主键唯一约束保证并发重复提交只落一条消息 */
+function deriveIdempotentMessageId(
+  conversationId: string,
+  clientRequestId: string,
+  role: 'user' | 'assistant',
+): string {
+  const digest = crypto
+    .createHash('sha256')
+    .update(`${conversationId}:${role}:${clientRequestId}`)
+    .digest('hex')
+    .slice(0, 16);
+  return `msg_${digest}`;
+}
+
+/** 去除 Markdown 标记与空白，用于校验从渲染文本中划选的引用摘录确实源自原消息 */
+function normalizeQuoteMatchText(raw: string): string {
+  return raw
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/```[a-zA-Z0-9_-]*\n?/g, '')
+    .replace(/[`*_~#>|\\]/g, '')
+    .replace(/\s+/g, '')
+    .toLowerCase();
+}
+
+/** 引用摘录可匹配消息正文或可见文本 parts（兼容 Markdown 渲染后划选与流式文本） */
+function messageMatchesQuoteExcerpt(
+  row: typeof messages.$inferSelect,
+  excerpt: string,
+): boolean {
+  const candidates = [row.content ?? ''];
+  const meta = row.metadata as Record<string, unknown> | null;
+  if (Array.isArray(meta?.parts)) {
+    for (const part of meta.parts) {
+      if (!part || typeof part !== 'object') continue;
+      const textPart = part as { kind?: unknown; text?: unknown };
+      if (textPart.kind === 'text' && typeof textPart.text === 'string') {
+        candidates.push(textPart.text);
+      }
+    }
+  }
+  if (candidates.some((candidate) => candidate.includes(excerpt))) return true;
+  const normalizedExcerpt = normalizeQuoteMatchText(excerpt);
+  if (!normalizedExcerpt) return false;
+  return candidates.some((candidate) =>
+    normalizeQuoteMatchText(candidate).includes(normalizedExcerpt),
+  );
+}
+
 function toAttachmentPreviewDto(row: AttachmentPreviewRow): AttachmentRefDto {
   return {
     id: row.id,
@@ -132,14 +212,26 @@ function toMessageDto(
   row: typeof messages.$inferSelect,
   msgAttachments: AttachmentRefDto[] = [],
 ): MessageDto {
+  const meta = (row.metadata as Record<string, unknown> | null) ?? null;
+  const parsedReferences: ContextReference[] = [];
+  if (Array.isArray(meta?.references)) {
+    for (const raw of meta.references) {
+      const parsedRef = ContextReferenceSchema.safeParse(raw);
+      if (parsedRef.success) parsedReferences.push(parsedRef.data);
+    }
+  }
+  const parsedIntent = MessageIntentSchema.safeParse(meta?.intent);
   return {
     id: row.id,
     conversationId: row.conversationId,
     role: row.role as MessageDto['role'],
     content: row.content,
     runId: row.runId ?? null,
-    metadata: (row.metadata as Record<string, unknown> | null) ?? null,
+    metadata: meta,
     attachments: msgAttachments,
+    references: parsedReferences,
+    intent: parsedIntent.success ? parsedIntent.data : 'ask',
+    suggestedFollowups: sanitizeSuggestedFollowups(meta?.suggestedFollowups),
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -239,11 +331,7 @@ export class ConversationsService {
       throw new NotFoundException(`Conversation ${conversationId} not found`);
     }
     if (!actor || actor.role !== 'end_user') return;
-    if (
-      conv.createdBy !== actor.userId &&
-      conv.createdBy !== 'user' &&
-      conv.createdBy !== 'system'
-    ) {
+    if (conv.createdBy !== actor.userId) {
       throw new ForbiddenException('无权访问其他用户的会话');
     }
   }
@@ -265,6 +353,7 @@ export class ConversationsService {
     capabilities: Awaited<ReturnType<WorkflowToolAdapter['resolveApplicationCapabilities']>>,
     actor?: RequestActor,
     attachmentContexts?: MainAgentAttachmentContext[],
+    policy: ToolExecutionPolicy = 'full',
   ): {
     executor: MainAgentToolExecutor;
     getStartedRun: () => {
@@ -322,6 +411,9 @@ export class ConversationsService {
 
         const cap = capabilities.find((c) => c.toolName === toolName);
         if (cap) {
+          if (policy === 'read_only') {
+            return { result: { ...READ_ONLY_BLOCKED_RESULT, toolName } };
+          }
           // 附件以资源引用形式随工作流启动，不把完整 Base64 塞进模型上下文
           const workflowArgs =
             attachmentContexts && attachmentContexts.length > 0 && args.attachments === undefined
@@ -355,6 +447,11 @@ export class ConversationsService {
           return out;
         }
 
+        // 只读策略下仅放行查询类标准工具，写操作（取消流程、提交审批等）一律拦截
+        if (policy === 'read_only' && !READ_ONLY_STANDARD_TOOL_NAMES.has(toolName)) {
+          return { result: { ...READ_ONLY_BLOCKED_RESULT, toolName } };
+        }
+
         const lifecycleResult = await this.workflowToolAdapter.executeStandardLifecycleTool(
           toolName,
           args,
@@ -371,12 +468,22 @@ export class ConversationsService {
     return { executor, getStartedRun: () => startedRun };
   }
 
-  async listByApplication(applicationId: string): Promise<ConversationDto[]> {
+  async listByApplication(
+    applicationId: string,
+    actor?: RequestActor,
+  ): Promise<ConversationDto[]> {
     await this.applicationsService.getById(applicationId);
+    const whereClause =
+      actor?.role === 'end_user'
+        ? and(
+            eq(conversations.applicationId, applicationId),
+            eq(conversations.createdBy, actor.userId),
+          )
+        : eq(conversations.applicationId, applicationId);
     const rows = await this.db
       .select()
       .from(conversations)
-      .where(eq(conversations.applicationId, applicationId))
+      .where(whereClause)
       .orderBy(desc(conversations.pinned), desc(conversations.updatedAt));
     return rows.map(toConversationDto);
   }
@@ -657,6 +764,368 @@ export class ConversationsService {
     };
   }
 
+  /**
+   * 服务端引用解析：校验引用资源真实存在、归属当前会话/用户且版本有效。
+   * 引用不存在、越权或版本无效时直接拒绝请求，绝不静默替换为其他内容。
+   */
+  private async resolveReferences(
+    conversationId: string,
+    references: ContextReference[],
+  ): Promise<ContextReference[]> {
+    if (references.length === 0) return [];
+    const resolved: ContextReference[] = [];
+    for (const ref of references) {
+      const id = ref.id ?? `ref_${crypto.randomUUID().slice(0, 8)}`;
+      if (ref.kind === 'message') {
+        const [messageRow] = await this.db
+          .select()
+          .from(messages)
+          .where(
+            and(eq(messages.id, ref.sourceId), eq(messages.conversationId, conversationId)),
+          )
+          .limit(1);
+        if (!messageRow) {
+          throw new BadRequestException(`引用的消息不存在或不属于当前会话：${ref.sourceId}`);
+        }
+        const content = messageRow.content ?? '';
+        if (
+          ref.excerpt &&
+          ref.excerpt.length > 0 &&
+          !messageMatchesQuoteExcerpt(messageRow, ref.excerpt)
+        ) {
+          throw new BadRequestException('引用内容与原始消息不一致，已拒绝该引用');
+        }
+        const excerpt = (ref.excerpt && ref.excerpt.length > 0 ? ref.excerpt : content).slice(
+          0,
+          MAX_REFERENCE_EXCERPT_CHARS,
+        );
+        resolved.push({
+          id,
+          kind: 'message',
+          sourceId: messageRow.id,
+          label:
+            ref.label?.trim() ||
+            (messageRow.role === 'assistant' ? '历史回答片段' : '历史消息片段'),
+          ...(excerpt ? { excerpt } : {}),
+          ...(messageRow.runId ? { runId: messageRow.runId } : {}),
+          ...(ref.locator ? { locator: ref.locator } : {}),
+        });
+        continue;
+      }
+      if (ref.kind === 'artifact') {
+        const [artifactRow] = await this.db
+          .select()
+          .from(artifacts)
+          .where(eq(artifacts.id, ref.sourceId))
+          .limit(1);
+        if (!artifactRow) {
+          throw new BadRequestException(`引用的产物不存在：${ref.sourceId}`);
+        }
+        const [runRow] = await this.db
+          .select({ id: workflowRuns.id, conversationId: workflowRuns.conversationId })
+          .from(workflowRuns)
+          .where(eq(workflowRuns.id, artifactRow.runId))
+          .limit(1);
+        if (!runRow || runRow.conversationId !== conversationId) {
+          throw new BadRequestException(`引用的产物不属于当前会话：${ref.sourceId}`);
+        }
+        if (ref.runId && ref.runId !== artifactRow.runId) {
+          throw new BadRequestException('引用的产物与执行记录不匹配');
+        }
+        if (ref.version !== undefined && artifactRow.version !== ref.version) {
+          throw new BadRequestException(
+            `引用产物版本无效：期望 v${ref.version}，当前 v${artifactRow.version}`,
+          );
+        }
+        const excerpt = (ref.excerpt ?? artifactRow.contentText).slice(
+          0,
+          MAX_REFERENCE_EXCERPT_CHARS,
+        );
+        resolved.push({
+          id,
+          kind: 'artifact',
+          sourceId: artifactRow.id,
+          label: ref.label?.trim() || artifactRow.name,
+          ...(excerpt ? { excerpt } : {}),
+          runId: artifactRow.runId,
+          version: artifactRow.version,
+          ...(ref.locator ? { locator: ref.locator } : {}),
+        });
+        continue;
+      }
+      if (ref.kind === 'run') {
+        const [runRow] = await this.db
+          .select()
+          .from(workflowRuns)
+          .where(eq(workflowRuns.id, ref.sourceId))
+          .limit(1);
+        if (!runRow || runRow.conversationId !== conversationId) {
+          throw new BadRequestException(
+            `引用的执行记录不存在或不属于当前会话：${ref.sourceId}`,
+          );
+        }
+        if (ref.runId && ref.runId !== runRow.id) {
+          throw new BadRequestException('引用的执行记录标识不一致');
+        }
+        const nodeId = ref.locator?.nodeId;
+        if (nodeId) {
+          const [snapshotRow] = await this.db
+            .select({ snapshotJson: executionSnapshots.snapshotJson })
+            .from(executionSnapshots)
+            .where(eq(executionSnapshots.runId, runRow.id))
+            .limit(1);
+          const snapshot = snapshotRow?.snapshotJson as RunSnapshot | undefined;
+          const nodeExists = Boolean(
+            snapshot &&
+              (snapshot.nodes?.[nodeId] ||
+                Object.values(snapshot.invocations ?? {}).some((inv) => inv.nodeId === nodeId)),
+          );
+          if (!nodeExists) {
+            throw new BadRequestException(`引用的执行节点不存在：${nodeId}`);
+          }
+        }
+        const [workflowRow] = await this.db
+          .select({ name: workflows.name })
+          .from(workflows)
+          .where(eq(workflows.id, runRow.workflowId))
+          .limit(1);
+        resolved.push({
+          id,
+          kind: 'run',
+          sourceId: runRow.id,
+          label: ref.label?.trim() || workflowRow?.name || runRow.workflowId,
+          ...(ref.excerpt ? { excerpt: ref.excerpt.slice(0, MAX_REFERENCE_EXCERPT_CHARS) } : {}),
+          runId: runRow.id,
+          ...(ref.locator ? { locator: ref.locator } : {}),
+        });
+        continue;
+      }
+      const [attachmentRow] = await this.db
+        .select()
+        .from(attachments)
+        .where(
+          and(eq(attachments.id, ref.sourceId), eq(attachments.conversationId, conversationId)),
+        )
+        .limit(1);
+      if (!attachmentRow) {
+        throw new BadRequestException(`引用的附件不存在或不属于当前会话：${ref.sourceId}`);
+      }
+      const excerpt = (ref.excerpt ?? attachmentRow.contentText).slice(
+        0,
+        MAX_REFERENCE_EXCERPT_CHARS,
+      );
+      resolved.push({
+        id,
+        kind: 'attachment',
+        sourceId: attachmentRow.id,
+        label: ref.label?.trim() || attachmentRow.name,
+        ...(excerpt ? { excerpt } : {}),
+        ...(ref.locator ? { locator: ref.locator } : {}),
+      });
+    }
+    return fitContextReferencesToBudget(resolved);
+  }
+
+  /** 读取真实 Run 执行记录并构建来源引用（仅使用持久化的快照、产物与输出） */
+  private async loadRunCitationBundle(runId: string): Promise<{
+    citations: ConversationCitationPartDto[];
+    workflowName: string | null;
+    runInput: Record<string, unknown> | null;
+    runOutput: Record<string, unknown> | null;
+  }> {
+    const [runRow] = await this.db
+      .select()
+      .from(workflowRuns)
+      .where(eq(workflowRuns.id, runId))
+      .limit(1);
+    if (!runRow) {
+      return { citations: [], workflowName: null, runInput: null, runOutput: null };
+    }
+    const [snapshot, artifactRows, workflowRows] = await Promise.all([
+      this.eventStore.getSnapshot(runId).catch(() => null),
+      this.db
+        .select()
+        .from(artifacts)
+        .where(eq(artifacts.runId, runId))
+        .orderBy(asc(artifacts.createdAt)),
+      this.db
+        .select({ name: workflows.name })
+        .from(workflows)
+        .where(eq(workflows.id, runRow.workflowId))
+        .limit(1),
+    ]);
+    const runInput = (runRow.inputJson as Record<string, unknown> | null) ?? null;
+    const runOutput = (runRow.outputJson as Record<string, unknown> | null) ?? null;
+    const workflowName = workflowRows[0]?.name ?? null;
+    const citations = buildRunCitations({
+      runId,
+      workflowName,
+      snapshot,
+      runOutput,
+      artifacts: artifactRows.map((a) => ({
+        id: a.id,
+        runId: a.runId,
+        nodeId: a.nodeId,
+        attempt: a.attempt,
+        name: a.name,
+        mimeType: a.mimeType,
+        sizeBytes: a.sizeBytes,
+        version: a.version,
+        contentText: a.contentText,
+      })),
+    });
+    return { citations, workflowName, runInput, runOutput };
+  }
+
+  /** 回答完成后异步补充推荐追问；失败静默降级，不阻塞主回答，不产生额外工作流 */
+  private scheduleSuggestedFollowups(params: {
+    conversationId: string;
+    messageId: string;
+    answerText: string;
+    runId?: string | null;
+    workflowName?: string | null;
+    runInput?: Record<string, unknown> | null;
+    citations?: ConversationCitationPartDto[];
+  }): void {
+    if (!params.answerText.trim()) return;
+    void Promise.resolve()
+      .then(() => this.persistSuggestedFollowups(params))
+      .catch(() => undefined);
+  }
+
+  private async persistSuggestedFollowups(params: {
+    conversationId: string;
+    messageId: string;
+    answerText: string;
+    runId?: string | null;
+    workflowName?: string | null;
+    runInput?: Record<string, unknown> | null;
+    citations?: ConversationCitationPartDto[];
+  }): Promise<void> {
+    try {
+      const [row] = await this.db
+        .select()
+        .from(messages)
+        .where(
+          and(
+            eq(messages.id, params.messageId),
+            eq(messages.conversationId, params.conversationId),
+          ),
+        )
+        .limit(1);
+      if (!row) return;
+      const meta = (row.metadata as Record<string, unknown> | null) ?? {};
+      // 已生成过推荐追问则不再重复请求或覆盖
+      if (Array.isArray(meta.suggestedFollowups) && meta.suggestedFollowups.length > 0) return;
+      let resolvedRunStatus: string | null = null;
+      if (params.runId) {
+        const [runRow] = await this.db
+          .select({ status: workflowRuns.status })
+          .from(workflowRuns)
+          .where(eq(workflowRuns.id, params.runId))
+          .limit(1);
+        resolvedRunStatus = runRow?.status ?? null;
+      }
+      const followups = buildSuggestedFollowups({
+        messageId: params.messageId,
+        answerText: params.answerText,
+        runId: params.runId ?? null,
+        runStatus: resolvedRunStatus,
+        workflowName: params.workflowName ?? null,
+        runInput: params.runInput ?? null,
+        citations: params.citations ?? [],
+      });
+      if (followups.length === 0) return;
+      const [updated] = await this.db
+        .update(messages)
+        .set({ metadata: { ...meta, suggestedFollowups: followups } })
+        .where(eq(messages.id, params.messageId))
+        .returning();
+      if (!updated) return;
+      this.emitConversationEvent(params.conversationId, {
+        type: 'message.updated',
+        conversationId: params.conversationId,
+        message: toMessageDto(updated),
+      });
+    } catch {
+      // 推荐追问失败降级：不写入、不伪造问题，不影响原回答
+    }
+  }
+
+  /** 幂等重放：同一 clientRequestId 已落库时直接返回既有消息与 Run，不重复写入或启动任务 */
+  private async loadIdempotentSendResult(
+    conversationId: string,
+    userMsgId: string,
+    assistantMsgId: string,
+    expectedContent: string,
+  ): Promise<{
+    userMessage: MessageDto;
+    assistantMessage: MessageDto;
+    run: {
+      runId: string;
+      workflowId?: string;
+      workflowVersionId?: string;
+      dbosWorkflowId?: string;
+    } | null;
+  } | null> {
+    const rows = await this.db
+      .select()
+      .from(messages)
+      .where(
+        and(
+          eq(messages.conversationId, conversationId),
+          inArray(messages.id, [userMsgId, assistantMsgId]),
+        ),
+      );
+    const userRow = rows.find((r) => r.id === userMsgId);
+    if (!userRow) return null;
+    if (userRow.content !== expectedContent) {
+      // 相同幂等键对应不同请求内容：拒绝复用，避免静默丢弃新内容
+      throw new ConflictException('相同 clientRequestId 已被不同内容的请求使用');
+    }
+    const assistantRow = rows.find((r) => r.id === assistantMsgId);
+    if (!assistantRow) {
+      throw new ConflictException('相同请求正在处理中，请稍后重试');
+    }
+    const boundAttachmentRows = await this.db
+      .select(ATTACHMENT_PREVIEW_SELECT)
+      .from(attachments)
+      .where(
+        and(
+          eq(attachments.conversationId, conversationId),
+          eq(attachments.messageId, userMsgId),
+        ),
+      );
+    let run: {
+      runId: string;
+      workflowId?: string;
+      workflowVersionId?: string;
+      dbosWorkflowId?: string;
+    } | null = null;
+    if (assistantRow.runId) {
+      const [runRow] = await this.db
+        .select()
+        .from(workflowRuns)
+        .where(eq(workflowRuns.id, assistantRow.runId))
+        .limit(1);
+      run = {
+        runId: assistantRow.runId,
+        ...(runRow
+          ? {
+              workflowId: runRow.workflowId,
+              workflowVersionId: runRow.workflowVersionId,
+              ...(runRow.dbosWorkflowId ? { dbosWorkflowId: runRow.dbosWorkflowId } : {}),
+            }
+          : {}),
+      };
+    }
+    return {
+      userMessage: toMessageDto(userRow, boundAttachmentRows.map(toAttachmentPreviewDto)),
+      assistantMessage: toMessageDto(assistantRow),
+      run,
+    };
+  }
+
   async sendMessage(conversationId: string, rawBody: unknown, actor?: RequestActor) {
     const parsed = SendMessageRequestSchema.safeParse(rawBody);
     if (!parsed.success) {
@@ -671,27 +1140,54 @@ export class ConversationsService {
     if (!conv) {
       throw new NotFoundException(`Conversation ${conversationId} not found`);
     }
+    await this.assertConversationAccess(conversationId, actor);
+
+    const intent: MessageIntent = parsed.data.intent ?? 'ask';
+    const intentPolicy = resolveMessageIntentPolicy(intent);
+    if (intent === 'execute' && parsed.data.confirmed !== true) {
+      throw new BadRequestException('执行类操作必须经用户明确确认后才能发送');
+    }
+    const clientRequestId = parsed.data.clientRequestId?.trim() || null;
+    const explicitInput = parsed.data.input;
+    const hasExplicitInput = Boolean(explicitInput && Object.keys(explicitInput).length > 0);
+
+    if (intentPolicy === 'read_only') {
+      if (hasExplicitInput) {
+        throw new BadRequestException('只读操作不允许携带结构化执行输入，避免触发业务流程');
+      }
+      if (resolveAgentProviderMode() === 'workbench') {
+        // Workbench 平台主 Agent 可自行调用远端 Action，Studio 无法保证只读隔离；
+        // 在平台提供只读执行约束前安全禁用，不用 Prompt 约束冒充权限控制。
+        throw new ForbiddenException(
+          '当前 Workbench 运行模式暂不支持只读隔离执行，该只读操作已安全禁用',
+        );
+      }
+    }
 
     const storedApp = await this.applicationsService.getById(conv.applicationId);
     const app = this.applicationsService.resolveRuntimeApplication(storedApp);
-    if (
-      actor &&
-      actor.role === 'end_user' &&
-      conv.createdBy !== actor.userId &&
-      conv.createdBy !== 'user' &&
-      conv.createdBy !== 'system'
-    ) {
-      throw new ForbiddenException('无权访问其他用户的会话');
+
+    const userMsgId = clientRequestId
+      ? deriveIdempotentMessageId(conversationId, clientRequestId, 'user')
+      : `msg_${crypto.randomUUID().slice(0, 12)}`;
+    const assistantMsgId = clientRequestId
+      ? deriveIdempotentMessageId(conversationId, clientRequestId, 'assistant')
+      : `msg_${crypto.randomUUID().slice(0, 12)}`;
+
+    if (clientRequestId) {
+      const replayed = await this.loadIdempotentSendResult(
+        conversationId,
+        userMsgId,
+        assistantMsgId,
+        parsed.data.content,
+      );
+      if (replayed) return replayed;
     }
-    const userMsgId = `msg_${crypto.randomUUID().slice(0, 12)}`;
-    const assistantMsgId = `msg_${crypto.randomUUID().slice(0, 12)}`;
 
     const attachmentIds = parsed.data.attachmentIds ?? [];
-    let boundAttachments: AttachmentRefDto[] = [];
-    let attachmentContexts: MainAgentAttachmentContext[] = [];
-
+    let pendingAttachmentRows: Array<typeof attachments.$inferSelect> = [];
     if (attachmentIds.length > 0) {
-      const attRows = await this.db
+      pendingAttachmentRows = await this.db
         .select()
         .from(attachments)
         .where(
@@ -700,26 +1196,24 @@ export class ConversationsService {
             inArray(attachments.id, attachmentIds),
           ),
         );
-      if (attRows.length > 0) {
-        await this.db
-          .update(attachments)
-          .set({ messageId: userMsgId })
-          .where(inArray(attachments.id, attRows.map((r) => r.id)));
-        boundAttachments = attRows.map((r) => ({
-          ...toAttachmentDto(r),
-          messageId: userMsgId,
-        }));
-        attachmentContexts = attRows.map((r) => ({
-          id: r.id,
-          name: r.name,
-          mimeType: r.mimeType,
-          sizeBytes: r.sizeBytes,
-          previewText: r.contentText.slice(0, 600),
-        }));
+      if (pendingAttachmentRows.length !== attachmentIds.length) {
+        throw new BadRequestException('部分附件不存在或不属于当前会话');
       }
     }
 
-    const [userMessage] = await this.db
+    const resolvedReferences = await this.resolveReferences(
+      conversationId,
+      parsed.data.references ?? [],
+    );
+
+    const userMetadata: Record<string, unknown> = {
+      ...(explicitInput ?? {}),
+      intent,
+      ...(resolvedReferences.length > 0 ? { references: resolvedReferences } : {}),
+      ...(clientRequestId ? { clientRequestId } : {}),
+    };
+
+    const insertedUsers = await this.db
       .insert(messages)
       .values({
         id: userMsgId,
@@ -727,19 +1221,50 @@ export class ConversationsService {
         role: 'user',
         content: parsed.data.content,
         runId: null,
-        metadata: parsed.data.input ?? null,
+        metadata: userMetadata,
       })
+      .onConflictDoNothing()
       .returning();
 
-    const userMsgDto = toMessageDto(userMessage!, boundAttachments);
+    if (insertedUsers.length === 0) {
+      // 并发重复提交命中主键唯一约束：直接复用已写入的同一逻辑请求结果
+      const replayed = await this.loadIdempotentSendResult(
+        conversationId,
+        userMsgId,
+        assistantMsgId,
+        parsed.data.content,
+      );
+      if (replayed) return replayed;
+      throw new ConflictException('相同请求正在处理中，请稍后重试');
+    }
+    const userMessage = insertedUsers[0]!;
+
+    let boundAttachments: AttachmentRefDto[] = [];
+    let attachmentContexts: MainAgentAttachmentContext[] = [];
+    if (pendingAttachmentRows.length > 0) {
+      await this.db
+        .update(attachments)
+        .set({ messageId: userMsgId })
+        .where(inArray(attachments.id, pendingAttachmentRows.map((r) => r.id)));
+      boundAttachments = pendingAttachmentRows.map((r) => ({
+        ...toAttachmentDto(r),
+        messageId: userMsgId,
+      }));
+      attachmentContexts = pendingAttachmentRows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        mimeType: r.mimeType,
+        sizeBytes: r.sizeBytes,
+        previewText: r.contentText.slice(0, 600),
+      }));
+    }
+
+    const userMsgDto = toMessageDto(userMessage, boundAttachments);
     this.emitConversationEvent(conversationId, {
       type: 'message.created',
       conversationId,
       message: userMsgDto,
     });
-
-    const explicitInput = parsed.data.input;
-    const hasExplicitInput = Boolean(explicitInput && Object.keys(explicitInput).length > 0);
 
     // 显式结构化输入可直接触发主工作流；普通对话与附件对话统一交给主 Agent 决策
     if (hasExplicitInput) {
@@ -763,6 +1288,7 @@ export class ConversationsService {
         triggerSource: 'portal',
         applicationId: app.id,
         conversationId,
+        triggeredByMessageId: userMsgId,
       });
 
       const initialAssistantText = `已收到您的任务，正在协调「${app.name}」多智能体团队为您处理并实时汇报进度。`;
@@ -774,7 +1300,12 @@ export class ConversationsService {
           role: 'assistant',
           content: initialAssistantText,
           runId: run.runId,
-          metadata: { status: 'running', applicationId: app.id },
+          metadata: {
+            status: 'running',
+            applicationId: app.id,
+            replyToMessageId: userMsgId,
+            ...(clientRequestId ? { clientRequestId } : {}),
+          },
         })
         .returning();
 
@@ -816,6 +1347,8 @@ export class ConversationsService {
         metadata: {
           status: 'streaming',
           applicationId: app.id,
+          replyToMessageId: userMsgId,
+          ...(clientRequestId ? { clientRequestId } : {}),
           parts: initialParts,
         },
       })
@@ -838,12 +1371,14 @@ export class ConversationsService {
       this.workflowToolAdapter.buildRunDigests(conversationId),
     ]);
 
+    const toolPolicy: ToolExecutionPolicy = intentPolicy === 'read_only' ? 'read_only' : 'full';
     const { executor, getStartedRun } = this.createToolExecutor(
       app.id,
       conversationId,
       capabilities,
       actor,
       attachmentContexts,
+      toolPolicy,
     );
 
     const controller = new AbortController();
@@ -868,6 +1403,8 @@ export class ConversationsService {
           runDigests,
           tools: [...tools, READ_ATTACHMENT_TOOL],
           attachments: attachmentContexts,
+          references: resolvedReferences,
+          intent,
           trigger: 'user_message',
         },
         executor,
@@ -972,6 +1509,8 @@ export class ConversationsService {
         metadata: {
           status: startedRun ? 'running' : 'completed',
           applicationId: app.id,
+          replyToMessageId: userMsgId,
+          ...(clientRequestId ? { clientRequestId } : {}),
           ...(interactionRequired ? { interactionRequired: true } : {}),
           parts,
         },
@@ -996,6 +1535,14 @@ export class ConversationsService {
       conversationId,
       message: assistantMsgDto,
     });
+
+    if (!startedRun) {
+      this.scheduleSuggestedFollowups({
+        conversationId,
+        messageId: assistantMsgId,
+        answerText: finalText,
+      });
+    }
 
     return {
       userMessage: userMsgDto,
@@ -1153,7 +1700,15 @@ export class ConversationsService {
         this.workflowToolAdapter.buildRunDigests(conversationId),
       ]);
 
-      const { executor } = this.createToolExecutor(app.id, conversationId, capabilities);
+      // 流程唤醒的自动汇报是只读汇总：禁止在汇总过程中启动新流程或产生业务写入
+      const { executor } = this.createToolExecutor(
+        app.id,
+        conversationId,
+        capabilities,
+        undefined,
+        undefined,
+        'read_only',
+      );
       const summaryMsgId = `msg_${crypto.randomUUID().slice(0, 12)}`;
       const partId = `part_wakeup_${summaryMsgId}`;
       const initialParts: ConversationMessagePartDto[] = [
@@ -1253,6 +1808,8 @@ export class ConversationsService {
             .where(eq(conversations.id, conversationId));
         }
 
+        const citationBundle = await this.loadRunCitationBundle(payload.runId).catch(() => null);
+        const citations = citationBundle?.citations ?? [];
         const completedParts: ConversationMessagePartDto[] = [
           {
             kind: 'text',
@@ -1261,6 +1818,7 @@ export class ConversationsService {
             sourceRunId: payload.runId,
             text: finalText,
           },
+          ...citations,
         ];
 
         const [updated] = await this.db
@@ -1286,6 +1844,15 @@ export class ConversationsService {
             type: 'message.completed',
             conversationId,
             message: toMessageDto(updated),
+          });
+          this.scheduleSuggestedFollowups({
+            conversationId,
+            messageId: summaryMsgId,
+            answerText: finalText,
+            runId: payload.runId,
+            workflowName: citationBundle?.workflowName ?? null,
+            runInput: citationBundle?.runInput ?? null,
+            citations,
           });
         }
       } catch {
@@ -1360,7 +1927,15 @@ export class ConversationsService {
       this.workflowToolAdapter.buildRunDigests(conversationId),
     ]);
 
-    const { executor } = this.createToolExecutor(app.id, conversationId, capabilities, actor);
+    // 重新汇总历史执行只读取既有结果，不允许触发新的业务流程
+    const { executor } = this.createToolExecutor(
+      app.id,
+      conversationId,
+      capabilities,
+      actor,
+      undefined,
+      'read_only',
+    );
     const summaryMsgId = `msg_${crypto.randomUUID().slice(0, 12)}`;
     const partId = `part_resummarize_${summaryMsgId}`;
 
@@ -1405,8 +1980,11 @@ export class ConversationsService {
         .where(eq(conversations.id, conversationId));
     }
 
+    const citationBundle = await this.loadRunCitationBundle(runId).catch(() => null);
+    const citations = citationBundle?.citations ?? [];
     const parts: ConversationMessagePartDto[] = [
       { kind: 'text', id: partId, phase: 'conclusion', sourceRunId: runId, text: result.finalText },
+      ...citations,
     ];
     const [inserted] = await this.db
       .insert(messages)
@@ -1433,6 +2011,15 @@ export class ConversationsService {
       type: 'message.created',
       conversationId,
       message: dto,
+    });
+    this.scheduleSuggestedFollowups({
+      conversationId,
+      messageId: summaryMsgId,
+      answerText: result.finalText,
+      runId,
+      workflowName: citationBundle?.workflowName ?? null,
+      runInput: citationBundle?.runInput ?? null,
+      citations,
     });
     return { message: dto };
   }

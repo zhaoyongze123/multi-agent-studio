@@ -275,6 +275,9 @@ importers:
 
   packages/agent-protocol:
     dependencies:
+      '@studio/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@studio/workflow-dsl':
         specifier: workspace:*
         version: link:../workflow-dsl

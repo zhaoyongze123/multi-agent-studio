@@ -1,5 +1,7 @@
 import {
   resolveEntityStatusMeta,
+  type ContextReference,
+  type ContextReferenceLocator,
   type ConversationDto,
   type MessageDto,
 } from '@studio/contracts';
@@ -53,10 +55,92 @@ export interface SourceCitationItem {
   excerpt?: string;
   metrics?: Array<{ label: string; value: string }>;
   entityType?: string;
+  nodeId?: string;
   mimeType?: string;
   sizeBytes?: number;
   version?: number;
+  locator?: ContextReferenceLocator;
   payload?: Record<string, unknown>;
+}
+
+/** 将文件/执行定位信息格式化为可读文本（供来源 Popover 与文件预览定位条复用） */
+export function formatCitationLocator(locator?: ContextReferenceLocator | null): string {
+  if (!locator) return '';
+  const parts: string[] = [];
+  if (locator.sheet) {
+    parts.push(locator.range ? `${locator.sheet} · ${locator.range}` : locator.sheet);
+  } else if (locator.range) {
+    parts.push(locator.range);
+  }
+  if (locator.page) parts.push(`第 ${locator.page} 页`);
+  if (locator.jsonPath) parts.push(`JSON 路径 ${locator.jsonPath}`);
+  if (locator.heading) parts.push(`标题「${locator.heading}」`);
+  if (locator.lineStart || locator.lineEnd) {
+    const start = locator.lineStart ?? 1;
+    const end = locator.lineEnd ?? start;
+    parts.push(start === end ? `第 ${start} 行` : `第 ${start}–${end} 行`);
+  }
+  if (locator.nodeId) {
+    parts.push(
+      locator.attempt ? `节点 ${locator.nodeId} · 第 ${locator.attempt} 轮` : `节点 ${locator.nodeId}`,
+    );
+  }
+  return parts.join(' · ');
+}
+
+/**
+ * 将来源引用转为统一 ContextReference：
+ * - artifact → kind=artifact（含 runId/version/locator）
+ * - execution/entity → kind=run（执行节点含 nodeId/invocationId/attempt）
+ * 缺少必要资源标识时返回 null，不构造无法校验的伪引用。
+ */
+export function citationToContextReference(
+  citation: SourceCitationItem,
+): ContextReference | null {
+  const excerpt = citation.excerpt?.slice(0, 400);
+  if (citation.kind === 'artifact') {
+    if (!citation.targetId) return null;
+    return {
+      kind: 'artifact',
+      sourceId: citation.targetId,
+      label: citation.label,
+      ...(excerpt ? { excerpt } : {}),
+      ...(citation.runId ? { runId: citation.runId } : {}),
+      ...(citation.version !== undefined ? { version: citation.version } : {}),
+      ...(citation.locator ? { locator: citation.locator } : {}),
+    };
+  }
+  if (!citation.runId) return null;
+  if (citation.kind === 'execution' || citation.kind === 'node') {
+    return {
+      kind: 'run',
+      sourceId: citation.runId,
+      runId: citation.runId,
+      label: citation.nodeLabel ?? citation.label,
+      ...(excerpt ? { excerpt } : {}),
+      locator: {
+        nodeId: citation.targetId,
+        ...(citation.invocationId ? { invocationId: citation.invocationId } : {}),
+        ...(citation.attempt ? { attempt: citation.attempt } : {}),
+      },
+    };
+  }
+  if (citation.kind === 'entity') {
+    const payloadText = citation.payload
+      ? Object.entries(citation.payload)
+          .map(([key, value]) => `${key}: ${String(value)}`)
+          .join('；')
+      : undefined;
+    const entityExcerpt = excerpt ?? payloadText;
+    return {
+      kind: 'run',
+      sourceId: citation.runId,
+      runId: citation.runId,
+      label: citation.label,
+      ...(entityExcerpt ? { excerpt: entityExcerpt.slice(0, 400) } : {}),
+    };
+  }
+  return null;
 }
 
 export interface BusinessFieldItem {
@@ -508,6 +592,55 @@ export function saveDraftText(scopeKey: string, text: string): void {
       window.localStorage.removeItem(`${DRAFT_PREFIX}${scopeKey}`);
     } else {
       window.localStorage.setItem(`${DRAFT_PREFIX}${scopeKey}`, text);
+    }
+  } catch {
+    // Ignore storage quota / private mode failures
+  }
+}
+
+export interface PersistedComposerDraft {
+  text: string;
+  quote?: { text: string; messageId: string };
+}
+
+/** 读取输入草稿（含引用）；兼容旧版本仅存纯文本的草稿格式 */
+export function loadComposerDraft(scopeKey: string): PersistedComposerDraft {
+  const raw = loadDraftText(scopeKey);
+  if (!raw) return { text: '' };
+  if (raw.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(raw) as { text?: unknown; quote?: unknown };
+      const text = typeof parsed.text === 'string' ? parsed.text : '';
+      const rawQuote = parsed.quote;
+      const quote =
+        rawQuote &&
+        typeof rawQuote === 'object' &&
+        typeof (rawQuote as { text?: unknown }).text === 'string' &&
+        typeof (rawQuote as { messageId?: unknown }).messageId === 'string'
+          ? {
+              text: (rawQuote as { text: string }).text,
+              messageId: (rawQuote as { messageId: string }).messageId,
+            }
+          : undefined;
+      return quote ? { text, quote } : { text };
+    } catch {
+      return { text: raw };
+    }
+  }
+  return { text: raw };
+}
+
+/** 保存输入草稿（含引用）；无引用时保持旧纯文本格式，减少对既有草稿的破坏 */
+export function saveComposerDraft(scopeKey: string, draft: PersistedComposerDraft): void {
+  if (typeof window === 'undefined' || !scopeKey) return;
+  try {
+    const key = `${DRAFT_PREFIX}${scopeKey}`;
+    if (!draft.text.trim() && !draft.quote) {
+      window.localStorage.removeItem(key);
+    } else if (draft.quote) {
+      window.localStorage.setItem(key, JSON.stringify({ text: draft.text, quote: draft.quote }));
+    } else {
+      window.localStorage.setItem(key, draft.text);
     }
   } catch {
     // Ignore storage quota / private mode failures

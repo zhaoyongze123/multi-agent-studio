@@ -1,7 +1,7 @@
 import { Check, Copy, Download, Edit3, Eye, FileText, Save, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import type { ArtifactRefDto } from '@studio/contracts';
+import type { ArtifactRefDto, ContextReferenceLocator } from '@studio/contracts';
 import { MarkdownContent } from '@/components/blocks/ai-elements/MarkdownContent';
 import { CodeArtifactEditor } from '@/components/editor/CodeArtifactEditor';
 import { studioApi } from '@/lib/api';
@@ -14,6 +14,8 @@ import { FilePreviewRenderer } from './FilePreviewRenderer.tsx';
 export interface ArtifactViewerProps {
   artifacts: ArtifactRefDto[];
   initialSelectedId?: string;
+  /** 来源引用携带的文件定位信息（仅作用于 initialSelectedId 对应版本） */
+  locator?: ContextReferenceLocator;
   onSaveNewVersion?: (artifact: ArtifactRefDto, contentText: string) => Promise<ArtifactRefDto | void>;
 }
 
@@ -56,6 +58,7 @@ function isEditableTextArtifact(art: ArtifactRefDto): boolean {
 export function ArtifactViewer({
   artifacts,
   initialSelectedId,
+  locator,
   onSaveNewVersion,
 }: ArtifactViewerProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -356,6 +359,7 @@ export function ArtifactViewer({
                     mimeType={art.mimeType}
                     contentText={preview}
                     binaryUrl={`/api/runs/${encodeURIComponent(art.runId)}/artifacts/${encodeURIComponent(art.artifactId)}/download`}
+                    locator={art.artifactId === initialSelectedId ? locator : undefined}
                   />
                 </div>
               )

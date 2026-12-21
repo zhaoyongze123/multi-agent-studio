@@ -12,7 +12,11 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import type { ArtifactRefDto, AttachmentRefDto } from '@studio/contracts';
+import type {
+  ArtifactRefDto,
+  AttachmentRefDto,
+  ContextReferenceLocator,
+} from '@studio/contracts';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
 import { EmptyState } from '@/components/composite/EmptyState';
 import { ErrorState } from '@/components/composite/ErrorState';
@@ -55,6 +59,7 @@ export type WorkspaceTab =
       kind: 'artifact';
       artifactId: string;
       runId?: string;
+      locator?: ContextReferenceLocator;
       title: string;
       closable: true;
     }
@@ -453,49 +458,115 @@ export function TabbedSideWorkspace({
         )}
 
         {activeTab.kind === 'node' &&
-          (!inspectedDsl || (isHistoricalTab && tabRun.isLoading) ? (
-            <div className="space-y-3 p-4" aria-label="正在加载节点执行详情">
-              <Skeleton className="h-6 w-40" />
-              <Skeleton className="h-20 w-full rounded-xl" />
-              <Skeleton className="h-32 w-full rounded-xl" />
-            </div>
-          ) : (
-            <div className="h-full overflow-y-auto">
-              <ExecutionInspector
-                dsl={inspectedDsl}
-                runId={tabRunId}
-                nodeId={activeTab.nodeId}
-                attempt={activeTab.attempt}
-                invocationId={activeTab.invocationId}
-                snapshot={inspectedSnapshot}
-                viewMode="business"
-                pendingHumanTasks={inspectedHumanTasks}
-                onClose={() => onCloseTab(activeTab.id)}
-                onResolveHumanTask={handleResolveHumanTask}
-                className="flex h-full w-full flex-col bg-[var(--card)]"
-              />
-            </div>
-          ))}
+          (() => {
+            if (isHistoricalTab && tabRun.isLoading) {
+              return (
+                <div className="space-y-3 p-4" aria-label="正在加载节点执行详情">
+                  <Skeleton className="h-6 w-40" />
+                  <Skeleton className="h-20 w-full rounded-xl" />
+                  <Skeleton className="h-32 w-full rounded-xl" />
+                </div>
+              );
+            }
+            // 来源执行记录缺失/越权时展示真实错误状态，而不是渲染空详情
+            if (tabRun.isError) {
+              return (
+                <div className="p-4" data-testid="node-load-error-state">
+                  <ErrorState
+                    title="执行记录加载失败"
+                    error={tabRun.error}
+                    onRetry={tabRun.retry}
+                  />
+                </div>
+              );
+            }
+            if (!inspectedDsl) {
+              return (
+                <div className="space-y-3 p-4" aria-label="正在加载节点执行详情">
+                  <Skeleton className="h-6 w-40" />
+                  <Skeleton className="h-20 w-full rounded-xl" />
+                  <Skeleton className="h-32 w-full rounded-xl" />
+                </div>
+              );
+            }
+            const nodeExists =
+              !inspectedSnapshot ||
+              Boolean(inspectedSnapshot.nodes[activeTab.nodeId]) ||
+              Object.values(inspectedSnapshot.invocations ?? {}).some(
+                (inv) => inv.nodeId === activeTab.nodeId,
+              );
+            if (!nodeExists) {
+              return (
+                <div
+                  className="flex h-full items-center justify-center p-4"
+                  data-testid="node-missing-state"
+                >
+                  <EmptyState
+                    title="来源节点不存在"
+                    description="该执行节点可能已被删除，或当前账号无权访问对应执行记录。"
+                  />
+                </div>
+              );
+            }
+            return (
+              <div className="h-full overflow-y-auto">
+                <ExecutionInspector
+                  dsl={inspectedDsl}
+                  runId={tabRunId}
+                  nodeId={activeTab.nodeId}
+                  attempt={activeTab.attempt}
+                  invocationId={activeTab.invocationId}
+                  snapshot={inspectedSnapshot}
+                  viewMode="business"
+                  pendingHumanTasks={inspectedHumanTasks}
+                  onClose={() => onCloseTab(activeTab.id)}
+                  onResolveHumanTask={handleResolveHumanTask}
+                  className="flex h-full w-full flex-col bg-[var(--card)]"
+                />
+              </div>
+            );
+          })()}
 
         {activeTab.kind === 'artifact' && (
           <div className="flex h-full min-h-0 flex-col overflow-y-auto p-4">
-            {isHistoricalTab && tabRun.isLoading ? (
+            {tabRun.isLoading ? (
               <div className="space-y-3" aria-label="正在加载产物详情">
                 <Skeleton className="h-6 w-44" />
                 <Skeleton className="h-48 w-full rounded-xl" />
+              </div>
+            ) : tabRun.isError ? (
+              <div data-testid="artifact-load-error-state">
+                <ErrorState
+                  title="来源产物加载失败"
+                  error={tabRun.error}
+                  onRetry={tabRun.retry}
+                />
               </div>
             ) : (
               (() => {
                 const target = inspectedArtifacts.find(
                   (a) => a.artifactId === activeTab.artifactId,
                 );
-                const sameNameVersions = target
-                  ? inspectedArtifacts.filter((a) => a.name === target.name)
-                  : [];
+                // 产物被删除或当前账号无权访问时展示真实状态，不伪造预览
+                if (!target) {
+                  return (
+                    <div
+                      className="flex h-full items-center justify-center"
+                      data-testid="artifact-missing-state"
+                    >
+                      <EmptyState
+                        title="来源产物不存在或无权访问"
+                        description="该来源产物可能已被删除，或当前账号无权访问对应执行记录。"
+                      />
+                    </div>
+                  );
+                }
+                const sameNameVersions = inspectedArtifacts.filter((a) => a.name === target.name);
                 return (
                   <ArtifactViewer
                     artifacts={sameNameVersions}
                     initialSelectedId={activeTab.artifactId}
+                    locator={activeTab.locator}
                     onSaveNewVersion={handleSaveArtifactNewVersion}
                   />
                 );

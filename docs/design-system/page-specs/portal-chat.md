@@ -23,3 +23,23 @@
 - 并行组在派发前持久化有序成员计划；成员按计划顺序显示，独立更新，不按完成时间排序。同一 Agent 的多次委派拥有独立调用。
 - 成功组默认折叠，成功 Run 默认折叠，失败或待人工保持可见；点击阶段标题定位拓扑，独立详情按钮打开对应 invocation。旧历史缺少事件时只显示实际可恢复的数据。
 - 新执行使用共享 reducer 中的 normalized invocation/group 与轻量 transition 投影，旧历史使用既有事件投影。复用 assistant-ui、Streamdown、状态组件和 Inspector。未开放的 Workbench 工具、取消和远端恢复能力单独验证，不以测试服务替代。
+
+## 4. 基础契约与权限边界（#67 / PR1）
+- 发送消息可携带 `references`（消息片段/产物/执行记录/附件，服务端校验归属、版本与摘录一致后持久化）与 `intent`（`ask` 默认；`explain`/`summarize`/`translate`/`rewrite`/`regenerate`/`resummarize` 为只读；`execute` 为明确重新执行）。引用与意图不替代权限校验。
+- 前端每次逻辑发送生成 `clientRequestId` 幂等键；重复提交同一请求不会重复写入消息或启动任务。
+- 只读意图不产生业务副作用：Sandbox 仅允许查询类工具与附件读取；正式 Workbench 模式暂无法保证远端 Action 只读隔离，只读操作安全禁用（403），待平台能力开放。
+- 终端用户仅能访问自己创建的会话、消息、附件、产物与 Run；越权请求返回 403。
+
+## 5. 消息引用与局部交互（#69 / PR2）
+- 划选工具栏复用 `SelectionToolbarPrimitive.Root`/`Quote`：仅助手消息已完成的 Markdown 正文（`[data-aui-quote-selectable]` 内层可选区）可引用；用户消息、业务卡片、工具调用、操作栏与流式变化内容不建立固定引用；跨消息选区不触发工具栏；Escape 关闭工具栏；普通复制不受影响。
+- 局部操作（解释/总结/翻译/改写/扩写）复用同一发送链路并携带 `references`（`kind=message` 来源消息 ID + 摘录）与对应 `intent`，只读意图不触发业务流程。
+- 整条回答引用通过 `composer.setQuote()` 写入；输入框上方复用 `ComposerPrimitive.Quote`/`QuoteText`/`QuoteDismiss` 展示预览与取消；新引用替换旧引用时保留已输入文字，不自动发送。
+- 已发送引用复用 `MessagePrimitive.Quote` 展示（点击定位原消息并高亮，原消息缺失时提示）；引用与草稿文本、附件一起随 `ComposerDraft` 持久化，会话切换互不串入，发送失败与页面重载可恢复。
+- 引用摘录由服务端按来源消息归属与内容一致性二次校验（兼容 Markdown 渲染后的纯文本摘录）。
+
+## 6. 证据溯源与推荐追问（#71 / PR3）
+- **服务端来源引用**：最终回答（异步结果汇报、重新汇总）的 `citation` parts 仅由服务端依据真实 Run 快照、节点输出、`artifacts` 表与 Run 输出构建，不解析模型正文构造可点击的 `artifactId`/`runId`；`ConversationCitationPartSchema` 兼容扩展 `version`/`mimeType`/`sizeBytes`/`locator`。正文未写 `[n]` 时仍汇总展示服务端已核验的来源，正文内 `[n]` 仅绑定真实 citation 索引。
+- **行内与汇总复用**：`InlineCitationBadge`（`[n]` 锚点）、`ResourceReferenceChip` Popover 与 `ResourceReferenceStrip`（可折叠「来源与依据」）复用现有组件；Popover 展示节点/调用/轮次、产物版本与文件定位（`定位：…`），并提供「追问此来源」。
+- **文件来源定位**：按文件格式解析定位信息——PDF 页码（预览初始页）、Excel/CSV `Sheet1` + 行列范围（自动切换到对应 Sheet 并显示定位条）、Markdown 首个标题 + 行范围、JSON Path（树节点展开/高亮）、代码/文本行号范围；`TabbedSideWorkspace` 打开正确 `runId` 的产物标签与版本。
+- **历史来源与无效来源**：点击历史消息来源始终使用 citation 自身 `runId` 定位节点/产物标签并同步检视上下文，不错误切换为最新 Run；Run 快照缺失/越权或产物不存在时展示 `ErrorState`/`EmptyState` 真实状态，不伪造预览；来源追问转统一 `ContextReference` 经服务端版本/归属校验，无效时返回 400 并提示。
+- **推荐追问**：`Message.suggestedFollowups`（`SuggestedFollowup { id,label,prompt,intent,references? }`）为回答附加结构化内容，不混入 Markdown 正文；服务端在回答完成后基于最终回答与真实 Run 结果异步生成并持久化到 `messages.metadata`，不阻塞主回答、不调用模型、不产生额外工作流；结构化校验限制最多 3 条、字符长度、空值与重复；生成失败静默降级不显示。仅最新有效回答（最新助手消息、已完成、非流式、非只读应用）展示；点击只读追问复用现有发送链路，`execute` 追问标记「需确认」，经确认弹窗后携带 `confirmed=true` 发送（后端拒绝未确认执行请求）；刷新后从持久化消息恢复，不重复请求。

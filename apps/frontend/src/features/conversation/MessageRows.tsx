@@ -1,12 +1,18 @@
 import { createContext, useContext } from 'react';
 import { ActionBarPrimitive, MessagePrimitive, useAuiState } from '@assistant-ui/react';
 import { Check, Copy, GitBranch, Loader2, Sparkles } from 'lucide-react';
-import type {
-  ArtifactRefDto,
-  AttachmentRefDto,
-  HumanTaskDto,
-  MessageDto,
-  ResourceAvatarDto,
+import { toast } from 'sonner';
+import {
+  sanitizeSuggestedFollowups,
+  type ArtifactRefDto,
+  type AttachmentRefDto,
+  type ContextReferenceLocator,
+  type ConversationMessagePartDto,
+  type HumanTaskDto,
+  type MessageDto,
+  type MessageIntent,
+  type ResourceAvatarDto,
+  type SuggestedFollowup,
 } from '@studio/contracts';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
 import { AttachmentChips } from '@/components/blocks/ai-elements/AttachmentChips';
@@ -35,6 +41,8 @@ import {
   readMessageFeedback,
 } from './conversation-helpers';
 import { MessagePartRenderer } from '@/components/blocks/ai-elements/MessagePartRenderer';
+import { SentQuoteBlock } from './QuoteBlocks';
+import { SuggestedFollowups } from './SuggestedFollowups';
 
 export interface ConversationWorkspaceContextValue {
   applicationName: string;
@@ -44,6 +52,7 @@ export interface ConversationWorkspaceContextValue {
   messageById: Map<string, MessageDto>;
   lastAssistantMessageId: string | null;
   isBusy: boolean;
+  isReadOnlyApp: boolean;
   activeRunId: string | null;
   streamDsl: WorkflowDSL | null;
   pendingHumanTasks: HumanTaskDto[];
@@ -56,9 +65,15 @@ export interface ConversationWorkspaceContextValue {
     invocationId?: string,
   ) => void;
   onFocusEdge: (edgeId: string, runId: string) => void;
-  onSelectArtifact: (artifact: ArtifactRefDto, runId: string) => void;
+  onSelectArtifact: (
+    artifact: ArtifactRefDto,
+    runId: string,
+    locator?: ContextReferenceLocator,
+  ) => void;
   onDownloadArtifact: (artifact: ArtifactRefDto, runId: string) => void;
   onOpenTopology: (runId: string) => void;
+  onAskCitation: (citation: SourceCitationItem) => void;
+  onSuggestedFollowup: (followup: SuggestedFollowup) => void;
   onResolveHumanTask: (taskId: string, response: Record<string, unknown>) => Promise<void>;
   onOpenAttachmentTab: (attachment: AttachmentRefDto) => void;
   onRegenerateMessage: (assistantMessageId: string) => void;
@@ -66,6 +81,12 @@ export interface ConversationWorkspaceContextValue {
   onRerunFromMessage: (assistantMessageId: string) => void;
   onFeedbackMessage: (messageId: string, rating: MessageFeedbackRating) => void;
   onSubmitClarification: (values: Record<string, string>) => void;
+  onLocateMessage: (messageId: string) => void;
+  onQuoteMessage: (quote: { text: string; messageId: string }) => void;
+  onSelectionAction: (
+    intent: MessageIntent,
+    payload: { text: string; messageId: string; prompt: string },
+  ) => Promise<void>;
   onRefreshConversation?: () => void;
 }
 
@@ -103,8 +124,22 @@ export function UserMessageRow() {
   const fullTime = formatFullTimestamp(msg.createdAt);
 
   return (
-    <MessagePrimitive.Root className="group flex flex-col items-end gap-1">
+    <MessagePrimitive.Root
+      className="group flex flex-col items-end gap-1"
+      // 用户消息不作为引用来源（不能引用自己），且不参与划选引用
+      data-aui-quote-selectable="false"
+    >
       <div className="max-w-[88%] break-words rounded-2xl bg-[var(--muted)] px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap text-[var(--foreground)] [overflow-wrap:anywhere] sm:max-w-[78%] sm:px-4 sm:py-2.5">
+        <MessagePrimitive.Quote>
+          {({ text, messageId: sourceMessageId }) => (
+            <SentQuoteBlock
+              text={text}
+              sourceMessageId={sourceMessageId}
+              onLocate={ctx.onLocateMessage}
+              className="mb-1.5"
+            />
+          )}
+        </MessagePrimitive.Quote>
         {msg.content}
       </div>
       {msg.attachments.length > 0 && (
@@ -152,6 +187,14 @@ function OrderedAssistantContent({ text }: { text: string }) {
   const isWakeup = msg.metadata?.kind === 'wakeup_summary';
   const isLastAssistant = ctx.lastAssistantMessageId === msgId;
   const feedback = readMessageFeedback(msg);
+  const suggestedFollowups = sanitizeSuggestedFollowups(msg.suggestedFollowups);
+  const canShowFollowups =
+    isLastAssistant &&
+    !isStreaming &&
+    status === 'completed' &&
+    !ctx.isBusy &&
+    !ctx.isReadOnlyApp &&
+    suggestedFollowups.length > 0;
   const hasWorkflowCallPart = normalizedParts.some((p) => p.kind === 'workflow_call');
 
   const runDurationMs =
@@ -182,25 +225,29 @@ function OrderedAssistantContent({ text }: { text: string }) {
       : null;
 
   const handleCitationSelect = (citation: SourceCitationItem) => {
+    // 始终优先使用来源自身的 runId，避免历史来源被错误定位到最新 Run
     const targetRunId = citation.runId ?? linkedRunId;
-    if (!targetRunId) return;
+    if (!targetRunId) {
+      toast.info('来源缺少执行记录标识，暂时无法定位');
+      return;
+    }
     if (citation.kind === 'artifact') {
-      const matchedArt = (runSnapshot?.artifacts ?? []).find(
-        (a) => a.artifactId === citation.targetId,
-      );
-      ctx.onSelectArtifact(
-        matchedArt ?? {
-          artifactId: citation.targetId,
-          runId: targetRunId,
-          nodeId: '',
-          attempt: citation.attempt ?? 1,
-          name: citation.label,
-          mimeType: 'text/markdown',
-          sizeBytes: 0,
-          version: Number(citation.detail?.replace(/^v/i, '')) || 1,
-        },
-        targetRunId,
-      );
+      const matchedArt =
+        citation.runId && citation.runId !== linkedRunId
+          ? undefined
+          : (runSnapshot?.artifacts ?? []).find((a) => a.artifactId === citation.targetId);
+      // 引用元数据来自服务端真实产物记录；不伪造文件类型，资源缺失由侧栏展示真实状态
+      const citationArtifact: ArtifactRefDto = {
+        artifactId: citation.targetId,
+        runId: targetRunId,
+        nodeId: citation.nodeId ?? '',
+        attempt: citation.attempt ?? 1,
+        name: citation.label,
+        mimeType: citation.mimeType ?? 'application/octet-stream',
+        sizeBytes: citation.sizeBytes ?? 0,
+        version: citation.version ?? (Number(citation.detail?.replace(/^v/i, '')) || 1),
+      };
+      ctx.onSelectArtifact(matchedArt ?? citationArtifact, targetRunId, citation.locator);
     } else if (citation.kind === 'execution' || citation.kind === 'node') {
       ctx.onInspectNode(
         citation.targetId,
@@ -216,6 +263,13 @@ function OrderedAssistantContent({ text }: { text: string }) {
   const isRunCompleted = runStatus === 'completed';
   const isRunFailedOrCancelled =
     runStatus === 'failed' || runStatus === 'cancelled' || runStatus === 'cancel_failed';
+  const textPartsText = normalizedParts
+    .filter((p): p is Extract<ConversationMessagePartDto, { kind: 'text' }> => p.kind === 'text')
+    .map((p) => p.text.trim())
+    .filter(Boolean)
+    .join('\n\n');
+  // 整条引用只引用可见正文（文本 parts 或落库正文），不含业务卡片与操作栏
+  const quoteSourceText = (textPartsText || msg.content || '').trim();
 
   return (
     <div
@@ -226,6 +280,8 @@ function OrderedAssistantContent({ text }: { text: string }) {
             ? 'wakeup-summary-msg'
             : 'main-agent-msg'
       }
+      // 默认排除整个消息区域；仅内部文本正文标记为可选区，业务卡片/工具调用/操作栏不可引用
+      data-aui-quote-selectable="false"
       className="group/msg space-y-2.5"
     >
       <div
@@ -302,6 +358,7 @@ function OrderedAssistantContent({ text }: { text: string }) {
           onDownloadArtifact={(art) => ctx.onDownloadArtifact(art, art.runId || linkedRunId || '')}
           onSelectCitation={handleCitationSelect}
           onOpenTopology={ctx.onOpenTopology}
+          onAskCitation={ctx.onAskCitation}
           renderWorkflowCall={(wfPart) => (
             <AgentReportCard
               applicationName={ctx.applicationName}
@@ -332,6 +389,14 @@ function OrderedAssistantContent({ text }: { text: string }) {
           <span>主 Agent 正在思考...</span>
         </div>
       ) : null}
+
+      {canShowFollowups && (
+        <SuggestedFollowups
+          followups={suggestedFollowups}
+          disabled={ctx.isBusy}
+          onSelect={ctx.onSuggestedFollowup}
+        />
+      )}
 
       {needsLegacyResultFallback && msg.runId && (
         <BusinessResultCard
@@ -387,6 +452,11 @@ function OrderedAssistantContent({ text }: { text: string }) {
         <MessageActionBar
           exportText={text}
           exportFilenamePrefix={ctx.applicationName}
+          onQuote={
+            quoteSourceText && !ctx.isReadOnlyApp
+              ? () => ctx.onQuoteMessage({ text: quoteSourceText, messageId: msgId })
+              : undefined
+          }
           onRegenerate={!linkedRunId ? () => ctx.onRegenerateMessage(msgId) : undefined}
           onResummarize={
             linkedRunId && (isRunCompleted || isWakeup)
@@ -414,7 +484,10 @@ export function AssistantMessageRow() {
   const msg = ctx?.messageById.get(msgId);
   if (!msg) return null;
   return (
-    <MessagePrimitive.Root className="w-full max-w-full sm:max-w-[94%]">
+    <MessagePrimitive.Root
+      className="w-full max-w-full sm:max-w-[94%]"
+      data-aui-quote-selectable="false"
+    >
       <MessagePrimitive.Parts
         components={{
           Text: OrderedAssistantContent,

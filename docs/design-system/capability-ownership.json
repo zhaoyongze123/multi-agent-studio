@@ -34,9 +34,9 @@
       "owner": "assistant-ui",
       "packages": ["@assistant-ui/react"],
       "assetIds": ["assistant-ui-react"],
-      "responsibility": "Chat/Thread/Composer/Message 的通用交互、消息生命周期呈现及滚动行为。",
-      "allowedCustomCode": ["ExternalStoreRuntime adapter", "业务消息数据映射", "产品专属消息部件"],
-      "forbiddenCustomCode": ["第二套通用 Chat runtime", "重复实现已提供的 Composer/Thread/Message/滚动交互"]
+      "responsibility": "Chat/Thread/Composer/Message 的通用交互、消息生命周期呈现及滚动行为，以及引用与划选局部交互（SelectionToolbar、Composer Quote、Message Quote）。",
+      "allowedCustomCode": ["ExternalStoreRuntime adapter", "业务消息数据映射", "产品专属消息部件", "引用快照到 ContextReference 的映射与已发送引用定位薄适配", "来源引用定位与推荐追问的领域适配及执行确认流程"],
+      "forbiddenCustomCode": ["第二套通用 Chat runtime", "重复实现已提供的 Composer/Thread/Message/滚动交互", "自研引用状态管理或通用划选工具栏"]
     },
     {
       "id": "ai-presentation",
@@ -44,7 +44,7 @@
       "packages": ["@assistant-ui/react", "shadcn registry source"],
       "assetIds": ["assistant-ui-react", "shadcn-ai-elements"],
       "responsibility": "AI 场景的视觉组件与多智能体活动/结果呈现；不拥有第二套消息运行时。",
-      "allowedCustomCode": ["RunActivityTimeline / BusinessResultCard 领域呈现", "AttachmentItem / AttachmentChips 统一附件条目"],
+      "allowedCustomCode": ["RunActivityTimeline / BusinessResultCard 领域呈现", "AttachmentItem / AttachmentChips 统一附件条目", "ResourceReferenceChip / SuggestedFollowups 来源与推荐追问领域呈现"],
       "forbiddenCustomCode": ["第二套 Chat runtime", "仅改名包装但不复用上游实现"]
     },
     {

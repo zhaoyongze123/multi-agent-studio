@@ -436,6 +436,718 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
     }
   });
 
+  it('resolves and persists message references, forwards them to the main agent, and reads legacy messages', async () => {
+    const convRes = await fetch(`${baseUrl}/api/applications/app_outbound_calc/conversations`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: '引用契约集成测试' }),
+    });
+    expect(convRes.status).toBe(201);
+    const conv = (await convRes.json()) as { id: string };
+    const pool = createDbPool(DB_URL);
+    try {
+      const firstRes = await fetch(`${baseUrl}/api/conversations/${conv.id}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: '你好' }),
+      });
+      expect(firstRes.status).toBe(201);
+      const first = (await firstRes.json()) as {
+        userMessage: { id: string; references?: unknown[]; intent?: string };
+        assistantMessage: { id: string; content: string; references?: unknown[]; intent?: string };
+      };
+      expect(first.userMessage.intent).toBe('ask');
+      expect(first.userMessage.references).toEqual([]);
+      expect(first.assistantMessage.content).toContain('主智能体助手');
+
+      // 旧版本消息数据：metadata 仅含业务字段，读取时兼容为空引用 + ask 意图
+      await pool.query(
+        `INSERT INTO messages (id, conversation_id, role, content, metadata)
+         VALUES ($1, $2, 'user', '历史消息', $3::jsonb)`,
+        ['msg_legacy_ref_test', conv.id, JSON.stringify({ batchId: 'BATCH-OLD' })],
+      );
+
+      // 带 Markdown 格式的助手消息：从渲染文本划选的纯文本摘录应通过校验（去除格式符与空白后匹配）
+      await pool.query(
+        `INSERT INTO messages (id, conversation_id, role, content, metadata)
+         VALUES ($1, $2, 'assistant', $3, $4::jsonb)`,
+        [
+          'msg_md_quote_test',
+          conv.id,
+          '核验结论：差异率为 **0.00%**，符合规则。',
+          JSON.stringify({
+            status: 'completed',
+            parts: [{ kind: 'text', id: 'part_md', text: '核验结论：差异率为 **0.00%**，符合规则。' }],
+          }),
+        ],
+      );
+      const mdRefRes = await fetch(`${baseUrl}/api/conversations/${conv.id}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          content: '请解释这段内容',
+          intent: 'explain',
+          references: [
+            {
+              id: 'ref_md_1',
+              kind: 'message',
+              sourceId: 'msg_md_quote_test',
+              excerpt: '差异率为 0.00%',
+            },
+          ],
+        }),
+      });
+      expect(mdRefRes.status).toBe(201);
+      const mdRefSent = (await mdRefRes.json()) as {
+        userMessage: { references: Array<{ excerpt?: string }> };
+      };
+      expect(mdRefSent.userMessage.references[0]?.excerpt).toBe('差异率为 0.00%');
+
+      const refRes = await fetch(`${baseUrl}/api/conversations/${conv.id}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          content: '请解释这段内容',
+          intent: 'explain',
+          references: [
+            {
+              id: 'ref_msg_1',
+              kind: 'message',
+              sourceId: first.assistantMessage.id,
+              excerpt: '主智能体助手',
+            },
+          ],
+        }),
+      });
+      expect(refRes.status).toBe(201);
+      const refSent = (await refRes.json()) as {
+        userMessage: {
+          references: Array<{
+            id?: string;
+            kind: string;
+            sourceId: string;
+            label?: string;
+            excerpt?: string;
+          }>;
+          intent: string;
+        };
+        assistantMessage: { content: string };
+        run: unknown;
+      };
+      expect(refSent.userMessage.intent).toBe('explain');
+      expect(refSent.userMessage.references).toHaveLength(1);
+      expect(refSent.userMessage.references[0]).toMatchObject({
+        id: 'ref_msg_1',
+        kind: 'message',
+        sourceId: first.assistantMessage.id,
+        label: '历史回答片段',
+      });
+      expect(refSent.userMessage.references[0]?.excerpt).toContain('主智能体助手');
+      expect(refSent.run).toBeNull();
+      // 引用内容实际进入主 Agent 输入：Sandbox 确定性只读响应直接引用摘录作答
+      expect(refSent.assistantMessage.content).toContain('主智能体助手');
+      expect(refSent.assistantMessage.content).toContain('只读');
+
+      const historyRes = await fetch(`${baseUrl}/api/conversations/${conv.id}`);
+      expect(historyRes.status).toBe(200);
+      const history = (await historyRes.json()) as {
+        messages: Array<{
+          id: string;
+          role: string;
+          content: string;
+          references?: unknown[];
+          intent?: string;
+        }>;
+      };
+      const legacy = history.messages.find((m) => m.id === 'msg_legacy_ref_test');
+      expect(legacy).toBeDefined();
+      expect(legacy?.references).toEqual([]);
+      expect(legacy?.intent).toBe('ask');
+      const refUser = history.messages.find((m) => m.intent === 'explain');
+      expect(refUser?.references).toHaveLength(1);
+    } finally {
+      await pool.query('DELETE FROM conversations WHERE id = $1', [conv.id]);
+      await pool.end();
+    }
+  });
+
+  it('rejects forged, mismatched or cross-conversation references without writing messages', async () => {
+    const createConv = async (title: string) => {
+      const res = await fetch(`${baseUrl}/api/applications/app_outbound_calc/conversations`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title }),
+      });
+      expect(res.status).toBe(201);
+      return (await res.json()) as { id: string };
+    };
+    const conv1 = await createConv('引用校验会话1');
+    const conv2 = await createConv('引用校验会话2');
+    const pool = createDbPool(DB_URL);
+    try {
+      const seedRes = await fetch(`${baseUrl}/api/conversations/${conv2.id}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: '你好' }),
+      });
+      expect(seedRes.status).toBe(201);
+      const seed = (await seedRes.json()) as { userMessage: { id: string } };
+
+      const attRes = await fetch(`${baseUrl}/api/conversations/${conv2.id}/attachments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'other.csv', mimeType: 'text/csv', contentText: 'a,b\n1,2' }),
+      });
+      expect(attRes.status).toBe(201);
+      const otherAttachment = (await attRes.json()) as { id: string };
+
+      const ownRes = await fetch(`${baseUrl}/api/conversations/${conv1.id}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: '你好' }),
+      });
+      expect(ownRes.status).toBe(201);
+      const own = (await ownRes.json()) as { userMessage: { id: string } };
+
+      const sendRef = (references: unknown[]) =>
+        fetch(`${baseUrl}/api/conversations/${conv1.id}/messages`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ content: '请解释', intent: 'explain', references }),
+        });
+
+      // 伪造 / 其他会话 / 不存在的引用资源一律拒绝
+      expect((await sendRef([{ kind: 'message', sourceId: 'msg_does_not_exist' }])).status).toBe(400);
+      expect((await sendRef([{ kind: 'message', sourceId: seed.userMessage.id }])).status).toBe(400);
+      expect((await sendRef([{ kind: 'artifact', sourceId: 'art_missing' }])).status).toBe(400);
+      expect((await sendRef([{ kind: 'run', sourceId: 'run_missing' }])).status).toBe(400);
+      expect(
+        (await sendRef([{ kind: 'attachment', sourceId: otherAttachment.id }])).status,
+      ).toBe(400);
+
+      // 引用摘录与原始消息不一致：拒绝而不是静默替换内容
+      const forgedExcerpt = await sendRef([
+        { kind: 'message', sourceId: own.userMessage.id, excerpt: '并不存在的伪造摘录' },
+      ]);
+      expect(forgedExcerpt.status).toBe(400);
+
+      const countRes = await pool.query(
+        'SELECT COUNT(*)::int AS count FROM messages WHERE conversation_id = $1',
+        [conv1.id],
+      );
+      // conv1 只有 own 请求写入的 user + assistant 两条消息，被拒绝的引用请求不落库
+      expect(countRes.rows[0]?.count).toBe(2);
+    } finally {
+      await pool.query('DELETE FROM conversations WHERE id = ANY($1::text[])', [[conv1.id, conv2.id]]);
+      await pool.end();
+    }
+  });
+
+  it('enforces object-level authorization for conversations, SSE, messages, attachments and runs', async () => {
+    const headersA = {
+      'Content-Type': 'application/json',
+      'x-workbench-user-id': 'it_user_a',
+      'x-dev-role': 'end_user',
+    };
+    const headersB = {
+      'Content-Type': 'application/json',
+      'x-workbench-user-id': 'it_user_b',
+      'x-dev-role': 'end_user',
+    };
+    const convRes = await fetch(`${baseUrl}/api/applications/app_outbound_calc/conversations`, {
+      method: 'POST',
+      headers: headersA,
+      body: JSON.stringify({ title: '用户A私有会话' }),
+    });
+    expect(convRes.status).toBe(201);
+    const conv = (await convRes.json()) as { id: string };
+    const pool = createDbPool(DB_URL);
+    let createdRunId: string | undefined;
+    try {
+      const attRes = await fetch(`${baseUrl}/api/conversations/${conv.id}/attachments`, {
+        method: 'POST',
+        headers: headersA,
+        body: JSON.stringify({ name: 'private.csv', mimeType: 'text/csv', contentText: 'x\n1' }),
+      });
+      expect(attRes.status).toBe(201);
+      const att = (await attRes.json()) as { id: string };
+
+      const listB = await fetch(
+        `${baseUrl}/api/applications/app_outbound_calc/conversations`,
+        { headers: headersB },
+      );
+      expect(listB.status).toBe(200);
+      const listBody = (await listB.json()) as { conversations: Array<{ id: string }> };
+      expect(listBody.conversations.some((c) => c.id === conv.id)).toBe(false);
+
+      expect(
+        (await fetch(`${baseUrl}/api/conversations/${conv.id}`, { headers: headersB })).status,
+      ).toBe(403);
+      expect(
+        (
+          await fetch(`${baseUrl}/api/conversations/${conv.id}/messages`, {
+            method: 'POST',
+            headers: headersB,
+            body: JSON.stringify({ content: '越权发送' }),
+          })
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await fetch(`${baseUrl}/api/conversations/${conv.id}/stream`, {
+            headers: headersB,
+          })
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await fetch(`${baseUrl}/api/conversations/${conv.id}/attachments`, {
+            headers: headersB,
+          })
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await fetch(`${baseUrl}/api/conversations/${conv.id}/attachments/${att.id}`, {
+            headers: headersB,
+          })
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await fetch(`${baseUrl}/api/conversations/${conv.id}/attachments/${att.id}/download`, {
+            headers: headersB,
+          })
+        ).status,
+      ).toBe(403);
+
+      const runRes = await fetch(`${baseUrl}/api/conversations/${conv.id}/messages`, {
+        method: 'POST',
+        headers: headersA,
+        body: JSON.stringify({
+          content: '请核算出库批次 BATCH-2026-AUTH',
+          input: { batchId: 'BATCH-2026-AUTH', businessRule: '差异率 <= 2%' },
+        }),
+      });
+      expect(runRes.status).toBe(201);
+      const runBody = (await runRes.json()) as { run: { runId: string } };
+      createdRunId = runBody.run.runId;
+      expect(
+        (await fetch(`${baseUrl}/api/runs/${createdRunId}/snapshot`, { headers: headersB })).status,
+      ).toBe(403);
+      expect(
+        (await fetch(`${baseUrl}/api/runs/${createdRunId}/artifacts`, { headers: headersB })).status,
+      ).toBe(403);
+    } finally {
+      if (createdRunId) {
+        for (let i = 0; i < 40; i += 1) {
+          const snapRes = await fetch(`${baseUrl}/api/runs/${createdRunId}/snapshot`);
+          const body = (await snapRes.json()) as { snapshot?: { status: string } };
+          if (
+            body.snapshot &&
+            ['completed', 'failed', 'waiting_human'].includes(body.snapshot.status)
+          ) {
+            break;
+          }
+          await sleep(250);
+        }
+        await pool.query('DELETE FROM workflow_runs WHERE id = $1', [createdRunId]);
+      }
+      await pool.query('DELETE FROM conversations WHERE id = $1', [conv.id]);
+      await pool.end();
+    }
+  });
+
+  it('deduplicates repeated sends with the same clientRequestId and starts only one run', async () => {
+    const convRes = await fetch(`${baseUrl}/api/applications/app_outbound_calc/conversations`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: '幂等发送集成测试' }),
+    });
+    expect(convRes.status).toBe(201);
+    const conv = (await convRes.json()) as { id: string };
+    const pool = createDbPool(DB_URL);
+    try {
+      const payload = {
+        content: '请核算出库批次 BATCH-2026-IDEM',
+        input: { batchId: 'BATCH-2026-IDEM', businessRule: '差异率 <= 2%' },
+        clientRequestId: 'it-idem-req-0001',
+      };
+      const firstRes = await fetch(`${baseUrl}/api/conversations/${conv.id}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      expect(firstRes.status).toBe(201);
+      const first = (await firstRes.json()) as {
+        userMessage: { id: string };
+        assistantMessage: { id: string; runId: string | null };
+        run: { runId: string } | null;
+      };
+      expect(first.run?.runId).toBeTruthy();
+
+      const secondRes = await fetch(`${baseUrl}/api/conversations/${conv.id}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      expect(secondRes.status).toBe(201);
+      const second = (await secondRes.json()) as typeof first;
+      expect(second.userMessage.id).toBe(first.userMessage.id);
+      expect(second.assistantMessage.id).toBe(first.assistantMessage.id);
+      expect(second.run?.runId).toBe(first.run?.runId);
+
+      const msgCount = await pool.query(
+        'SELECT COUNT(*)::int AS count FROM messages WHERE conversation_id = $1',
+        [conv.id],
+      );
+      expect(msgCount.rows[0]?.count).toBe(2);
+      const runCount = await pool.query(
+        'SELECT COUNT(*)::int AS count FROM workflow_runs WHERE conversation_id = $1',
+        [conv.id],
+      );
+      expect(runCount.rows[0]?.count).toBe(1);
+      const triggered = await pool.query(
+        'SELECT triggered_by_message_id FROM workflow_runs WHERE id = $1',
+        [first.run?.runId],
+      );
+      expect(triggered.rows[0]?.triggered_by_message_id).toBe(first.userMessage.id);
+
+      // 并发重复提交：只允许落一条消息与一次任务（另一请求复用结果或返回处理中冲突）
+      const concurrentPayload = {
+        content: '请核算出库批次 BATCH-2026-IDEM2',
+        input: { batchId: 'BATCH-2026-IDEM2', businessRule: '差异率 <= 2%' },
+        clientRequestId: 'it-idem-req-0002',
+      };
+      const [c1, c2] = await Promise.all([
+        fetch(`${baseUrl}/api/conversations/${conv.id}/messages`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(concurrentPayload),
+        }),
+        fetch(`${baseUrl}/api/conversations/${conv.id}/messages`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(concurrentPayload),
+        }),
+      ]);
+      expect([c1.status, c2.status].every((status) => status === 201 || status === 409)).toBe(true);
+      expect([c1.status, c2.status].includes(201)).toBe(true);
+      const msgCount2 = await pool.query(
+        'SELECT COUNT(*)::int AS count FROM messages WHERE conversation_id = $1',
+        [conv.id],
+      );
+      expect(msgCount2.rows[0]?.count).toBe(4);
+      const runRows = await pool.query(
+        'SELECT id FROM workflow_runs WHERE conversation_id = $1',
+        [conv.id],
+      );
+      expect(runRows.rows).toHaveLength(2);
+    } finally {
+      const runRows = await pool.query(
+        'SELECT id FROM workflow_runs WHERE conversation_id = $1',
+        [conv.id],
+      );
+      for (const row of runRows.rows as Array<{ id: string }>) {
+        for (let i = 0; i < 40; i += 1) {
+          const snapRes = await fetch(`${baseUrl}/api/runs/${row.id}/snapshot`);
+          const body = (await snapRes.json()) as { snapshot?: { status: string } };
+          if (
+            body.snapshot &&
+            ['completed', 'failed', 'waiting_human'].includes(body.snapshot.status)
+          ) {
+            break;
+          }
+          await sleep(250);
+        }
+        await pool.query('DELETE FROM workflow_runs WHERE id = $1', [row.id]);
+      }
+      await pool.query('DELETE FROM conversations WHERE id = $1', [conv.id]);
+      await pool.end();
+    }
+  });
+
+  it('blocks business side effects for read-only intents', async () => {
+    const convRes = await fetch(`${baseUrl}/api/applications/app_outbound_calc/conversations`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: '只读意图集成测试' }),
+    });
+    expect(convRes.status).toBe(201);
+    const conv = (await convRes.json()) as { id: string };
+    const pool = createDbPool(DB_URL);
+    try {
+      // 只读意图携带结构化执行输入：直接拒绝，避免绕过主 Agent 直接启动工作流
+      const badRes = await fetch(`${baseUrl}/api/conversations/${conv.id}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          content: '请解释',
+          intent: 'explain',
+          input: { batchId: 'BATCH-2026-RO' },
+        }),
+      });
+      expect(badRes.status).toBe(400);
+
+      // 只读意图下模型兜底会选择启动工作流，但执行器必须拦截，不产生 Run 或业务副作用
+      const roRes = await fetch(`${baseUrl}/api/conversations/${conv.id}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: '请核算出库批次 BATCH-2026-RO', intent: 'explain' }),
+      });
+      expect(roRes.status).toBe(201);
+      const roBody = (await roRes.json()) as {
+        assistantMessage: { content: string };
+        run: unknown;
+      };
+      expect(roBody.run).toBeNull();
+      expect(roBody.assistantMessage.content).toContain('只读');
+
+      const runCount = await pool.query(
+        'SELECT COUNT(*)::int AS count FROM workflow_runs WHERE conversation_id = $1',
+        [conv.id],
+      );
+      expect(runCount.rows[0]?.count).toBe(0);
+      const msgCount = await pool.query(
+        'SELECT COUNT(*)::int AS count FROM messages WHERE conversation_id = $1',
+        [conv.id],
+      );
+      expect(msgCount.rows[0]?.count).toBe(2);
+    } finally {
+      await pool.query('DELETE FROM conversations WHERE id = $1', [conv.id]);
+      await pool.end();
+    }
+  });
+
+  it('persists real run citations and async suggested followups, validates source followups and execute confirmation', async () => {
+    const convRes = await fetch(`${baseUrl}/api/applications/app_outbound_calc/conversations`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: '证据溯源与推荐追问集成测试' }),
+    });
+    expect(convRes.status).toBe(201);
+    const conv = (await convRes.json()) as { id: string };
+    const pool = createDbPool(DB_URL);
+
+    type CitationPart = {
+      kind: string;
+      id: string;
+      refType?: string;
+      label?: string;
+      runId?: string;
+      nodeId?: string;
+      invocationId?: string;
+      artifactId?: string;
+      version?: number;
+      locator?: Record<string, unknown>;
+      excerpt?: string;
+    };
+    type ApiMessage = {
+      id: string;
+      role: string;
+      content: string;
+      intent?: string;
+      runId?: string | null;
+      metadata?: Record<string, unknown> & { parts?: CitationPart[] };
+      references?: Array<Record<string, unknown>>;
+      suggestedFollowups?: Array<{
+        id: string;
+        label: string;
+        prompt: string;
+        intent: string;
+        references?: Array<Record<string, unknown>>;
+      }>;
+    };
+    const fetchDetail = async () => {
+      const res = await fetch(`${baseUrl}/api/conversations/${conv.id}`);
+      expect(res.status).toBe(200);
+      return (await res.json()) as { messages: ApiMessage[] };
+    };
+
+    try {
+      // 1. 显式结构化输入启动真实工作流（不依赖模型话术）
+      const sendRes = await fetch(`${baseUrl}/api/conversations/${conv.id}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          content: '请核算出库批次 BATCH-2026-EVID',
+          input: { batchId: 'BATCH-2026-EVID', businessRule: '差异率 <= 2%' },
+        }),
+      });
+      expect(sendRes.status).toBe(201);
+      const sent = (await sendRes.json()) as {
+        assistantMessage: { id: string; suggestedFollowups?: unknown[] };
+        run: { runId: string } | null;
+      };
+      expect(sent.run?.runId).toBeTruthy();
+      const runId = sent.run!.runId;
+      // 主回答返回时推荐追问尚未生成（异步补充，不阻塞主回答）
+      expect(sent.assistantMessage.suggestedFollowups ?? []).toEqual([]);
+
+      // 2. 等待异步结果汇报完成，校验服务端基于真实执行结果生成的来源引用
+      const withSummary = await pollUntil(
+        fetchDetail,
+        (detail) =>
+          detail.messages.some(
+            (m) =>
+              m.role === 'assistant' &&
+              m.metadata?.kind === 'wakeup_summary' &&
+              m.metadata?.status === 'completed',
+          ),
+        40_000,
+      );
+      const summary = withSummary.messages.find(
+        (m) => m.role === 'assistant' && m.metadata?.kind === 'wakeup_summary',
+      )!;
+      const citations = (summary.metadata?.parts ?? []).filter((p) => p.kind === 'citation');
+      expect(citations.length).toBeGreaterThan(0);
+
+      const executionCitations = citations.filter((c) => c.refType === 'execution');
+      expect(executionCitations.length).toBeGreaterThan(0);
+      expect(executionCitations.every((c) => c.runId === runId)).toBe(true);
+      expect(
+        executionCitations.some((c) => c.nodeId === 'nd_calc' && Boolean(c.invocationId)),
+      ).toBe(true);
+
+      const artifactCitation = citations.find((c) => c.refType === 'artifact');
+      expect(artifactCitation).toBeTruthy();
+      expect(artifactCitation?.artifactId).toBeTruthy();
+      expect(artifactCitation?.version).toBeGreaterThanOrEqual(1);
+      expect(artifactCitation?.locator).toBeTruthy();
+      const artifactRow = await pool.query(
+        'SELECT id, run_id, name, version FROM artifacts WHERE id = $1',
+        [artifactCitation!.artifactId],
+      );
+      expect(artifactRow.rows[0]?.run_id).toBe(runId);
+      expect(artifactRow.rows[0]?.version).toBe(artifactCitation!.version);
+
+      // 3. 推荐追问异步持久化：最多三条、非空、包含只读与执行类追问，且不产生额外工作流
+      const withFollowups = await pollUntil(
+        fetchDetail,
+        (detail) => {
+          const fresh = detail.messages.find((m) => m.id === summary.id);
+          return (fresh?.suggestedFollowups?.length ?? 0) > 0;
+        },
+        10_000,
+      );
+      const freshSummary = withFollowups.messages.find((m) => m.id === summary.id)!;
+      const followups = freshSummary.suggestedFollowups ?? [];
+      expect(followups.length).toBeGreaterThan(0);
+      expect(followups.length).toBeLessThanOrEqual(3);
+      expect(followups.every((f) => f.label.trim() && f.prompt.trim())).toBe(true);
+      expect(followups.some((f) => f.intent === 'execute')).toBe(true);
+      expect(followups.some((f) => f.intent !== 'execute')).toBe(true);
+      const runCountBeforeFollowup = await pool.query(
+        'SELECT COUNT(*)::int AS count FROM workflow_runs WHERE conversation_id = $1',
+        [conv.id],
+      );
+      expect(runCountBeforeFollowup.rows[0]?.count).toBe(1);
+
+      // 4. 来源追问：将真实产物引用转为 ContextReference 发送，服务端校验版本与定位，不触发新 Run
+      const askRes = await fetch(`${baseUrl}/api/conversations/${conv.id}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          content: `请基于来源「${artifactCitation!.label}」说明判断依据。`,
+          intent: 'explain',
+          references: [
+            {
+              id: 'ref_src_artifact',
+              kind: 'artifact',
+              sourceId: artifactCitation!.artifactId,
+              runId,
+              version: artifactCitation!.version,
+              locator: artifactCitation!.locator,
+              excerpt: artifactCitation!.excerpt,
+            },
+          ],
+        }),
+      });
+      expect(askRes.status).toBe(201);
+      const askBody = (await askRes.json()) as {
+        userMessage: { intent?: string; references?: Array<Record<string, unknown>> };
+        assistantMessage: { content: string };
+        run: unknown;
+      };
+      expect(askBody.run).toBeNull();
+      expect(askBody.userMessage.intent).toBe('explain');
+      expect(askBody.userMessage.references?.[0]).toMatchObject({
+        kind: 'artifact',
+        sourceId: artifactCitation!.artifactId,
+        version: artifactCitation!.version,
+      });
+      // 引用实际进入主 Agent 输入（Sandbox 只读兜底直接使用引用标签/摘录）
+      expect(askBody.assistantMessage.content).toContain('只读');
+
+      // 5. 无效来源（版本不符/伪造 Run）被真实拒绝，不静默替换
+      const badVersionRes = await fetch(`${baseUrl}/api/conversations/${conv.id}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          content: '请解释',
+          intent: 'explain',
+          references: [
+            {
+              kind: 'artifact',
+              sourceId: artifactCitation!.artifactId,
+              version: (artifactCitation!.version ?? 1) + 99,
+            },
+          ],
+        }),
+      });
+      expect(badVersionRes.status).toBe(400);
+      const forgedRunRes = await fetch(`${baseUrl}/api/conversations/${conv.id}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          content: '请解释',
+          intent: 'explain',
+          references: [{ kind: 'run', sourceId: 'run_forged_does_not_exist' }],
+        }),
+      });
+      expect(forgedRunRes.status).toBe(400);
+
+      // 6. 执行类追问未确认必须拒绝且不落库；确认后才接受
+      const executeFollowup = followups.find((f) => f.intent === 'execute')!;
+      const messagesBeforeExecute = (await fetchDetail()).messages.length;
+      const unconfirmedRes = await fetch(`${baseUrl}/api/conversations/${conv.id}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          content: executeFollowup.prompt,
+          intent: 'execute',
+          references: executeFollowup.references,
+        }),
+      });
+      expect(unconfirmedRes.status).toBe(400);
+      expect((await fetchDetail()).messages.length).toBe(messagesBeforeExecute);
+
+      const confirmedRes = await fetch(`${baseUrl}/api/conversations/${conv.id}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          content: executeFollowup.prompt,
+          intent: 'execute',
+          confirmed: true,
+          references: executeFollowup.references,
+        }),
+      });
+      expect(confirmedRes.status).toBe(201);
+      const confirmedBody = (await confirmedRes.json()) as {
+        userMessage: { intent?: string };
+        run: { runId: string } | null;
+      };
+      expect(confirmedBody.userMessage.intent).toBe('execute');
+      if (confirmedBody.run?.runId) {
+        await fetch(`${baseUrl}/api/runs/${confirmedBody.run.runId}/cancel`, { method: 'POST' });
+      }
+    } finally {
+      await pool.query('DELETE FROM workflow_runs WHERE conversation_id = $1', [conv.id]);
+      await pool.query('DELETE FROM conversations WHERE id = $1', [conv.id]);
+      await pool.end();
+    }
+  });
+
   it('executes a supervisor node workflow end-to-end without unsupported node errors', async () => {
     const wfId = `wf_sup_${Date.now()}`;
     const dsl = {
