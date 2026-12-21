@@ -16,12 +16,16 @@ import { AttachmentItem } from '@/components/composite/AttachmentItem';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+  MorphingDialog,
+  MorphingDialogClose,
+  MorphingDialogContainer,
+  MorphingDialogContent,
+  MorphingDialogDescription,
+  MorphingDialogImage,
+  MorphingDialogSubtitle,
+  MorphingDialogTitle,
+  MorphingDialogTrigger,
+} from '@/components/motion-primitives/morphing-dialog';
 import { BusinessResultCard } from '@/features/conversation/activity/BusinessResultCard';
 import { filterReferencedCitations, type SourceCitationItem } from './chat-utils';
 import { MarkdownContent } from './MarkdownContent';
@@ -133,44 +137,51 @@ function ImageContentBlock({
 }: {
   part: Extract<ConversationMessagePartDto, { kind: 'image' }>;
 }) {
-  const [previewOpen, setPreviewOpen] = useState(false);
+  const title = part.caption ?? part.alt ?? '图片预览';
   return (
-    <>
-      <figure className="inline-block max-w-full space-y-1">
-        <button
-          type="button"
-          onClick={() => setPreviewOpen(true)}
-          className="block overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--card)] transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-        >
-          <img
+    <figure className="inline-block max-w-full space-y-1">
+      <MorphingDialog
+        transition={{
+          type: 'spring',
+          bounce: 0.05,
+          duration: 0.3,
+        }}
+      >
+        <MorphingDialogTrigger className="block overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--card)] transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
+          <MorphingDialogImage
             src={part.url}
             alt={part.alt ?? part.caption ?? 'AI 内容图片'}
             className="max-h-64 max-w-full object-contain"
           />
-        </button>
-        {part.caption && (
-          <figcaption className="text-[11px] text-[var(--muted-foreground)]">
-            {part.caption}
-          </figcaption>
-        )}
-      </figure>
-
-      <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
-        <DialogContent className="max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>{part.caption ?? part.alt ?? '图片预览'}</DialogTitle>
-            <DialogDescription>点击遮罩或按 ESC 关闭预览</DialogDescription>
-          </DialogHeader>
-          <div className="flex max-h-[70vh] items-center justify-center overflow-auto">
-            <img
-              src={part.url}
-              alt={part.alt ?? part.caption ?? '图片预览'}
-              className="max-h-[65vh] max-w-full rounded-md object-contain"
-            />
-          </div>
-        </DialogContent>
-      </Dialog>
-    </>
+        </MorphingDialogTrigger>
+        <MorphingDialogContainer>
+          <MorphingDialogContent className="relative flex max-h-[90vh] max-w-3xl flex-col rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-xl">
+            <MorphingDialogTitle className="pr-8 text-sm font-semibold text-[var(--foreground)]">
+              {title}
+            </MorphingDialogTitle>
+            <MorphingDialogSubtitle className="text-[11px] text-[var(--muted-foreground)]">
+              点击遮罩或按 ESC 关闭预览
+            </MorphingDialogSubtitle>
+            <MorphingDialogDescription
+              disableLayoutAnimation
+              className="mt-3 flex max-h-[72vh] items-center justify-center overflow-auto"
+            >
+              <MorphingDialogImage
+                src={part.url}
+                alt={part.alt ?? part.caption ?? '图片预览'}
+                className="max-h-[68vh] max-w-full rounded-md object-contain"
+              />
+            </MorphingDialogDescription>
+            <MorphingDialogClose className="top-3 right-3 rounded-md p-1 text-[var(--muted-foreground)] transition-colors hover:bg-[var(--accent)] hover:text-[var(--foreground)]" />
+          </MorphingDialogContent>
+        </MorphingDialogContainer>
+      </MorphingDialog>
+      {part.caption && (
+        <figcaption className="text-[11px] text-[var(--muted-foreground)]">
+          {part.caption}
+        </figcaption>
+      )}
+    </figure>
   );
 }
 

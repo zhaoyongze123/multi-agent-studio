@@ -264,46 +264,51 @@ export function MessageActionBar({
           </Popover>
         </div>
       ) : null}
-
-      {timeLabel || durationLabel ? (
-        <span className="ml-auto inline-flex shrink-0 items-center gap-1 font-mono text-[10px] tabular-nums text-[var(--muted-foreground)]">
-          {timeLabel ? <span>{timeLabel}</span> : null}
-          {timeLabel && durationLabel ? <span>·</span> : null}
-          {durationLabel ? <span>{durationLabel}</span> : null}
-        </span>
-      ) : null}
     </>
   );
 
+  const metaNode =
+    timeLabel || durationLabel ? (
+      <span className="ml-auto inline-flex shrink-0 items-center gap-1 font-mono text-[10px] tabular-nums text-[var(--muted-foreground)]">
+        {timeLabel ? <span>{timeLabel}</span> : null}
+        {timeLabel && durationLabel ? <span>·</span> : null}
+        {durationLabel ? <span>{durationLabel}</span> : null}
+      </span>
+    ) : null;
+
   if (useAssistantPrimitive) {
     return (
-      <ActionBarPrimitive.Root
-        // 所有消息都保留操作栏（非最后一条通过 opacity + hover 显示），保证历史消息可复制/反馈
-        autohide="never"
-        className={cn(
-          'mt-2 flex flex-wrap items-center gap-1 pt-0.5 transition-opacity duration-150',
-          alwaysVisible
-            ? 'opacity-75 hover:opacity-100 focus-within:opacity-100'
-            : 'opacity-0 group-hover/msg:opacity-100 focus-within:opacity-100',
-          className,
-        )}
-      >
-        {content}
-      </ActionBarPrimitive.Root>
+      <div className={cn('mt-2 flex flex-wrap items-center gap-1 pt-0.5', className)}>
+        <ActionBarPrimitive.Root
+          // 所有消息都保留操作栏（非最后一条通过 opacity + hover 显示），时间元数据始终可见
+          autohide="never"
+          className={cn(
+            'flex flex-wrap items-center gap-1 transition-opacity duration-150',
+            alwaysVisible
+              ? 'opacity-75 hover:opacity-100 focus-within:opacity-100'
+              : 'opacity-0 group-hover/msg:opacity-100 focus-within:opacity-100',
+          )}
+        >
+          {content}
+        </ActionBarPrimitive.Root>
+        {metaNode}
+      </div>
     );
   }
 
   return (
-    <div
-      className={cn(
-        'mt-2 flex flex-wrap items-center gap-1 pt-0.5 transition-opacity duration-150',
-        alwaysVisible
-          ? 'opacity-75 hover:opacity-100 focus-within:opacity-100'
-          : 'opacity-0 group-hover/msg:opacity-100 focus-within:opacity-100',
-        className,
-      )}
-    >
-      {content}
+    <div className={cn('mt-2 flex flex-wrap items-center gap-1 pt-0.5', className)}>
+      <div
+        className={cn(
+          'flex flex-wrap items-center gap-1 transition-opacity duration-150',
+          alwaysVisible
+            ? 'opacity-75 hover:opacity-100 focus-within:opacity-100'
+            : 'opacity-0 group-hover/msg:opacity-100 focus-within:opacity-100',
+        )}
+      >
+        {content}
+      </div>
+      {metaNode}
     </div>
   );
 }

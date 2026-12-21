@@ -148,6 +148,7 @@ test('Admin /applications -> End-User Portal /apps -> Attachment Upload -> Tabbe
   await expect(fullscreenDialog).toHaveCount(0);
 
   await page.getByRole('button', { name: 'metrics.csv' }).click();
+  await expect(workspace.getByText('请重点核验 SKU-01 数量。')).toHaveCount(0);
   await expect(workspace.locator('table')).toBeVisible({ timeout: 15_000 });
   await expect(workspace.getByText('SKU-01')).toBeVisible();
   await workspace.getByTestId('file-source-mode-btn').click();

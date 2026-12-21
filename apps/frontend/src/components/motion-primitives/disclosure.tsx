@@ -18,6 +18,7 @@ interface DisclosureContextValue {
   open: boolean;
   toggle: () => void;
   variants?: { expanded: Variants['animate']; collapsed: Variants['exit'] };
+  transition?: Transition;
 }
 
 const DisclosureContext = createContext<DisclosureContextValue | null>(null);
@@ -45,6 +46,7 @@ export function Disclosure({
   children,
   className,
   variants,
+  transition,
 }: DisclosureProps) {
   const [internalOpen, setInternalOpen] = useState(openProp);
 
@@ -59,7 +61,7 @@ export function Disclosure({
   };
 
   return (
-    <DisclosureContext.Provider value={{ open: internalOpen, toggle, variants }}>
+    <DisclosureContext.Provider value={{ open: internalOpen, toggle, variants, transition }}>
       <div className={cn(className)}>{children}</div>
     </DisclosureContext.Provider>
   );
@@ -96,14 +98,16 @@ export function DisclosureTrigger({
 export function DisclosureContent({
   children,
   className,
-  transition = { duration: 0.2, ease: [0.16, 1, 0.3, 1] },
+  transition,
 }: {
   children: ReactNode;
   className?: string;
   transition?: Transition;
 }) {
-  const { open, variants } = useDisclosure();
+  const { open, variants, transition: contextTransition } = useDisclosure();
   const uniqueId = useId();
+  const resolvedTransition: Transition =
+    transition ?? contextTransition ?? { duration: 0.2, ease: [0.16, 1, 0.3, 1] };
 
   const baseVariants: Variants = {
     collapsed: { height: 0, opacity: 0 },
@@ -124,7 +128,7 @@ export function DisclosureContent({
           animate="expanded"
           exit="collapsed"
           variants={combinedVariants}
-          transition={transition}
+          transition={resolvedTransition}
           className={cn('overflow-hidden', className)}
         >
           {children}

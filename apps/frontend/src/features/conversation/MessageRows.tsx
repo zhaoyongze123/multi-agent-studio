@@ -1,6 +1,6 @@
 import { createContext, useContext, useState } from 'react';
 import { ActionBarPrimitive, MessagePrimitive, useAuiState } from '@assistant-ui/react';
-import { Check, Copy, Loader2 } from 'lucide-react';
+import { Check, Copy } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   sanitizeSuggestedFollowups,
@@ -22,6 +22,7 @@ import {
 } from '@/components/blocks/ai-elements/MessageActionBar';
 import {
   detectClarificationPrompt,
+  formatToolDisplayName,
   type SourceCitationItem,
 } from '@/components/blocks/ai-elements/chat-utils';
 import { ClarificationPromptCard } from '@/components/blocks/ai-elements/ClarificationPromptCard';
@@ -31,7 +32,7 @@ import { Button } from '@/components/ui/button';
 import { SlidingNumber } from '@/components/motion-primitives/sliding-number';
 import { TextMorph } from '@/components/motion-primitives/text-morph';
 import { TextShimmer } from '@/components/motion-primitives/text-shimmer';
-import { useElapsedSeconds, type ElapsedSecondsState } from '@/hooks/useElapsedTimer';
+import { useElapsedSeconds } from '@/hooks/useElapsedTimer';
 import { useRunData } from '@/hooks/useRunStream';
 import type { AgentItem } from '@/lib/api';
 import { formatFullTimestamp, formatMessageTime } from '@/lib/format-time';
@@ -191,7 +192,16 @@ export function UserMessageRow() {
   );
 }
 
-function ElapsedSlidingDuration({ elapsed }: { elapsed: ElapsedSecondsState }) {
+function ElapsedTimerChip({
+  startedAt,
+  active,
+  finalDurationMs,
+}: {
+  startedAt?: string | null;
+  active: boolean;
+  finalDurationMs?: number | null;
+}) {
+  const elapsed = useElapsedSeconds(startedAt, active, finalDurationMs);
   if (!elapsed.hasValue) return null;
   if (elapsed.totalSeconds === 0 && elapsed.ms > 0 && elapsed.ms < 1000) {
     return <span className="font-mono text-[11px] tabular-nums">· {elapsed.ms}ms</span>;
@@ -223,15 +233,6 @@ function OrderedAssistantContent({ text }: { text: string }) {
     live: Boolean(linkedRunId && linkedRunId === ctx?.activeRunId),
     includeEvents: false,
   });
-
-  const rawStreaming = Boolean(
-    msg && typeof msg.metadata?.status === 'string' && msg.metadata.status === 'streaming',
-  );
-  const elapsed = useElapsedSeconds(
-    msg?.createdAt,
-    rawStreaming,
-    msg ? readMessageDurationMs(msg) : undefined,
-  );
 
   if (!msg || !ctx) return null;
 
@@ -343,16 +344,14 @@ function OrderedAssistantContent({ text }: { text: string }) {
         className="flex flex-nowrap items-center justify-between gap-2"
       >
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-xs text-[var(--muted-foreground)]">
-          <span className={cn('inline-flex rounded-full', isStreaming && 'agent-ambient-pulse')}>
-            <ResourceAvatar
-              avatar={ctx.applicationAvatar}
-              name={ctx.applicationName}
-              fallbackIcon="layers"
-              size="xs"
-              shape="circle"
-              data-testid="assistant-brand-avatar"
-            />
-          </span>
+          <ResourceAvatar
+            avatar={ctx.applicationAvatar}
+            name={ctx.applicationName}
+            fallbackIcon="layers"
+            size="xs"
+            shape="circle"
+            data-testid="assistant-brand-avatar"
+          />
           <span className="break-words font-medium text-[var(--foreground)]">
             {ctx.applicationName}
           </span>
@@ -361,6 +360,42 @@ function OrderedAssistantContent({ text }: { text: string }) {
           )}
         </div>
       </div>
+
+      {isStreaming && (() => {
+        const runningTool = normalizedParts.find(
+          (p): p is Extract<ConversationMessagePartDto, { kind: 'tool_call' }> =>
+            p.kind === 'tool_call' && p.status === 'running',
+        );
+        const hasVisibleText = normalizedParts.some(
+          (p) => p.kind === 'text' && p.text.trim().length > 0,
+        );
+        const stageLabel = runningTool
+          ? '正在调用工具'
+          : hasVisibleText
+            ? '正在生成回答'
+            : '正在思考';
+        const stageDetail = runningTool
+          ? formatToolDisplayName(runningTool.toolName)
+          : '协同处理中...';
+        return (
+          <div
+            data-testid="agent-live-status"
+            className="inline-flex flex-wrap items-center gap-1.5 py-0.5 text-xs text-[var(--muted-foreground)]"
+          >
+            <TextMorph as="span" className="text-xs font-medium text-[var(--foreground)]">
+              {stageLabel}
+            </TextMorph>
+            <TextShimmer as="span" className="text-[11px]">
+              {stageDetail}
+            </TextShimmer>
+            <ElapsedTimerChip
+              startedAt={msg.createdAt}
+              active={isStreaming}
+              finalDurationMs={durationMs}
+            />
+          </div>
+        );
+      })()}
 
       {hasVisibleContent ? (
         <MessagePartRenderer
@@ -400,19 +435,6 @@ function OrderedAssistantContent({ text }: { text: string }) {
             />
           )}
         />
-      ) : isStreaming ? (
-        <div
-          data-testid="agent-live-status"
-          className="inline-flex items-center gap-1.5 py-1 text-xs text-[var(--muted-foreground)]"
-        >
-          <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--primary)] motion-reduce:animate-none" />
-          <TextMorph>
-            {normalizedParts.some((p) => p.kind === 'tool_call' && p.status === 'running')
-              ? '正在调用工具'
-              : '正在思考'}
-          </TextMorph>
-          <ElapsedSlidingDuration elapsed={elapsed} />
-        </div>
       ) : null}
 
       {needsLegacyResultFallback && msg.runId && (
@@ -426,17 +448,6 @@ function OrderedAssistantContent({ text }: { text: string }) {
           onSelectCitation={handleCitationSelect}
           onOpenTopology={ctx.onOpenTopology}
         />
-      )}
-
-      {isStreaming && hasVisibleContent && (
-        <div
-          data-testid="agent-live-status"
-          className="inline-flex items-center gap-1.5 text-[11px] text-[var(--muted-foreground)]"
-        >
-          <Loader2 className="h-3 w-3 animate-spin text-[var(--primary)] motion-reduce:animate-none" />
-          <TextShimmer>正在生成回答</TextShimmer>
-          <ElapsedSlidingDuration elapsed={elapsed} />
-        </div>
       )}
 
       {clarificationSpec && (

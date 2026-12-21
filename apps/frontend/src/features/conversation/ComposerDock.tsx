@@ -303,35 +303,41 @@ export function ComposerDock({
         )}
 
         <ComposerPrimitive.Root className="rounded-xl border border-[var(--border)] bg-[var(--card)] px-2.5 py-1.5 shadow-xs transition-all duration-150 focus-within:border-[var(--primary)]/45 focus-within:ring-2 focus-within:ring-[var(--ring)]/20 sm:rounded-2xl sm:px-3">
-          <ComposerPrimitive.Quote
-            data-testid="composer-quote-preview"
-            className="mb-1.5 flex items-start justify-between gap-2 rounded-lg border-l-2 border-[var(--primary)]/70 bg-[var(--muted)]/60 px-2.5 py-1.5"
-          >
-            <div className="flex min-w-0 flex-1 items-start gap-1.5">
-              <QuoteIcon className="mt-0.5 h-3 w-3 shrink-0 text-[var(--primary)]" />
-              <div className="min-w-0 flex-1">
-                <div className="text-[10px] font-medium text-[var(--primary)]">引用回答片段</div>
-                <ComposerPrimitive.QuoteText className="line-clamp-2 break-words text-[11px] leading-snug text-[var(--muted-foreground)]" />
-              </div>
-            </div>
-            <ComposerPrimitive.QuoteDismiss
-              data-testid="composer-quote-dismiss"
-              aria-label="取消引用"
-              title="取消引用"
-              className="shrink-0 rounded p-0.5 text-[var(--muted-foreground)] transition-colors hover:bg-[var(--accent)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+          <motion.div layout transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}>
+            <ComposerPrimitive.Quote
+              data-testid="composer-quote-preview"
+              className="mb-1.5 flex items-start justify-between gap-2 rounded-lg border-l-2 border-[var(--primary)]/70 bg-[var(--muted)]/60 px-2.5 py-1.5"
             >
-              <X className="h-3.5 w-3.5" />
-            </ComposerPrimitive.QuoteDismiss>
-          </ComposerPrimitive.Quote>
+              <div className="flex min-w-0 flex-1 items-start gap-1.5">
+                <QuoteIcon className="mt-0.5 h-3 w-3 shrink-0 text-[var(--primary)]" />
+                <div className="min-w-0 flex-1">
+                  <div className="text-[10px] font-medium text-[var(--primary)]">引用回答片段</div>
+                  <ComposerPrimitive.QuoteText className="line-clamp-2 break-words text-[11px] leading-snug text-[var(--muted-foreground)]" />
+                </div>
+              </div>
+              <ComposerPrimitive.QuoteDismiss
+                data-testid="composer-quote-dismiss"
+                aria-label="取消引用"
+                title="取消引用"
+                className="shrink-0 rounded p-0.5 text-[var(--muted-foreground)] transition-colors hover:bg-[var(--accent)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+              >
+                <X className="h-3.5 w-3.5" />
+              </ComposerPrimitive.QuoteDismiss>
+            </ComposerPrimitive.Quote>
+          </motion.div>
 
           <ComposerPrimitive.AttachmentDropzone className="space-y-1 rounded-xl transition-colors data-[dragging=true]:bg-[var(--primary)]/[0.04]">
-            <div className="flex flex-wrap gap-1.5 empty:hidden">
+            <motion.div
+              layout
+              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              className="flex flex-wrap gap-1.5 empty:hidden"
+            >
               <ComposerPrimitive.Attachments>
                 {({ attachment }) => (
                   <ComposerAttachmentItem key={attachment.id} attachmentId={attachment.id} />
                 )}
               </ComposerPrimitive.Attachments>
-            </div>
+            </motion.div>
 
             <div className="relative">
               {ghostSuffix && (

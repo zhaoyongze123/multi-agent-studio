@@ -355,18 +355,18 @@ function SubAgentStepRow({
       className={cn(
         'group/step relative min-w-0 space-y-1.5 rounded-lg px-2 py-2 text-sm transition-colors duration-150',
         focused && 'bg-[var(--primary)]/5',
-        isStepRunning && 'bg-[var(--primary)]/[0.03] ring-1 ring-[var(--primary)]/15',
+        isStepRunning && 'bg-[var(--primary)]/[0.03]',
         !focused && !isStepRunning && 'hover:bg-[var(--muted)]/30',
       )}
     >
-      {isStepRunning && <BorderTrail size={64} />}
+      {isStepRunning && <BorderTrail size={96} />}
       {/* Vertical timeline node marker anchored on the parent round rail */}
       <span
         aria-hidden="true"
         className={cn(
           'pointer-events-none absolute -left-[17px] top-[14px] h-2 w-2 rounded-full ring-2 ring-[var(--card)] transition-colors',
           isStepRunning
-            ? 'bg-[var(--running)] motion-safe:animate-pulse'
+            ? 'bg-[var(--running)]'
             : isStepFailed
               ? 'bg-[var(--destructive)]'
               : 'bg-[var(--success)]',

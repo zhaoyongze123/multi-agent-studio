@@ -12,16 +12,16 @@ export type TransitionPanelProps = {
 };
 
 const DEFAULT_VARIANTS: Variants = {
-  enter: { opacity: 0, y: 6 },
-  center: { opacity: 1, y: 0 },
-  exit: { opacity: 0, transition: { duration: 0 } },
+  enter: { opacity: 0, y: 8, filter: 'blur(2px)' },
+  center: { opacity: 1, y: 0, filter: 'blur(0px)' },
+  exit: { opacity: 0, y: -6, filter: 'blur(2px)' },
 };
 
 export function TransitionPanel({
   activeKey,
   children,
   className,
-  transition = { duration: 0.18, ease: [0.16, 1, 0.3, 1] },
+  transition = { duration: 0.16, ease: [0.16, 1, 0.3, 1] },
   variants = DEFAULT_VARIANTS,
 }: TransitionPanelProps) {
   return (

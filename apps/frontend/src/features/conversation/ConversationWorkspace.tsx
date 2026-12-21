@@ -1462,16 +1462,22 @@ function ConversationWorkspaceInner({
                         transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
                         className="mx-auto mb-5 flex w-full max-w-xl flex-col items-center justify-center gap-4 text-center"
                       >
-                        <ResourceAvatar
-                          avatar={application.avatar}
-                          name={application.name}
-                          fallbackIcon="layers"
-                          size="xl"
-                          data-testid="chat-welcome-avatar"
-                        />
+                        <motion.div
+                          initial={{ opacity: 0, scale: 0.92 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                        >
+                          <ResourceAvatar
+                            avatar={application.avatar}
+                            name={application.name}
+                            fallbackIcon="layers"
+                            size="xl"
+                            data-testid="chat-welcome-avatar"
+                          />
+                        </motion.div>
                         <div className="space-y-1.5">
                           <TextEffect
-                            per="char"
+                            per={application.name.length > 10 ? 'line' : 'char'}
                             preset="fade-in-blur"
                             as="h2"
                             className="text-lg font-semibold text-[var(--foreground)]"
@@ -1481,7 +1487,7 @@ function ConversationWorkspaceInner({
                           <TextEffect
                             per="line"
                             preset="fade-in-blur"
-                            delay={0.12}
+                            delay={0.08}
                             as="p"
                             className="text-xs leading-relaxed text-[var(--muted-foreground)] sm:text-sm"
                           >
@@ -1701,21 +1707,32 @@ function ConversationWorkspaceInner({
                 }
               }}
             >
-              {sideWorkspace}
+              <motion.div
+                initial={{ opacity: 0, x: 18 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                className="flex h-full min-h-0 flex-col"
+              >
+                {sideWorkspace}
+              </motion.div>
             </ResizablePanel>
           </>
         )}
       </ResizablePanelGroup>
       {sideOverlayVisible && (
-        <div
+        <motion.div
+          key="side-workspace-overlay"
           ref={overlayRef}
           role="region"
           aria-label="侧边工作区"
           tabIndex={-1}
+          initial={{ opacity: 0, x: 20 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
           className="absolute inset-0 z-10 flex min-h-0 min-w-0 flex-col bg-[var(--background)] outline-none"
         >
           {sideWorkspace}
-        </div>
+        </motion.div>
       )}
 
       <Dialog

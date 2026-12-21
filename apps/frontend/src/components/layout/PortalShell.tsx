@@ -294,7 +294,12 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
                                       asChild
                                       isActive={activeConvId === conv.id}
                                       tooltip={conv.title}
-                                      className={cn('interactive-surface', !collapsed && 'pr-8')}
+                                      className={cn(
+                                        'interactive-surface',
+                                        activeConvId === conv.id &&
+                                          'bg-transparent hover:bg-transparent',
+                                        !collapsed && 'pr-8',
+                                      )}
                                     >
                                       <Link
                                         to={`/apps/${activeAppId}/chat/${conv.id}`}
@@ -311,6 +316,7 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
                                         <AnimatedBackgroundIndicator
                                           active={activeConvId === conv.id}
                                           layoutGroupId="portal-conv-active"
+                                          className="bg-[var(--sidebar-accent)]"
                                         />
                                         {conv.pinned ? (
                                           <Pin className="relative z-10 h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
@@ -319,7 +325,11 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
                                         )}
                                         {!collapsed &&
                                           (activeConvId === conv.id && !searchTerm.trim() ? (
-                                            <TextMorph as="span" className="relative z-10 truncate">
+                                            <TextMorph
+                                              key={conv.id}
+                                              as="span"
+                                              className="relative z-10 truncate"
+                                            >
                                               {conv.title}
                                             </TextMorph>
                                           ) : (
