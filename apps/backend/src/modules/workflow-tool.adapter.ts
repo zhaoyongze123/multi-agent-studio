@@ -273,6 +273,16 @@ export class WorkflowToolAdapter {
     };
   }
 
+  /** 工具层对象级授权：按调用者身份校验 Run 归属，越权与不存在统一返回不可访问 */
+  private async canAccessRun(runId: string, actor?: RequestActor): Promise<boolean> {
+    try {
+      await this.runsService.assertRunAccess(runId, actor);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async executeStandardLifecycleTool(
     toolName: string,
     args: Record<string, unknown>,
@@ -282,6 +292,9 @@ export class WorkflowToolAdapter {
 
     if (toolName === 'get_workflow_status' || toolName === 'get_workflow_result') {
       if (!runId) return { result: { error: 'runId is required' } };
+      if (!(await this.canAccessRun(runId, actor))) {
+        return { result: { error: `Run ${runId} not found or access denied` } };
+      }
       if (!this.eventStore) return { result: { error: 'EventStoreService unavailable' } };
       const snap = await this.eventStore.getSnapshot(runId);
       return {
@@ -298,6 +311,9 @@ export class WorkflowToolAdapter {
 
     if (toolName === 'get_workflow_node_detail') {
       if (!runId) return { result: { error: 'runId is required' } };
+      if (!(await this.canAccessRun(runId, actor))) {
+        return { result: { error: `Run ${runId} not found or access denied` } };
+      }
       if (!this.eventStore) return { result: { error: 'EventStoreService unavailable' } };
       const snap = await this.eventStore.getSnapshot(runId);
       if (!snap) return { result: { error: `Run ${runId} not found` } };
@@ -324,6 +340,15 @@ export class WorkflowToolAdapter {
     if (toolName === 'provide_human_input') {
       const taskId = typeof args.taskId === 'string' ? args.taskId : '';
       if (!taskId) return { result: { error: 'taskId is required' } };
+      // 先确认任务所属 Run 对当前调用者可见，再抢占任务，避免越权提交审批结果
+      const [taskRow] = await this.db
+        .select()
+        .from(humanTasks)
+        .where(eq(humanTasks.id, taskId))
+        .limit(1);
+      if (!taskRow || !(await this.canAccessRun(taskRow.runId, actor))) {
+        return { result: { error: `HumanTask ${taskId} not found or access denied` } };
+      }
       const [claimed] = await this.db
         .update(humanTasks)
         .set({ status: 'resolving' })

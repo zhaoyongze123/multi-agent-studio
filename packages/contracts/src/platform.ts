@@ -1,4 +1,9 @@
 import { z } from 'zod';
+import {
+  ContextReferenceSchema,
+  MAX_CONTEXT_REFERENCES,
+  MessageIntentSchema,
+} from './references.js';
 
 export const ResourceAvatarToneSchema = z.enum([
   'slate',
@@ -394,6 +399,10 @@ export const MessageSchema = z.object({
   runId: z.string().nullable().default(null),
   metadata: z.record(z.unknown()).nullable().default(null),
   attachments: z.array(AttachmentRefSchema).default([]),
+  /** 用户消息附带的引用快照；历史消息缺省时按空数组处理 */
+  references: z.array(ContextReferenceSchema).optional(),
+  /** 用户消息操作意图；历史消息缺省时按 ask 处理 */
+  intent: MessageIntentSchema.optional(),
   createdAt: z.string(),
 });
 
@@ -445,6 +454,12 @@ export const SendMessageRequestSchema = z.object({
   content: z.string().min(1).max(10000),
   input: z.record(z.unknown()).optional(),
   attachmentIds: z.array(z.string().min(1)).max(20).optional(),
+  /** 消息引用（消息片段、产物、执行记录、附件）；与结构化 input 独立，不触发直接启动工作流 */
+  references: z.array(ContextReferenceSchema).max(MAX_CONTEXT_REFERENCES).optional(),
+  /** 操作意图；缺省为普通对话 ask */
+  intent: MessageIntentSchema.optional(),
+  /** 客户端幂等键：同一逻辑请求重复提交不重复写入消息或启动任务 */
+  clientRequestId: z.string().min(6).max(120).optional(),
 });
 
 export type SendMessageRequest = z.infer<typeof SendMessageRequestSchema>;

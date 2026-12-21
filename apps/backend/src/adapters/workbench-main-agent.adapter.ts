@@ -179,6 +179,27 @@ export class WorkbenchMainAgentAdapter implements MainAgentAdapter {
             .join('；')}`
         : '';
 
+    // 引用上下文以文本块注入 Workbench 主 Agent 输入（平台入口只接受 message 字符串）
+    const references = request.references ?? [];
+    const referenceBlock =
+      references.length > 0
+        ? `\n\n[用户本条消息引用的内容]\n${references
+            .map((ref, index) => {
+              const meta = [
+                `kind=${ref.kind}`,
+                `sourceId=${ref.sourceId}`,
+                ...(ref.runId ? [`runId=${ref.runId}`] : []),
+                ...(ref.version !== undefined ? [`version=v${ref.version}`] : []),
+                ...(ref.locator ? [`locator=${JSON.stringify(ref.locator)}`] : []),
+              ].join(', ');
+              const excerpt = ref.excerpt ? `\n摘录：${ref.excerpt}` : '';
+              return `${index + 1}. 「${ref.label ?? ref.sourceId}」（${meta}）${excerpt}`;
+            })
+            .join('\n')}`
+        : '';
+    const intentBlock =
+      request.intent === 'execute' ? '\n\n[用户操作意图] execute（明确要求重新执行）' : '';
+
     const activeDigests = request.runDigests.filter(
       (d) =>
         d.status === 'running' ||
@@ -188,7 +209,7 @@ export class WorkbenchMainAgentAdapter implements MainAgentAdapter {
     );
 
     if (activeDigests.length === 0) {
-      return this.truncateMessage(`${baseText}${attachmentBlock}`);
+      return this.truncateMessage(`${baseText}${attachmentBlock}${referenceBlock}${intentBlock}`);
     }
 
     const briefContext = activeDigests
@@ -196,7 +217,9 @@ export class WorkbenchMainAgentAdapter implements MainAgentAdapter {
       .map((d) => `${d.workflowName}(${d.runId}): ${d.status}`)
       .join('；');
 
-    return this.truncateMessage(`${baseText}${attachmentBlock}\n\n[当前关联工作流] ${briefContext}`);
+    return this.truncateMessage(
+      `${baseText}${attachmentBlock}${referenceBlock}${intentBlock}\n\n[当前关联工作流] ${briefContext}`,
+    );
   }
 
   private truncateMessage(text: string): string {

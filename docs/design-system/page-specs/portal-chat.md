@@ -23,3 +23,9 @@
 - 并行组在派发前持久化有序成员计划；成员按计划顺序显示，独立更新，不按完成时间排序。同一 Agent 的多次委派拥有独立调用。
 - 成功组默认折叠，成功 Run 默认折叠，失败或待人工保持可见；点击阶段标题定位拓扑，独立详情按钮打开对应 invocation。旧历史缺少事件时只显示实际可恢复的数据。
 - 新执行使用共享 reducer 中的 normalized invocation/group 与轻量 transition 投影，旧历史使用既有事件投影。复用 assistant-ui、Streamdown、状态组件和 Inspector。未开放的 Workbench 工具、取消和远端恢复能力单独验证，不以测试服务替代。
+
+## 4. 基础契约与权限边界（#67 / PR1）
+- 发送消息可携带 `references`（消息片段/产物/执行记录/附件，服务端校验归属、版本与摘录一致后持久化）与 `intent`（`ask` 默认；`explain`/`summarize`/`translate`/`rewrite`/`regenerate`/`resummarize` 为只读；`execute` 为明确重新执行）。引用与意图不替代权限校验。
+- 前端每次逻辑发送生成 `clientRequestId` 幂等键；重复提交同一请求不会重复写入消息或启动任务。
+- 只读意图不产生业务副作用：Sandbox 仅允许查询类工具与附件读取；正式 Workbench 模式暂无法保证远端 Action 只读隔离，只读操作安全禁用（403），待平台能力开放。
+- 终端用户仅能访问自己创建的会话、消息、附件、产物与 Run；越权请求返回 403。消息引用展示与局部操作交互在后续 PR 接入 `@assistant-ui/react` 原生能力。

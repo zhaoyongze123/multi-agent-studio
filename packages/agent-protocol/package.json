@@ -14,6 +14,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@studio/contracts": "workspace:*",
     "@studio/workflow-dsl": "workspace:*",
     "zod": "^3.25.76"
   }

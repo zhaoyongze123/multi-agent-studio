@@ -29,6 +29,7 @@ export interface StartWorkflowRunParams {
   triggerSource?: 'studio' | 'studio_test' | 'portal' | 'api';
   applicationId?: string | null;
   conversationId?: string | null;
+  triggeredByMessageId?: string | null;
 }
 
 export interface StartDraftTestRunParams {
@@ -66,12 +67,7 @@ export class RunsService {
       .from(conversations)
       .where(eq(conversations.id, run.conversationId))
       .limit(1);
-    if (
-      !conv ||
-      (conv.createdBy !== actor.userId &&
-        conv.createdBy !== 'user' &&
-        conv.createdBy !== 'system')
-    ) {
+    if (!conv || conv.createdBy !== actor.userId) {
       throw new ForbiddenException('无权访问其他用户的会话运行实例');
     }
     return run;
@@ -127,6 +123,7 @@ export class RunsService {
       workflowVersionId: targetVersionId,
       applicationId: params.applicationId ?? null,
       conversationId: params.conversationId ?? null,
+      triggeredByMessageId: params.triggeredByMessageId ?? null,
       dbosWorkflowId,
       status: 'pending',
       triggerSource: params.triggerSource ?? 'studio',

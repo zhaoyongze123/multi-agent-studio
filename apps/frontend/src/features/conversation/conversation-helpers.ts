@@ -13,6 +13,14 @@ export const SUPPORTED_EXTENSIONS =
 export const BINARY_ATTACHMENT_EXTENSIONS = /\.(pdf|xlsx|xls|png|jpe?g|webp)$/i;
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
+/** 每次逻辑发送生成一个幂等键，重复提交同一请求时服务端复用已有消息与任务 */
+export function createClientRequestId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `req_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export function readSavedPanelPercent(): number {
   if (typeof window === 'undefined') return 42;
   const raw = Number(window.localStorage.getItem(PANEL_WIDTH_STORAGE_KEY));

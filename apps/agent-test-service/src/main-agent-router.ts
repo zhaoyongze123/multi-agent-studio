@@ -5,6 +5,7 @@ import type {
   ChatCompletionTool,
 } from 'openai/resources/chat/completions';
 import {
+  isReadOnlyMessageIntent,
   ProtocolStreamSanitizer,
   type ConversationToolDefinition,
   type MainAgentTurnRequest,
@@ -42,7 +43,7 @@ function isModelNotFoundError(err: unknown): boolean {
   );
 }
 
-function buildSystemPrompt(req: MainAgentTurnRequest): string {
+export function buildSystemPrompt(req: MainAgentTurnRequest): string {
   const workflowToolNames = req.tools
     .filter((t) => t.kind === 'workflow_start')
     .map((t) => `${t.name}（${t.workflowName ?? t.workflowId}）`)
@@ -68,6 +69,30 @@ function buildSystemPrompt(req: MainAgentTurnRequest): string {
           .join('\n')}\n如需理解附件文本内容，请调用 read_attachment 工具；是否读取、直接回答或调用工作流由你决定。`
       : '';
 
+  const references = req.references ?? [];
+  const referenceBlock =
+    references.length > 0
+      ? `\n\n【用户本条消息引用的内容（已由服务端校验来源）】\n${references
+          .map((ref, index) => {
+            const meta = [
+              `kind=${ref.kind}`,
+              `sourceId=${ref.sourceId}`,
+              ...(ref.runId ? [`runId=${ref.runId}`] : []),
+              ...(ref.version !== undefined ? [`version=v${ref.version}`] : []),
+              ...(ref.locator ? [`locator=${JSON.stringify(ref.locator)}`] : []),
+            ].join(', ');
+            const excerpt = ref.excerpt ? `\n  摘录：${ref.excerpt}` : '';
+            return `${index + 1}. 「${ref.label ?? ref.sourceId}」（${meta}）${excerpt}`;
+          })
+          .join('\n')}`
+      : '';
+
+  const intentBlock = isReadOnlyMessageIntent(req.intent)
+    ? '\n\n【当前操作意图：只读分析】仅基于用户引用的内容和既有执行记录进行解释/总结/翻译/改写，禁止调用任何启动工作流、取消流程或提交审批等会改变业务状态的工具。'
+    : req.intent === 'execute'
+      ? '\n\n【当前操作意图：重新执行】用户已明确要求重新执行，可调用工作流启动工具创建新的执行。'
+      : '';
+
   return [
     req.systemInstruction,
     workflowToolNames ? `当前可调用的工作流工具：${workflowToolNames}。` : '',
@@ -81,16 +106,22 @@ function buildSystemPrompt(req: MainAgentTurnRequest): string {
     '7. 当收到系统唤醒通知（workflow_wakeup）时，用 2–3 句精炼、业务化的中文汇报最终结论与关键变化；权威指标与业务对象卡片由系统自动挂载，请勿在正文中重复铺陈整张 Markdown 指标表或原始 JSON。',
     digestBlock,
     attachmentBlock,
+    referenceBlock,
+    intentBlock,
   ]
     .filter(Boolean)
     .join('\n');
 }
 
-function toOpenAiTools(req: MainAgentTurnRequest): ChatCompletionTool[] {
+export function toOpenAiTools(req: MainAgentTurnRequest): ChatCompletionTool[] {
   const activeTools =
     req.trigger === 'workflow_wakeup'
       ? req.tools.filter((t) => t.kind === 'workflow_read')
-      : req.tools;
+      : isReadOnlyMessageIntent(req.intent)
+        ? req.tools.filter(
+            (t) => t.kind === 'workflow_read' || t.kind === 'attachment_read',
+          )
+        : req.tools;
   return activeTools.map((t) => ({
     type: 'function' as const,
     function: {
@@ -441,6 +472,12 @@ function runFallbackStep(
       );
       return;
     }
+    if (last.result.error === 'readonly_intent_blocked') {
+      finishText(
+        '当前为只读分析操作，不会启动或修改任何业务流程。如需执行业务任务，请直接发送明确的任务指令。',
+      );
+      return;
+    }
     finishText('好的，我已安排工作流协同处理当前任务，完成后为您直接汇总结论。');
     return;
   }
@@ -473,6 +510,28 @@ function runFallbackStep(
     [...req.history].reverse().find((m) => m.role === 'user')?.content.trim() ?? '';
   const workflowTools = req.tools.filter((t) => t.kind === 'workflow_start');
   const latestDigest = req.runDigests[0];
+
+  // 只读分析意图 + 引用上下文：无模型兜底路径也使用引用内容作答，保证引用实际进入主 Agent 处理链路
+  const readonlyReferences = req.references ?? [];
+  if (isReadOnlyMessageIntent(req.intent) && readonlyReferences.length > 0) {
+    const labelByIntent: Record<string, string> = {
+      explain: '解释',
+      summarize: '总结',
+      translate: '翻译',
+      rewrite: '改写',
+      regenerate: '重新生成',
+      resummarize: '重新汇总',
+    };
+    const label = labelByIntent[req.intent ?? ''] ?? '只读分析';
+    const lines = readonlyReferences.map((ref) => {
+      const excerpt = (ref.excerpt ?? '').replace(/\s+/g, ' ').trim().slice(0, 240);
+      return `- 「${ref.label ?? ref.sourceId}」：${excerpt || '（无文本摘录）'}`;
+    });
+    finishText(
+      `【${label}】基于你引用的内容：\n${lines.join('\n')}\n\n以上为只读分析结果，未启动任何业务流程。`,
+    );
+    return;
+  }
 
   // 1. Greeting / capability introduction / concept Q&A
   if (

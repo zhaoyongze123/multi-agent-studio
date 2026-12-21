@@ -56,6 +56,7 @@ import { extractBusinessCopyText } from './AgentReportCard';
 import { ComposerDock, type ComposerDraft } from './ComposerDock';
 import {
   BINARY_ATTACHMENT_EXTENSIONS,
+  createClientRequestId,
   fileToBase64,
   FIXED_WORKSPACE_TABS,
   MAX_ATTACHMENT_BYTES,
@@ -649,6 +650,7 @@ function ConversationWorkspaceInner({
         const res = await studioApi.sendMessage(targetConvId, {
           content: text,
           ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
+          clientRequestId: createClientRequestId(),
         });
         if (res.run?.runId) {
           setLiveRunId(res.run.runId);
@@ -810,7 +812,10 @@ function ConversationWorkspaceInner({
       setSending(true);
       try {
         const targetConvId = await ensureConversationId(trimmed);
-        const res = await studioApi.sendMessage(targetConvId, { content: trimmed });
+        const res = await studioApi.sendMessage(targetConvId, {
+          content: trimmed,
+          clientRequestId: createClientRequestId(),
+        });
         if (res.run?.runId) {
           setLiveRunId(res.run.runId);
           setInspectedRunId(res.run.runId);

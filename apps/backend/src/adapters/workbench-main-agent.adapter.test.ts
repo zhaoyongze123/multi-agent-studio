@@ -266,4 +266,96 @@ describe('WorkbenchMainAgentAdapter', () => {
     expect(r2.finalText).toBe('done-2');
     expect(order).toEqual(['chat-1', 'result-1', 'chat-2', 'result-2']);
   });
+
+  it('injects verified reference context into the Workbench turn message', async () => {
+    const wbConvId = 'c987afb2-28c0-4af5-bca9-e12519204fdb';
+    const fetchMock = vi.fn<typeof fetch>();
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          code: 0,
+          message: 'ok',
+          data: {
+            conversationId: wbConvId,
+            runId: 'r_ref',
+            status: 'queued',
+            resultUrl: `/basilcraw/api/application/v1/agents/main/conversations/${wbConvId}/runs/r_ref`,
+            streamUrl: `/basilcraw/api/application/v1/agents/main/conversations/${wbConvId}/runs/r_ref/stream`,
+          },
+        }),
+        { status: 200 },
+      ),
+    );
+    fetchMock.mockResolvedValueOnce(
+      sseFrames(['data: {"type":"run.completed","runId":"r_ref","status":"completed"}\n\n']),
+    );
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          code: 0,
+          message: 'ok',
+          data: {
+            conversationId: wbConvId,
+            runId: 'r_ref',
+            status: 'completed',
+            answer: '已解释引用内容。',
+            modelId: null,
+            modelName: null,
+            agentVersion: 'v1',
+            interactionRequired: false,
+          },
+        }),
+        { status: 200 },
+      ),
+    );
+
+    const client = new WorkbenchPlatformClient({
+      origin: 'https://workbench.example.com',
+      accessToken: 'tok',
+      fetchImpl: fetchMock,
+    });
+    const adapter = new WorkbenchMainAgentAdapter(client);
+
+    const result = await adapter.runTurn(
+      {
+        idempotencyKey: 'turn-ref',
+        conversationId: 'conv_ref',
+        agentRef: 'main',
+        systemInstruction: 'sys',
+        history: [{ role: 'user', content: '请解释这段内容' }],
+        runDigests: [],
+        tools: [],
+        references: [
+          {
+            id: 'ref_1',
+            kind: 'message',
+            sourceId: 'msg_src',
+            label: '历史回答片段',
+            excerpt: '需要被解释的原文片段',
+          },
+          {
+            id: 'ref_2',
+            kind: 'artifact',
+            sourceId: 'art_1',
+            label: '核算报告',
+            excerpt: '差异金额 120 元',
+            runId: 'run_1',
+            version: 2,
+            locator: { sheet: '明细', range: 'A3:C3' },
+          },
+        ],
+        intent: 'explain',
+        trigger: 'user_message',
+      },
+      dummyToolExecutor,
+    );
+
+    expect(result.finalText).toBe('已解释引用内容。');
+    const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as { message: string };
+    expect(body.message).toContain('[用户本条消息引用的内容]');
+    expect(body.message).toContain('需要被解释的原文片段');
+    expect(body.message).toContain('kind=artifact');
+    expect(body.message).toContain('version=v2');
+    expect(body.message).toContain('"sheet":"明细"');
+  });
 });

@@ -18,8 +18,8 @@ export class ConversationsController {
   constructor(private readonly conversationsService: ConversationsService) {}
 
   @Get('applications/:appId/conversations')
-  async listByApplication(@Param('appId') appId: string) {
-    const items = await this.conversationsService.listByApplication(appId);
+  async listByApplication(@Param('appId') appId: string, @CurrentActor() actor: RequestActor) {
+    const items = await this.conversationsService.listByApplication(appId, actor);
     return { conversations: items };
   }
 
