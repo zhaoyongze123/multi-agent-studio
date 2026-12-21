@@ -126,6 +126,11 @@ export function VariablePicker({
                       <div className="truncate pl-4 font-mono text-[10px] text-[var(--muted-foreground)]">
                         {v.token}
                       </div>
+                      {v.example !== undefined && (
+                        <div className="truncate pl-4 text-[10px] text-[var(--muted-foreground)]">
+                          示例：{typeof v.example === 'string' ? v.example : JSON.stringify(v.example)}
+                        </div>
+                      )}
                     </div>
                     <Badge variant="default" className="shrink-0 text-[10px]">
                       {TYPE_LABELS[v.type] ?? v.type}

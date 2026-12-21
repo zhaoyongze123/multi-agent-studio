@@ -46,7 +46,8 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      '/api': 'http://127.0.0.1:3100',
+      // 默认代理到本地 3100；隔离验收环境可通过 VITE_API_PROXY_TARGET 指向独立后端端口
+      '/api': process.env.VITE_API_PROXY_TARGET || 'http://127.0.0.1:3100',
     },
   },
 });

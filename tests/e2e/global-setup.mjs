@@ -12,6 +12,9 @@ export default async function globalSetup() {
   fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
   fs.writeFileSync(STATE_FILE, JSON.stringify({ startedAt: new Date().toISOString() }), 'utf8');
 
+  // 零到一独立验收（空白环境）通过 E2E_SKIP_DEMO_SEED=1 跳过演示预设导入
+  if (process.env.E2E_SKIP_DEMO_SEED === '1') return;
+
   // 演示预设不再随服务启动自动写入，E2E 显式调用初始化入口导入（幂等）
   const port = Number(process.env.PORT || 3100);
   const res = await fetch(`http://127.0.0.1:${port}/api/applications/demo-seed`, {

@@ -105,7 +105,20 @@ function ensurePostgres() {
     execSync('pg_isready', { stdio: 'inherit' });
   }
 
-  for (const dbName of ['multi_agent_studio', 'multi_agent_studio_dbos']) {
+  // 从 DATABASE_URL / DBOS_SYSTEM_DATABASE_URL 推导数据库名，支持隔离空白验收库
+  const dbNames = [];
+  for (const key of ['DATABASE_URL', 'DBOS_SYSTEM_DATABASE_URL']) {
+    try {
+      const parsed = new URL(env[key] || '');
+      const name = parsed.pathname.replace(/^\//, '');
+      if (name && /^[a-zA-Z0-9_]+$/.test(name) && !dbNames.includes(name)) dbNames.push(name);
+    } catch {
+      // ignore invalid URL, fallback below
+    }
+  }
+  if (dbNames.length === 0) dbNames.push('multi_agent_studio', 'multi_agent_studio_dbos');
+
+  for (const dbName of dbNames) {
     try {
       const exists = execSync(
         `psql -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='${dbName}'"`,
@@ -147,7 +160,16 @@ async function cmdStart() {
     const out = fs.openSync(logFile, 'a');
     const child = spawn(svc.command, svc.args, {
       cwd: ROOT_DIR,
-      env: { ...process.env, ...env },
+      env: {
+        ...process.env,
+        ...env,
+        ...(svc.name === 'frontend'
+          ? {
+              VITE_API_PROXY_TARGET:
+                env.VITE_API_PROXY_TARGET || `http://127.0.0.1:${BACKEND_PORT}`,
+            }
+          : {}),
+      },
       detached: true,
       stdio: ['ignore', out, out],
     });

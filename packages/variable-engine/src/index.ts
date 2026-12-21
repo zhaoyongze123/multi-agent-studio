@@ -15,6 +15,7 @@ export interface ScopedVariableOption {
   path: string[];
   type: ValueType;
   description?: string;
+  example?: unknown;
 }
 
 export interface RuntimeVariableContext {
@@ -50,6 +51,7 @@ export function resolveAvailableVariables(
       path: [input.key],
       type: input.type,
       description: input.description,
+      example: input.example,
     });
   }
 
@@ -62,6 +64,7 @@ export function resolveAvailableVariables(
       path: [st.key],
       type: st.type,
       description: st.description,
+      example: st.example,
     });
   }
 
@@ -118,6 +121,7 @@ export function resolveAvailableVariables(
           path: ['output', field.key],
           type: field.type,
           description: field.description,
+          example: field.example,
         });
       }
       options.push({
@@ -158,6 +162,7 @@ export function resolveAvailableVariables(
           path: ['output', field.key],
           type: field.type,
           description: field.description,
+          example: field.example,
         });
       }
     }

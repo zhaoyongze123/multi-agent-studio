@@ -42,6 +42,7 @@ export function StudioTestConsole({
   const [starting, setStarting] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [quickTask, setQuickTask] = useState('');
+  const [lastInput, setLastInput] = useState<Record<string, unknown> | null>(null);
   const [previewArtifact, setPreviewArtifact] = useState<ArtifactRefDto | null>(null);
   const startingRef = useRef(false);
 
@@ -99,6 +100,7 @@ export function StudioTestConsole({
     }
     startingRef.current = true;
     setStarting(true);
+    setLastInput(input);
     try {
       const res = await studioApi.startDraftTestRun(workflowId, dsl, input);
       setTestRunId(res.runId);
@@ -234,6 +236,60 @@ export function StudioTestConsole({
                   artifacts={snapshot.artifacts}
                   onSelectArtifact={(art) => setPreviewArtifact(art)}
                 />
+              )}
+              {snapshot && (
+                <details
+                  data-testid="studio-runtime-values"
+                  className="rounded-lg border border-[var(--border)] bg-[var(--background)]/40 p-3 text-xs"
+                >
+                  <summary className="cursor-pointer font-medium text-[var(--foreground)]">
+                    变量运行值（实际值）
+                  </summary>
+                  <div className="mt-2 space-y-2">
+                    {lastInput && (
+                      <div>
+                        <div className="mb-1 text-[11px] font-medium text-[var(--muted-foreground)]">
+                          流程输入 start.*
+                        </div>
+                        <pre className="max-h-32 overflow-auto rounded bg-[var(--muted)] p-2 font-mono text-[10px]">
+                          {JSON.stringify(lastInput, null, 2)}
+                        </pre>
+                      </div>
+                    )}
+                    {dsl.nodes
+                      .filter((n) => snapshot.nodes[n.id])
+                      .map((n) => {
+                        const state = snapshot.nodes[n.id]!;
+                        const latest = state.attempts[state.attempts.length - 1];
+                        return (
+                          <div key={n.id} data-testid={`studio-runtime-value-${n.id}`}>
+                            <div className="mb-1 flex items-center gap-1.5 text-[11px] font-medium text-[var(--muted-foreground)]">
+                              <span>{n.label}</span>
+                              <span className="font-mono text-[10px]">{n.id}</span>
+                              <StatusBadge status={state.status} category="execution" />
+                            </div>
+                            <pre className="max-h-32 overflow-auto rounded bg-[var(--muted)] p-2 font-mono text-[10px]">
+                              {JSON.stringify(
+                                latest?.output ?? latest?.streamingText ?? latest?.error ?? null,
+                                null,
+                                2,
+                              )}
+                            </pre>
+                          </div>
+                        );
+                      })}
+                    {snapshot.output && (
+                      <div>
+                        <div className="mb-1 text-[11px] font-medium text-[var(--muted-foreground)]">
+                          流程最终输出
+                        </div>
+                        <pre className="max-h-32 overflow-auto rounded bg-[var(--muted)] p-2 font-mono text-[10px]">
+                          {JSON.stringify(snapshot.output, null, 2)}
+                        </pre>
+                      </div>
+                    )}
+                  </div>
+                </details>
               )}
               <RunActivityTimeline
                 runId={testRunId}

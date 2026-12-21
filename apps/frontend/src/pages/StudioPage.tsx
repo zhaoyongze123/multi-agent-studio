@@ -162,7 +162,16 @@ function StudioPageInner() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handleUndo, handleRedo]);
 
-  const validation = useMemo(() => (dsl ? validateWorkflow(dsl) : null), [dsl]);
+  const validation = useMemo(() => {
+    if (!dsl) return null;
+    // 资源引用校验上下文：Agent 目录与工作流清单加载完成后才注入，避免加载期间误报
+    return validateWorkflow(dsl, {
+      ...(agentsQuery.data ? { agentIds: agentsQuery.data.agents.map((a) => a.agentId) } : {}),
+      ...(workflowsQuery.data
+        ? { workflowIds: workflowsQuery.data.workflows.map((w) => w.id) }
+        : {}),
+    });
+  }, [dsl, agentsQuery.data, workflowsQuery.data]);
   const invalidNodeIds = useMemo(
     () =>
       new Set(

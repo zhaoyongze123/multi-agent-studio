@@ -1,17 +1,51 @@
 import {
   All,
   BadGatewayException,
+  ConflictException,
   Controller,
   HttpException,
+  Inject,
   Req,
   Res,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { and, eq, ne } from 'drizzle-orm';
 import {
   assertSandboxProviderEnabled,
   resolveSandboxServiceBaseUrl,
 } from '../adapters/provider-config.js';
 import { RequireRoles } from '../common/roles.decorator.js';
+import type { StudioDb } from '../db/client.js';
+import { applications, workflows } from '../db/schema.js';
+import { STUDIO_DB } from './studio.tokens.js';
+
+interface WorkflowNodeLike {
+  id?: string;
+  type?: string;
+  config?: {
+    agentRef?: { workbenchAgentId?: string };
+    supervisorAgentRef?: { workbenchAgentId?: string };
+    memberAgents?: Array<{ agentRef?: { workbenchAgentId?: string } }>;
+  };
+}
+
+function collectAgentRefsFromDsl(dsl: unknown): Set<string> {
+  const refs = new Set<string>();
+  const nodes = (dsl as { nodes?: WorkflowNodeLike[] } | null)?.nodes;
+  if (!Array.isArray(nodes)) return refs;
+  for (const node of nodes) {
+    const cfg = node?.config;
+    if (!cfg) continue;
+    if (cfg.agentRef?.workbenchAgentId) refs.add(cfg.agentRef.workbenchAgentId);
+    if (cfg.supervisorAgentRef?.workbenchAgentId) {
+      refs.add(cfg.supervisorAgentRef.workbenchAgentId);
+    }
+    for (const member of cfg.memberAgents ?? []) {
+      if (member?.agentRef?.workbenchAgentId) refs.add(member.agentRef.workbenchAgentId);
+    }
+  }
+  return refs;
+}
 
 /**
  * 独立 Agent Sandbox 服务端网关代理：
@@ -21,10 +55,55 @@ import { RequireRoles } from '../common/roles.decorator.js';
  */
 @Controller('api/sandbox')
 export class SandboxController {
+  constructor(@Inject(STUDIO_DB) private readonly db: StudioDb) {}
+
+  /**
+   * 停用/归档/删除前检查 Studio 侧引用（未归档工作流草稿与未归档应用主 Agent），
+   * 被引用时返回 409 冲突保护，避免线上工作流或应用出现悬空引用。
+   */
+  private async assertAgentNotReferenced(agentId: string, action: string): Promise<void> {
+    const [wfRows, appRows] = await Promise.all([
+      this.db
+        .select({ id: workflows.id, name: workflows.name, draftDsl: workflows.draftDsl })
+        .from(workflows)
+        .where(ne(workflows.status, 'archived')),
+      this.db
+        .select({ id: applications.id, name: applications.name })
+        .from(applications)
+        .where(and(eq(applications.mainAgentId, agentId), ne(applications.status, 'archived'))),
+    ]);
+    const referencedWorkflows = wfRows
+      .filter((wf) => collectAgentRefsFromDsl(wf.draftDsl).has(agentId))
+      .map((wf) => wf.name);
+    const references: string[] = [
+      ...referencedWorkflows.map((n) => `工作流「${n}」`),
+      ...appRows.map((a) => `应用「${a.name}」主 Agent`),
+    ];
+    if (references.length > 0) {
+      throw new ConflictException({
+        message: `Agent ${agentId} 仍被引用，无法${action}：${references.join('、')}`,
+        code: 'AGENT_IN_USE',
+        references,
+      });
+    }
+  }
+
   @All('*path')
   @RequireRoles('designer', 'admin')
   async proxySandbox(@Req() req: Request, @Res() res: Response): Promise<void> {
     assertSandboxProviderEnabled();
+    const method = req.method.toUpperCase();
+    const lifecycleMatch =
+      /^\/api\/sandbox\/agents\/([^/]+)\/(disable|archive)$/.exec(req.originalUrl.split('?')[0] ?? '');
+    const deleteMatch = /^\/api\/sandbox\/agents\/([^/]+)$/.exec(req.originalUrl.split('?')[0] ?? '');
+    if (lifecycleMatch && method === 'POST') {
+      await this.assertAgentNotReferenced(
+        decodeURIComponent(lifecycleMatch[1]!),
+        lifecycleMatch[2] === 'disable' ? '停用' : '归档',
+      );
+    } else if (deleteMatch && method === 'DELETE') {
+      await this.assertAgentNotReferenced(decodeURIComponent(deleteMatch[1]!), '删除');
+    }
     const baseUrl = resolveSandboxServiceBaseUrl();
     const suffix = req.originalUrl.replace(/^\/api\/sandbox/, '/sandbox');
     const targetUrl = `${baseUrl}${suffix}`;
@@ -38,7 +117,6 @@ export class SandboxController {
       headers['x-internal-service-token'] = token;
     }
 
-    const method = req.method.toUpperCase();
     const hasBody = method !== 'GET' && method !== 'HEAD';
     let upstream: globalThis.Response;
     try {

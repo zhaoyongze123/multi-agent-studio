@@ -124,14 +124,31 @@ export function createSandboxRouter(options: SandboxRouterOptions): express.Rout
       res.status(201).json({ agent });
     }),
   );
-  router.patch(
-    '/agents/:id',
+  const handleUpdateAgent = wrap(async (req, res) => {
+    const agent = await store.updateAgent(String(req.params.id), req.body);
+    options.onSyncAgentToRegistry?.(agent);
+    res.json({ agent });
+  });
+  router.patch('/agents/:id', handleUpdateAgent);
+  router.put('/agents/:id', handleUpdateAgent);
+  router.post(
+    '/agents/:id/publish',
     wrap(async (req, res) => {
-      const agent = await store.updateAgent(String(req.params.id), req.body);
+      const agent = await store.publishAgent(String(req.params.id), req.body);
       options.onSyncAgentToRegistry?.(agent);
       res.json({ agent });
     }),
   );
+  for (const action of ['disable', 'archive', 'restore'] as const) {
+    router.post(
+      `/agents/:id/${action}`,
+      wrap(async (req, res) => {
+        const agent = await store.setAgentLifecycle(String(req.params.id), action);
+        options.onSyncAgentToRegistry?.(agent);
+        res.json({ agent });
+      }),
+    );
+  }
   router.delete(
     '/agents/:id',
     wrap(async (req, res) => {

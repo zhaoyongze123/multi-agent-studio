@@ -144,7 +144,38 @@ export function ApplicationsPage() {
     () => new Map(workflows.map((w) => [w.id, w.name])),
     [workflows],
   );
+  const workflowMap = useMemo(() => new Map(workflows.map((w) => [w.id, w])), [workflows]);
   const agentMap = useMemo(() => new Map(agents.map((a) => [a.agentId, a])), [agents]);
+
+  // 引用状态检查：主 Agent 与绑定工作流是否仍在目录中且可发布运行
+  const referenceIssues = useMemo(() => {
+    const issues: string[] = [];
+    if (mainAgentId && agentsQuery.data && !agentMap.has(mainAgentId)) {
+      issues.push(`主 Agent「${mainAgentId}」未在当前 Agent 目录中发现或已停用`);
+    }
+    if (workflowsQuery.data) {
+      const boundIds = Array.from(new Set([workflowId, ...boundWorkflowIds].filter(Boolean)));
+      for (const wfId of boundIds) {
+        const wf = workflowMap.get(wfId);
+        if (!wf) {
+          issues.push(`绑定的工作流「${wfId}」不存在或已被删除`);
+        } else if (wf.status === 'archived') {
+          issues.push(`绑定的工作流「${wf.name}」已归档，无法被正式运行调用`);
+        } else if (!wf.publishedVersionId) {
+          issues.push(`绑定的工作流「${wf.name}」尚未发布版本，应用发布前需先发布工作流`);
+        }
+      }
+    }
+    return issues;
+  }, [
+    mainAgentId,
+    workflowId,
+    boundWorkflowIds,
+    agentMap,
+    agentsQuery.data,
+    workflowMap,
+    workflowsQuery.data,
+  ]);
 
   function openCreateDrawer() {
     const defaultWfId = workflows[0]?.id ?? '';
@@ -431,6 +462,9 @@ export function ApplicationsPage() {
               <span className="truncate font-medium text-[var(--foreground)]">
                 {ag?.name ?? id}
               </span>
+              {!ag && agentsQuery.data && (
+                <span className="shrink-0 text-[10px] text-[var(--destructive)]">引用失效</span>
+              )}
             </div>
           ) : (
             <span className="text-xs text-[var(--muted-foreground)]">默认应用主对话</span>
@@ -505,7 +539,7 @@ export function ApplicationsPage() {
         ),
       },
     ],
-    [agentMap, workflowNameMap],
+    [agentMap, workflowNameMap, agentsQuery.data],
   );
 
   return (
@@ -634,6 +668,17 @@ export function ApplicationsPage() {
           </div>
         }
       >
+        {referenceIssues.length > 0 && (
+          <div
+            data-testid="app-reference-status"
+            className="mb-3 space-y-1 rounded-lg border border-[var(--warning)]/40 bg-[var(--warning)]/10 p-2.5 text-[11px] text-[var(--warning)]"
+          >
+            <div className="font-medium">引用状态检查（{referenceIssues.length} 项需处理）</div>
+            {referenceIssues.map((issue) => (
+              <div key={issue}>· {issue}</div>
+            ))}
+          </div>
+        )}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
           <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 bg-[var(--muted)]/50 p-1">
             <TabsTrigger value="basic" data-testid="app-tab-basic" className="text-xs">
@@ -743,6 +788,14 @@ export function ApplicationsPage() {
                 allowDefault
                 data-testid="app-main-agent-select"
               />
+              {mainAgentId && agentsQuery.data && !agentMap.has(mainAgentId) && (
+                <p
+                  data-testid="app-main-agent-ref-warning"
+                  className="text-[11px] text-[var(--destructive)]"
+                >
+                  当前主 Agent「{mainAgentId}」未在 Agent 目录中发现或已停用，请重新选择。
+                </p>
+              )}
               <p className="text-[11px] text-[var(--muted-foreground)]">
                 主 Agent 负责理解用户意图、进行前置澄清并在合适时机调用已绑定的工作流能力。
               </p>
@@ -809,6 +862,12 @@ export function ApplicationsPage() {
                             onCheckedChange={() => toggleCapabilityWorkflow(wf.id)}
                           />
                           <span className="font-medium text-[var(--foreground)]">{wf.name}</span>
+                          {!wf.publishedVersionId && (
+                            <span className="text-[10px] text-[var(--warning)]">未发布</span>
+                          )}
+                          {wf.status === 'archived' && (
+                            <span className="text-[10px] text-[var(--destructive)]">已归档</span>
+                          )}
                         </label>
                         <div className="flex items-center gap-2">
                           {isPrimary && (

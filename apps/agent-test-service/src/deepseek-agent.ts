@@ -5,6 +5,7 @@ import {
   ProtocolStreamSanitizer,
   STUDIO_TOOL_EVENT_METADATA_KEY,
   type AgentStreamEvent,
+  type SandboxSkillDto,
 } from '@studio/agent-protocol';
 import type { AgentSdkRuntime, SdkToolProfile } from './runtime/agent-sdk-runtime.js';
 import { Role, TaskState, type Message, type Part } from '@a2a-js/sdk';
@@ -33,6 +34,10 @@ export interface LlmAgentConfig {
   skills?: string[];
   /** Server-owned preset policy; never accepted from dynamic registration. */
   sdkToolProfile?: SdkToolProfile;
+  /** Sandbox 配置快照授权的工具名列表（仅由服务端同步时注入，不接受外部注册请求传入） */
+  allowedToolNames?: readonly string[];
+  /** Sandbox 配置快照加载的 Markdown Skills（仅由服务端同步时注入） */
+  loadedSkills?: readonly SandboxSkillDto[];
 }
 
 export interface ChatMessage {
@@ -369,6 +374,12 @@ export class DeepSeekLlmAgentExecutor implements AgentExecutor {
                 : contextId,
             signal: controller.signal,
             onEvent: onSdkEvent,
+            ...(this.config.allowedToolNames !== undefined
+              ? { allowedToolNames: this.config.allowedToolNames }
+              : {}),
+            ...(this.config.loadedSkills !== undefined
+              ? { loadedSkills: this.config.loadedSkills }
+              : {}),
           })
         : await streamOpenAIChatCompletion({
             baseUrl,
