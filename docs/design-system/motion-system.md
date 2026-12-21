@@ -9,3 +9,17 @@
 - 验收：真实浏览器检查正常、并行、返工、等待、结束、断线、暗黑、减少动效；采样实际帧时间及重渲染证据，不以主观“丝滑”或固定 FPS 宣称通过。
 
 微交互按 token → L2 状态控件/图标 → L3 业务复合 → 页面实际操作逐层复用。优先复用 OA 可迁移的状态按钮、复制反馈和图标模式，避免跨项目复制业务逻辑。
+
+## 企业级高频工作台动效收敛原则
+
+- **Productive Motion 优先（参考 IBM Carbon Motion）**：高频生产力工具追求秒开与零阻断，**不引入 Brand Reveal / Rive / Three.js** 等表现性重动效；宿主品牌揭示职责在 Workbench 平台层。
+- **零依赖复用策略**：可从 Animista、Motion Primitives、Animate UI、CSS Loaders、Pqoqubbw Icons 参考动效设计与交互模式，但**不得直接安装重叠动画框架或整套第三方动画组件库**，必须转化为现有 CSS Tokens + SVG 实现。
+- **四层 Motion Patterns 架构**：
+  1. **Motion Tokens**：`--motion-fast (120ms)`、`--motion-normal (200ms)`、`--motion-slow (280ms)`、`--ease-out-expo`（定义于 `apps/frontend/src/index.css`）。
+  2. **Motion Primitives**：Fade / Slide / Collapse / Ambient Pulse / Icon Feedback 基础 CSS 原语。
+  3. **Motion Patterns（4 处克制业务微动效）**：
+     - **Chat Entrance**（`.chat-stage-enter`）：欢迎态 → 对话流 `200ms` 轻量淡入微移。
+     - **Workspace Transition**（`.workspace-pane-enter`）：侧边工作区切 Tab `200ms` 平滑出现。
+     - **Agent Activity**（`.agent-ambient-pulse`）：仅在 `isStreaming` / 运行态时轻度呼吸提示，终态立刻静止。
+     - **Control Feedback**（`.interactive-surface`）：hover/active 轻量反馈与复制图标切换。
+  4. **Motion Guidelines & Accessibility**：全部动效在 `prefers-reduced-motion: reduce` 下自动归零，不阻断用户操作。

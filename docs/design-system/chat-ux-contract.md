@@ -21,3 +21,29 @@
 3. **Single Closed Border & Document-native（单一闭合边框）**：嵌入 `ArtifactViewer` / `AttachmentPreviewPane` 的 `FilePreviewRenderer` 必须开启 `hideHeader`，整个阅读区仅保留一行极简资源工具栏，下方直接铺开正文，禁止卡片套卡片。
 4. **Business-First Presentation（业务呈现与技术隔离）**：终端用户 Chat 界面禁止直接暴露 `runId`、`nd_*`、`异步结果汇报`、原始 Markdown 表格分隔线 `--`。
 5. **Design System as Executable Code（规范即门禁）**：所有核心归属与极简壳层约束由 `apps/frontend/scripts/check-design-system.mjs`（`pnpm lint:design`）与 `tests/e2e/chat-ux-audit.spec.ts` 自动拦截。
+
+## 3. 六项设计原则与表面层级（Surface Hierarchy）
+
+1. **Content First**：默认直接展示内容，不使用装饰性容器；组件代码边界不等于视觉容器边界。
+2. **Flat by Default**：
+   - **Level 0（无容器表面）**：正文、普通工具活动（`ToolActivityGroup`）、执行记录列表，默认使用留白与缩进表达层级。
+   - **Level 1（轻量背景表面）**：用户消息气泡、选中态、代码块、局部强调。
+   - **Level 2（独立容器表面）**：输入区、审批表单、独立交互组件。
+   - **Level 3（浮动表面）**：`Popover`、`DropdownMenu`、`Dialog`、`Tooltip`。
+3. **Progressive Disclosure**：连续多步工具调用默认聚合为可展开摘要行（`已执行 N 项操作`），详细参数/结果与运行拓扑按需展开或在侧边工作区查看。
+4. **Semantic Hierarchy**：正文优先 > 执行过程 > 元数据（时间/耗时）> 低频操作，成功状态不高频刷屏绿色徽章。
+5. **Spacing First**：优先用 `4/8/12/16/24/32px` 间距与对齐分组，而非堆叠边框。
+6. **Pattern First**：新增能力前必须匹配既有 Product Pattern（`Message Content`、`Activity Timeline`、`ToolActivityGroup`、`Artifact Reference`、`Side Workspace`、`Suggestion Row`、`Inline Autocomplete`）。
+
+## 4. Frontend Design Review 10 项自检清单
+
+1. 普通内容与工具记录是否避免了无意义的 Card 容器？
+2. 是否优先使用间距、缩进与对齐表达层级？
+3. 是否复用了已有的产品交互模式？
+4. 是否避免重复实现基础组件？
+5. 辅助信息与元数据是否弱于核心内容？
+6. 连续工具调用是否正确聚合为执行活动记录？
+7. 复杂信息是否支持渐进式披露？
+8. 流式输出、历史回放与断点恢复是否保持一致？
+9. 是否统一使用 CSS Design Tokens 与 `--motion-*`？
+10. 是否完成典型场景的 Playwright 结构与视觉回归？

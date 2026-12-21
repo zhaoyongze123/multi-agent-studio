@@ -1450,12 +1450,14 @@ function ConversationWorkspaceInner({
                     )}
                   </div>
                 ) : (
-                  <ThreadPrimitive.Messages
-                    components={{
-                      UserMessage: UserMessageRow,
-                      AssistantMessage: AssistantMessageRow,
-                    }}
-                  />
+                  <div className="chat-stage-enter space-y-4 sm:space-y-5">
+                    <ThreadPrimitive.Messages
+                      components={{
+                        UserMessage: UserMessageRow,
+                        AssistantMessage: AssistantMessageRow,
+                      }}
+                    />
+                  </div>
                 )}
               </div>
             </ThreadPrimitive.Viewport>

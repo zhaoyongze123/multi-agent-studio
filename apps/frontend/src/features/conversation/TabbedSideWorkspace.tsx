@@ -481,7 +481,7 @@ export function TabbedSideWorkspace({
       </div>
 
       {/* 标签页内容区 */}
-      <div className="min-h-0 flex-1 overflow-hidden">
+      <div key={activeTab.id} className="workspace-pane-enter min-h-0 flex-1 overflow-hidden">
         {activeTab.kind === 'overview' && (
           <TaskOverviewPanel
             runId={runId}

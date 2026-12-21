@@ -26,7 +26,7 @@ import { BusinessResultCard } from '@/features/conversation/activity/BusinessRes
 import { filterReferencedCitations, type SourceCitationItem } from './chat-utils';
 import { MarkdownContent } from './MarkdownContent';
 import { ResourceReferenceStrip } from './ResourceReferenceChip';
-import { ToolCallCard, type UnifiedToolCallItem } from './ToolCallCard';
+import { ToolActivityGroup, type UnifiedToolCallItem } from './ToolCallCard';
 
 export type ContentSurface = 'reading' | 'compact' | 'debug' | 'diagnostic';
 
@@ -212,7 +212,10 @@ export function MessagePartRenderer({
   const citationParts: SourceCitationItem[] = [];
   const workflowCallIds = new Set<string>();
   const artifactParts: Array<Extract<ConversationMessagePartDto, { kind: 'artifact' }>> = [];
-  const renderedNodes: Array<{ key: string; part: ConversationMessagePartDto; idx: number }> = [];
+  type RenderNode =
+    | { kind: 'part'; key: string; part: ConversationMessagePartDto; idx: number }
+    | { kind: 'tool_group'; key: string; tools: UnifiedToolCallItem[] };
+  const renderedNodes: RenderNode[] = [];
 
   const hasPrimaryTextPart = parts.some(
     (p) => p.kind === 'text' && p.phase !== 'fallback_summary' && p.text.trim().length > 0,
@@ -262,11 +265,11 @@ export function MessagePartRenderer({
       artifactParts.push(part);
       if (!firstArtifactAnchorAdded) {
         firstArtifactAnchorAdded = true;
-        renderedNodes.push({ key: `artifact-group-${part.artifactId}`, part, idx });
+        renderedNodes.push({ kind: 'part', key: `artifact-group-${part.artifactId}`, part, idx });
       }
     } else if (part.kind === 'workflow_call') {
       if (renderWorkflowCall) {
-        renderedNodes.push({ key: `wf-${part.runId}-${idx}`, part, idx });
+        renderedNodes.push({ kind: 'part', key: `wf-${part.runId}-${idx}`, part, idx });
       }
     } else if (
       part.kind === 'tool_call' &&
@@ -276,24 +279,41 @@ export function MessagePartRenderer({
       // 业务视图中 workflow_call 卡片已承载工作流启动状态，避免重复展示底层 start_workflow 工具条
     } else if (part.kind === 'text' && part.phase === 'fallback_summary' && hasPrimaryTextPart) {
       // 存在有效主文本时自动跳过兜底摘要，消除双重渲染
+    } else if (part.kind === 'tool_call') {
+      const item: UnifiedToolCallItem = {
+        callId: part.callId,
+        toolName: part.toolName,
+        status: part.status,
+        summary: part.summary,
+        durationMs: part.durationMs,
+        connectorId: part.connectorId,
+        args: part.args,
+        result: part.result,
+        error: part.error,
+      };
+      const prev = renderedNodes[renderedNodes.length - 1];
+      if (prev && prev.kind === 'tool_group') {
+        prev.tools.push(item);
+      } else {
+        renderedNodes.push({ kind: 'tool_group', key: `tool-group-${part.callId}`, tools: [item] });
+      }
     } else {
       const stableId =
         'id' in part && typeof part.id === 'string' && part.id
           ? part.id
-          : part.kind === 'tool_call'
-            ? `tool-${part.callId}`
-            : `${part.kind}-${idx}`;
-      renderedNodes.push({ key: stableId, part, idx });
+          : `${part.kind}-${idx}`;
+      renderedNodes.push({ kind: 'part', key: stableId, part, idx });
     }
   });
 
   const lastTextIdx = renderedNodes.reduce(
-    (acc, item) => (item.part.kind === 'text' ? item.idx : acc),
+    (acc, item) => (item.kind === 'part' && item.part.kind === 'text' ? item.idx : acc),
     -1,
   );
   // 只要同一消息或子 Agent 视图内已呈现非空自然语言正文，就隐藏 structured_result 的重复 headline
   const hasVisibleText = renderedNodes.some(
-    (item) => item.part.kind === 'text' && item.part.text.trim().length > 0,
+    (item) =>
+      item.kind === 'part' && item.part.kind === 'text' && item.part.text.trim().length > 0,
   );
   const shouldHideHeadline = hideStructuredHeadline || hasVisibleText;
 
@@ -315,7 +335,11 @@ export function MessagePartRenderer({
 
   return (
     <div className={effectiveCompact ? 'min-w-0 space-y-2' : 'min-w-0 space-y-3.5'}>
-      {renderedNodes.map(({ key, part, idx }) => {
+      {renderedNodes.map((node) => {
+        if (node.kind === 'tool_group') {
+          return <ToolActivityGroup key={node.key} tools={node.tools} mode={effectiveMode} />;
+        }
+        const { key, part, idx } = node;
         if (part.kind === 'text') {
           if (!part.text.trim()) return null;
           const isConclusion = !effectiveCompact && part.phase === 'conclusion';
@@ -340,21 +364,6 @@ export function MessagePartRenderer({
               />
             </div>
           );
-        }
-
-        if (part.kind === 'tool_call') {
-          const item: UnifiedToolCallItem = {
-            callId: part.callId,
-            toolName: part.toolName,
-            status: part.status,
-            summary: part.summary,
-            durationMs: part.durationMs,
-            connectorId: part.connectorId,
-            args: part.args,
-            result: part.result,
-            error: part.error,
-          };
-          return <ToolCallCard key={key} tool={item} mode={effectiveMode} />;
         }
 
         if (part.kind === 'workflow_call' && renderWorkflowCall) {
@@ -485,8 +494,8 @@ export function MessagePartRenderer({
       {(() => {
         const visibleTexts = renderedNodes
           .filter(
-            (n): n is { key: string; part: Extract<ConversationMessagePartDto, { kind: 'text' }>; idx: number } =>
-              n.part.kind === 'text',
+            (n): n is { kind: 'part'; key: string; part: Extract<ConversationMessagePartDto, { kind: 'text' }>; idx: number } =>
+              n.kind === 'part' && n.part.kind === 'text',
           )
           .map((n) => n.part.text);
         const referencedCitations =

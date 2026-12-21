@@ -197,8 +197,55 @@
   animation: flow-dash 0.8s linear infinite;
 }
 
+@keyframes chat-stage-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes workspace-pane-fade-in {
+  from {
+    opacity: 0;
+    transform: translateX(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes agent-ambient-breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--primary) 28%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in oklch, var(--primary) 0%, transparent);
+  }
+}
+
+.chat-stage-enter {
+  animation: chat-stage-fade-in var(--motion-normal) var(--ease-out-expo) both;
+}
+
+.workspace-pane-enter {
+  animation: workspace-pane-fade-in var(--motion-normal) var(--ease-out-expo) both;
+}
+
+.agent-ambient-pulse {
+  animation: agent-ambient-breathe 1.8s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .edge-flowing {
+  .edge-flowing,
+  .chat-stage-enter,
+  .workspace-pane-enter,
+  .agent-ambient-pulse {
     animation: none;
   }
   *,

@@ -27,6 +27,7 @@ export interface UnifiedToolCallItem {
 export interface ToolCallCardProps {
   tool: UnifiedToolCallItem;
   mode?: 'business' | 'diagnostic';
+  variant?: 'inline' | 'card';
   defaultExpanded?: boolean;
   className?: string;
 }
@@ -43,9 +44,11 @@ function formatJsonBlock(value: unknown): string {
 export function ToolCallCard({
   tool,
   mode = 'business',
+  variant,
   defaultExpanded,
   className,
 }: ToolCallCardProps) {
+  const effectiveVariant = variant ?? (mode === 'diagnostic' ? 'card' : 'inline');
   const [open, setOpen] = useState(
     defaultExpanded ?? (tool.status === 'failed' && mode === 'diagnostic'),
   );
@@ -68,6 +71,113 @@ export function ToolCallCard({
       : tool.status === 'failed'
         ? '失败'
         : '已完成';
+
+  if (effectiveVariant === 'inline') {
+    return (
+      <div
+        data-testid={
+          mode === 'diagnostic'
+            ? `playground-tool-trace-${tool.toolName}`
+            : `tool-call-card-${tool.toolName}`
+        }
+        data-main-tool-status={tool.status}
+        className={cn('min-w-0 text-xs', className)}
+      >
+        <button
+          type="button"
+          onClick={() => hasDetails && setOpen((prev) => !prev)}
+          disabled={!hasDetails}
+          aria-expanded={hasDetails ? open : undefined}
+          className={cn(
+            'group flex w-full min-w-0 items-center justify-between gap-2 rounded-md px-1 py-1 text-left transition-colors',
+            hasDetails
+              ? 'cursor-pointer hover:bg-[var(--muted)]/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]'
+              : 'cursor-default',
+          )}
+        >
+          <span className="flex min-w-0 flex-1 items-center gap-1.5">
+            {tool.status === 'running' ? (
+              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--running)] motion-reduce:animate-none" />
+            ) : tool.status === 'failed' ? (
+              <XCircle className="h-3.5 w-3.5 shrink-0 text-[var(--destructive)]" />
+            ) : (
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--muted-foreground)]" />
+            )}
+            <span
+              className={cn(
+                'min-w-0 truncate',
+                tool.status === 'failed'
+                  ? 'font-medium text-[var(--destructive)]'
+                  : 'text-[var(--foreground)]/90',
+              )}
+              title={tool.toolName}
+            >
+              {displayTitle}
+            </span>
+            {summaryText ? (
+              <span className="hidden min-w-0 truncate text-[11px] text-[var(--muted-foreground)] sm:inline">
+                · {summaryText}
+              </span>
+            ) : null}
+          </span>
+
+          <span className="flex shrink-0 items-center gap-1.5 text-[11px] text-[var(--muted-foreground)]">
+            {durationLabel ? (
+              <span className="font-mono tabular-nums">{durationLabel}</span>
+            ) : null}
+            {tool.status === 'failed' && (
+              <span className="font-medium text-[var(--destructive)]">{statusLabel}</span>
+            )}
+            {hasDetails ? (
+              open ? (
+                <ChevronDown className="h-3 w-3 text-[var(--muted-foreground)]" />
+              ) : (
+                <ChevronRight className="h-3 w-3 text-[var(--muted-foreground)] opacity-70 group-hover:opacity-100" />
+              )
+            ) : null}
+          </span>
+        </button>
+
+        {open && hasDetails ? (
+          <div className="ml-2 mt-1 space-y-2 border-l border-[var(--border)]/70 pl-3 pb-1">
+            {hasTechnicalAlias ? (
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--muted-foreground)]">
+                <span>工具标识</span>
+                <code className="break-all rounded bg-[var(--muted)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--foreground)]">
+                  {tool.toolName}
+                </code>
+              </div>
+            ) : null}
+            {tool.args && Object.keys(tool.args).length > 0 ? (
+              <div>
+                <div className="mb-1 text-[10px] font-medium uppercase tracking-wider text-[var(--muted-foreground)]">
+                  输入参数
+                </div>
+                <pre className="max-h-40 overflow-auto rounded-md border border-[var(--border)] bg-[var(--muted)]/40 p-2 font-mono text-[11px] leading-relaxed text-[var(--foreground)]">
+                  {formatJsonBlock(tool.args)}
+                </pre>
+              </div>
+            ) : null}
+            {tool.result !== undefined ? (
+              <div>
+                <div className="mb-1 text-[10px] font-medium uppercase tracking-wider text-[var(--muted-foreground)]">
+                  返回结果
+                </div>
+                <pre className="max-h-48 overflow-auto rounded-md border border-[var(--border)] bg-[var(--muted)]/40 p-2 font-mono text-[11px] leading-relaxed text-[var(--foreground)]">
+                  {formatJsonBlock(tool.result)}
+                </pre>
+              </div>
+            ) : null}
+            {tool.error ? (
+              <div className="break-words rounded-md bg-[var(--destructive)]/10 px-2.5 py-1.5 text-[11px] text-[var(--destructive)] [overflow-wrap:anywhere]">
+                {tool.error}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <div
@@ -207,6 +317,71 @@ export function ToolCallList({ tools, mode = 'business', className }: ToolCallLi
       {tools.map((tool) => (
         <ToolCallCard key={tool.callId} tool={tool} mode={mode} />
       ))}
+    </div>
+  );
+}
+
+/**
+ * Codex 风格内容流工具活动聚合器（Flat by Default + Progressive Disclosure）：
+ * - 单条工具直接以 Level 0 无边框单行展示；
+ * - 连续多条工具自动归并为「已执行 N 项操作」折叠摘要，通过缩进与垂直引导线表达层级，不叠多层卡片。
+ */
+export function ToolActivityGroup({
+  tools,
+  mode = 'business',
+  className,
+}: {
+  tools: UnifiedToolCallItem[];
+  mode?: 'business' | 'diagnostic';
+  className?: string;
+}) {
+  const hasRunning = tools.some((t) => t.status === 'running');
+  const hasFailed = tools.some((t) => t.status === 'failed');
+  const [open, setOpen] = useState(hasRunning || hasFailed);
+
+  if (tools.length === 0) return null;
+  if (mode === 'diagnostic') {
+    return <ToolCallList tools={tools} mode="diagnostic" className={className} />;
+  }
+  if (tools.length === 1) {
+    return <ToolCallCard tool={tools[0]!} mode={mode} variant="inline" className={className} />;
+  }
+
+  const label = hasRunning
+    ? `正在执行操作 (${tools.length})`
+    : hasFailed
+      ? `已执行 ${tools.length} 项操作（含异常）`
+      : `已执行 ${tools.length} 项操作`;
+
+  return (
+    <div data-testid="tool-activity-group" className={cn('space-y-1 text-xs', className)}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 text-[var(--muted-foreground)] transition-colors hover:bg-[var(--muted)]/50 hover:text-[var(--foreground)]"
+      >
+        {hasRunning ? (
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--running)] motion-reduce:animate-none" />
+        ) : hasFailed ? (
+          <XCircle className="h-3.5 w-3.5 shrink-0 text-[var(--destructive)]" />
+        ) : (
+          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--muted-foreground)]" />
+        )}
+        <span className={cn('font-medium', hasFailed && 'text-[var(--destructive)]')}>{label}</span>
+        {open ? (
+          <ChevronDown className="h-3 w-3 shrink-0" />
+        ) : (
+          <ChevronRight className="h-3 w-3 shrink-0" />
+        )}
+      </button>
+      {open && (
+        <div className="ml-1.5 space-y-0.5 border-l border-[var(--border)]/70 pl-3">
+          {tools.map((tool) => (
+            <ToolCallCard key={tool.callId} tool={tool} mode={mode} variant="inline" />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

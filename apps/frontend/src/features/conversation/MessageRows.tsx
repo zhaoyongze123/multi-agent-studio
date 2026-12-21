@@ -287,14 +287,16 @@ function OrderedAssistantContent({ text }: { text: string }) {
         className="flex flex-nowrap items-center justify-between gap-2"
       >
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-xs text-[var(--muted-foreground)]">
-          <ResourceAvatar
-            avatar={ctx.applicationAvatar}
-            name={ctx.applicationName}
-            fallbackIcon="layers"
-            size="xs"
-            shape="circle"
-            data-testid="assistant-brand-avatar"
-          />
+          <span className={cn('inline-flex rounded-full', isStreaming && 'agent-ambient-pulse')}>
+            <ResourceAvatar
+              avatar={ctx.applicationAvatar}
+              name={ctx.applicationName}
+              fallbackIcon="layers"
+              size="xs"
+              shape="circle"
+              data-testid="assistant-brand-avatar"
+            />
+          </span>
           <span className="break-words font-medium text-[var(--foreground)]">
             {ctx.applicationName}
           </span>

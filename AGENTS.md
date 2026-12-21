@@ -85,6 +85,7 @@
    - **UX 与设计门禁**：`pnpm lint:design` 零豁免通过，覆盖 Loading/Empty/Error/403/Human-in-the-loop 等适用状态。
    - **浏览器与视觉验收**：Playwright 真实浏览器覆盖多视口（`1440x900` Light / `1024x768` Dark）、无横向溢出断言及关键页面截图核对。
    - **四类产品质量审查（前端/产品变更强制）**：必须执行 Product / Design / UX / UI QA 四类审查，真实打开浏览器操作并读取实际截图验证（含展开/收起、长内容、空/错态及操作反馈克制性），不得仅凭源码推断、构建成功或 E2E 通过即判定产品体验合格。
+   - **Frontend Design Governance**：遵循 `docs/design-system/chat-ux-contract.md` 的 Content First、Flat by Default、Progressive Disclosure 与 Pattern First；禁止为普通文本与工具调用记录默认套 Card 边框，连续运行时工具事件必须经展示层聚合（`ToolActivityGroup`）后渲染，禁止多层卡片嵌套。
 6. **独立审查**：PR 必须提供复用审查证据、测试证据和已知限制。审查者应独立检查实际 diff；开发者/开发 Agent 的自我声明不能替代独立审查。
 
 ## 7. 强制质量门禁（严禁降低规则或跳过测试）
