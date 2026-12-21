@@ -3,6 +3,16 @@ import type { Response } from 'express';
 import { CurrentActor, type RequestActor } from '../common/actor.guard.js';
 import { ConversationsService } from './conversations.service.js';
 
+// 允许浏览器内联预览的安全类型；其余类型一律强制下载，配合 nosniff 与 CSP sandbox 防止主动内容执行
+const SAFE_INLINE_MIME_TYPES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/gif',
+  'image/webp',
+  'application/pdf',
+  'text/plain',
+]);
+
 @Controller('api')
 export class ConversationsController {
   constructor(private readonly conversationsService: ConversationsService) {}
@@ -23,17 +33,27 @@ export class ConversationsController {
   }
 
   @Get('conversations/:id')
-  async getWithMessages(@Param('id') id: string) {
+  async getWithMessages(
+    @Param('id') id: string,
+    @CurrentActor() actor: RequestActor,
+  ) {
+    await this.conversationsService.assertConversationAccess(id, actor);
     return this.conversationsService.getWithMessages(id);
   }
 
   @Patch('conversations/:id')
-  async rename(@Param('id') id: string, @Body() body: unknown) {
+  async rename(
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @CurrentActor() actor: RequestActor,
+  ) {
+    await this.conversationsService.assertConversationAccess(id, actor);
     return this.conversationsService.renameConversation(id, body);
   }
 
   @Delete('conversations/:id')
-  async remove(@Param('id') id: string) {
+  async remove(@Param('id') id: string, @CurrentActor() actor: RequestActor) {
+    await this.conversationsService.assertConversationAccess(id, actor);
     return this.conversationsService.deleteConversation(id);
   }
 
@@ -52,17 +72,23 @@ export class ConversationsController {
     @Param('runId') runId: string,
     @CurrentActor() actor: RequestActor,
   ) {
+    await this.conversationsService.assertConversationAccess(id, actor);
     return this.conversationsService.resummarizeRun(id, runId, actor);
   }
 
   @Post('conversations/:id/cancel-turn')
-  async cancelTurn(@Param('id') id: string) {
+  async cancelTurn(@Param('id') id: string, @CurrentActor() actor: RequestActor) {
+    await this.conversationsService.assertConversationAccess(id, actor);
     return this.conversationsService.cancelTurn(id);
   }
 
   @Get('conversations/:id/stream')
-  async streamEvents(@Param('id') id: string, @Res() res: Response) {
-    await this.conversationsService.assertConversationExists(id);
+  async streamEvents(
+    @Param('id') id: string,
+    @CurrentActor() actor: RequestActor,
+    @Res() res: Response,
+  ) {
+    await this.conversationsService.assertConversationAccess(id, actor);
 
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -91,12 +117,18 @@ export class ConversationsController {
     @Param('id') id: string,
     @Param('messageId') messageId: string,
     @Body() body: unknown,
+    @CurrentActor() actor: RequestActor,
   ) {
+    await this.conversationsService.assertConversationAccess(id, actor);
     return this.conversationsService.setMessageFeedback(id, messageId, body);
   }
 
   @Get('conversations/:id/attachments')
-  async listAttachments(@Param('id') id: string) {
+  async listAttachments(
+    @Param('id') id: string,
+    @CurrentActor() actor: RequestActor,
+  ) {
+    await this.conversationsService.assertConversationAccess(id, actor);
     const attachments = await this.conversationsService.listAttachments(id);
     return { attachments };
   }
@@ -107,6 +139,7 @@ export class ConversationsController {
     @Body() body: unknown,
     @CurrentActor() actor: RequestActor,
   ) {
+    await this.conversationsService.assertConversationAccess(id, actor);
     return this.conversationsService.uploadAttachment(id, body, actor.userId);
   }
 
@@ -114,7 +147,9 @@ export class ConversationsController {
   async getAttachment(
     @Param('id') id: string,
     @Param('attachmentId') attachmentId: string,
+    @CurrentActor() actor: RequestActor,
   ) {
+    await this.conversationsService.assertConversationAccess(id, actor);
     return this.conversationsService.getAttachment(id, attachmentId);
   }
 
@@ -122,13 +157,19 @@ export class ConversationsController {
   async downloadAttachment(
     @Param('id') id: string,
     @Param('attachmentId') attachmentId: string,
+    @CurrentActor() actor: RequestActor,
     @Res() res: Response,
   ) {
+    await this.conversationsService.assertConversationAccess(id, actor);
     const file = await this.conversationsService.getAttachmentBinary(id, attachmentId);
-    res.setHeader('Content-Type', file.mimeType);
+    const mime = (file.mimeType || 'application/octet-stream').split(';')[0]!.trim().toLowerCase();
+    const inline = SAFE_INLINE_MIME_TYPES.has(mime);
+    res.setHeader('Content-Type', mime);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
     res.setHeader(
       'Content-Disposition',
-      `inline; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+      `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.name)}`,
     );
     res.setHeader('Content-Length', String(file.buffer.byteLength));
     res.send(file.buffer);

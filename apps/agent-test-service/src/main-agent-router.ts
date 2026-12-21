@@ -6,6 +6,7 @@ import type {
 } from 'openai/resources/chat/completions';
 import {
   ProtocolStreamSanitizer,
+  type ConversationToolDefinition,
   type MainAgentTurnRequest,
   type ProtocolLeakDiagnostics,
 } from '@studio/agent-protocol';
@@ -56,18 +57,30 @@ function buildSystemPrompt(req: MainAgentTurnRequest): string {
         )}`
       : '\n\n【当前会话尚未启动过工作流运行】';
 
+  const attachments = req.attachments ?? [];
+  const attachmentBlock =
+    attachments.length > 0
+      ? `\n\n【用户随本条消息上传的附件（仅资源引用，不含完整二进制内容）】\n${attachments
+          .map(
+            (a) =>
+              `- ${a.name}（id=${a.id}，${a.mimeType}，${a.sizeBytes} 字节）`,
+          )
+          .join('\n')}\n如需理解附件文本内容，请调用 read_attachment 工具；是否读取、直接回答或调用工作流由你决定。`
+      : '';
+
   return [
     req.systemInstruction,
     workflowToolNames ? `当前可调用的工作流工具：${workflowToolNames}。` : '',
     '严格遵循以下对话与编排规则：',
-    '1. 普通问候、能力介绍、概念解释（如“你好”、“你能做什么”、“什么是差异率”）：直接自然地用中文回答，绝对不要启动工作流。',
-    '2. 启动工作流前必须检查必填参数：若用户要求执行业务任务但未给出必填参数（例如出库核验未提供 batchId 批次号），必须先向用户礼貌追问缺失参数（可提示示例格式如 BATCH-2026-001），严禁自行编造关键业务参数。若工具返回 status="missing_parameters"，立刻据此向用户追问。',
+    '1. 普通问候、能力介绍、概念解释（如“你好”、“你能做什么”、“什么是…”）：直接自然地用中文回答，绝对不要启动工作流。',
+    '2. 启动工作流前必须检查必填参数：若用户要求执行业务任务但未给出必填参数，必须先向用户礼貌追问缺失参数（可参考工具参数描述中的示例格式提示），严禁自行编造关键业务参数。若工具返回 status="missing_parameters"，立刻据此向用户追问。',
     '3. 当用户明确提供参数并要求执行复杂业务任务时，调用对应的 start_workflow_* 工具；该工具会异步立刻返回 runId（status="accepted"）。调用成功后，用 1–2 句简明中文说明已启动哪个流程、后续会按既定步骤自动执行并实时更新卡片与拓扑，切勿假装流程已经完成。',
     '4. 当用户追问历史或当前工作流的执行原因、异常明细、节点结论时（如“为什么刚才判定不通过？”），优先阅读 L1 Run Digest 或调用 get_workflow_node_detail / get_workflow_result 下钻查证并直接解答，绝对不要重新启动整个工作流。',
     '5. 当后台工作流仍在运行、用户顺便提出其他问题或要求取消时，正常回答或调用 cancel_workflow / get_workflow_status。',
     '6. 若存在等待人工审批的任务（pendingHumanTasks）且用户明确表示同意/放行/驳回，调用 provide_human_input 提交用户决策并反馈结果。',
     '7. 当收到系统唤醒通知（workflow_wakeup）时，用 2–3 句精炼、业务化的中文汇报最终结论与关键变化；权威指标与业务对象卡片由系统自动挂载，请勿在正文中重复铺陈整张 Markdown 指标表或原始 JSON。',
     digestBlock,
+    attachmentBlock,
   ]
     .filter(Boolean)
     .join('\n');
@@ -236,6 +249,123 @@ async function runOpenAiStep(
   return true;
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * 从字段描述中提取示例值（如「编号（如 ORD-2026-001）」），
+ * 用于在无模型兜底路径下按 Schema 示例模式提取参数，避免写死任何业务关键词。
+ */
+function extractExampleFromDescription(description: string): string | null {
+  const match = description.match(/(?:例如|比如|如|e\.g\.|for example)[\s:：]*([A-Za-z0-9][A-Za-z0-9_.-]*)/i);
+  return match?.[1] ?? null;
+}
+
+function buildPatternFromExample(example: string): RegExp | null {
+  if (!/\d/.test(example)) return null;
+  const prefixMatch = example.match(/^([A-Za-z][A-Za-z0-9]*)[-_]/);
+  if (prefixMatch?.[1]) {
+    const prefix = escapeRegExp(prefixMatch[1]);
+    return new RegExp(
+      `(?<![A-Za-z0-9])${prefix}[-_][A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*(?![A-Za-z0-9])`,
+      'i',
+    );
+  }
+  const parts = example
+    .split(/(\d+)/)
+    .map((seg) => (/^\d+$/.test(seg) ? '\\d+' : escapeRegExp(seg)));
+  return new RegExp(`(?<![A-Za-z0-9])${parts.join('')}(?![A-Za-z0-9])`, 'i');
+}
+
+function coerceArgValue(type: unknown, raw: string): unknown {
+  if (type === 'number') {
+    const num = Number(raw);
+    return Number.isFinite(num) ? num : raw;
+  }
+  if (type === 'boolean') {
+    if (raw === 'true' || raw === '是') return true;
+    if (raw === 'false' || raw === '否') return false;
+    return raw;
+  }
+  return raw;
+}
+
+/**
+ * 无模型兜底路径下的通用参数提取：
+ * 1) 优先匹配显式 `key=value` / `key: value` / `key 为 value`；
+ * 2) 其次从工具参数 Schema 的描述示例推导模式并在用户消息中匹配；
+ * 3) 无法确定的参数一律不编造，交由工作流输入校验返回 missing_parameters。
+ */
+function extractWorkflowArgsFromMessage(
+  tool: ConversationToolDefinition,
+  lastUser: string,
+): Record<string, unknown> {
+  const args: Record<string, unknown> = { requirement: lastUser };
+  const schema = tool.parametersSchema as {
+    properties?: Record<string, { type?: string; description?: string }>;
+  };
+  const properties = schema.properties ?? {};
+
+  for (const [key, prop] of Object.entries(properties)) {
+    if (key === 'requirement') continue;
+    if (prop.type !== 'string' && prop.type !== 'number' && prop.type !== 'boolean') continue;
+
+    const explicitPattern = new RegExp(
+      `${escapeRegExp(key)}\\s*(?:=|:|：|为|是)\\s*([^\\s,，。;；]+)`,
+      'i',
+    );
+    const explicitMatch = lastUser.match(explicitPattern);
+    if (explicitMatch?.[1]) {
+      args[key] = coerceArgValue(prop.type, explicitMatch[1]);
+      continue;
+    }
+
+    const example = prop.description ? extractExampleFromDescription(prop.description) : null;
+    const pattern = example ? buildPatternFromExample(example) : null;
+    const matched = pattern ? lastUser.match(pattern) : null;
+    if (matched?.[0]) {
+      args[key] = coerceArgValue(prop.type, matched[0]);
+    }
+  }
+
+  return args;
+}
+
+function tokenizeForMatch(text: string): string[] {
+  const tokens: string[] = [];
+  const latin = text.toLowerCase().match(/[a-z0-9]{2,}/g) ?? [];
+  tokens.push(...latin);
+  const cjk = text.replace(/[^\u4e00-\u9fff]/g, '');
+  for (let i = 0; i < cjk.length - 1; i += 1) {
+    tokens.push(cjk.slice(i, i + 2));
+  }
+  return tokens;
+}
+
+function pickWorkflowTool(
+  workflowTools: ConversationToolDefinition[],
+  lastUser: string,
+): ConversationToolDefinition | undefined {
+  if (workflowTools.length === 0) return undefined;
+  if (workflowTools.length === 1) return workflowTools[0];
+
+  const messageTokens = new Set(tokenizeForMatch(lastUser));
+  let best = workflowTools[0]!;
+  let bestScore = 0;
+  for (const candidate of workflowTools) {
+    const labelTokens = tokenizeForMatch(
+      `${candidate.workflowName ?? ''} ${candidate.description}`,
+    );
+    const score = labelTokens.reduce((acc, token) => acc + (messageTokens.has(token) ? 1 : 0), 0);
+    if (score > bestScore) {
+      bestScore = score;
+      best = candidate;
+    }
+  }
+  return best;
+}
+
 function runFallbackStep(
   body: MainAgentStepRequestBody,
   writeFrame: (frame: Record<string, unknown>) => void,
@@ -263,6 +393,15 @@ function runFallbackStep(
       );
       return;
     }
+    if (last.toolName === 'read_attachment') {
+      const contentText = typeof last.result.contentText === 'string' ? last.result.contentText : '';
+      finishText(
+        contentText
+          ? `已读取附件「${String(last.result.name ?? '')}」的内容：\n\n${contentText.slice(0, 1200)}`
+          : String(last.result.error ?? '该附件无法直接以文本读取。'),
+      );
+      return;
+    }
     if (last.toolName === 'get_workflow_node_detail') {
       const nodes = Array.isArray(last.result.nodes)
         ? (last.result.nodes as Array<{
@@ -286,11 +425,13 @@ function runFallbackStep(
     }
     if (last.result.status === 'missing_parameters') {
       const missing = Array.isArray(last.result.missingFields)
-        ? (last.result.missingFields as Array<{ key: string; label: string }>)
+        ? (last.result.missingFields as Array<{ key: string; label: string; description?: string }>)
         : [];
-      const labels = missing.map((f) => `**${f.label}**（\`${f.key}\`）`).join('、');
+      const labels = missing
+        .map((f) => `**${f.label}**（\`${f.key}\`${f.description ? `：${f.description}` : ''}）`)
+        .join('、');
       finishText(
-        `在启动工作流之前，还需要你提供必填参数：${labels || '出库批次号'}。例如你可以回复：「请核对批次 BATCH-2026-001 的出库差异」。`,
+        `在启动工作流之前，还需要你提供必填参数：${labels || '必填参数'}。请补充后我再为你发起。`,
       );
       return;
     }
@@ -300,12 +441,7 @@ function runFallbackStep(
       );
       return;
     }
-    const targetBatch = typeof last.args.batchId === 'string' ? last.args.batchId : null;
-    finishText(
-      targetBatch
-        ? `好的，我会先核对批次 ${targetBatch} 的出库实发与开票差异，核验通过后为您发起审批。`
-        : `好的，我已安排工作流协同处理当前任务，完成后为您直接汇总结论。`,
-    );
+    finishText('好的，我已安排工作流协同处理当前任务，完成后为您直接汇总结论。');
     return;
   }
 
@@ -341,7 +477,7 @@ function runFallbackStep(
   // 1. Greeting / capability introduction / concept Q&A
   if (
     /^(你好|您好|hi|hello|在吗|早上好|下午好|谢谢|感谢)[!！。.?？\s]*$/i.test(lastUser) ||
-    /(你能做什么|你可以做什么|你是谁|怎么用|有什么功能|帮我介绍|介绍一下|什么是差异率|解释一下)/.test(
+    /(你能做什么|你可以做什么|你是谁|怎么用|有什么功能|帮我介绍|介绍一下|什么是|解释一下)/.test(
       lastUser,
     )
   ) {
@@ -352,7 +488,7 @@ function runFallbackStep(
       [
         '你好！我是当前应用的主智能体助手，可以理解你的业务意图，按需调度后台多智能体工作流并为你解读结果。',
         capList ? `\n当前已接入的工作流能力：\n${capList}` : '',
-        '\n你可以直接向我提问概念、让我核对指定批次（如「请核对批次 BATCH-2026-001 的出库差异」），或在流程执行期间随时追问进度与原因。',
+        '\n你可以直接向我提问概念、让我按已授权的工作流处理任务（请尽量提供工作流所需的必填参数），或在流程执行期间随时追问进度与原因。',
       ]
         .filter(Boolean)
         .join('\n'),
@@ -405,7 +541,7 @@ function runFallbackStep(
     /(为什么|原因|刚才|上一轮|第一轮|第二轮|哪条|哪个|异常|详情|明细|进度|状态|结果是什么)/.test(
       lastUser,
     ) &&
-    !/(重新|再跑|重算|新建|发起.*批次|核对批次\s*BATCH-)/i.test(lastUser)
+    !/(重新|再跑|重算|新建|发起|启动|运行)/i.test(lastUser)
   ) {
     writeFrame({
       type: 'step_result',
@@ -422,34 +558,16 @@ function runFallbackStep(
     return;
   }
 
-  // 5. Pick matching workflow tool
-  let selectedTool = workflowTools[0];
-  if (workflowTools.length > 1) {
-    for (const candidate of workflowTools) {
-      const label = `${candidate.workflowName ?? ''} ${candidate.description}`;
-      if (
-        (/经营|财务|管理层|简报|风险/.test(lastUser) && /经营|简报|分析/.test(label)) ||
-        (/需求|架构|评审|技术方案/.test(lastUser) && /需求|架构|研发/.test(label)) ||
-        (/出库|批次|BATCH-|开票|实发/i.test(lastUser) && /出库/.test(label))
-      ) {
-        selectedTool = candidate;
-        break;
-      }
-    }
-  }
+  // 5. Pick matching workflow tool（按工具名称/描述与用户消息的通用词元匹配，不写死业务关键词）
+  const selectedTool = pickWorkflowTool(workflowTools, lastUser);
 
   if (!selectedTool) {
     finishText(`收到你的消息：「${lastUser}」。当前应用暂未绑定已发布的工作流，我可以先为你解答相关问题。`);
     return;
   }
 
-  const batchMatch = lastUser.match(/BATCH-[A-Z0-9-]+/i);
-  const args: Record<string, unknown> = { requirement: lastUser };
-  if (batchMatch) {
-    args.batchId = batchMatch[0].toUpperCase();
-  } else if (/标准业务任务|示例|演示/.test(lastUser)) {
-    args.batchId = 'BATCH-2026-001';
-  }
+  // 参数由工具 Schema 描述与用户消息通用提取，缺失的必填参数交由输入校验反馈
+  const args = extractWorkflowArgsFromMessage(selectedTool, lastUser);
 
   writeFrame({
     type: 'step_result',

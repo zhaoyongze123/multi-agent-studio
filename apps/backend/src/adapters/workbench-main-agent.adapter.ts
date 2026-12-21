@@ -170,6 +170,14 @@ export class WorkbenchMainAgentAdapter implements MainAgentAdapter {
       .reverse()
       .find((m) => m.role === 'user' && m.content.trim().length > 0);
     const baseText = latestUser?.content.trim() || '请继续处理当前会话任务。';
+    // 附件仅传资源引用（名称/MIME/大小/ID），不把完整 Base64 塞进模型上下文
+    const attachments = request.attachments ?? [];
+    const attachmentBlock =
+      attachments.length > 0
+        ? `\n\n[用户上传附件] ${attachments
+            .map((a) => `${a.name}（id=${a.id}，${a.mimeType}，${a.sizeBytes} 字节）`)
+            .join('；')}`
+        : '';
 
     const activeDigests = request.runDigests.filter(
       (d) =>
@@ -180,7 +188,7 @@ export class WorkbenchMainAgentAdapter implements MainAgentAdapter {
     );
 
     if (activeDigests.length === 0) {
-      return this.truncateMessage(baseText);
+      return this.truncateMessage(`${baseText}${attachmentBlock}`);
     }
 
     const briefContext = activeDigests
@@ -188,7 +196,7 @@ export class WorkbenchMainAgentAdapter implements MainAgentAdapter {
       .map((d) => `${d.workflowName}(${d.runId}): ${d.status}`)
       .join('；');
 
-    return this.truncateMessage(`${baseText}\n\n[当前关联工作流] ${briefContext}`);
+    return this.truncateMessage(`${baseText}${attachmentBlock}\n\n[当前关联工作流] ${briefContext}`);
   }
 
   private truncateMessage(text: string): string {

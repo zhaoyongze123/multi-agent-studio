@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import {
   BadRequestException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -18,7 +19,12 @@ import {
   type ConversationStreamEvent,
   type MessageDto,
 } from '@studio/contracts';
-import type { MainAgentAdapter, MainAgentToolExecutor } from '@studio/agent-protocol';
+import type {
+  ConversationToolDefinition,
+  MainAgentAdapter,
+  MainAgentAttachmentContext,
+  MainAgentToolExecutor,
+} from '@studio/agent-protocol';
 import { resolveAgentProviderMode } from '../adapters/provider-config.js';
 import { TestMainAgentAdapter } from '../adapters/test-main-agent.adapter.js';
 import { WorkbenchMainAgentAdapter } from '../adapters/workbench-main-agent.adapter.js';
@@ -59,6 +65,31 @@ interface AttachmentPreviewRow {
   previewText: string;
   createdAt: Date;
 }
+
+// 会话附件读取工具：主 Agent 自主决定是否读取附件文本，而不是绕过主 Agent 直接触发工作流
+const READ_ATTACHMENT_TOOL: ConversationToolDefinition = {
+  name: 'read_attachment',
+  description: '读取当前会话中用户上传附件的文本内容，用于理解文件后再决定直接回答或调用工作流。',
+  kind: 'attachment_read',
+  parametersSchema: {
+    type: 'object',
+    properties: {
+      attachmentId: { type: 'string', description: '附件 ID（如 att_xxxx）' },
+    },
+    required: ['attachmentId'],
+  },
+};
+
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+// SVG / HTML / JS 等主动内容可在浏览器内执行脚本，禁止上传
+const BLOCKED_ACTIVE_CONTENT_MIME_TYPES = new Set([
+  'image/svg+xml',
+  'text/html',
+  'application/xhtml+xml',
+  'application/javascript',
+  'text/javascript',
+  'application/x-javascript',
+]);
 
 const ATTACHMENT_PREVIEW_SELECT = {
   id: attachments.id,
@@ -195,6 +226,28 @@ export class ConversationsService {
     }
   }
 
+  /**
+   * 会话级访问权限：终端用户仅可访问自己创建的会话；设计者/管理员保持全局访问。
+   */
+  async assertConversationAccess(conversationId: string, actor?: RequestActor): Promise<void> {
+    const [conv] = await this.db
+      .select({ id: conversations.id, createdBy: conversations.createdBy })
+      .from(conversations)
+      .where(eq(conversations.id, conversationId))
+      .limit(1);
+    if (!conv) {
+      throw new NotFoundException(`Conversation ${conversationId} not found`);
+    }
+    if (!actor || actor.role !== 'end_user') return;
+    if (
+      conv.createdBy !== actor.userId &&
+      conv.createdBy !== 'user' &&
+      conv.createdBy !== 'system'
+    ) {
+      throw new ForbiddenException('无权访问其他用户的会话');
+    }
+  }
+
   async cancelTurn(conversationId: string): Promise<{ ok: boolean; cancelled: boolean }> {
     await this.assertConversationExists(conversationId);
     const controller = this.activeTurns.get(conversationId);
@@ -211,6 +264,7 @@ export class ConversationsService {
     conversationId: string,
     capabilities: Awaited<ReturnType<WorkflowToolAdapter['resolveApplicationCapabilities']>>,
     actor?: RequestActor,
+    attachmentContexts?: MainAgentAttachmentContext[],
   ): {
     executor: MainAgentToolExecutor;
     getStartedRun: () => {
@@ -233,13 +287,59 @@ export class ConversationsService {
 
     const executor: MainAgentToolExecutor = {
       execute: async (callId, toolName, args) => {
+        if (toolName === 'read_attachment') {
+          const attachmentId = typeof args.attachmentId === 'string' ? args.attachmentId : '';
+          if (!attachmentId) return { result: { error: 'attachmentId is required' } };
+          const [row] = await this.db
+            .select()
+            .from(attachments)
+            .where(
+              and(
+                eq(attachments.id, attachmentId),
+                eq(attachments.conversationId, conversationId),
+              ),
+            )
+            .limit(1);
+          if (!row) {
+            return { result: { error: `Attachment ${attachmentId} not found in this conversation` } };
+          }
+          const contentText = row.contentText ?? '';
+          const truncated = contentText.length > 8000;
+          return {
+            result: {
+              attachmentId: row.id,
+              name: row.name,
+              mimeType: row.mimeType,
+              sizeBytes: row.sizeBytes,
+              contentText: truncated ? contentText.slice(0, 8000) : contentText,
+              truncated,
+              ...(contentText.length === 0
+                ? { error: '该附件为二进制文件，无法直接以文本读取' }
+                : {}),
+            },
+          };
+        }
+
         const cap = capabilities.find((c) => c.toolName === toolName);
         if (cap) {
+          // 附件以资源引用形式随工作流启动，不把完整 Base64 塞进模型上下文
+          const workflowArgs =
+            attachmentContexts && attachmentContexts.length > 0 && args.attachments === undefined
+              ? {
+                  ...args,
+                  attachments: attachmentContexts.map((a) => ({
+                    id: a.id,
+                    name: a.name,
+                    mimeType: a.mimeType,
+                    sizeBytes: a.sizeBytes,
+                  })),
+                }
+              : args;
           const out = await this.workflowToolAdapter.executeStartWorkflow({
             applicationId,
             conversationId,
             capability: cap,
-            args,
+            args: workflowArgs,
             actor,
           });
           if (out.runId) {
@@ -413,11 +513,21 @@ export class ConversationsService {
       throw new BadRequestException(parsed.error.flatten());
     }
 
+    const normalizedMime = parsed.data.mimeType.split(';')[0]?.trim().toLowerCase() ?? '';
+    if (BLOCKED_ACTIVE_CONTENT_MIME_TYPES.has(normalizedMime)) {
+      throw new BadRequestException(
+        '不允许上传可执行或主动内容类型的附件（如 SVG / HTML / JavaScript）',
+      );
+    }
+
     const id = `att_${crypto.randomUUID().slice(0, 12)}`;
     const contentBase64 = parsed.data.contentBase64?.trim() || null;
     const sizeBytes = contentBase64
       ? Buffer.from(contentBase64, 'base64').byteLength
       : Buffer.byteLength(parsed.data.contentText, 'utf8');
+    if (sizeBytes > MAX_ATTACHMENT_BYTES) {
+      throw new BadRequestException(`附件大小超过上限（${MAX_ATTACHMENT_BYTES} 字节）`);
+    }
     const [inserted] = await this.db
       .insert(attachments)
       .values({
@@ -425,7 +535,7 @@ export class ConversationsService {
         conversationId,
         messageId: null,
         name: parsed.data.name,
-        mimeType: parsed.data.mimeType,
+        mimeType: normalizedMime || 'application/octet-stream',
         sizeBytes,
         contentText: parsed.data.contentText,
         contentBase64,
@@ -562,18 +672,23 @@ export class ConversationsService {
       throw new NotFoundException(`Conversation ${conversationId} not found`);
     }
 
-    const app = await this.applicationsService.getById(conv.applicationId);
+    const storedApp = await this.applicationsService.getById(conv.applicationId);
+    const app = this.applicationsService.resolveRuntimeApplication(storedApp);
+    if (
+      actor &&
+      actor.role === 'end_user' &&
+      conv.createdBy !== actor.userId &&
+      conv.createdBy !== 'user' &&
+      conv.createdBy !== 'system'
+    ) {
+      throw new ForbiddenException('无权访问其他用户的会话');
+    }
     const userMsgId = `msg_${crypto.randomUUID().slice(0, 12)}`;
     const assistantMsgId = `msg_${crypto.randomUUID().slice(0, 12)}`;
 
     const attachmentIds = parsed.data.attachmentIds ?? [];
     let boundAttachments: AttachmentRefDto[] = [];
-    let attachmentInputs: Array<{
-      id: string;
-      name: string;
-      mimeType: string;
-      contentText: string;
-    }> = [];
+    let attachmentContexts: MainAgentAttachmentContext[] = [];
 
     if (attachmentIds.length > 0) {
       const attRows = await this.db
@@ -594,11 +709,12 @@ export class ConversationsService {
           ...toAttachmentDto(r),
           messageId: userMsgId,
         }));
-        attachmentInputs = attRows.map((r) => ({
+        attachmentContexts = attRows.map((r) => ({
           id: r.id,
           name: r.name,
           mimeType: r.mimeType,
-          contentText: r.contentText,
+          sizeBytes: r.sizeBytes,
+          previewText: r.contentText.slice(0, 600),
         }));
       }
     }
@@ -625,14 +741,23 @@ export class ConversationsService {
     const explicitInput = parsed.data.input;
     const hasExplicitInput = Boolean(explicitInput && Object.keys(explicitInput).length > 0);
 
-    // Fast path: explicit structured input or attachments start the primary workflow directly
-    if (hasExplicitInput || attachmentInputs.length > 0) {
+    // 显式结构化输入可直接触发主工作流；普通对话与附件对话统一交给主 Agent 决策
+    if (hasExplicitInput) {
       const run = await this.runsService.startWorkflowRun({
         workflowId: app.workflowId,
         versionId: app.publishedVersionId ?? undefined,
         input: {
           requirement: parsed.data.content,
-          ...(attachmentInputs.length > 0 ? { attachments: attachmentInputs } : {}),
+          ...(attachmentContexts.length > 0
+            ? {
+                attachments: attachmentContexts.map((a) => ({
+                  id: a.id,
+                  name: a.name,
+                  mimeType: a.mimeType,
+                  sizeBytes: a.sizeBytes,
+                })),
+              }
+            : {}),
           ...(explicitInput ?? {}),
         },
         triggerSource: 'portal',
@@ -718,6 +843,7 @@ export class ConversationsService {
       conversationId,
       capabilities,
       actor,
+      attachmentContexts,
     );
 
     const controller = new AbortController();
@@ -740,7 +866,8 @@ export class ConversationsService {
             .filter((r) => r.id !== assistantMsgId && (r.role === 'user' || r.role === 'assistant'))
             .map((r) => ({ role: r.role as 'user' | 'assistant', content: r.content })),
           runDigests,
-          tools,
+          tools: [...tools, READ_ATTACHMENT_TOOL],
+          attachments: attachmentContexts,
           trigger: 'user_message',
         },
         executor,
@@ -1013,7 +1140,8 @@ export class ConversationsService {
         return;
       }
 
-      const app = await this.applicationsService.getById(conv.applicationId);
+      const storedApp = await this.applicationsService.getById(conv.applicationId);
+      const app = this.applicationsService.resolveRuntimeApplication(storedApp);
       const [historyRows, capabilities, tools, runDigests] = await Promise.all([
         this.db
           .select()
@@ -1218,7 +1346,8 @@ export class ConversationsService {
       throw new NotFoundException(`Run ${runId} not found in conversation ${conversationId}`);
     }
 
-    const app = await this.applicationsService.getById(conv.applicationId);
+    const storedApp = await this.applicationsService.getById(conv.applicationId);
+    const app = this.applicationsService.resolveRuntimeApplication(storedApp);
 
     const [historyRows, capabilities, tools, runDigests] = await Promise.all([
       this.db
