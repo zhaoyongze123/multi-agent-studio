@@ -166,7 +166,7 @@
     {
       "id": "motion-primitives",
       "upstream": "ibelick/motion-primitives",
-      "sourcePath": "components/motion-primitives (text-shimmer, disclosure, transition-panel, animated-group, text-morph, animated-background, border-trail)",
+      "sourcePath": "components/motion-primitives (text-effect, text-shimmer, text-morph, sliding-number, disclosure, animated-group, animated-background, transition-panel, border-trail, morphing-popover, morphing-dialog, scroll-progress)",
       "revision": "beta-mit-2026-12",
       "license": "MIT",
       "strategy": "source-adaptation",
@@ -174,11 +174,16 @@
       "consumers": [
         "components/motion-primitives/*",
         "MessageRows",
+        "MessageActionBar",
+        "SelectionToolbar",
         "ToolCallCard",
+        "ComposerDock",
         "TabbedSideWorkspace",
         "ConversationWorkspace",
         "RunActivityTimeline",
-        "SuggestedFollowups"
+        "SuggestedFollowups",
+        "PortalShell",
+        "AppsPortalPage"
       ]
     }
   ]

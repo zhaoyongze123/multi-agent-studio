@@ -1,9 +1,20 @@
 // Adapted from ibelick/motion-primitives (MIT License)
 import { motion, type Variants } from 'motion/react';
-import { Children, type ReactNode } from 'react';
-import { cn } from '@/lib/utils';
+import React, { type ReactNode } from 'react';
 
-export interface AnimatedGroupProps {
+export type PresetType =
+  | 'fade'
+  | 'slide'
+  | 'scale'
+  | 'blur'
+  | 'blur-slide'
+  | 'zoom'
+  | 'flip'
+  | 'bounce'
+  | 'rotate'
+  | 'swing';
+
+export type AnimatedGroupProps = {
   children: ReactNode;
   className?: string;
   staggerChildren?: number;
@@ -11,44 +22,118 @@ export interface AnimatedGroupProps {
     container?: Variants;
     item?: Variants;
   };
-}
+  preset?: PresetType;
+  as?: keyof React.JSX.IntrinsicElements;
+  asChild?: keyof React.JSX.IntrinsicElements;
+};
 
-const DEFAULT_ITEM_VARIANTS: Variants = {
-  hidden: { opacity: 0, y: 6 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: { duration: 0.22, ease: [0.16, 1, 0.3, 1] },
+const defaultItemVariants: Variants = {
+  hidden: { opacity: 0 },
+  visible: { opacity: 1 },
+};
+
+const presetVariants: Record<PresetType, Variants> = {
+  fade: {},
+  slide: {
+    hidden: { y: 20 },
+    visible: { y: 0 },
+  },
+  scale: {
+    hidden: { scale: 0.8 },
+    visible: { scale: 1 },
+  },
+  blur: {
+    hidden: { filter: 'blur(4px)' },
+    visible: { filter: 'blur(0px)' },
+  },
+  'blur-slide': {
+    hidden: { filter: 'blur(4px)', y: 20 },
+    visible: { filter: 'blur(0px)', y: 0 },
+  },
+  zoom: {
+    hidden: { scale: 0.5 },
+    visible: {
+      scale: 1,
+      transition: { type: 'spring', stiffness: 300, damping: 20 },
+    },
+  },
+  flip: {
+    hidden: { rotateX: -90 },
+    visible: {
+      rotateX: 0,
+      transition: { type: 'spring', stiffness: 300, damping: 20 },
+    },
+  },
+  bounce: {
+    hidden: { y: -50 },
+    visible: {
+      y: 0,
+      transition: { type: 'spring', stiffness: 400, damping: 10 },
+    },
+  },
+  rotate: {
+    hidden: { rotate: -180 },
+    visible: {
+      rotate: 0,
+      transition: { type: 'spring', stiffness: 200, damping: 15 },
+    },
+  },
+  swing: {
+    hidden: { rotate: -10 },
+    visible: {
+      rotate: 0,
+      transition: { type: 'spring', stiffness: 300, damping: 8 },
+    },
   },
 };
+
+const addDefaultVariants = (variants: Variants) => ({
+  hidden: { ...defaultItemVariants.hidden, ...variants.hidden },
+  visible: { ...defaultItemVariants.visible, ...variants.visible },
+});
 
 export function AnimatedGroup({
   children,
   className,
-  staggerChildren = 0.05,
+  staggerChildren = 0.08,
   variants,
+  preset = 'slide',
+  as = 'div',
+  asChild = 'div',
 }: AnimatedGroupProps) {
   const containerVariants: Variants = variants?.container ?? {
     hidden: { opacity: 0 },
     visible: {
       opacity: 1,
-      transition: { staggerChildren },
+      transition: {
+        staggerChildren,
+      },
     },
   };
-  const itemVariants = variants?.item ?? DEFAULT_ITEM_VARIANTS;
+  const itemVariants =
+    variants?.item ?? addDefaultVariants(preset ? presetVariants[preset] : {});
+
+  const MotionComponent = React.useMemo(
+    () => motion.create(as as keyof React.JSX.IntrinsicElements) as typeof motion.div,
+    [as],
+  );
+  const MotionChild = React.useMemo(
+    () => motion.create(asChild as keyof React.JSX.IntrinsicElements) as typeof motion.div,
+    [asChild],
+  );
 
   return (
-    <motion.div
+    <MotionComponent
       initial="hidden"
       animate="visible"
       variants={containerVariants}
-      className={cn(className)}
+      className={className}
     >
-      {Children.map(children, (child, index) => (
-        <motion.div key={index} variants={itemVariants}>
+      {React.Children.map(children, (child, index) => (
+        <MotionChild key={index} variants={itemVariants}>
           {child}
-        </motion.div>
+        </MotionChild>
       ))}
-    </motion.div>
+    </MotionComponent>
   );
 }

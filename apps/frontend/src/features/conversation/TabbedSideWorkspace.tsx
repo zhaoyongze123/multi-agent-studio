@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Bot,
@@ -23,6 +23,8 @@ import { EmptyState } from '@/components/composite/EmptyState';
 import { ErrorState } from '@/components/composite/ErrorState';
 import { IconActionButton } from '@/components/composite/IconActionButton';
 import { AnimatedBackgroundIndicator } from '@/components/motion-primitives/animated-background';
+import { AnimatedGroup } from '@/components/motion-primitives/animated-group';
+import { ScrollProgress } from '@/components/motion-primitives/scroll-progress';
 import { TransitionPanel } from '@/components/motion-primitives/transition-panel';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Button } from '@/components/ui/button';
@@ -211,6 +213,108 @@ function AttachmentPreviewPane({
  * 侧边多标签工作区：
  * - 统一通过 useRunData(runId) 按 runId 隔离读取实时/历史快照（无全局 mode 污染、无 snapshotOverride、无冗余 human-tasks 轮询）
  */
+function TopologyTabPane({
+  tab,
+  isActive,
+  liveRunId,
+  liveDsl,
+  streamError,
+  onRetryStream,
+  onOpenNodeTab,
+}: {
+  tab: Extract<WorkspaceTab, { kind: 'topology' }>;
+  isActive: boolean;
+  liveRunId?: string | null;
+  liveDsl: WorkflowDSL | null;
+  streamError: Error | null;
+  onRetryStream: () => void;
+  onOpenNodeTab: (nodeId: string, label?: string) => void;
+}) {
+  const focusExecutionTarget = useCanvasWorkspace((s) => s.focusExecutionTarget);
+  const tabRunId = tab.runId;
+  const isHistoricalTab = Boolean(tabRunId && tabRunId !== (liveRunId ?? null));
+  const tabRun = useRunData(tabRunId, { live: !isHistoricalTab });
+  const topologySnapshot = tabRun.snapshot;
+  const topologyDsl = tabRun.dsl ?? (!isHistoricalTab ? liveDsl : null);
+  const topologyIsTerminal =
+    topologySnapshot?.status === 'completed' ||
+    topologySnapshot?.status === 'failed' ||
+    topologySnapshot?.status === 'cancelled';
+  const topologyCanvasMode = isHistoricalTab || topologyIsTerminal ? 'replay' : 'live';
+
+  return (
+    <div className={cn('h-full w-full', !isActive && 'hidden')}>
+      {!tabRunId ? (
+        <div className="flex h-full items-center justify-center p-4">
+          <EmptyState
+            title="暂无执行记录"
+            description="发送任务消息后，可在此查看多智能体执行拓扑并点击节点下钻详情。"
+          />
+        </div>
+      ) : !isHistoricalTab && streamError ? (
+        <div className="p-4">
+          <ErrorState title="执行流加载失败" error={streamError} onRetry={onRetryStream} />
+        </div>
+      ) : isHistoricalTab && tabRun.isError ? (
+        <div className="p-4">
+          <ErrorState
+            title="历史执行拓扑加载失败"
+            error={tabRun.error}
+            onRetry={tabRun.retry}
+          />
+        </div>
+      ) : !topologyDsl ? (
+        <div
+          className="flex h-full flex-col items-center justify-center gap-4 p-6"
+          aria-label="正在加载执行拓扑"
+        >
+          <Skeleton className="h-16 w-48 rounded-xl" />
+          <Skeleton className="h-5 w-0.5" />
+          <Skeleton className="h-16 w-48 rounded-xl" />
+          <Skeleton className="h-5 w-0.5" />
+          <Skeleton className="h-16 w-48 rounded-xl" />
+        </div>
+      ) : (
+        <Suspense
+          fallback={
+            <div
+              className="flex h-full flex-col items-center justify-center gap-4 p-6"
+              aria-label="正在加载执行拓扑画布"
+            >
+              <Skeleton className="h-16 w-48 rounded-xl" />
+              <Skeleton className="h-5 w-0.5" />
+              <Skeleton className="h-16 w-48 rounded-xl" />
+              <Skeleton className="h-5 w-0.5" />
+              <Skeleton className="h-16 w-48 rounded-xl" />
+            </div>
+          }
+        >
+          <WorkflowCanvas
+            dsl={topologyDsl}
+            snapshot={topologySnapshot}
+            mode={topologyCanvasMode}
+            compact
+            onNodeSelect={(nodeId) => {
+              if (tabRunId) {
+                focusExecutionTarget(tabRunId, { kind: 'node', id: nodeId });
+              }
+            }}
+            onNodeDoubleClick={(nodeId) => {
+              const label = topologyDsl.nodes.find((n) => n.id === nodeId)?.label ?? nodeId;
+              onOpenNodeTab(nodeId, label);
+            }}
+            onEdgeSelect={(edgeId) => {
+              if (tabRunId) {
+                focusExecutionTarget(tabRunId, { kind: 'edge', id: edgeId });
+              }
+            }}
+          />
+        </Suspense>
+      )}
+    </div>
+  );
+}
+
 export function TabbedSideWorkspace({
   conversationId,
   runId,
@@ -233,8 +337,8 @@ export function TabbedSideWorkspace({
   onToggleMaximize,
   onClose,
 }: TabbedSideWorkspaceProps) {
+  const artifactScrollRef = useRef<HTMLDivElement | null>(null);
   const queryClient = useQueryClient();
-  const focusExecutionTarget = useCanvasWorkspace((s) => s.focusExecutionTarget);
 
   const isHistoricalTopology = Boolean(runId && runId !== (liveRunId ?? null));
   const topologyRun = useRunData(runId, { live: !isHistoricalTopology });
@@ -320,16 +424,6 @@ export function TabbedSideWorkspace({
   const inspectedHumanTasks = tabRun.humanTasks;
   const runArtifacts = baseSnapshot?.artifacts ?? [];
   const inspectedArtifacts = inspectedSnapshot?.artifacts ?? [];
-  const topologySnapshot = activeTab.kind === 'topology' ? inspectedSnapshot : baseSnapshot;
-  const topologyDsl = activeTab.kind === 'topology' ? inspectedDsl : baseDsl;
-  const topologyIsTerminal =
-    topologySnapshot?.status === 'completed' ||
-    topologySnapshot?.status === 'failed' ||
-    topologySnapshot?.status === 'cancelled';
-  const topologyCanvasMode =
-    (activeTab.kind === 'topology' ? isHistoricalTab : isHistoricalTopology) || topologyIsTerminal
-      ? 'replay'
-      : 'live';
 
   async function handleResolveHumanTask(taskId: string, response: Record<string, unknown>) {
     await studioApi.resolveHumanTask(taskId, response);
@@ -488,8 +582,36 @@ export function TabbedSideWorkspace({
         </div>
       </div>
 
-      {/* 标签页内容区 */}
-      <TransitionPanel activeKey={activeTab.id} className="min-h-0 flex-1 overflow-hidden">
+      {/* 保活层：已打开的执行拓扑画布在切换 Tab 时不卸载，保留缩放位置与节点选中状态 */}
+      {mergedTabs.some((t) => t.kind === 'topology') && (
+        <div
+          className={cn(
+            'min-h-0 flex-1 overflow-hidden',
+            activeTab.kind !== 'topology' && 'hidden',
+          )}
+        >
+          {mergedTabs
+            .filter((t): t is Extract<WorkspaceTab, { kind: 'topology' }> => t.kind === 'topology')
+            .map((topoTab) => (
+              <TopologyTabPane
+                key={topoTab.id}
+                tab={topoTab}
+                isActive={activeTab.id === topoTab.id}
+                liveRunId={liveRunId}
+                liveDsl={dsl}
+                streamError={streamError}
+                onRetryStream={onRetryStream}
+                onOpenNodeTab={onOpenNodeTab}
+              />
+            ))}
+        </div>
+      )}
+
+      {/* 标签页内容区（非拓扑画布使用 TransitionPanel 平滑切换） */}
+      <TransitionPanel
+        activeKey={activeTab.id}
+        className={cn('min-h-0 flex-1 overflow-hidden', activeTab.kind === 'topology' && 'hidden')}
+      >
         {activeTab.kind === 'overview' && (
           <TaskOverviewPanel
             runId={runId}
@@ -516,69 +638,6 @@ export function TabbedSideWorkspace({
           />
         )}
 
-        {activeTab.kind === 'topology' &&
-          (!tabRunId ? (
-            <div className="flex h-full items-center justify-center p-4">
-              <EmptyState
-                title="暂无执行记录"
-                description="发送任务消息后，可在此查看多智能体执行拓扑并点击节点下钻详情。"
-              />
-            </div>
-          ) : !isHistoricalTab && streamError ? (
-            <div className="p-4">
-              <ErrorState title="执行流加载失败" error={streamError} onRetry={onRetryStream} />
-            </div>
-          ) : isHistoricalTab && tabRun.isError ? (
-            <div className="p-4">
-              <ErrorState
-                title="历史执行拓扑加载失败"
-                error={tabRun.error}
-                onRetry={tabRun.retry}
-              />
-            </div>
-          ) : !topologyDsl ? (
-            <div className="flex h-full flex-col items-center justify-center gap-4 p-6" aria-label="正在加载执行拓扑">
-              <Skeleton className="h-16 w-48 rounded-xl" />
-              <Skeleton className="h-5 w-0.5" />
-              <Skeleton className="h-16 w-48 rounded-xl" />
-              <Skeleton className="h-5 w-0.5" />
-              <Skeleton className="h-16 w-48 rounded-xl" />
-            </div>
-          ) : (
-            <Suspense
-              fallback={
-                <div className="flex h-full flex-col items-center justify-center gap-4 p-6" aria-label="正在加载执行拓扑画布">
-                  <Skeleton className="h-16 w-48 rounded-xl" />
-                  <Skeleton className="h-5 w-0.5" />
-                  <Skeleton className="h-16 w-48 rounded-xl" />
-                  <Skeleton className="h-5 w-0.5" />
-                  <Skeleton className="h-16 w-48 rounded-xl" />
-                </div>
-              }
-            >
-              <WorkflowCanvas
-                dsl={topologyDsl}
-                snapshot={topologySnapshot}
-                mode={topologyCanvasMode}
-                compact
-                onNodeSelect={(nodeId) => {
-                  if (tabRunId) {
-                    focusExecutionTarget(tabRunId, { kind: 'node', id: nodeId });
-                  }
-                }}
-                onNodeDoubleClick={(nodeId) => {
-                  const label = topologyDsl.nodes.find((n) => n.id === nodeId)?.label ?? nodeId;
-                  onOpenNodeTab(nodeId, label);
-                }}
-                onEdgeSelect={(edgeId) => {
-                  if (tabRunId) {
-                    focusExecutionTarget(tabRunId, { kind: 'edge', id: edgeId });
-                  }
-                }}
-              />
-            </Suspense>
-          ))}
-
         {activeTab.kind === 'files' && (
           <div className="h-full space-y-5 overflow-y-auto p-4">
             <section className="space-y-2">
@@ -588,7 +647,7 @@ export function TabbedSideWorkspace({
               {attachments.length === 0 ? (
                 <p className="text-xs text-[var(--muted-foreground)]">暂无上传附件</p>
               ) : (
-                <div className="space-y-1.5">
+                <AnimatedGroup preset="slide" staggerChildren={0.03} className="space-y-1.5">
                   {attachments.map((att) => (
                     <button
                       key={att.id}
@@ -605,7 +664,7 @@ export function TabbedSideWorkspace({
                       </span>
                     </button>
                   ))}
-                </div>
+                </AnimatedGroup>
               )}
             </section>
 
@@ -616,7 +675,7 @@ export function TabbedSideWorkspace({
               {runArtifacts.length === 0 ? (
                 <p className="text-xs text-[var(--muted-foreground)]">暂无生成产物</p>
               ) : (
-                <div className="space-y-1.5">
+                <AnimatedGroup preset="slide" staggerChildren={0.03} className="space-y-1.5">
                   {runArtifacts.map((art) => (
                     <button
                       key={art.artifactId}
@@ -633,7 +692,7 @@ export function TabbedSideWorkspace({
                       </span>
                     </button>
                   ))}
-                </div>
+                </AnimatedGroup>
               )}
             </section>
           </div>
@@ -710,7 +769,8 @@ export function TabbedSideWorkspace({
           })()}
 
         {activeTab.kind === 'artifact' && (
-          <div className="flex h-full min-h-0 flex-col overflow-y-auto p-4">
+          <div ref={artifactScrollRef} className="relative flex h-full min-h-0 flex-col overflow-y-auto p-4">
+            <ScrollProgress containerRef={artifactScrollRef} className="sticky top-0 z-10 shrink-0" />
             {tabRun.isLoading ? (
               <div className="space-y-3" aria-label="正在加载产物详情">
                 <Skeleton className="h-6 w-44" />

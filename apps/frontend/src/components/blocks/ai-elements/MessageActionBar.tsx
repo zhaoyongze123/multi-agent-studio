@@ -12,6 +12,7 @@ import {
   ThumbsUp,
 } from 'lucide-react';
 import { useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import {
@@ -55,7 +56,18 @@ function PrimitiveCopyAction({ className }: { className: string }) {
       aria-label={isCopied ? '已复制消息内容' : '复制消息内容'}
       data-testid="msg-action-copy"
     >
-      {isCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.span
+          key={isCopied ? 'copied' : 'copy'}
+          initial={{ scale: 0.75, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          exit={{ scale: 0.75, opacity: 0 }}
+          transition={{ duration: 0.12 }}
+          className="inline-flex"
+        >
+          {isCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+        </motion.span>
+      </AnimatePresence>
     </ActionBarPrimitive.Copy>
   );
 }

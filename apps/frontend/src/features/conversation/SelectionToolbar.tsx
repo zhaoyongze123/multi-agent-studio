@@ -1,6 +1,7 @@
 import { SelectionToolbarPrimitive } from '@assistant-ui/react';
 import { Quote as QuoteIcon } from 'lucide-react';
 import { useContext, useEffect } from 'react';
+import { motion } from 'motion/react';
 import { ConversationWorkspaceContext } from './MessageRows';
 
 /**
@@ -36,16 +37,22 @@ export function MessageSelectionToolbar() {
       data-testid="selection-toolbar"
       className="flex max-w-[calc(100vw-16px)] items-center rounded-lg border border-[var(--border)] bg-[var(--card)] px-1 py-1 shadow-lg"
     >
-      <SelectionToolbarPrimitive.Quote
-        data-testid="selection-action-quote"
-        title="引用选中内容进行追问（不会自动发送）"
-        aria-label="引用追问"
-        onClick={handleQuoteClick}
-        className="inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-md px-2 text-[11px] font-medium text-[var(--foreground)] transition-colors hover:bg-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-40"
+      <motion.div
+        initial={{ opacity: 0, scale: 0.94, y: 2 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
       >
-        <QuoteIcon className="h-3 w-3 text-[var(--primary)]" />
-        引用追问
-      </SelectionToolbarPrimitive.Quote>
+        <SelectionToolbarPrimitive.Quote
+          data-testid="selection-action-quote"
+          title="引用选中内容进行追问（不会自动发送）"
+          aria-label="引用追问"
+          onClick={handleQuoteClick}
+          className="inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-md px-2 text-[11px] font-medium text-[var(--foreground)] transition-colors hover:bg-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-40"
+        >
+          <QuoteIcon className="h-3 w-3 text-[var(--primary)]" />
+          引用追问
+        </SelectionToolbarPrimitive.Quote>
+      </motion.div>
     </SelectionToolbarPrimitive.Root>
   );
 }

@@ -3,16 +3,16 @@ import { AnimatePresence, motion, type Transition, type Variants } from 'motion/
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
-export interface TransitionPanelProps {
+export type TransitionPanelProps = {
   activeKey: string;
   children: ReactNode;
   className?: string;
   transition?: Transition;
   variants?: Variants;
-}
+};
 
 const DEFAULT_VARIANTS: Variants = {
-  enter: { opacity: 0, y: 4 },
+  enter: { opacity: 0, y: 6 },
   center: { opacity: 1, y: 0 },
   exit: { opacity: 0, transition: { duration: 0 } },
 };

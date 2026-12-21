@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   AttachmentPrimitive,
   ComposerPrimitive,
@@ -36,7 +37,12 @@ function ComposerAttachmentItem({ attachmentId }: { attachmentId: string }) {
   const attName = useAuiState((s) => s.attachment?.name ?? '附件');
   return (
     <AttachmentPrimitive.Root asChild>
-      <div
+      <motion.div
+        layout
+        initial={{ opacity: 0, scale: 0.92 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 0.92 }}
+        transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
         data-testid={`composer-attachment-${attachmentId}`}
         className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--muted)]/50 px-2.5 py-1 text-xs text-[var(--foreground)]"
       >
@@ -50,7 +56,7 @@ function ComposerAttachmentItem({ attachmentId }: { attachmentId: string }) {
         >
           <X className="h-3 w-3" />
         </AttachmentPrimitive.Remove>
-      </div>
+      </motion.div>
     </AttachmentPrimitive.Root>
   );
 }
@@ -415,7 +421,14 @@ export function ComposerDock({
                       title="停止回复 (Esc)"
                       className="h-7 w-7 shrink-0 rounded-full"
                     >
-                      <Square className="h-3 w-3" />
+                      <motion.span
+                        initial={{ scale: 0.78, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        transition={{ duration: 0.14 }}
+                        className="inline-flex"
+                      >
+                        <Square className="h-3 w-3" />
+                      </motion.span>
                     </Button>
                   </ComposerPrimitive.Cancel>
                 </ThreadPrimitive.If>
@@ -431,7 +444,14 @@ export function ComposerDock({
                       title="发送 (Enter)"
                       className="h-7 w-7 shrink-0 rounded-full"
                     >
-                      <ArrowUp className="h-4 w-4" />
+                      <motion.span
+                        initial={{ scale: 0.78, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        transition={{ duration: 0.14 }}
+                        className="inline-flex"
+                      >
+                        <ArrowUp className="h-4 w-4" />
+                      </motion.span>
                     </Button>
                   </ComposerPrimitive.Send>
                 </ThreadPrimitive.If>

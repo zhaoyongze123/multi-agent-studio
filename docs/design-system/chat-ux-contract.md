@@ -16,7 +16,9 @@
 1. **Minimal Chrome（极简界面壳层）**：对话界面内容永远是主角。顶栏开关、输入框附件/发送、消息底栏高频动作一律采用 **Icon-only + Tooltip**，禁止在输入框常驻教程式快捷键文案。
 2. **Strict Surface Ownership（严格表面归属）**：
    - **6 段式消息流顺序**：业务模式单条助手消息固定按 `消息身份（仅头像+名称+必要活跃/异常态，不含时间戳） -> 执行过程前置（ToolActivityGroup / WorkflowCall） -> 正式回答 -> 来源与产物 -> 底部操作栏（含消息时间与耗时） -> 推荐追问` 渲染，阅读顺序先过程、后结论。
-   - **实时耗时计时器**：运行态阶段指示与运行卡片通过 `useElapsedTimer` 驱动实时秒表（`0s -> 1s -> ...`），结束后冻结最终耗时。
+   - **实时耗时计时器**：运行态阶段指示与运行卡片通过 `useElapsedTimer` / `useElapsedSeconds` 驱动实时秒表（配合 `SlidingNumber` 渲染滚动秒数），结束后冻结最终耗时。
+   - **欢迎页空间连续过渡**：欢迎态标题/简介采用 `TextEffect`，推荐任务采用 `AnimatedGroup`，单个 `ComposerDock` 实例通过 `LayoutGroup` + `layout="position"` 从中央连续滑动到底部（不卸载输入框）。
+   - **画布状态保活**：`TabbedSideWorkspace` 对已打开的 `topology` 标签页使用独立保活层隐藏而非卸载，切换 Tab 不丢失 React Flow 缩放与选中状态。
    - **执行拓扑**：只归属多 Agent 协作卡（`AgentReportCard`）与右侧工作区执行记录列表（`RunRecordsPanel`），禁止在普通消息头（`MessageRows`）、输入框（`ComposerDock`）或业务结果对象弹层（`BusinessResultCard`）重复挂载。
    - **推荐追问**：属于对话流的一部分，只紧跟在**最新一条有效助手消息下方**（`MessageRows` 内部），随对话流滚动，绝不固定贴在 `ComposerDock` 上方。
    - **文档/表格/画布阅读**：归属右侧 `TabbedSideWorkspace` 或全屏覆盖层。

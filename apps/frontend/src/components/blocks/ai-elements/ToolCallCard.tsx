@@ -5,6 +5,7 @@ import {
   DisclosureContent,
   DisclosureTrigger,
 } from '@/components/motion-primitives/disclosure';
+import { SlidingNumber } from '@/components/motion-primitives/sliding-number';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import {
@@ -358,12 +359,6 @@ export function ToolActivityGroup({
   );
   const totalDurationLabel = totalDurationMs > 0 ? formatDurationLabel(totalDurationMs) : '';
 
-  const label = hasRunning
-    ? `正在执行操作 (${tools.length})`
-    : hasFailed
-      ? `已执行 ${tools.length} 项操作（含异常）`
-      : `已执行 ${tools.length} 项操作`;
-
   return (
     <Disclosure
       open={open}
@@ -384,8 +379,25 @@ export function ToolActivityGroup({
             ) : (
               <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--muted-foreground)]" />
             )}
-            <span className={cn('font-medium', hasFailed && 'text-[var(--destructive)]')}>
-              {label}
+            <span
+              className={cn(
+                'inline-flex items-center gap-1 font-medium',
+                hasFailed && 'text-[var(--destructive)]',
+              )}
+            >
+              {hasRunning ? (
+                <>
+                  <span>正在执行操作 (</span>
+                  <SlidingNumber value={tools.length} />
+                  <span>)</span>
+                </>
+              ) : (
+                <>
+                  <span>已执行</span>
+                  <SlidingNumber value={tools.length} />
+                  <span>项操作{hasFailed ? '（含异常）' : ''}</span>
+                </>
+              )}
             </span>
             {totalDurationLabel && (
               <span className="font-mono text-[11px] tabular-nums opacity-80">

@@ -1,21 +1,32 @@
 // Adapted from ibelick/motion-primitives (MIT License)
 import { motion, type Transition } from 'motion/react';
+import type { CSSProperties } from 'react';
 import { cn } from '@/lib/utils';
 
-export interface BorderTrailProps {
+export type BorderTrailProps = {
   className?: string;
   size?: number;
   transition?: Transition;
-}
+  onAnimationComplete?: () => void;
+  style?: CSSProperties;
+};
 
 /**
  * 仅用于真实运行中的活跃节点/卡片边界提示（终态必须卸载）。
  */
 export function BorderTrail({
   className,
-  size = 48,
-  transition = { repeat: Infinity, duration: 2.2, ease: 'linear' },
+  size = 60,
+  transition,
+  onAnimationComplete,
+  style,
 }: BorderTrailProps) {
+  const defaultTransition: Transition = {
+    repeat: Infinity,
+    duration: 5,
+    ease: 'linear',
+  };
+
   return (
     <div
       aria-hidden="true"
@@ -23,17 +34,19 @@ export function BorderTrail({
     >
       <motion.div
         className={cn(
-          'aspect-square bg-[var(--running)]/70',
+          'absolute aspect-square bg-[radial-gradient(circle,var(--running),transparent_70%)]',
           className,
         )}
         style={{
           width: size,
-          offsetPath: `rect(0 auto auto 0 round 12px)`,
+          offsetPath: `rect(0 auto auto 0 round ${size}px)`,
+          ...style,
         }}
         animate={{
           offsetDistance: ['0%', '100%'],
         }}
-        transition={transition}
+        transition={transition || defaultTransition}
+        onAnimationComplete={onAnimationComplete}
       />
     </div>
   );

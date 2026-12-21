@@ -1,24 +1,27 @@
 // Adapted from ibelick/motion-primitives (MIT License)
 import { motion } from 'motion/react';
-import { useMemo, type CSSProperties } from 'react';
+import React, { useMemo, type CSSProperties } from 'react';
 import { cn } from '@/lib/utils';
 
-export interface TextShimmerProps {
+export type TextShimmerProps = {
   children: string;
-  as?: 'p' | 'span' | 'div';
+  as?: keyof React.JSX.IntrinsicElements;
   className?: string;
   duration?: number;
   spread?: number;
-}
+};
 
-export function TextShimmer({
+function TextShimmerComponent({
   children,
   as = 'span',
   className,
-  duration = 1.8,
+  duration = 2,
   spread = 2,
 }: TextShimmerProps) {
-  const MotionComponent = motion[as];
+  const MotionComponent = useMemo(
+    () => motion.create(as as keyof React.JSX.IntrinsicElements) as typeof motion.span,
+    [as],
+  );
 
   const dynamicSpread = useMemo(() => {
     return children.length * spread;
@@ -50,3 +53,5 @@ export function TextShimmer({
     </MotionComponent>
   );
 }
+
+export const TextShimmer = React.memo(TextShimmerComponent);

@@ -1,50 +1,79 @@
 // Adapted from ibelick/motion-primitives (MIT License)
-import { AnimatePresence, motion, type Transition } from 'motion/react';
-import { useId, useMemo } from 'react';
+import { AnimatePresence, motion, type Transition, type Variants } from 'motion/react';
+import { useId, useMemo, type CSSProperties } from 'react';
 import { cn } from '@/lib/utils';
 
-export interface TextMorphProps {
+export type TextMorphProps = {
   children: string;
-  as?: 'p' | 'span' | 'div';
+  as?: keyof React.JSX.IntrinsicElements;
   className?: string;
+  style?: CSSProperties;
+  variants?: Variants;
   transition?: Transition;
-}
+};
+
+const DEFAULT_VARIANTS: Variants = {
+  initial: { opacity: 0 },
+  animate: { opacity: 1 },
+  exit: { opacity: 0 },
+};
+
+const DEFAULT_TRANSITION: Transition = {
+  type: 'spring',
+  stiffness: 280,
+  damping: 18,
+  mass: 0.3,
+};
 
 export function TextMorph({
   children,
-  as = 'span',
+  as = 'p',
   className,
-  transition = { duration: 0.18, ease: [0.16, 1, 0.3, 1] },
+  style,
+  variants,
+  transition,
 }: TextMorphProps) {
   const uniqueId = useId();
-  const MotionComponent = motion[as];
+  const MotionComponent = useMemo(
+    () => motion.create(as as keyof React.JSX.IntrinsicElements) as typeof motion.span,
+    [as],
+  );
 
   const characters = useMemo(() => {
-    const counts: Record<string, number> = {};
+    const charCounts: Record<string, number> = {};
+
     return children.split('').map((char) => {
-      const lower = char.toLowerCase();
-      counts[lower] = (counts[lower] ?? 0) + 1;
+      const lowerChar = char.toLowerCase();
+      charCounts[lowerChar] = (charCounts[lowerChar] || 0) + 1;
+
       return {
-        id: `${uniqueId}-${lower}${counts[lower]}`,
+        id: `${uniqueId}-${lowerChar}${charCounts[lowerChar]}`,
         label: char === ' ' ? '\u00A0' : char,
       };
     });
   }, [children, uniqueId]);
 
   return (
-    <MotionComponent className={cn('inline-flex items-baseline', className)} aria-label={children}>
+    <MotionComponent
+      className={cn('inline-flex items-baseline', className)}
+      aria-label={children}
+      style={style}
+    >
       <AnimatePresence mode="popLayout" initial={false}>
-        {characters.map((c) => (
+        {characters.map((character) => (
           <motion.span
-            key={c.id}
-            layoutId={c.id}
+            key={character.id}
+            layoutId={character.id}
+            layout="position"
             className="inline-block"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={transition}
+            aria-hidden="true"
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            variants={variants || DEFAULT_VARIANTS}
+            transition={transition || DEFAULT_TRANSITION}
           >
-            {c.label}
+            {character.label}
           </motion.span>
         ))}
       </AnimatePresence>

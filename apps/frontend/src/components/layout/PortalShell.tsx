@@ -16,6 +16,8 @@ import { Link, Outlet, useMatch, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import type { AttachmentRefDto, ConversationDto, MessageDto } from '@studio/contracts';
 import { groupConversationsByTime } from '@/components/blocks/ai-elements/chat-utils';
+import { AnimatedBackgroundIndicator } from '@/components/motion-primitives/animated-background';
+import { TextMorph } from '@/components/motion-primitives/text-morph';
 import { ConfirmDialog } from '@/components/composite/ConfirmDialog';
 import { FormDialog } from '@/components/composite/FormDialog';
 import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
@@ -297,6 +299,7 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
                                       <Link
                                         to={`/apps/${activeAppId}/chat/${conv.id}`}
                                         title={conv.title}
+                                        className="relative"
                                         onMouseEnter={() => {
                                           void queryClient.prefetchQuery({
                                             queryKey: ['conversation', conv.id],
@@ -305,12 +308,25 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
                                           });
                                         }}
                                       >
+                                        <AnimatedBackgroundIndicator
+                                          active={activeConvId === conv.id}
+                                          layoutGroupId="portal-conv-active"
+                                        />
                                         {conv.pinned ? (
-                                          <Pin className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
+                                          <Pin className="relative z-10 h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
                                         ) : (
-                                          <MessageSquare className="h-3.5 w-3.5 shrink-0" />
+                                          <MessageSquare className="relative z-10 h-3.5 w-3.5 shrink-0" />
                                         )}
-                                        {!collapsed && <span className="truncate">{conv.title}</span>}
+                                        {!collapsed &&
+                                          (activeConvId === conv.id && !searchTerm.trim() ? (
+                                            <TextMorph as="span" className="relative z-10 truncate">
+                                              {conv.title}
+                                            </TextMorph>
+                                          ) : (
+                                            <span className="relative z-10 truncate">
+                                              {conv.title}
+                                            </span>
+                                          ))}
                                       </Link>
                                     </SidebarMenuButton>
                                   </HoverCardTrigger>

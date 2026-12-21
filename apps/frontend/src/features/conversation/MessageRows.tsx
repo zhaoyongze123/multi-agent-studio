@@ -28,9 +28,10 @@ import { ClarificationPromptCard } from '@/components/blocks/ai-elements/Clarifi
 import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Button } from '@/components/ui/button';
+import { SlidingNumber } from '@/components/motion-primitives/sliding-number';
 import { TextMorph } from '@/components/motion-primitives/text-morph';
 import { TextShimmer } from '@/components/motion-primitives/text-shimmer';
-import { useElapsedTimer } from '@/hooks/useElapsedTimer';
+import { useElapsedSeconds, type ElapsedSecondsState } from '@/hooks/useElapsedTimer';
 import { useRunData } from '@/hooks/useRunStream';
 import type { AgentItem } from '@/lib/api';
 import { formatFullTimestamp, formatMessageTime } from '@/lib/format-time';
@@ -190,6 +191,26 @@ export function UserMessageRow() {
   );
 }
 
+function ElapsedSlidingDuration({ elapsed }: { elapsed: ElapsedSecondsState }) {
+  if (!elapsed.hasValue) return null;
+  if (elapsed.totalSeconds === 0 && elapsed.ms > 0 && elapsed.ms < 1000) {
+    return <span className="font-mono text-[11px] tabular-nums">· {elapsed.ms}ms</span>;
+  }
+  return (
+    <span className="inline-flex items-center gap-0.5 font-mono text-[11px] tabular-nums">
+      <span>·</span>
+      {elapsed.minutes > 0 && (
+        <>
+          <SlidingNumber value={elapsed.minutes} />
+          <span>m</span>
+        </>
+      )}
+      <SlidingNumber value={elapsed.seconds} padStart={elapsed.minutes > 0} />
+      <span>s</span>
+    </span>
+  );
+}
+
 function OrderedAssistantContent({ text }: { text: string }) {
   const ctx = useContext(ConversationWorkspaceContext);
   const msgId = useAuiState((s) => s.message.id);
@@ -206,7 +227,7 @@ function OrderedAssistantContent({ text }: { text: string }) {
   const rawStreaming = Boolean(
     msg && typeof msg.metadata?.status === 'string' && msg.metadata.status === 'streaming',
   );
-  const elapsedLabel = useElapsedTimer(
+  const elapsed = useElapsedSeconds(
     msg?.createdAt,
     rawStreaming,
     msg ? readMessageDurationMs(msg) : undefined,
@@ -390,9 +411,7 @@ function OrderedAssistantContent({ text }: { text: string }) {
               ? '正在调用工具'
               : '正在思考'}
           </TextMorph>
-          {elapsedLabel && (
-            <span className="font-mono text-[11px] tabular-nums">· {elapsedLabel}</span>
-          )}
+          <ElapsedSlidingDuration elapsed={elapsed} />
         </div>
       ) : null}
 
@@ -416,7 +435,7 @@ function OrderedAssistantContent({ text }: { text: string }) {
         >
           <Loader2 className="h-3 w-3 animate-spin text-[var(--primary)] motion-reduce:animate-none" />
           <TextShimmer>正在生成回答</TextShimmer>
-          {elapsedLabel && <span className="font-mono tabular-nums">· {elapsedLabel}</span>}
+          <ElapsedSlidingDuration elapsed={elapsed} />
         </div>
       )}
 

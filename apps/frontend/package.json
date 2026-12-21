@@ -41,6 +41,7 @@
     "react-hook-form": "^7.56.4",
     "react-resizable-panels": "^4.27.4",
     "react-router-dom": "^7.6.0",
+    "react-use-measure": "^2.1.7",
     "sonner": "^2.0.8",
     "streamdown": "^2.8.3",
     "tailwind-merge": "^3.3.0",

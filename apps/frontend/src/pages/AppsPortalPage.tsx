@@ -6,6 +6,7 @@ import { ErrorState } from '@/components/composite/ErrorState';
 import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { ContentLayout } from '@/components/layout/ContentLayout';
+import { AnimatedGroup } from '@/components/motion-primitives/animated-group';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { SidebarTrigger } from '@/components/ui/sidebar';
@@ -56,7 +57,11 @@ export function AppsPortalPage() {
             description="请先在管理端发布流程并创建应用。"
           />
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <AnimatedGroup
+            preset="blur-slide"
+            staggerChildren={0.04}
+            className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+          >
             {apps.map((app) => {
               const ver = app.publishedAppVersion ?? app.currentVersion ?? 1;
               return (
@@ -65,7 +70,7 @@ export function AppsPortalPage() {
                   data-testid={`portal-app-${app.id}`}
                   onMouseEnter={() => prefetchAppChat(app.id)}
                   onFocus={() => prefetchAppChat(app.id)}
-                  className="flex flex-col transition-colors hover:border-[var(--primary)]/40"
+                  className="flex h-full flex-col transition-colors hover:border-[var(--primary)]/40"
                 >
                   <CardHeader className="pb-2.5">
                     <div className="flex items-start justify-between gap-3">
@@ -112,7 +117,7 @@ export function AppsPortalPage() {
                 </Card>
               );
             })}
-          </div>
+          </AnimatedGroup>
         )}
       </ContentLayout>
     </div>

@@ -27,6 +27,7 @@ import {
   type UnifiedToolCallItem,
 } from '@/components/blocks/ai-elements/ToolCallCard';
 import { BorderTrail } from '@/components/motion-primitives/border-trail';
+import { TextShimmer } from '@/components/motion-primitives/text-shimmer';
 import { AttachmentItem } from '@/components/composite/AttachmentItem';
 import { HumanTaskForm } from '@/components/composite/HumanTaskForm';
 import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
@@ -358,7 +359,7 @@ function SubAgentStepRow({
         !focused && !isStepRunning && 'hover:bg-[var(--muted)]/30',
       )}
     >
-      {isStepRunning && <BorderTrail />}
+      {isStepRunning && <BorderTrail size={64} />}
       {/* Vertical timeline node marker anchored on the parent round rail */}
       <span
         aria-hidden="true"
@@ -907,7 +908,12 @@ export function RunActivityTimeline({
             </span>
             {heading.subtitle ? (
               <span className="truncate text-[11px] text-[var(--muted-foreground)]">
-                · {heading.subtitle}
+                ·{' '}
+                {isRunning ? (
+                  <TextShimmer as="span">{heading.subtitle}</TextShimmer>
+                ) : (
+                  heading.subtitle
+                )}
               </span>
             ) : null}
             {status && !isRunning && <StatusBadge status={status} category="execution" />}

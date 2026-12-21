@@ -45,7 +45,10 @@ import { type MessageFeedbackRating } from '@/components/blocks/ai-elements/Mess
 import { IconActionButton } from '@/components/composite/IconActionButton';
 import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
 import { StatusBadge } from '@/components/composite/StatusBadge';
+import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
 import { AnimatedGroup } from '@/components/motion-primitives/animated-group';
+import { TextEffect } from '@/components/motion-primitives/text-effect';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -1413,98 +1416,17 @@ function ConversationWorkspaceInner({
             onReconnect={handleReconnectAll}
           />
 
-          <div className="relative min-h-0 flex-1">
-            <ThreadPrimitive.Viewport className="h-full overflow-y-auto px-3 py-3 pb-6 sm:px-4 sm:py-4 sm:pb-8">
-              <div className="mx-auto flex w-full max-w-3xl flex-col space-y-4 sm:space-y-5">
-                {((conversationsQuery.isLoading && !activeConvId) ||
-                  (Boolean(activeConvId) && detailQuery.isLoading && messages.length === 0)) ? (
-                  <div
-                    data-testid="chat-thread-skeleton"
-                    className="space-y-6 py-4"
-                    aria-label="正在加载会话内容"
-                  >
-                    <div className="flex justify-end">
-                      <Skeleton className="h-10 w-64 rounded-2xl" />
-                    </div>
-                    <div className="space-y-3">
-                      <div className="flex items-center gap-2">
-                        <Skeleton className="h-6 w-6 rounded-md" />
-                        <Skeleton className="h-4 w-36" />
-                      </div>
-                      <Skeleton className="h-4 w-11/12" />
-                      <Skeleton className="h-11 w-full rounded-xl" />
-                      <Skeleton className="h-32 w-full rounded-xl" />
-                    </div>
-                  </div>
-                ) : messages.length === 0 ? (
-                  <div
-                    data-testid="chat-welcome-screen"
-                    className="mx-auto flex max-w-xl flex-col items-center justify-center gap-4 py-10 text-center sm:py-16"
-                  >
-                    <ResourceAvatar
-                      avatar={application.avatar}
-                      name={application.name}
-                      fallbackIcon="layers"
-                      size="xl"
-                      data-testid="chat-welcome-avatar"
-                    />
-                    <div className="space-y-1.5">
-                      <h2 className="text-base font-semibold text-[var(--foreground)]">
-                        {application.name}
-                      </h2>
-                      <p className="text-xs leading-relaxed text-[var(--muted-foreground)] sm:text-sm">
-                        {application.welcomeMessage ||
-                          application.summary ||
-                          application.description ||
-                          '输入您的业务需求或上传任务文件，多智能体团队将协同处理并实时汇报进度。'}
-                      </p>
-                    </div>
-                    {!isReadOnlyApp && configuredSuggestions.length > 0 && (
-                      <AnimatedGroup className="grid w-full grid-cols-1 gap-2 pt-2 sm:grid-cols-2">
-                        {configuredSuggestions.map((prompt) => (
-                          <button
-                            key={prompt}
-                            type="button"
-                            disabled={sending || isMainAgentStreaming}
-                            onClick={() => void sendPlainMessage(prompt)}
-                            className="flex w-full items-start gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 py-2.5 text-left text-xs leading-snug text-[var(--foreground)] transition-colors hover:border-[var(--primary)]/50 hover:bg-[var(--accent)]/40 disabled:opacity-50"
-                          >
-                            <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
-                            <span className="line-clamp-2">{prompt}</span>
-                          </button>
-                        ))}
-                      </AnimatedGroup>
-                    )}
-                  </div>
-                ) : (
-                  <div className="chat-stage-enter space-y-4 sm:space-y-5">
-                    <ThreadPrimitive.Messages
-                      components={{
-                        UserMessage: UserMessageRow,
-                        AssistantMessage: AssistantMessageRow,
-                      }}
-                    />
-                  </div>
-                )}
-              </div>
-            </ThreadPrimitive.Viewport>
-
-            <ThreadPrimitive.ScrollToBottom asChild>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                aria-label="回到底部"
-                className="absolute right-4 bottom-3 z-20 h-8 w-8 rounded-full bg-[var(--card)]/95 shadow-md backdrop-blur-xs disabled:hidden"
-              >
-                <ArrowDown className="h-4 w-4" />
-              </Button>
-            </ThreadPrimitive.ScrollToBottom>
-          </div>
-
-          <MessageSelectionToolbar />
-
           {(() => {
+            const isLoadingThread =
+              (conversationsQuery.isLoading && !activeConvId) ||
+              (Boolean(activeConvId) && detailQuery.isLoading && messages.length === 0);
+            const isWelcomeState = !isLoadingThread && messages.length === 0;
+            const welcomeDesc =
+              application.welcomeMessage ||
+              application.summary ||
+              application.description ||
+              '输入您的业务需求或上传任务文件，多智能体团队将协同处理并实时汇报进度。';
+
             const lastMsg = messages[messages.length - 1];
             const lastStatus =
               lastMsg && typeof lastMsg.metadata?.status === 'string'
@@ -1520,24 +1442,154 @@ function ConversationWorkspaceInner({
               : [];
             const predictivePrompt =
               activeFollowups.find((f) => f.intent !== 'execute')?.prompt ?? null;
+
             return (
-              <ComposerDock
-                applicationId={application.id}
-                activeConvId={activeConvId}
-                readOnlyNotice={readOnlyNotice}
-                showSuggestions={false}
-                suggestions={configuredSuggestions}
-                predictiveSuggestion={predictivePrompt}
-                sending={sending}
-                isMainAgentStreaming={isMainAgentStreaming}
-                isRunActive={isRunActive}
-                activeRunId={liveRunId}
-                cancelling={cancelling}
-                isCancellingState={liveSnapshot?.status === 'cancelling'}
-                onCancelWorkflowRun={() => void handleCancelRun()}
-                onRegisterRestoreDraft={registerRestoreDraft}
-                onRegisterQuoteAction={registerQuoteAction}
-              />
+              <LayoutGroup id="chat-workspace-stage">
+                <div
+                  className={cn(
+                    'flex min-h-0 flex-1 flex-col',
+                    isWelcomeState ? 'justify-center overflow-y-auto px-3 py-6 sm:px-4' : '',
+                  )}
+                >
+                  <AnimatePresence mode="popLayout" initial={false}>
+                    {isWelcomeState ? (
+                      <motion.div
+                        key="chat-welcome-hero"
+                        data-testid="chat-welcome-screen"
+                        initial={{ opacity: 0, y: 12 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -12, transition: { duration: 0.16 } }}
+                        transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                        className="mx-auto mb-5 flex w-full max-w-xl flex-col items-center justify-center gap-4 text-center"
+                      >
+                        <ResourceAvatar
+                          avatar={application.avatar}
+                          name={application.name}
+                          fallbackIcon="layers"
+                          size="xl"
+                          data-testid="chat-welcome-avatar"
+                        />
+                        <div className="space-y-1.5">
+                          <TextEffect
+                            per="char"
+                            preset="fade-in-blur"
+                            as="h2"
+                            className="text-lg font-semibold text-[var(--foreground)]"
+                          >
+                            {application.name}
+                          </TextEffect>
+                          <TextEffect
+                            per="line"
+                            preset="fade-in-blur"
+                            delay={0.12}
+                            as="p"
+                            className="text-xs leading-relaxed text-[var(--muted-foreground)] sm:text-sm"
+                          >
+                            {welcomeDesc}
+                          </TextEffect>
+                        </div>
+                        {!isReadOnlyApp && configuredSuggestions.length > 0 && (
+                          <AnimatedGroup
+                            preset="blur-slide"
+                            staggerChildren={0.05}
+                            className="grid w-full grid-cols-1 gap-2 pt-1 sm:grid-cols-2"
+                          >
+                            {configuredSuggestions.map((prompt) => (
+                              <button
+                                key={prompt}
+                                type="button"
+                                disabled={sending || isMainAgentStreaming}
+                                onClick={() => void sendPlainMessage(prompt)}
+                                className="flex w-full items-start gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 py-2.5 text-left text-xs leading-snug text-[var(--foreground)] transition-colors hover:border-[var(--primary)]/50 hover:bg-[var(--accent)]/40 disabled:opacity-50"
+                              >
+                                <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
+                                <span className="line-clamp-2">{prompt}</span>
+                              </button>
+                            ))}
+                          </AnimatedGroup>
+                        )}
+                      </motion.div>
+                    ) : (
+                      <div key="chat-thread-area" className="relative min-h-0 flex-1">
+                        <ThreadPrimitive.Viewport className="h-full overflow-y-auto px-3 py-3 pb-6 sm:px-4 sm:py-4 sm:pb-8">
+                          <div className="mx-auto flex w-full max-w-3xl flex-col space-y-4 sm:space-y-5">
+                            {isLoadingThread ? (
+                              <div
+                                data-testid="chat-thread-skeleton"
+                                className="space-y-6 py-4"
+                                aria-label="正在加载会话内容"
+                              >
+                                <div className="flex justify-end">
+                                  <Skeleton className="h-10 w-64 rounded-2xl" />
+                                </div>
+                                <div className="space-y-3">
+                                  <div className="flex items-center gap-2">
+                                    <Skeleton className="h-6 w-6 rounded-md" />
+                                    <Skeleton className="h-4 w-36" />
+                                  </div>
+                                  <Skeleton className="h-4 w-11/12" />
+                                  <Skeleton className="h-11 w-full rounded-xl" />
+                                  <Skeleton className="h-32 w-full rounded-xl" />
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="chat-stage-enter space-y-4 sm:space-y-5">
+                                <ThreadPrimitive.Messages
+                                  components={{
+                                    UserMessage: UserMessageRow,
+                                    AssistantMessage: AssistantMessageRow,
+                                  }}
+                                />
+                              </div>
+                            )}
+                          </div>
+                        </ThreadPrimitive.Viewport>
+
+                        <ThreadPrimitive.ScrollToBottom asChild>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            aria-label="回到底部"
+                            className="absolute right-4 bottom-3 z-20 h-8 w-8 rounded-full bg-[var(--card)]/95 shadow-md backdrop-blur-xs disabled:hidden"
+                          >
+                            <ArrowDown className="h-4 w-4" />
+                          </Button>
+                        </ThreadPrimitive.ScrollToBottom>
+                      </div>
+                    )}
+                  </AnimatePresence>
+
+                  <MessageSelectionToolbar />
+
+                  <motion.div
+                    layout="position"
+                    transition={{ type: 'spring', stiffness: 320, damping: 32 }}
+                    className={cn(
+                      'w-full shrink-0',
+                      isWelcomeState ? 'mx-auto max-w-2xl' : '',
+                    )}
+                  >
+                    <ComposerDock
+                      applicationId={application.id}
+                      activeConvId={activeConvId}
+                      readOnlyNotice={readOnlyNotice}
+                      showSuggestions={false}
+                      suggestions={configuredSuggestions}
+                      predictiveSuggestion={predictivePrompt}
+                      sending={sending}
+                      isMainAgentStreaming={isMainAgentStreaming}
+                      isRunActive={isRunActive}
+                      activeRunId={liveRunId}
+                      cancelling={cancelling}
+                      isCancellingState={liveSnapshot?.status === 'cancelling'}
+                      onCancelWorkflowRun={() => void handleCancelRun()}
+                      onRegisterRestoreDraft={registerRestoreDraft}
+                      onRegisterQuoteAction={registerQuoteAction}
+                    />
+                  </motion.div>
+                </div>
+              </LayoutGroup>
             );
           })()}
         </ThreadPrimitive.Root>
