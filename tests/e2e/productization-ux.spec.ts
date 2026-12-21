@@ -132,7 +132,8 @@ test('Productization UX: Draft round-trip, Historical vs Live isolation, Full Co
     .locator('[data-testid^="assistant-workflow-msg-"]')
     .filter({ has: page.locator('[data-testid^="agent-report-"]') })
     .first();
-  const copyBtn = reportMessageA.getByTestId('msg-copy-btn');
+  const copyBtn = reportMessageA.getByTestId('msg-action-copy');
+  await reportMessageA.hover();
   await copyBtn.click();
   const copiedText = await page.evaluate(() => navigator.clipboard.readText());
   expect(copiedText.trim().length).toBeGreaterThan(20);

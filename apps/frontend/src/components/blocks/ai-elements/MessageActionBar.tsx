@@ -308,7 +308,8 @@ export function MessageActionBar({
   if (useAssistantPrimitive) {
     return (
       <ActionBarPrimitive.Root
-        autohide={alwaysVisible ? 'never' : 'not-last'}
+        // 所有消息都保留操作栏（非最后一条通过 opacity + hover 显示），保证历史消息可复制/反馈
+        autohide="never"
         className={cn(
           'mt-2 flex flex-wrap items-center gap-1 pt-0.5 transition-opacity duration-150',
           alwaysVisible
