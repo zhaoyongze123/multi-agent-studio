@@ -30,6 +30,7 @@ const CreateLlmAgentSchema = z.object({
   name: z.string().trim().min(1).max(120),
   description: z.string().trim().max(1000).optional(),
   baseUrl: z.string().trim().url().optional().or(z.literal('')),
+  apiKey: z.string().trim().max(500).optional(),
   model: z.string().trim().min(1).max(120).optional(),
   systemPrompt: z.string().max(16000).optional(),
   temperature: z.number().min(0).max(2).optional(),
@@ -210,6 +211,7 @@ export class AgentsController {
         ...(body.baseUrl ? { baseUrl: body.baseUrl } : { baseUrl: undefined }),
       });
     } catch (err) {
+      console.error('[AgentsController.createLlmAgent] register failed:', err);
       throw new BadGatewayException(
         `Failed to register LLM agent: ${err instanceof Error ? err.message : String(err)}`,
       );

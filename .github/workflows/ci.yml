@@ -66,6 +66,9 @@ jobs:
         env:
           DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/multi_agent_studio
           DBOS_SYSTEM_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/multi_agent_studio_dbos
+          # 集成测试必须显式声明 Sandbox Provider，避免默认落入 Workbench Provider
+          AGENT_PROVIDER: sandbox
+          A2A_TEST_SERVICE_URL: http://127.0.0.1:4100
         run: pnpm test:integration
 
       - name: Install Playwright Chromium
@@ -79,6 +82,7 @@ jobs:
           PGPASSWORD: postgres
           DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/multi_agent_studio_e2e
           DBOS_SYSTEM_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/multi_agent_studio_e2e_dbos
+          AGENT_PROVIDER: sandbox
           A2A_TEST_SERVICE_URL: http://127.0.0.1:4100
           A2A_TEST_SERVICE_PORT: 4100
           PORT: 3100
@@ -89,6 +93,7 @@ jobs:
           trap 'pnpm env:stop' EXIT
           pnpm env:start
           pnpm env:health
+          pnpm seed:demo
           pnpm test:e2e
 
       - name: Upload synthetic browser test evidence

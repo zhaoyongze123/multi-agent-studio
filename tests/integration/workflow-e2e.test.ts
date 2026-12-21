@@ -59,8 +59,17 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
   const baseUrl = `http://127.0.0.1:${BACKEND_PORT}`;
   const agentBaseUrl = `http://127.0.0.1:${TEST_AGENT_PORT}`;
 
+  const previousEnv: Record<string, string | undefined> = {};
+
   beforeAll(async () => {
+    previousEnv.A2A_TEST_SERVICE_URL = process.env.A2A_TEST_SERVICE_URL;
+    previousEnv.DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY;
     process.env.DISABLE_LLM_BUSINESS_AGENTS = 'true';
+    // 集成测试统一走隔离 Sandbox 主 Agent，并禁用真实模型调用保证可复现
+    process.env.AGENT_PROVIDER = 'sandbox';
+    process.env.A2A_TEST_SERVICE_URL = agentBaseUrl;
+    delete process.env.DEEPSEEK_API_KEY;
+
     const agentApp = createTestAgentApp(TEST_AGENT_PORT);
     await new Promise<void>((resolve) => {
       agentServer = agentApp.listen(TEST_AGENT_PORT, '127.0.0.1', () => resolve());
@@ -72,12 +81,20 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
       systemDatabaseUrl: DBOS_DB_URL,
       a2aBaseUrl: agentBaseUrl,
     });
+
+    // 演示预设不再随服务启动自动写入，测试显式调用初始化入口导入
+    const seedRes = await fetch(`${baseUrl}/api/applications/demo-seed`, { method: 'POST' });
+    expect(seedRes.status).toBe(201);
   });
 
   afterAll(async () => {
     if (backend) await backend.close();
     if (agentServer) {
       await new Promise<void>((resolve) => agentServer.close(() => resolve()));
+    }
+    for (const key of ['A2A_TEST_SERVICE_URL', 'DEEPSEEK_API_KEY']) {
+      if (previousEnv[key] === undefined) delete process.env[key];
+      else process.env[key] = previousEnv[key];
     }
   });
 
@@ -88,7 +105,7 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
       agents: Array<{ agentId: string }>;
       source: string;
     };
-    expect(agentsBody.source).toBe('live-a2a');
+    expect(agentsBody.source).toBe('live-sandbox');
     expect(agentsBody.agents.map((a) => a.agentId)).toEqual(
       expect.arrayContaining(['data-calculation-agent', 'maintenance-agent', 'approval-agent']),
     );
@@ -353,7 +370,7 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           content: '请核算出库批次 BATCH-2026-PORTAL',
-          input: { batchId: 'BATCH-2026-PORTAL' },
+          input: { batchId: 'BATCH-2026-PORTAL', businessRule: '差异率 <= 2%' },
         }),
       });
       expect(msgRes.status).toBe(201);
@@ -771,7 +788,7 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
     expect(usersData.users.some((u) => u.id === 'local-dev-user')).toBe(true);
   });
 
-  it('uploads conversation attachment, binds to message, and passes attachment input to workflow run', async () => {
+  it('routes attachment conversation through main agent and enforces attachment security boundaries', async () => {
     const convRes = await fetch(`${baseUrl}/api/applications/app_outbound_calc/conversations`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -796,11 +813,24 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
       const att = (await attRes.json()) as { id: string; name: string };
       expect(att.name).toBe('outbound-sample.csv');
 
+      // SVG 等主动内容类型必须在上传阶段拒绝
+      const svgRes = await fetch(`${baseUrl}/api/conversations/${conv.id}/attachments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'xss.svg',
+          mimeType: 'image/svg+xml',
+          contentText: '<svg onload="alert(1)"></svg>',
+        }),
+      });
+      expect(svgRes.status).toBe(400);
+
+      // 附件对话统一交给主 Agent 决策，不再绕过主 Agent 直接启动工作流
       const msgRes = await fetch(`${baseUrl}/api/conversations/${conv.id}/messages`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          content: '请根据附件核算出库数量',
+          content: '请根据附件核算数量',
           attachmentIds: [att.id],
         }),
       });
@@ -808,12 +838,13 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
       const sent = (await msgRes.json()) as {
         userMessage: { attachments: Array<{ id: string; name: string }> };
         assistantMessage: { content: string };
-        run: { runId: string };
+        run: { runId: string } | null;
       };
-      createdRunId = sent.run.runId;
+      createdRunId = sent.run?.runId;
       expect(sent.userMessage.attachments).toHaveLength(1);
       expect(sent.userMessage.attachments[0]?.id).toBe(att.id);
       expect(sent.assistantMessage.content.length).toBeGreaterThan(0);
+      expect(sent.run).toBeNull();
 
       const attDetailRes = await fetch(
         `${baseUrl}/api/conversations/${conv.id}/attachments/${att.id}`,
@@ -822,18 +853,13 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
       const attDetail = (await attDetailRes.json()) as { contentText: string };
       expect(attDetail.contentText).toContain('SKU-01,100');
 
-      for (let i = 0; i < 40; i += 1) {
-        const snapRes = await fetch(`${baseUrl}/api/runs/${sent.run.runId}/snapshot`);
-        const body = (await snapRes.json()) as { snapshot: { status: string } };
-        if (
-          body.snapshot.status === 'completed' ||
-          body.snapshot.status === 'failed' ||
-          body.snapshot.status === 'waiting_human'
-        ) {
-          break;
-        }
-        await sleep(250);
-      }
+      const dlRes = await fetch(
+        `${baseUrl}/api/conversations/${conv.id}/attachments/${att.id}/download`,
+      );
+      expect(dlRes.status).toBe(200);
+      expect(dlRes.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(dlRes.headers.get('content-security-policy')).toContain('sandbox');
+      expect(dlRes.headers.get('content-disposition')).toContain('attachment');
     } finally {
       if (createdRunId) {
         await pool.query('DELETE FROM workflow_runs WHERE id = $1', [createdRunId]);
@@ -875,7 +901,7 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        input: { batchId: 'BATCH-MAX-LOOP' },
+        input: { batchId: 'BATCH-MAX-LOOP', businessRule: '差异率 <= 2% 且无未核销异常行' },
       }),
     });
     expect(startRes.status).toBe(201);

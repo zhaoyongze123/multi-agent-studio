@@ -125,9 +125,14 @@ describe('LLM Pipeline, Cancellation, Timeout, SSRF & RBAC Integration', () => {
   const agentBaseUrl = `http://127.0.0.1:${TEST_AGENT_PORT}`;
   const baseUrl = `http://127.0.0.1:${BACKEND_PORT}`;
 
+  let previousAgentServiceUrl: string | undefined;
+
   beforeAll(async () => {
+    previousAgentServiceUrl = process.env.A2A_TEST_SERVICE_URL;
     process.env.ALLOW_LOCAL_MOCK_LLM_URLS = 'true';
     process.env.DISABLE_LLM_BUSINESS_AGENTS = 'true';
+    // 测试内自建 Sandbox 服务，显式指向测试端口，避免回退到默认 4100
+    process.env.A2A_TEST_SERVICE_URL = agentBaseUrl;
 
     mockLlmServer = http.createServer((req, res) => {
       if (req.method === 'POST' && req.url?.endsWith('/chat/completions')) {
@@ -243,6 +248,8 @@ describe('LLM Pipeline, Cancellation, Timeout, SSRF & RBAC Integration', () => {
       mockLlmServer.closeAllConnections?.();
       await new Promise<void>((resolve) => mockLlmServer.close(() => resolve()));
     }
+    if (previousAgentServiceUrl === undefined) delete process.env.A2A_TEST_SERVICE_URL;
+    else process.env.A2A_TEST_SERVICE_URL = previousAgentServiceUrl;
   });
 
   it('rejects SSRF private IP registration and custom baseUrl without explicit apiKey', async () => {
