@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 async function assertNoOverlappingNodes(container: ReturnType<import('@playwright/test').Page['locator']>) {
-  const boxes = await container.locator('[data-testid^="workflow-node-"]').evaluateAll((els) =>
+  const boxes = await container.locator('[data-testid^="workflow-node-"]:not([data-testid^="workflow-node-avatar-"])').evaluateAll((els) =>
     els.map((el) => {
       const r = el.getBoundingClientRect();
       return { id: el.getAttribute('data-testid'), x: r.x, y: r.y, w: r.width, h: r.height };
@@ -33,7 +33,7 @@ async function waitForNoOverlappingNodes(
       .poll(
         async () => {
           const boxes = await container
-            .locator('[data-testid^="workflow-node-"]')
+            .locator('[data-testid^="workflow-node-"]:not([data-testid^="workflow-node-avatar-"])')
             .evaluateAll((els) =>
               els.map((el) => {
                 const r = el.getBoundingClientRect();

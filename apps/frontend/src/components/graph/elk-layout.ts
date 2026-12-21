@@ -24,15 +24,16 @@ export interface ElkLayoutResult {
 function getFallbackDimensions(
   node: WorkflowNode,
   compact: boolean,
-  _direction: 'RIGHT' | 'DOWN',
+  direction: 'RIGHT' | 'DOWN',
 ): NodeDimension {
-  // 未测量时使用偏保守的尺寸，避免字体或内容换行后真实节点大于估算值而重叠
-  const baseWidth = compact ? 196 : 240;
-  let baseHeight = compact ? 96 : 112;
+  const baseWidth = compact ? 196 : 228;
+  let baseHeight = compact ? 72 : 96;
   const branchCount =
     node.type === 'condition' || node.type === 'parallel' ? getSourcePortIds(node).length : 0;
-  if (branchCount > 0) {
+  if (branchCount > 0 && direction === 'RIGHT') {
     baseHeight += branchCount * 22;
+  } else if (branchCount > 0 && direction === 'DOWN') {
+    baseHeight += 28;
   }
   return { width: baseWidth, height: baseHeight };
 }
@@ -165,8 +166,8 @@ export async function computeElkLayout(
       'elk.algorithm': 'layered',
       'elk.direction': direction,
       'elk.edgeRouting': 'ORTHOGONAL',
-      'elk.spacing.nodeNode': compact ? '56' : '88',
-      'elk.layered.spacing.nodeNodeBetweenLayers': compact ? '80' : '128',
+      'elk.spacing.nodeNode': compact ? '40' : '64',
+      'elk.layered.spacing.nodeNodeBetweenLayers': compact ? '52' : '96',
       'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
     },
     children,
