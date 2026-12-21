@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { DBOS } from '@dbos-inc/dbos-sdk';
 import { and, eq, inArray, sql } from 'drizzle-orm';
+import { validateWorkflowToolArgs } from '@studio/agent-protocol';
 import { WorkflowDSLSchema, validateWorkflow, type WorkflowDSL } from '@studio/workflow-dsl';
 import { A2AAgentAdapter } from '../adapters/a2a-agent.adapter.js';
 import { resolveAgentProviderMode } from '../adapters/provider-config.js';
@@ -108,7 +109,17 @@ export class RunsService {
 
     const runId = `run_${crypto.randomUUID().slice(0, 12)}`;
     const dbosWorkflowId = `dbos_${runId}`;
-    const input = params.input ?? { requirement: '支持多智能体研发与业务验收协作' };
+    const dsl = version.dslJson as WorkflowDSL;
+    // 所有运行入口统一按工作流输入定义执行必填、类型与默认值校验，不注入业务默认任务
+    const validation = validateWorkflowToolArgs(dsl, params.input ?? {});
+    if (!validation.ok) {
+      throw new BadRequestException({
+        message: '工作流输入校验失败：缺少必填参数或参数类型不正确',
+        missingFields: validation.missingFields,
+        invalidFields: validation.invalidFields,
+      });
+    }
+    const input = validation.normalizedArgs;
 
     await this.db.insert(workflowRuns).values({
       id: runId,
@@ -125,7 +136,6 @@ export class RunsService {
 
     await this.eventStore.initSnapshot(runId, params.workflowId, targetVersionId);
 
-    const dsl = version.dslJson as WorkflowDSL;
     await DBOS.startWorkflow(executeStudioWorkflow, { workflowID: dbosWorkflowId })({
       runId,
       workflowId: params.workflowId,
@@ -191,7 +201,15 @@ export class RunsService {
 
     const runId = `run_${crypto.randomUUID().slice(0, 12)}`;
     const dbosWorkflowId = `dbos_${runId}`;
-    const input = params.input ?? {};
+    const inputValidation = validateWorkflowToolArgs(parsed.data, params.input ?? {});
+    if (!inputValidation.ok) {
+      throw new BadRequestException({
+        message: '草稿测试输入校验失败：缺少必填参数或参数类型不正确',
+        missingFields: inputValidation.missingFields,
+        invalidFields: inputValidation.invalidFields,
+      });
+    }
+    const input = inputValidation.normalizedArgs;
 
     await this.db.insert(workflowRuns).values({
       id: runId,
