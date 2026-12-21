@@ -24,7 +24,7 @@ function buildInitialValues(
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const field of fields) {
-    const val = provided?.[field.key];
+    const val = provided?.[field.key] !== undefined ? provided[field.key] : field.defaultValue;
     if (field.type === 'boolean') {
       if (field.required) {
         out[field.key] = val === true ? 'true' : val === false ? 'false' : '';

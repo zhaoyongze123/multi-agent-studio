@@ -38,4 +38,43 @@ describe('variable-engine', () => {
     });
     expect(text).toContain('支持多智能体协作审批');
   });
+
+  it('merges start.config.inputs with dsl.inputs and derives loop & subflow variables', () => {
+    const customDsl = structuredClone(DEV_QA_WORKFLOW_PRESET);
+    const startNode = customDsl.nodes.find((n) => n.type === 'start');
+    if (!startNode || startNode.type !== 'start') throw new Error('missing start');
+    startNode.config.inputs = [
+      { key: 'customParam', type: 'string', required: true, defaultValue: 'abc' },
+    ];
+    customDsl.nodes.push(
+      {
+        id: 'nd_loop',
+        type: 'loop',
+        label: '遍历循环',
+        config: { mode: 'for_each', maxIterations: 5, bodyEntryNodeId: 'nd_sub' },
+      },
+      {
+        id: 'nd_sub',
+        type: 'subflow',
+        label: '子流程调用',
+        config: { targetWorkflowId: 'wf_sub', inputBindings: {}, propagateHumanPause: true },
+      },
+    );
+    customDsl.edges.push(
+      { id: 'e_loop', source: 'nd_start', target: 'nd_loop' },
+      { id: 'e_sub', source: 'nd_loop', target: 'nd_sub' },
+      { id: 'e_sub_end', source: 'nd_sub', target: 'nd_end' },
+    );
+
+    const subTokens = resolveAvailableVariables(customDsl, 'nd_sub').map((v) => v.token);
+    expect(subTokens).toContain('start.customParam');
+    expect(subTokens).toContain('start.requirement');
+    expect(subTokens).toContain('loop.index');
+    expect(subTokens).toContain('loop.iteration');
+    expect(subTokens).toContain('loop.item');
+
+    const endTokens = resolveAvailableVariables(customDsl, 'nd_end').map((v) => v.token);
+    expect(endTokens).toContain('nd_sub.output');
+    expect(endTokens).toContain('nd_sub.artifacts');
+  });
 });

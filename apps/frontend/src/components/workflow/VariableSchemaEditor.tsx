@@ -1,0 +1,367 @@
+import { useState } from 'react';
+import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react';
+import type {
+  FieldFormat,
+  FieldImportance,
+  FieldVisibility,
+  ValueType,
+  VariableDef,
+} from '@studio/workflow-dsl';
+import { Button } from '../ui/button.tsx';
+import { Checkbox } from '../ui/checkbox.tsx';
+import { Input } from '../ui/input.tsx';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select.tsx';
+
+export interface VariableSchemaEditorProps {
+  title: string;
+  variables: VariableDef[];
+  onChange: (next: VariableDef[]) => void;
+  addLabel?: string;
+  emptyHint?: string;
+  showRequired?: boolean;
+  showDefaultValue?: boolean;
+  showPresentation?: boolean;
+  testIdPrefix?: string;
+}
+
+const VALUE_TYPES: Array<{ value: ValueType; label: string }> = [
+  { value: 'string', label: '文本 (string)' },
+  { value: 'number', label: '数值 (number)' },
+  { value: 'boolean', label: '布尔 (boolean)' },
+  { value: 'object', label: '对象 (object)' },
+  { value: 'array', label: '数组 (array)' },
+  { value: 'file_ref', label: '文件引用 (file_ref)' },
+  { value: 'artifact_ref', label: '产物引用 (artifact_ref)' },
+];
+
+const FIELD_FORMATS: Array<{ value: FieldFormat; label: string }> = [
+  { value: 'plain', label: '纯文本 (plain)' },
+  { value: 'number', label: '数字 (number)' },
+  { value: 'percent', label: '百分比 (percent)' },
+  { value: 'currency', label: '金额 (currency)' },
+  { value: 'boolean', label: '布尔 (boolean)' },
+  { value: 'status', label: '状态徽标 (status)' },
+];
+
+const FIELD_IMPORTANCE: Array<{ value: FieldImportance; label: string }> = [
+  { value: 'hero', label: '核心指标 (hero)' },
+  { value: 'standard', label: '标准字段 (standard)' },
+  { value: 'detail', label: '明细字段 (detail)' },
+];
+
+const FIELD_VISIBILITY: Array<{ value: FieldVisibility; label: string }> = [
+  { value: 'business', label: '业务可见 (business)' },
+  { value: 'technical', label: '技术诊断 (technical)' },
+];
+
+function sanitizeKey(raw: string): string {
+  const cleaned = raw.replace(/[^a-zA-Z0-9_]/g, '_');
+  if (!cleaned) return 'field';
+  return /^[0-9]/.test(cleaned) ? `f_${cleaned}` : cleaned;
+}
+
+function formatDefaultInput(val: unknown): string {
+  if (val === undefined || val === null) return '';
+  if (typeof val === 'string') return val;
+  return JSON.stringify(val);
+}
+
+function parseDefaultInput(raw: string, type: ValueType): unknown {
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  if (type === 'number') {
+    const n = Number(trimmed);
+    return Number.isFinite(n) ? n : trimmed;
+  }
+  if (type === 'boolean') {
+    if (trimmed === 'true') return true;
+    if (trimmed === 'false') return false;
+  }
+  if (type === 'object' || type === 'array') {
+    try {
+      return JSON.parse(trimmed);
+    } catch {
+      return trimmed;
+    }
+  }
+  return raw;
+}
+
+/**
+ * L3 VariableSchemaEditor: 统一编辑 Start inputs、Agent/Supervisor outputSchema、Human formSchema 与 flowStateSchema。
+ */
+export function VariableSchemaEditor({
+  title,
+  variables,
+  onChange,
+  addLabel = '新增字段',
+  emptyHint = '暂无字段定义，点击右上角新增',
+  showRequired = true,
+  showDefaultValue = true,
+  showPresentation = true,
+  testIdPrefix = 'var-schema',
+}: VariableSchemaEditorProps) {
+  const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
+
+  const handleAdd = () => {
+    const idx = variables.length + 1;
+    let candidate = `field_${idx}`;
+    const existing = new Set(variables.map((v) => v.key));
+    let n = idx;
+    while (existing.has(candidate)) {
+      n += 1;
+      candidate = `field_${n}`;
+    }
+    onChange([
+      ...variables,
+      {
+        key: candidate,
+        type: 'string',
+        required: false,
+        description: '',
+        presentation: { label: `字段 ${n}` },
+      },
+    ]);
+  };
+
+  const handlePatch = (index: number, patch: Partial<VariableDef>) => {
+    onChange(variables.map((v, i) => (i === index ? { ...v, ...patch } : v)));
+  };
+
+  const handleDelete = (index: number) => {
+    onChange(variables.filter((_, i) => i !== index));
+    if (expandedIdx === index) setExpandedIdx(null);
+  };
+
+  return (
+    <div
+      className="space-y-2 rounded-lg border border-[var(--border)] bg-[var(--background)]/60 p-3"
+      data-testid={testIdPrefix}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-medium text-[var(--foreground)]">{title}</span>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={handleAdd}
+          data-testid={`${testIdPrefix}-add`}
+        >
+          <Plus className="h-3 w-3" /> {addLabel}
+        </Button>
+      </div>
+
+      {variables.length === 0 ? (
+        <div className="rounded border border-dashed border-[var(--border)] px-2.5 py-2 text-[11px] text-[var(--muted-foreground)]">
+          {emptyHint}
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {variables.map((item, idx) => {
+            const isExpanded = expandedIdx === idx;
+            return (
+              <div
+                key={`${idx}-${item.key}`}
+                className="space-y-2 rounded-md border border-[var(--border)] bg-[var(--card)] p-2.5"
+                data-testid={`${testIdPrefix}-row-${idx}`}
+              >
+                <div className="flex items-center gap-1.5">
+                  <Input
+                    value={item.key}
+                    onChange={(e) => handlePatch(idx, { key: sanitizeKey(e.target.value) })}
+                    placeholder="字段键名 (key)"
+                    className="h-7 font-mono text-[11px]"
+                    data-testid={`${testIdPrefix}-key-${idx}`}
+                  />
+                  <Input
+                    value={item.presentation?.label ?? ''}
+                    onChange={(e) =>
+                      handlePatch(idx, {
+                        presentation: { ...item.presentation, label: e.target.value || undefined },
+                      })
+                    }
+                    placeholder="显示名称"
+                    className="h-7 text-[11px]"
+                    data-testid={`${testIdPrefix}-label-${idx}`}
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7 shrink-0"
+                    onClick={() => handleDelete(idx)}
+                    aria-label={`删除字段 ${item.key}`}
+                    data-testid={`${testIdPrefix}-del-${idx}`}
+                  >
+                    <Trash2 className="h-3.5 w-3.5 text-[var(--destructive)]" />
+                  </Button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  <Select
+                    value={item.type}
+                    onValueChange={(val) => handlePatch(idx, { type: val as ValueType })}
+                  >
+                    <SelectTrigger className="h-7 text-[11px]" data-testid={`${testIdPrefix}-type-${idx}`}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {VALUE_TYPES.map((t) => (
+                        <SelectItem key={t.value} value={t.value}>
+                          {t.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+
+                  {showDefaultValue ? (
+                    <Input
+                      value={formatDefaultInput(item.defaultValue)}
+                      onChange={(e) =>
+                        handlePatch(idx, {
+                          defaultValue: parseDefaultInput(e.target.value, item.type),
+                        })
+                      }
+                      placeholder="默认值（可选）"
+                      className="h-7 text-[11px]"
+                      data-testid={`${testIdPrefix}-default-${idx}`}
+                    />
+                  ) : (
+                    <Input
+                      value={item.description ?? ''}
+                      onChange={(e) => handlePatch(idx, { description: e.target.value })}
+                      placeholder="字段说明"
+                      className="h-7 text-[11px]"
+                    />
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  {showRequired ? (
+                    <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-[var(--muted-foreground)]">
+                      <Checkbox
+                        checked={Boolean(item.required)}
+                        onCheckedChange={(checked) => handlePatch(idx, { required: Boolean(checked) })}
+                        data-testid={`${testIdPrefix}-required-${idx}`}
+                      />
+                      <span>必填字段</span>
+                    </label>
+                  ) : (
+                    <span />
+                  )}
+
+                  {showPresentation && (
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1 text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                      onClick={() => setExpandedIdx(isExpanded ? null : idx)}
+                    >
+                      {isExpanded ? (
+                        <ChevronDown className="h-3 w-3" />
+                      ) : (
+                        <ChevronRight className="h-3 w-3" />
+                      )}
+                      <span>业务呈现与描述</span>
+                    </button>
+                  )}
+                </div>
+
+                {showPresentation && isExpanded && (
+                  <div className="space-y-2 border-t border-[var(--border)] pt-2">
+                    <Input
+                      value={item.description ?? ''}
+                      onChange={(e) => handlePatch(idx, { description: e.target.value })}
+                      placeholder="字段业务说明（供 AI 理解与用户提示）"
+                      className="h-7 text-[11px]"
+                    />
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <Select
+                        value={item.presentation?.format ?? 'plain'}
+                        onValueChange={(val) =>
+                          handlePatch(idx, {
+                            presentation: { ...item.presentation, format: val as FieldFormat },
+                          })
+                        }
+                      >
+                        <SelectTrigger className="h-7 text-[11px]">
+                          <SelectValue placeholder="展示格式" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {FIELD_FORMATS.map((f) => (
+                            <SelectItem key={f.value} value={f.value}>
+                              {f.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+
+                      <Input
+                        value={item.presentation?.unit ?? ''}
+                        onChange={(e) =>
+                          handlePatch(idx, {
+                            presentation: {
+                              ...item.presentation,
+                              unit: e.target.value || undefined,
+                            },
+                          })
+                        }
+                        placeholder="单位（如 %、元）"
+                        className="h-7 text-[11px]"
+                      />
+
+                      <Select
+                        value={item.presentation?.importance ?? 'standard'}
+                        onValueChange={(val) =>
+                          handlePatch(idx, {
+                            presentation: {
+                              ...item.presentation,
+                              importance: val as FieldImportance,
+                            },
+                          })
+                        }
+                      >
+                        <SelectTrigger className="h-7 text-[11px]">
+                          <SelectValue placeholder="重要级" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {FIELD_IMPORTANCE.map((imp) => (
+                            <SelectItem key={imp.value} value={imp.value}>
+                              {imp.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+
+                      <Select
+                        value={item.presentation?.visibility ?? 'business'}
+                        onValueChange={(val) =>
+                          handlePatch(idx, {
+                            presentation: {
+                              ...item.presentation,
+                              visibility: val as FieldVisibility,
+                            },
+                          })
+                        }
+                      >
+                        <SelectTrigger className="h-7 text-[11px]">
+                          <SelectValue placeholder="可见性" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {FIELD_VISIBILITY.map((vis) => (
+                            <SelectItem key={vis.value} value={vis.value}>
+                              {vis.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

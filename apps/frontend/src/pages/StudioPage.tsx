@@ -68,6 +68,10 @@ function StudioPageInner() {
   });
 
   const agentsQuery = useQuery({ queryKey: ['agents'], queryFn: studioApi.listAgents });
+  const workflowsQuery = useQuery({
+    queryKey: ['workflows', 'summary'],
+    queryFn: () => studioApi.listWorkflows({ summary: true }),
+  });
 
   useEffect(() => {
     if (wfQuery.data?.workflow && !dsl) {
@@ -325,6 +329,13 @@ function StudioPageInner() {
                 className="flex h-full w-full flex-col bg-[var(--card)]"
                 dsl={dsl}
                 agents={agentsQuery.data?.agents ?? []}
+                workflows={workflowsQuery.data?.workflows ?? []}
+                onUpdateNode={(nodeId, updater) => {
+                  commitDsl(updateNodeCommand(dsl, nodeId, updater), `node:${nodeId}`);
+                }}
+                onUpdateDsl={(updater) => {
+                  commitDsl(updater(dsl), 'dsl:update');
+                }}
                 onUpdateNodeLabel={(nodeId, label) => {
                   commitDsl(
                     updateNodeCommand(dsl, nodeId, (n) => ({ ...n, label })),

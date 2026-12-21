@@ -21,6 +21,7 @@ import type {
   ApplicationVisibility,
   ResourceAvatarDto,
   UserRole,
+  WorkflowToolConfig,
 } from '@studio/contracts';
 import { AgentPicker } from '@/components/composite/AgentPicker';
 import { AvatarPicker } from '@/components/composite/AvatarPicker';
@@ -104,6 +105,10 @@ export function ApplicationsPage() {
   const [tagsText, setTagsText] = useState('');
   const [workflowId, setWorkflowId] = useState('');
   const [boundWorkflowIds, setBoundWorkflowIds] = useState<string[]>([]);
+  const [workflowToolConfigs, setWorkflowToolConfigs] = useState<
+    Record<string, WorkflowToolConfig>
+  >({});
+  const [expandedToolWfId, setExpandedToolWfId] = useState<string | null>(null);
   const [mainAgentId, setMainAgentId] = useState<string>('');
   const [mainAgentPrompt, setMainAgentPrompt] = useState('');
   const [welcomeMessage, setWelcomeMessage] = useState('');
@@ -147,6 +152,8 @@ export function ApplicationsPage() {
     setTagsText('');
     setWorkflowId(defaultWfId);
     setBoundWorkflowIds(defaultWfId ? [defaultWfId] : []);
+    setWorkflowToolConfigs({});
+    setExpandedToolWfId(null);
     setMainAgentId('');
     setMainAgentPrompt('');
     setWelcomeMessage('');
@@ -169,6 +176,8 @@ export function ApplicationsPage() {
     setTagsText((app.tags ?? []).join(', '));
     setWorkflowId(app.workflowId);
     setBoundWorkflowIds(app.boundWorkflowIds?.length ? app.boundWorkflowIds : [app.workflowId]);
+    setWorkflowToolConfigs(app.workflowToolConfigs ?? {});
+    setExpandedToolWfId(null);
     setMainAgentId(app.mainAgentId ?? '');
     setMainAgentPrompt(app.mainAgentPrompt ?? '');
     setWelcomeMessage(app.welcomeMessage ?? '');
@@ -228,6 +237,7 @@ export function ApplicationsPage() {
       tags: parseTagsInput(tagsText),
       workflowId,
       boundWorkflowIds: normalizedBound,
+      workflowToolConfigs,
       mainAgentId: mainAgentId || null,
       mainAgentPrompt: mainAgentPrompt.trim() || null,
       welcomeMessage: welcomeMessage.trim(),
@@ -276,6 +286,7 @@ export function ApplicationsPage() {
         tags: parseTagsInput(tagsText),
         workflowId,
         boundWorkflowIds: normalizedBound,
+        workflowToolConfigs,
         mainAgentId: mainAgentId || null,
         mainAgentPrompt: mainAgentPrompt.trim() || null,
         welcomeMessage: welcomeMessage.trim(),
@@ -448,9 +459,12 @@ export function ApplicationsPage() {
             </Button>
             <Button asChild variant="outline" size="sm" className="h-7 gap-1 px-2 text-xs">
               <Link to={`/apps/${row.original.id}/chat`}>
-                打开用户端
+                试聊 / 打开
                 <ExternalLink className="h-3 w-3" />
               </Link>
+            </Button>
+            <Button asChild variant="ghost" size="sm" className="h-7 px-2 text-xs">
+              <Link to="/executions">运行记录</Link>
             </Button>
           </div>
         ),
@@ -549,6 +563,20 @@ export function ApplicationsPage() {
                 : '修改将直接保存至当前草稿'}
             </div>
             <div className="flex items-center gap-2">
+              {editingApp && (
+                <>
+                  <Button asChild variant="outline" size="sm">
+                    <Link to={`/apps/${editingApp.id}/chat`} data-testid="app-test-chat-btn">
+                      试聊联调
+                    </Link>
+                  </Button>
+                  <Button asChild variant="ghost" size="sm">
+                    <Link to="/executions" data-testid="app-runs-link">
+                      运行记录
+                    </Link>
+                  </Button>
+                </>
+              )}
               <Button
                 type="button"
                 variant="outline"
@@ -730,27 +758,70 @@ export function ApplicationsPage() {
               <span className="font-medium text-[var(--foreground)]">
                 可编排工作流能力集合（多选）
               </span>
-              <div className="max-h-64 space-y-1.5 overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--muted)]/20 p-3">
+              <div className="max-h-72 space-y-2 overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--muted)]/20 p-3">
                 {workflows.map((wf) => {
                   const isPrimary = wf.id === workflowId;
                   const checked = isPrimary || boundWorkflowIds.includes(wf.id);
+                  const isToolExpanded = checked && expandedToolWfId === wf.id;
+                  const toolCfg = workflowToolConfigs[wf.id] ?? {};
                   return (
-                    <label
-                      key={wf.id}
-                      className="flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1.5 text-xs hover:bg-[var(--muted)]/40"
-                    >
-                      <span className="flex items-center gap-2">
-                        <Checkbox
-                          checked={checked}
-                          disabled={isPrimary}
-                          onCheckedChange={() => toggleCapabilityWorkflow(wf.id)}
-                        />
-                        <span className="font-medium text-[var(--foreground)]">{wf.name}</span>
-                      </span>
-                      {isPrimary && (
-                        <span className="text-[10px] text-[var(--muted-foreground)]">主工作流</span>
+                    <div key={wf.id} className="rounded border border-transparent bg-[var(--card)]/70 p-2">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <label className="flex cursor-pointer items-center gap-2">
+                          <Checkbox
+                            checked={checked}
+                            disabled={isPrimary}
+                            onCheckedChange={() => toggleCapabilityWorkflow(wf.id)}
+                          />
+                          <span className="font-medium text-[var(--foreground)]">{wf.name}</span>
+                        </label>
+                        <div className="flex items-center gap-2">
+                          {isPrimary && (
+                            <span className="text-[10px] text-[var(--muted-foreground)]">主工作流</span>
+                          )}
+                          {checked && (
+                            <button
+                              type="button"
+                              className="text-[11px] text-[var(--primary)] hover:underline"
+                              onClick={() =>
+                                setExpandedToolWfId(isToolExpanded ? null : wf.id)
+                              }
+                              data-testid={`app-tool-cfg-toggle-${wf.id}`}
+                            >
+                              {isToolExpanded ? '收起工具说明' : '工具别名/说明'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      {isToolExpanded && (
+                        <div className="mt-2 space-y-1.5 border-t border-[var(--border)] pt-2">
+                          <Input
+                            value={toolCfg.toolAlias ?? ''}
+                            onChange={(e) =>
+                              setWorkflowToolConfigs((prev) => ({
+                                ...prev,
+                                [wf.id]: { ...prev[wf.id], toolAlias: e.target.value },
+                              }))
+                            }
+                            placeholder="工具别名（英文标识，如 start_outbound_calc）"
+                            className="h-7 font-mono text-[11px]"
+                            data-testid={`app-tool-alias-${wf.id}`}
+                          />
+                          <Input
+                            value={toolCfg.toolDescription ?? ''}
+                            onChange={(e) =>
+                              setWorkflowToolConfigs((prev) => ({
+                                ...prev,
+                                [wf.id]: { ...prev[wf.id], toolDescription: e.target.value },
+                              }))
+                            }
+                            placeholder="调用说明（供主 Agent 识别何时调用该工作流）"
+                            className="h-7 text-[11px]"
+                            data-testid={`app-tool-desc-${wf.id}`}
+                          />
+                        </div>
                       )}
-                    </label>
+                    </div>
                   );
                 })}
               </div>

@@ -40,8 +40,16 @@ export function resolveAvailableVariables(
   const options: ScopedVariableOption[] = [];
   const nodeMap = new Map<string, WorkflowNode>(dsl.nodes.map((n) => [n.id, n]));
 
-  // 1. Start inputs
-  for (const input of dsl.inputs) {
+  // 1. Start inputs (merge start node config.inputs with top-level dsl.inputs; start node takes precedence)
+  const startNode = dsl.nodes.find((n) => n.type === 'start');
+  const seenInputKeys = new Set<string>();
+  const mergedInputs = [
+    ...(startNode && startNode.type === 'start' ? startNode.config.inputs : []),
+    ...dsl.inputs,
+  ];
+  for (const input of mergedInputs) {
+    if (seenInputKeys.has(input.key)) continue;
+    seenInputKeys.add(input.key);
     options.push({
       token: `start.${input.key}`,
       label: `Start.${input.key}`,
@@ -89,9 +97,14 @@ export function resolveAvailableVariables(
     }
   }
 
+  let hasLoopContext = false;
   for (const ancId of ancestors) {
     const node = nodeMap.get(ancId);
     if (!node) continue;
+
+    if (node.type === 'loop') {
+      hasLoopContext = true;
+    }
 
     if (node.type === 'agent' || node.type === 'supervisor') {
       options.push({
@@ -123,6 +136,25 @@ export function resolveAvailableVariables(
         type: 'array',
         description: `${node.label} 产生的产物引用列表`,
       });
+    } else if (node.type === 'subflow') {
+      options.push({
+        token: `${node.id}.output`,
+        label: `${node.label}.output`,
+        scope: 'node',
+        sourceId: node.id,
+        path: ['output'],
+        type: 'object',
+        description: `${node.label} 子流程完整输出`,
+      });
+      options.push({
+        token: `${node.id}.artifacts`,
+        label: `${node.label}.artifacts`,
+        scope: 'node',
+        sourceId: node.id,
+        path: ['artifacts'],
+        type: 'array',
+        description: `${node.label} 子流程产物引用列表`,
+      });
     } else if (node.type === 'human') {
       for (const field of node.config.formSchema) {
         options.push({
@@ -136,6 +168,42 @@ export function resolveAvailableVariables(
         });
       }
     }
+  }
+
+  if (
+    !hasLoopContext &&
+    dsl.nodes.some((n) => n.type === 'loop' && n.config.bodyEntryNodeId === targetNodeId)
+  ) {
+    hasLoopContext = true;
+  }
+
+  if (hasLoopContext) {
+    options.push(
+      {
+        token: 'loop.index',
+        label: 'Loop.index',
+        scope: 'loop',
+        path: ['index'],
+        type: 'number',
+        description: '当前循环下标（从 0 开始）',
+      },
+      {
+        token: 'loop.iteration',
+        label: 'Loop.iteration',
+        scope: 'loop',
+        path: ['iteration'],
+        type: 'number',
+        description: '当前循环轮次（从 1 开始）',
+      },
+      {
+        token: 'loop.item',
+        label: 'Loop.item',
+        scope: 'loop',
+        path: ['item'],
+        type: 'object',
+        description: '当前遍历元素（for_each 模式）',
+      },
+    );
   }
 
   return options;

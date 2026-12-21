@@ -15,6 +15,7 @@ import {
   type ApplicationDto,
   type ApplicationVersionDto,
   type ResourceAvatarDto,
+  type WorkflowToolConfig,
 } from '@studio/contracts';
 import { ALL_PRESET_APP_SEEDS } from '@studio/workflow-dsl';
 import type { RequestActor } from '../common/actor.guard.js';
@@ -28,6 +29,7 @@ interface StoredApplicationConfig {
   category?: string;
   tags?: string[];
   boundWorkflowIds?: string[];
+  workflowToolConfigs?: Record<string, WorkflowToolConfig>;
   welcomeMessage?: string;
   suggestedPrompts?: string[];
   visibility?: ApplicationDto['visibility'];
@@ -57,6 +59,7 @@ function buildConfigSnapshot(dto: ApplicationDto): ApplicationConfigSnapshot {
     mainAgentId: dto.mainAgentId ?? null,
     mainAgentPrompt: dto.mainAgentPrompt ?? null,
     boundWorkflowIds: dto.boundWorkflowIds ?? [dto.workflowId],
+    workflowToolConfigs: dto.workflowToolConfigs,
     welcomeMessage: dto.welcomeMessage ?? '',
     suggestedPrompts: dto.suggestedPrompts ?? [],
     visibility: dto.visibility ?? 'all',
@@ -81,6 +84,7 @@ function toApplicationDto(row: typeof applications.$inferSelect): ApplicationDto
     mainAgentId: row.mainAgentId ?? null,
     mainAgentPrompt: row.mainAgentPrompt ?? null,
     boundWorkflowIds: cfg.boundWorkflowIds ?? [row.workflowId],
+    workflowToolConfigs: cfg.workflowToolConfigs,
     welcomeMessage: cfg.welcomeMessage ?? '',
     suggestedPrompts: cfg.suggestedPrompts ?? [],
     visibility: cfg.visibility ?? 'all',
@@ -195,6 +199,7 @@ export class ApplicationsService implements OnModuleInit {
       category: data.category,
       tags: data.tags,
       boundWorkflowIds,
+      workflowToolConfigs: data.workflowToolConfigs,
       welcomeMessage: data.welcomeMessage,
       suggestedPrompts: data.suggestedPrompts,
       visibility: data.visibility,
@@ -223,18 +228,20 @@ export class ApplicationsService implements OnModuleInit {
       })
       .returning();
 
-    await this.syncWorkflowCapabilities(id, boundWorkflowIds);
+    await this.syncWorkflowCapabilities(id, boundWorkflowIds, data.workflowToolConfigs);
     return toApplicationDto(inserted!);
   }
 
   private async syncWorkflowCapabilities(
     applicationId: string,
     boundWorkflowIds: string[],
+    workflowToolConfigs?: Record<string, WorkflowToolConfig>,
   ): Promise<void> {
     await this.db
       .delete(applicationCapabilities)
       .where(eq(applicationCapabilities.applicationId, applicationId));
     for (const wfId of boundWorkflowIds) {
+      const cfg = workflowToolConfigs?.[wfId];
       await this.db
         .insert(applicationCapabilities)
         .values({
@@ -242,6 +249,8 @@ export class ApplicationsService implements OnModuleInit {
           applicationId,
           capabilityType: 'workflow',
           targetId: wfId,
+          toolAlias: cfg?.toolAlias?.trim() || null,
+          toolDescription: cfg?.toolDescription?.trim() || null,
         })
         .onConflictDoNothing();
     }
@@ -277,6 +286,10 @@ export class ApplicationsService implements OnModuleInit {
       category: data.category ?? existing.category ?? '通用助手',
       tags: data.tags ?? existing.tags ?? [],
       boundWorkflowIds,
+      workflowToolConfigs:
+        data.workflowToolConfigs !== undefined
+          ? data.workflowToolConfigs
+          : existing.workflowToolConfigs,
       welcomeMessage: data.welcomeMessage ?? existing.welcomeMessage ?? '',
       suggestedPrompts: data.suggestedPrompts ?? existing.suggestedPrompts ?? [],
       visibility: data.visibility ?? existing.visibility ?? 'all',
@@ -307,8 +320,16 @@ export class ApplicationsService implements OnModuleInit {
       .where(eq(applications.id, id))
       .returning();
 
-    if (data.boundWorkflowIds !== undefined || data.workflowId !== undefined) {
-      await this.syncWorkflowCapabilities(id, boundWorkflowIds);
+    if (
+      data.boundWorkflowIds !== undefined ||
+      data.workflowId !== undefined ||
+      data.workflowToolConfigs !== undefined
+    ) {
+      await this.syncWorkflowCapabilities(
+        id,
+        boundWorkflowIds,
+        configJson.workflowToolConfigs,
+      );
     }
 
     return toApplicationDto(updated!);
@@ -343,6 +364,7 @@ export class ApplicationsService implements OnModuleInit {
       category: existing.category ?? '通用助手',
       tags: existing.tags ?? [],
       boundWorkflowIds: existing.boundWorkflowIds ?? [existing.workflowId],
+      workflowToolConfigs: existing.workflowToolConfigs,
       welcomeMessage: existing.welcomeMessage ?? '',
       suggestedPrompts: existing.suggestedPrompts ?? [],
       visibility: existing.visibility ?? 'all',

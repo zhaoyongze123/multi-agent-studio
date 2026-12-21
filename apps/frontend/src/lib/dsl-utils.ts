@@ -107,7 +107,7 @@ export function createBlankWorkflowDsl(workflowId: string, name: string, descrip
 }
 
 export function createNodeByType(
-  type: 'agent' | 'condition' | 'parallel' | 'loop' | 'human' | 'end',
+  type: 'agent' | 'supervisor' | 'condition' | 'parallel' | 'loop' | 'human' | 'subflow' | 'end',
   defaultAgentId = '',
 ): WorkflowNode {
   const suffix = Math.random().toString(36).slice(2, 6);
@@ -197,6 +197,40 @@ export function createNodeByType(
           contextBindings: {},
           timeoutSeconds: 86_400,
           timeoutAction: 'escalate',
+        },
+      };
+    case 'supervisor':
+      return {
+        id,
+        type: 'supervisor',
+        label: 'Supervisor 协同',
+        config: {
+          supervisorAgentRef: { workbenchAgentId: defaultAgentId || 'sdk-supervisor-agent' },
+          memberAgents: [],
+          goalTemplate: {
+            kind: 'template',
+            template: '请统筹协调成员完成任务：\n{{start.task}}',
+            refs: [{ token: 'start.task', ref: { kind: 'ref', scope: 'start', path: ['task'] } }],
+          },
+          maxTurns: 8,
+          outputSchema: [],
+          executionPolicy: {
+            timeoutMs: 120_000,
+            retry: { maxAttempts: 1, backoff: 'fixed', initialDelayMs: 500, retryOn: ['timeout'] },
+            onError: 'fail_workflow',
+            sideEffectLevel: 'read_only',
+          },
+        },
+      };
+    case 'subflow':
+      return {
+        id,
+        type: 'subflow',
+        label: '子流程调用',
+        config: {
+          targetWorkflowId: 'pending_selection',
+          inputBindings: {},
+          propagateHumanPause: true,
         },
       };
     case 'end':

@@ -1,12 +1,14 @@
-import { AlertTriangle, Bot, GitBranch, GitFork, Repeat, Square, UserCheck } from 'lucide-react';
+import { AlertTriangle, Bot, GitBranch, GitFork, Network, Repeat, Square, UserCheck, Workflow } from 'lucide-react';
 import type { ValidationIssue } from '@studio/workflow-dsl';
 
 export const NODE_PALETTE = [
   { type: 'agent', label: 'Agent 节点', icon: Bot },
+  { type: 'supervisor', label: 'Supervisor 协同', icon: Network },
   { type: 'condition', label: '条件分支', icon: GitBranch },
   { type: 'parallel', label: '并行分支', icon: GitFork },
   { type: 'loop', label: '循环返工', icon: Repeat },
   { type: 'human', label: '人工介入', icon: UserCheck },
+  { type: 'subflow', label: '子流程调用', icon: Workflow },
   { type: 'end', label: '结束节点', icon: Square },
 ] as const;
 

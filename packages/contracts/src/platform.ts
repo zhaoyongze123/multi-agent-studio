@@ -44,6 +44,12 @@ export type ApplicationStatus = z.infer<typeof ApplicationStatusSchema>;
 export const ApplicationVisibilitySchema = z.enum(['all', 'roles', 'owner']);
 export type ApplicationVisibility = z.infer<typeof ApplicationVisibilitySchema>;
 
+export const WorkflowToolConfigSchema = z.object({
+  toolAlias: z.string().max(80).optional(),
+  toolDescription: z.string().max(400).optional(),
+});
+export type WorkflowToolConfig = z.infer<typeof WorkflowToolConfigSchema>;
+
 export const ApplicationConfigSnapshotSchema = z.object({
   name: z.string().min(1),
   summary: z.string().default(''),
@@ -56,6 +62,7 @@ export const ApplicationConfigSnapshotSchema = z.object({
   mainAgentId: z.string().min(1).nullable().default(null),
   mainAgentPrompt: z.string().max(4000).nullable().default(null),
   boundWorkflowIds: z.array(z.string().min(1)).default([]),
+  workflowToolConfigs: z.record(WorkflowToolConfigSchema).optional(),
   welcomeMessage: z.string().max(1000).default(''),
   suggestedPrompts: z.array(z.string().max(240)).max(6).default([]),
   visibility: ApplicationVisibilitySchema.default('all'),
@@ -86,6 +93,7 @@ export const ApplicationSchema = z.object({
   mainAgentId: z.string().min(1).nullable().optional(),
   mainAgentPrompt: z.string().max(4000).nullable().optional(),
   boundWorkflowIds: z.array(z.string().min(1)).optional(),
+  workflowToolConfigs: z.record(WorkflowToolConfigSchema).optional(),
   welcomeMessage: z.string().max(1000).optional().default(''),
   suggestedPrompts: z.array(z.string().max(240)).max(6).optional().default([]),
   visibility: ApplicationVisibilitySchema.optional().default('all'),
@@ -117,6 +125,7 @@ export const CreateApplicationRequestSchema = z.object({
   mainAgentId: z.string().min(1).max(120).nullable().optional(),
   mainAgentPrompt: z.string().max(4000).nullable().optional(),
   boundWorkflowIds: z.array(z.string().min(1)).max(20).optional(),
+  workflowToolConfigs: z.record(WorkflowToolConfigSchema).optional(),
   welcomeMessage: z.string().max(1000).default(''),
   suggestedPrompts: z.array(z.string().max(240)).max(6).default([]),
   visibility: ApplicationVisibilitySchema.default('all'),
@@ -139,6 +148,7 @@ export const UpdateApplicationRequestSchema = z.object({
   mainAgentId: z.string().min(1).max(120).nullable().optional(),
   mainAgentPrompt: z.string().max(4000).nullable().optional(),
   boundWorkflowIds: z.array(z.string().min(1)).max(20).optional(),
+  workflowToolConfigs: z.record(WorkflowToolConfigSchema).optional(),
   welcomeMessage: z.string().max(1000).optional(),
   suggestedPrompts: z.array(z.string().max(240)).max(6).optional(),
   visibility: ApplicationVisibilitySchema.optional(),
