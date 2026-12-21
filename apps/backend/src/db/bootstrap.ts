@@ -160,6 +160,7 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
     );
     ALTER TABLE applications ADD COLUMN IF NOT EXISTS main_agent_id TEXT;
     ALTER TABLE applications ADD COLUMN IF NOT EXISTS main_agent_prompt TEXT;
+    ALTER TABLE applications ADD COLUMN IF NOT EXISTS config_json JSONB;
 
     CREATE TABLE IF NOT EXISTS application_capabilities (
       id TEXT PRIMARY KEY,
@@ -215,6 +216,14 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       size_bytes INTEGER NOT NULL DEFAULT 0,
       content_text TEXT NOT NULL DEFAULT '',
       uploaded_by TEXT NOT NULL DEFAULT 'system',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS avatar_assets (
+      id TEXT PRIMARY KEY,
+      mime_type TEXT NOT NULL,
+      data_base64 TEXT NOT NULL,
+      size_bytes INTEGER NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 

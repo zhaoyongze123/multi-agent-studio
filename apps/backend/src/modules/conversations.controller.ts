@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import { CurrentActor, type RequestActor } from '../common/actor.guard.js';
 import { ConversationsService } from './conversations.service.js';
 
@@ -37,8 +38,52 @@ export class ConversationsController {
   }
 
   @Post('conversations/:id/messages')
-  async sendMessage(@Param('id') id: string, @Body() body: unknown) {
-    return this.conversationsService.sendMessage(id, body);
+  async sendMessage(
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @CurrentActor() actor: RequestActor,
+  ) {
+    return this.conversationsService.sendMessage(id, body, actor);
+  }
+
+  @Post('conversations/:id/runs/:runId/resummarize')
+  async resummarizeRun(
+    @Param('id') id: string,
+    @Param('runId') runId: string,
+    @CurrentActor() actor: RequestActor,
+  ) {
+    return this.conversationsService.resummarizeRun(id, runId, actor);
+  }
+
+  @Post('conversations/:id/cancel-turn')
+  async cancelTurn(@Param('id') id: string) {
+    return this.conversationsService.cancelTurn(id);
+  }
+
+  @Get('conversations/:id/stream')
+  async streamEvents(@Param('id') id: string, @Res() res: Response) {
+    await this.conversationsService.assertConversationExists(id);
+
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders();
+    res.write(': connected\n\n');
+
+    const unsubscribe = this.conversationsService.subscribeConversationEvents(id, (ev) => {
+      res.write(`data: ${JSON.stringify(ev)}\n\n`);
+    });
+
+    const heartbeat = setInterval(() => {
+      res.write(': heartbeat\n\n');
+    }, 15_000);
+
+    res.on('close', () => {
+      clearInterval(heartbeat);
+      unsubscribe();
+      res.end();
+    });
   }
 
   @Post('conversations/:id/messages/:messageId/feedback')

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import {
   BadRequestException,
+  ConflictException,
   Inject,
   Injectable,
   NotFoundException,
@@ -10,36 +11,86 @@ import { desc, eq } from 'drizzle-orm';
 import {
   CreateApplicationRequestSchema,
   UpdateApplicationRequestSchema,
+  type ApplicationConfigSnapshot,
   type ApplicationDto,
+  type ApplicationVersionDto,
+  type ResourceAvatarDto,
 } from '@studio/contracts';
 import { ALL_PRESET_APP_SEEDS } from '@studio/workflow-dsl';
+import type { RequestActor } from '../common/actor.guard.js';
 import type { StudioDb } from '../db/client.js';
-import { applications, workflows, workflowVersions } from '../db/schema.js';
+import { applicationCapabilities, applications, workflows, workflowVersions } from '../db/schema.js';
 import { STUDIO_DB } from './studio.tokens.js';
+
+interface StoredApplicationConfig {
+  summary?: string;
+  avatar?: ResourceAvatarDto | null;
+  category?: string;
+  tags?: string[];
+  boundWorkflowIds?: string[];
+  welcomeMessage?: string;
+  suggestedPrompts?: string[];
+  visibility?: ApplicationDto['visibility'];
+  allowedRoles?: string[];
+  currentVersion?: number;
+  publishedAppVersion?: number | null;
+  hasUnpublishedChanges?: boolean;
+  publishedConfigSnapshot?: ApplicationConfigSnapshot | null;
+  versions?: ApplicationVersionDto[];
+}
+
+function readStoredConfig(raw: unknown): StoredApplicationConfig {
+  if (!raw || typeof raw !== 'object') return {};
+  return raw as StoredApplicationConfig;
+}
+
+function buildConfigSnapshot(dto: ApplicationDto): ApplicationConfigSnapshot {
+  return {
+    name: dto.name,
+    summary: dto.summary ?? '',
+    description: dto.description,
+    avatar: dto.avatar ?? null,
+    category: dto.category ?? '通用助手',
+    tags: dto.tags ?? [],
+    workflowId: dto.workflowId,
+    publishedVersionId: dto.publishedVersionId ?? null,
+    mainAgentId: dto.mainAgentId ?? null,
+    mainAgentPrompt: dto.mainAgentPrompt ?? null,
+    boundWorkflowIds: dto.boundWorkflowIds ?? [dto.workflowId],
+    welcomeMessage: dto.welcomeMessage ?? '',
+    suggestedPrompts: dto.suggestedPrompts ?? [],
+    visibility: dto.visibility ?? 'all',
+    allowedRoles: dto.allowedRoles ?? [],
+  };
+}
 
 function toApplicationDto(row: typeof applications.$inferSelect): ApplicationDto {
   const status = row.status as ApplicationDto['status'];
+  const cfg = readStoredConfig(row.configJson);
   return {
     id: row.id,
     name: row.name,
-    summary: '',
+    summary: cfg.summary ?? '',
     description: row.description,
     icon: row.icon ?? null,
-    avatar: null,
-    category: '通用助手',
-    tags: [],
+    avatar: cfg.avatar ?? null,
+    category: cfg.category ?? '通用助手',
+    tags: cfg.tags ?? [],
     workflowId: row.workflowId,
     publishedVersionId: row.publishedVersionId ?? null,
-    welcomeMessage: '',
-    suggestedPrompts: [],
-    visibility: 'all',
-    allowedRoles: [],
+    mainAgentId: row.mainAgentId ?? null,
+    mainAgentPrompt: row.mainAgentPrompt ?? null,
+    boundWorkflowIds: cfg.boundWorkflowIds ?? [row.workflowId],
+    welcomeMessage: cfg.welcomeMessage ?? '',
+    suggestedPrompts: cfg.suggestedPrompts ?? [],
+    visibility: cfg.visibility ?? 'all',
+    allowedRoles: cfg.allowedRoles ?? [],
     status,
-    currentVersion: 1,
-    publishedAppVersion: status === 'published' ? 1 : null,
-    hasUnpublishedChanges: status === 'draft',
-    publishedConfigSnapshot: null,
-    versions: [],
+    currentVersion: cfg.currentVersion ?? 1,
+    publishedAppVersion: cfg.publishedAppVersion ?? (status === 'published' ? 1 : null),
+    hasUnpublishedChanges: cfg.hasUnpublishedChanges ?? status === 'draft',
+    publishedConfigSnapshot: cfg.publishedConfigSnapshot ?? null,
+    versions: cfg.versions ?? [],
     ownerId: row.ownerId,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -135,6 +186,25 @@ export class ApplicationsService implements OnModuleInit {
 
     const id = data.id ?? `app_${crypto.randomUUID().slice(0, 12)}`;
     const publishedVersionId = data.publishedVersionId ?? wf.publishedVersionId ?? null;
+    const boundWorkflowIds = data.boundWorkflowIds?.length
+      ? Array.from(new Set([data.workflowId, ...data.boundWorkflowIds]))
+      : [data.workflowId];
+    const configJson: StoredApplicationConfig = {
+      summary: data.summary,
+      avatar: data.avatar ?? null,
+      category: data.category,
+      tags: data.tags,
+      boundWorkflowIds,
+      welcomeMessage: data.welcomeMessage,
+      suggestedPrompts: data.suggestedPrompts,
+      visibility: data.visibility,
+      allowedRoles: data.allowedRoles,
+      currentVersion: 1,
+      publishedAppVersion: data.status === 'published' ? 1 : null,
+      hasUnpublishedChanges: data.status !== 'published',
+      publishedConfigSnapshot: null,
+      versions: [],
+    };
 
     const [inserted] = await this.db
       .insert(applications)
@@ -145,12 +215,36 @@ export class ApplicationsService implements OnModuleInit {
         icon: data.icon ?? null,
         workflowId: data.workflowId,
         publishedVersionId,
+        mainAgentId: data.mainAgentId ?? null,
+        mainAgentPrompt: data.mainAgentPrompt ?? null,
+        configJson,
         status: data.status,
         ownerId,
       })
       .returning();
 
+    await this.syncWorkflowCapabilities(id, boundWorkflowIds);
     return toApplicationDto(inserted!);
+  }
+
+  private async syncWorkflowCapabilities(
+    applicationId: string,
+    boundWorkflowIds: string[],
+  ): Promise<void> {
+    await this.db
+      .delete(applicationCapabilities)
+      .where(eq(applicationCapabilities.applicationId, applicationId));
+    for (const wfId of boundWorkflowIds) {
+      await this.db
+        .insert(applicationCapabilities)
+        .values({
+          id: `cap_${crypto.randomUUID().slice(0, 12)}`,
+          applicationId,
+          capabilityType: 'workflow',
+          targetId: wfId,
+        })
+        .onConflictDoNothing();
+    }
   }
 
   async update(id: string, rawBody: unknown): Promise<ApplicationDto> {
@@ -161,6 +255,7 @@ export class ApplicationsService implements OnModuleInit {
     const existing = await this.getById(id);
     const data = parsed.data;
 
+    const nextWorkflowId = data.workflowId ?? existing.workflowId;
     if (data.workflowId && data.workflowId !== existing.workflowId) {
       const [wf] = await this.db
         .select()
@@ -172,6 +267,27 @@ export class ApplicationsService implements OnModuleInit {
       }
     }
 
+    const boundWorkflowIds = data.boundWorkflowIds
+      ? Array.from(new Set([nextWorkflowId, ...data.boundWorkflowIds]))
+      : existing.boundWorkflowIds ?? [nextWorkflowId];
+
+    const configJson: StoredApplicationConfig = {
+      summary: data.summary ?? existing.summary ?? '',
+      avatar: data.avatar !== undefined ? data.avatar : existing.avatar ?? null,
+      category: data.category ?? existing.category ?? '通用助手',
+      tags: data.tags ?? existing.tags ?? [],
+      boundWorkflowIds,
+      welcomeMessage: data.welcomeMessage ?? existing.welcomeMessage ?? '',
+      suggestedPrompts: data.suggestedPrompts ?? existing.suggestedPrompts ?? [],
+      visibility: data.visibility ?? existing.visibility ?? 'all',
+      allowedRoles: data.allowedRoles ?? existing.allowedRoles ?? [],
+      currentVersion: existing.currentVersion ?? 1,
+      publishedAppVersion: existing.publishedAppVersion ?? null,
+      hasUnpublishedChanges: true,
+      publishedConfigSnapshot: existing.publishedConfigSnapshot ?? null,
+      versions: existing.versions ?? [],
+    };
+
     const [updated] = await this.db
       .update(applications)
       .set({
@@ -182,12 +298,119 @@ export class ApplicationsService implements OnModuleInit {
         ...(data.publishedVersionId !== undefined
           ? { publishedVersionId: data.publishedVersionId }
           : {}),
+        ...(data.mainAgentId !== undefined ? { mainAgentId: data.mainAgentId } : {}),
+        ...(data.mainAgentPrompt !== undefined ? { mainAgentPrompt: data.mainAgentPrompt } : {}),
+        configJson,
         ...(data.status !== undefined ? { status: data.status } : {}),
         updatedAt: new Date(),
       })
       .where(eq(applications.id, id))
       .returning();
 
+    if (data.boundWorkflowIds !== undefined || data.workflowId !== undefined) {
+      await this.syncWorkflowCapabilities(id, boundWorkflowIds);
+    }
+
     return toApplicationDto(updated!);
+  }
+
+  async publish(id: string, actor: RequestActor, rawBody?: unknown): Promise<ApplicationDto> {
+    const existing = await this.getById(id);
+    if (existing.status === 'archived') {
+      throw new ConflictException('已归档应用不可直接发布，请先恢复');
+    }
+    const note =
+      typeof (rawBody as { note?: string } | undefined)?.note === 'string'
+        ? (rawBody as { note?: string }).note!.trim().slice(0, 300)
+        : undefined;
+    const nextVersion = existing.publishedAppVersion ? existing.publishedAppVersion + 1 : 1;
+    const now = new Date();
+    const snapshot = buildConfigSnapshot(existing);
+    const nextVersions: ApplicationVersionDto[] = [
+      {
+        version: nextVersion,
+        publishedAt: now.toISOString(),
+        publishedBy: actor.displayName || actor.userId,
+        ...(note ? { note } : {}),
+        snapshot,
+      },
+      ...(existing.versions ?? []),
+    ].slice(0, 20);
+
+    const configJson: StoredApplicationConfig = {
+      summary: existing.summary ?? '',
+      avatar: existing.avatar ?? null,
+      category: existing.category ?? '通用助手',
+      tags: existing.tags ?? [],
+      boundWorkflowIds: existing.boundWorkflowIds ?? [existing.workflowId],
+      welcomeMessage: existing.welcomeMessage ?? '',
+      suggestedPrompts: existing.suggestedPrompts ?? [],
+      visibility: existing.visibility ?? 'all',
+      allowedRoles: existing.allowedRoles ?? [],
+      currentVersion: nextVersion,
+      publishedAppVersion: nextVersion,
+      hasUnpublishedChanges: false,
+      publishedConfigSnapshot: snapshot,
+      versions: nextVersions,
+    };
+
+    const [updated] = await this.db
+      .update(applications)
+      .set({
+        status: 'published',
+        configJson,
+        updatedAt: now,
+      })
+      .where(eq(applications.id, id))
+      .returning();
+    return toApplicationDto(updated!);
+  }
+
+  async disable(id: string): Promise<ApplicationDto> {
+    const existing = await this.getById(id);
+    if (existing.status === 'archived') {
+      throw new ConflictException('已归档应用无法切换为停用状态');
+    }
+    const [updated] = await this.db
+      .update(applications)
+      .set({ status: 'disabled', updatedAt: new Date() })
+      .where(eq(applications.id, id))
+      .returning();
+    return toApplicationDto(updated!);
+  }
+
+  async archive(id: string): Promise<ApplicationDto> {
+    await this.getById(id);
+    const [updated] = await this.db
+      .update(applications)
+      .set({ status: 'archived', updatedAt: new Date() })
+      .where(eq(applications.id, id))
+      .returning();
+    return toApplicationDto(updated!);
+  }
+
+  async restore(id: string): Promise<ApplicationDto> {
+    const existing = await this.getById(id);
+    const nextStatus =
+      existing.status === 'archived'
+        ? 'draft'
+        : existing.status === 'disabled'
+          ? 'published'
+          : existing.status;
+    const [updated] = await this.db
+      .update(applications)
+      .set({ status: nextStatus, updatedAt: new Date() })
+      .where(eq(applications.id, id))
+      .returning();
+    return toApplicationDto(updated!);
+  }
+
+  async remove(id: string): Promise<{ ok: boolean; deletedId: string }> {
+    const existing = await this.getById(id);
+    if (existing.status === 'published') {
+      throw new ConflictException('已发布的应用不可直接删除，请先停用或归档');
+    }
+    await this.db.delete(applications).where(eq(applications.id, id));
+    return { ok: true, deletedId: id };
   }
 }

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { DBOS } from '@dbos-inc/dbos-sdk';
 import {
   BadRequestException,
   Inject,
@@ -14,13 +15,27 @@ import {
   UploadAttachmentRequestSchema,
   type AttachmentRefDto,
   type ConversationDto,
+  type ConversationMessagePartDto,
+  type ConversationStreamEvent,
   type MessageDto,
 } from '@studio/contracts';
+import type { MainAgentToolExecutor } from '@studio/agent-protocol';
+import type { RequestActor } from '../common/actor.guard.js';
 import type { StudioDb } from '../db/client.js';
-import { attachments, conversations, messages } from '../db/schema.js';
+import {
+  attachments,
+  conversations,
+  humanTasks,
+  messages,
+  workflowRuns,
+  workflows,
+} from '../db/schema.js';
+import { EventStoreService } from '../runtime/event-store.service.js';
 import { ApplicationsService } from './applications.service.js';
+import { MainAgentOrchestratorService } from './main-agent-orchestrator.service.js';
 import { RunsService } from './runs.service.js';
 import { STUDIO_DB } from './studio.tokens.js';
+import { WorkflowToolAdapter } from './workflow-tool.adapter.js';
 
 function toConversationDto(row: typeof conversations.$inferSelect): ConversationDto {
   return {
@@ -100,11 +115,212 @@ function toMessageDto(
 
 @Injectable()
 export class ConversationsService {
+  private readonly streamListeners = new Map<
+    string,
+    Set<(event: ConversationStreamEvent) => void>
+  >();
+  private readonly activeTurns = new Map<string, AbortController>();
+
   constructor(
     @Inject(STUDIO_DB) private readonly db: StudioDb,
     private readonly applicationsService: ApplicationsService,
     private readonly runsService: RunsService,
+    private readonly workflowToolAdapter: WorkflowToolAdapter,
+    private readonly eventStore: EventStoreService,
+    private readonly mainAgentOrchestrator: MainAgentOrchestratorService,
   ) {}
+
+  subscribeConversationEvents(
+    conversationId: string,
+    listener: (event: ConversationStreamEvent) => void,
+  ): () => void {
+    let set = this.streamListeners.get(conversationId);
+    if (!set) {
+      set = new Set();
+      this.streamListeners.set(conversationId, set);
+    }
+    set.add(listener);
+    return () => {
+      const current = this.streamListeners.get(conversationId);
+      if (!current) return;
+      current.delete(listener);
+      if (current.size === 0) {
+        this.streamListeners.delete(conversationId);
+      }
+    };
+  }
+
+  private emitConversationEvent(conversationId: string, event: ConversationStreamEvent): void {
+    const listeners = this.streamListeners.get(conversationId);
+    if (!listeners || listeners.size === 0) return;
+    for (const listener of listeners) {
+      try {
+        listener(event);
+      } catch {
+        // Ignore individual listener errors so other subscribers continue receiving events
+      }
+    }
+  }
+
+  async assertConversationExists(conversationId: string): Promise<void> {
+    const [conv] = await this.db
+      .select({ id: conversations.id })
+      .from(conversations)
+      .where(eq(conversations.id, conversationId))
+      .limit(1);
+    if (!conv) {
+      throw new NotFoundException(`Conversation ${conversationId} not found`);
+    }
+  }
+
+  async cancelTurn(conversationId: string): Promise<{ ok: boolean; cancelled: boolean }> {
+    await this.assertConversationExists(conversationId);
+    const controller = this.activeTurns.get(conversationId);
+    if (controller) {
+      controller.abort();
+      this.activeTurns.delete(conversationId);
+      return { ok: true, cancelled: true };
+    }
+    return { ok: true, cancelled: false };
+  }
+
+  private createToolExecutor(
+    applicationId: string,
+    conversationId: string,
+    capabilities: Awaited<ReturnType<WorkflowToolAdapter['resolveApplicationCapabilities']>>,
+    actor?: RequestActor,
+  ): {
+    executor: MainAgentToolExecutor;
+    getStartedRun: () => {
+      runId: string;
+      workflowId: string;
+      workflowVersionId: string;
+      workflowName: string;
+      callId: string;
+      toolName: string;
+    } | null;
+  } {
+    let startedRun: {
+      runId: string;
+      workflowId: string;
+      workflowVersionId: string;
+      workflowName: string;
+      callId: string;
+      toolName: string;
+    } | null = null;
+
+    const executor: MainAgentToolExecutor = {
+      execute: async (callId, toolName, args) => {
+        const cap = capabilities.find((c) => c.toolName === toolName);
+        if (cap) {
+          const out = await this.workflowToolAdapter.executeStartWorkflow({
+            applicationId,
+            conversationId,
+            capability: cap,
+            args,
+            actor,
+          });
+          if (out.runId) {
+            startedRun = {
+              runId: out.runId,
+              workflowId: cap.workflowId,
+              workflowVersionId: cap.versionId,
+              workflowName: cap.workflowName,
+              callId,
+              toolName,
+            };
+          }
+          return out;
+        }
+
+        const runId = typeof args.runId === 'string' ? args.runId : '';
+
+        if (toolName === 'get_workflow_status' || toolName === 'get_workflow_result') {
+          if (!runId) return { result: { error: 'runId is required' } };
+          const snap = await this.eventStore.getSnapshot(runId);
+          return {
+            result: snap
+              ? {
+                  runId: snap.runId,
+                  status: snap.status,
+                  output: snap.output,
+                  error: snap.error,
+                }
+              : { error: `Run ${runId} not found` },
+          };
+        }
+
+        if (toolName === 'get_workflow_node_detail') {
+          if (!runId) return { result: { error: 'runId is required' } };
+          const snap = await this.eventStore.getSnapshot(runId);
+          if (!snap) return { result: { error: `Run ${runId} not found` } };
+          const nodes = Object.values(snap.nodes).map((n) => {
+            const lastAttempt = n.attempts[n.attempts.length - 1];
+            const outSummary = (lastAttempt?.output as Record<string, unknown> | undefined)?.summary;
+            return {
+              nodeId: n.nodeId,
+              label: n.nodeId,
+              attempt: lastAttempt?.attempt ?? 1,
+              status: n.status,
+              summary: typeof outSummary === 'string' ? outSummary : lastAttempt?.error,
+            };
+          });
+          return { result: { runId, status: snap.status, nodes } };
+        }
+
+        if (toolName === 'cancel_workflow') {
+          if (!runId) return { result: { error: 'runId is required' } };
+          const cancelled = await this.runsService.cancelWorkflowRun(runId, actor);
+          return { result: cancelled };
+        }
+
+        if (toolName === 'provide_human_input') {
+          const taskId = typeof args.taskId === 'string' ? args.taskId : '';
+          if (!taskId) return { result: { error: 'taskId is required' } };
+          const [claimed] = await this.db
+            .update(humanTasks)
+            .set({ status: 'resolving' })
+            .where(and(eq(humanTasks.id, taskId), eq(humanTasks.status, 'pending')))
+            .returning();
+          if (!claimed) {
+            return { result: { error: `HumanTask ${taskId} not found or already resolved` } };
+          }
+          const [runRow] = await this.db
+            .select()
+            .from(workflowRuns)
+            .where(eq(workflowRuns.id, claimed.runId))
+            .limit(1);
+          if (!runRow?.dbosWorkflowId) {
+            await this.db
+              .update(humanTasks)
+              .set({ status: 'pending' })
+              .where(eq(humanTasks.id, taskId));
+            return { result: { error: `DBOS workflow for run ${claimed.runId} not found` } };
+          }
+          const approved = Boolean(args.approved ?? true);
+          const response = {
+            approved,
+            comment: typeof args.comment === 'string' ? args.comment : '',
+          };
+          await DBOS.send(
+            runRow.dbosWorkflowId,
+            response,
+            claimed.resumeTopic,
+            `resolve:${taskId}`,
+          );
+          await this.db
+            .update(humanTasks)
+            .set({ status: 'resolved', responseJson: response, resolvedAt: new Date() })
+            .where(eq(humanTasks.id, taskId));
+          return { result: { ok: true, taskId, approved } };
+        }
+
+        return { result: { error: `Unknown tool: ${toolName}` } };
+      },
+    };
+
+    return { executor, getStartedRun: () => startedRun };
+  }
 
   async listByApplication(applicationId: string): Promise<ConversationDto[]> {
     await this.applicationsService.getById(applicationId);
@@ -209,7 +425,13 @@ export class ConversationsService {
       .set({ metadata: nextMeta })
       .where(eq(messages.id, messageId))
       .returning();
-    return toMessageDto(updated!);
+    const updatedDto = toMessageDto(updated!);
+    this.emitConversationEvent(conversationId, {
+      type: 'message.updated',
+      conversationId,
+      message: updatedDto,
+    });
+    return updatedDto;
   }
 
   async deleteConversation(conversationId: string): Promise<{ ok: boolean; deletedId: string }> {
@@ -345,7 +567,7 @@ export class ConversationsService {
     };
   }
 
-  async sendMessage(conversationId: string, rawBody: unknown) {
+  async sendMessage(conversationId: string, rawBody: unknown, actor?: RequestActor) {
     const parsed = SendMessageRequestSchema.safeParse(rawBody);
     if (!parsed.success) {
       throw new BadRequestException(parsed.error.flatten());
@@ -413,46 +635,349 @@ export class ConversationsService {
       })
       .returning();
 
-    const run = await this.runsService.startWorkflowRun({
-      workflowId: app.workflowId,
-      versionId: app.publishedVersionId ?? undefined,
-      input: {
-        requirement: parsed.data.content,
-        ...(attachmentInputs.length > 0 ? { attachments: attachmentInputs } : {}),
-        ...(parsed.data.input ?? {}),
-      },
-      triggerSource: 'portal',
-      applicationId: app.id,
+    const userMsgDto = toMessageDto(userMessage!, boundAttachments);
+    this.emitConversationEvent(conversationId, {
+      type: 'message.created',
       conversationId,
+      message: userMsgDto,
     });
 
-    const initialAssistantText = `已收到您的任务，正在协调「${app.name}」多智能体团队为您处理并实时汇报进度。`;
-    const [assistantMessage] = await this.db
+    const explicitInput = parsed.data.input;
+    const hasExplicitInput = Boolean(explicitInput && Object.keys(explicitInput).length > 0);
+
+    // Fast path: explicit structured input or attachments start the primary workflow directly
+    if (hasExplicitInput || attachmentInputs.length > 0) {
+      const run = await this.runsService.startWorkflowRun({
+        workflowId: app.workflowId,
+        versionId: app.publishedVersionId ?? undefined,
+        input: {
+          requirement: parsed.data.content,
+          ...(attachmentInputs.length > 0 ? { attachments: attachmentInputs } : {}),
+          ...(explicitInput ?? {}),
+        },
+        triggerSource: 'portal',
+        applicationId: app.id,
+        conversationId,
+      });
+
+      const initialAssistantText = `已收到您的任务，正在协调「${app.name}」多智能体团队为您处理并实时汇报进度。`;
+      const [assistantMessage] = await this.db
+        .insert(messages)
+        .values({
+          id: assistantMsgId,
+          conversationId,
+          role: 'assistant',
+          content: initialAssistantText,
+          runId: run.runId,
+          metadata: { status: 'running', applicationId: app.id },
+        })
+        .returning();
+
+      await this.db
+        .update(conversations)
+        .set({
+          updatedAt: new Date(),
+          ...(conv.title === '新对话'
+            ? { title: parsed.data.content.slice(0, 40) }
+            : {}),
+        })
+        .where(eq(conversations.id, conversationId));
+
+      const assistantMsgDto = toMessageDto(assistantMessage!);
+      this.emitConversationEvent(conversationId, {
+        type: 'message.created',
+        conversationId,
+        message: assistantMsgDto,
+      });
+
+      return {
+        userMessage: userMsgDto,
+        assistantMessage: assistantMsgDto,
+        run,
+      };
+    }
+
+    // Main Agent orchestration path
+    const partId = `part_reply_${assistantMsgId}`;
+    const initialParts: ConversationMessagePartDto[] = [{ kind: 'text', id: partId, text: '' }];
+    const [initialAssistant] = await this.db
       .insert(messages)
       .values({
         id: assistantMsgId,
         conversationId,
         role: 'assistant',
-        content: initialAssistantText,
-        runId: run.runId,
-        metadata: { status: 'running', applicationId: app.id },
+        content: '',
+        runId: null,
+        metadata: {
+          status: 'streaming',
+          applicationId: app.id,
+          parts: initialParts,
+        },
       })
+      .returning();
+
+    this.emitConversationEvent(conversationId, {
+      type: 'message.created',
+      conversationId,
+      message: toMessageDto(initialAssistant!),
+    });
+
+    const [historyRows, capabilities, tools, runDigests] = await Promise.all([
+      this.db
+        .select()
+        .from(messages)
+        .where(eq(messages.conversationId, conversationId))
+        .orderBy(asc(messages.createdAt)),
+      this.workflowToolAdapter.resolveApplicationCapabilities(app.id),
+      this.workflowToolAdapter.compileToolsForApplication(app.id),
+      this.workflowToolAdapter.buildRunDigests(conversationId),
+    ]);
+
+    const { executor, getStartedRun } = this.createToolExecutor(
+      app.id,
+      conversationId,
+      capabilities,
+      actor,
+    );
+
+    const controller = new AbortController();
+    this.activeTurns.set(conversationId, controller);
+    const parts: ConversationMessagePartDto[] = [{ kind: 'text', id: partId, text: '' }];
+    let finalText = '';
+
+    try {
+      const result = await this.mainAgentOrchestrator.runTurn({
+        applicationName: app.name,
+        applicationDescription: app.description,
+        mainAgentPrompt: app.mainAgentPrompt ?? null,
+        history: historyRows
+          .filter((r) => r.id !== assistantMsgId && (r.role === 'user' || r.role === 'assistant'))
+          .map((r) => ({ role: r.role as 'user' | 'assistant', content: r.content })),
+        runDigests,
+        tools,
+        toolExecutor: executor,
+        trigger: 'user_message',
+        useRealLlm: Boolean(process.env.DEEPSEEK_API_KEY?.trim()),
+        deltaPaceMs: 0,
+        signal: controller.signal,
+        onEvent: async (ev) => {
+          if (ev.type === 'text_delta') {
+            finalText += ev.text;
+            const textPart = parts[0];
+            if (textPart && textPart.kind === 'text') {
+              textPart.text += ev.text;
+            }
+            this.emitConversationEvent(conversationId, {
+              type: 'message.delta',
+              conversationId,
+              messageId: assistantMsgId,
+              partId,
+              delta: ev.text,
+            });
+          } else if (ev.type === 'tool_call_requested') {
+            const tcPart: ConversationMessagePartDto = {
+              kind: 'tool_call',
+              callId: ev.callId,
+              toolName: ev.toolName,
+              status: 'running',
+              args: ev.args,
+            };
+            parts.push(tcPart);
+            this.emitConversationEvent(conversationId, {
+              type: 'message.tool_call',
+              conversationId,
+              messageId: assistantMsgId,
+              part: tcPart,
+            });
+          } else if (ev.type === 'tool_call_resolved') {
+            const idx = parts.findIndex(
+              (p) => p.kind === 'tool_call' && p.callId === ev.callId,
+            );
+            const tcPart: ConversationMessagePartDto = {
+              kind: 'tool_call',
+              callId: ev.callId,
+              toolName: ev.toolName,
+              status: 'completed',
+              result: ev.result,
+              ...(ev.runId ? { runId: ev.runId } : {}),
+            };
+            if (idx >= 0) parts[idx] = tcPart;
+            else parts.push(tcPart);
+            this.emitConversationEvent(conversationId, {
+              type: 'message.tool_call',
+              conversationId,
+              messageId: assistantMsgId,
+              part: tcPart,
+            });
+          }
+        },
+      });
+      if (!finalText && result.finalText) {
+        finalText = result.finalText;
+        const textPart = parts[0];
+        if (textPart && textPart.kind === 'text') textPart.text = result.finalText;
+      }
+    } finally {
+      this.activeTurns.delete(conversationId);
+    }
+
+    const startedRun = getStartedRun();
+    if (startedRun) {
+      const wfPart: Extract<ConversationMessagePartDto, { kind: 'workflow_call' }> = {
+        kind: 'workflow_call',
+        callId: startedRun.callId,
+        toolName: startedRun.toolName,
+        runId: startedRun.runId,
+        workflowId: startedRun.workflowId,
+        workflowName: startedRun.workflowName,
+        status: 'running',
+      };
+      parts.push(wfPart);
+      this.emitConversationEvent(conversationId, {
+        type: 'message.workflow_started',
+        conversationId,
+        messageId: assistantMsgId,
+        runId: startedRun.runId,
+        workflowId: startedRun.workflowId,
+        workflowName: startedRun.workflowName,
+        part: wfPart,
+      });
+    }
+
+    const [updatedAssistant] = await this.db
+      .update(messages)
+      .set({
+        content: finalText,
+        runId: startedRun?.runId ?? null,
+        metadata: {
+          status: startedRun ? 'running' : 'completed',
+          applicationId: app.id,
+          parts,
+        },
+      })
+      .where(eq(messages.id, assistantMsgId))
       .returning();
 
     await this.db
       .update(conversations)
       .set({
         updatedAt: new Date(),
-        ...(conv.title === '新对话'
-          ? { title: parsed.data.content.slice(0, 40) }
-          : {}),
+        ...(conv.title === '新对话' ? { title: parsed.data.content.slice(0, 40) } : {}),
       })
       .where(eq(conversations.id, conversationId));
 
+    const assistantMsgDto = toMessageDto(updatedAssistant!);
+    this.emitConversationEvent(conversationId, {
+      type: 'message.completed',
+      conversationId,
+      message: assistantMsgDto,
+    });
+
     return {
-      userMessage: toMessageDto(userMessage!, boundAttachments),
-      assistantMessage: toMessageDto(assistantMessage!),
-      run,
+      userMessage: userMsgDto,
+      assistantMessage: assistantMsgDto,
+      run: startedRun
+        ? {
+            runId: startedRun.runId,
+            workflowId: startedRun.workflowId,
+            workflowVersionId: startedRun.workflowVersionId,
+          }
+        : null,
     };
+  }
+
+  async resummarizeRun(conversationId: string, runId: string, actor?: RequestActor) {
+    const [conv] = await this.db
+      .select()
+      .from(conversations)
+      .where(eq(conversations.id, conversationId))
+      .limit(1);
+    if (!conv) {
+      throw new NotFoundException(`Conversation ${conversationId} not found`);
+    }
+    const [runRow] = await this.db
+      .select()
+      .from(workflowRuns)
+      .where(eq(workflowRuns.id, runId))
+      .limit(1);
+    if (!runRow || (runRow.conversationId && runRow.conversationId !== conversationId)) {
+      throw new NotFoundException(`Run ${runId} not found in conversation ${conversationId}`);
+    }
+
+    const app = await this.applicationsService.getById(conv.applicationId);
+    const [wfRow] = await this.db
+      .select({ name: workflows.name })
+      .from(workflows)
+      .where(eq(workflows.id, runRow.workflowId))
+      .limit(1);
+    const workflowName = wfRow?.name ?? runRow.workflowId;
+
+    const [historyRows, capabilities, tools, runDigests] = await Promise.all([
+      this.db
+        .select()
+        .from(messages)
+        .where(eq(messages.conversationId, conversationId))
+        .orderBy(asc(messages.createdAt)),
+      this.workflowToolAdapter.resolveApplicationCapabilities(app.id),
+      this.workflowToolAdapter.compileToolsForApplication(app.id),
+      this.workflowToolAdapter.buildRunDigests(conversationId),
+    ]);
+
+    const { executor } = this.createToolExecutor(app.id, conversationId, capabilities, actor);
+    const summaryMsgId = `msg_${crypto.randomUUID().slice(0, 12)}`;
+    const partId = `part_resummarize_${summaryMsgId}`;
+
+    const eventType =
+      runRow.status === 'failed'
+        ? 'workflow.failed'
+        : runRow.status === 'waiting_human'
+          ? 'human_task.created'
+          : 'workflow.completed';
+
+    const result = await this.mainAgentOrchestrator.runTurn({
+      applicationName: app.name,
+      applicationDescription: app.description,
+      mainAgentPrompt: app.mainAgentPrompt ?? null,
+      history: historyRows
+        .filter((r) => r.role === 'user' || r.role === 'assistant')
+        .map((r) => ({ role: r.role as 'user' | 'assistant', content: r.content })),
+      runDigests,
+      tools,
+      toolExecutor: executor,
+      trigger: 'workflow_wakeup',
+      wakeupContext: { runId, workflowName, eventType },
+      useRealLlm: Boolean(process.env.DEEPSEEK_API_KEY?.trim()),
+      deltaPaceMs: 0,
+    });
+
+    const parts: ConversationMessagePartDto[] = [
+      { kind: 'text', id: partId, phase: 'conclusion', sourceRunId: runId, text: result.finalText },
+    ];
+    const [inserted] = await this.db
+      .insert(messages)
+      .values({
+        id: summaryMsgId,
+        conversationId,
+        role: 'assistant',
+        content: result.finalText,
+        runId: null,
+        metadata: {
+          status: 'completed',
+          kind: 'wakeup_summary',
+          resummarized: true,
+          sourceRunId: runId,
+          applicationId: app.id,
+          parts,
+        },
+      })
+      .returning();
+
+    const dto = toMessageDto(inserted!);
+    this.emitConversationEvent(conversationId, {
+      type: 'message.created',
+      conversationId,
+      message: dto,
+    });
+    return { message: dto };
   }
 }

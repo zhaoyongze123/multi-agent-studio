@@ -215,6 +215,7 @@ export const applications = pgTable(
     publishedVersionId: text('published_version_id'),
     mainAgentId: text('main_agent_id'),
     mainAgentPrompt: text('main_agent_prompt'),
+    configJson: jsonb('config_json'),
     status: text('status').notNull().default('published'),
     ownerId: text('owner_id').notNull().default('system'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -304,3 +305,11 @@ export const attachments = pgTable(
   },
   (t) => [index('attachments_conv_created_idx').on(t.conversationId, t.createdAt)],
 );
+
+export const avatarAssets = pgTable('avatar_assets', {
+  id: text('id').primaryKey(),
+  mimeType: text('mime_type').notNull(),
+  dataBase64: text('data_base64').notNull(),
+  sizeBytes: integer('size_bytes').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});

@@ -9,11 +9,13 @@ import type { StudioDb } from './db/client.js';
 import { AgentsController } from './modules/agents.controller.js';
 import { ApplicationsController } from './modules/applications.controller.js';
 import { ApplicationsService } from './modules/applications.service.js';
+import { AssetsController } from './modules/assets.controller.js';
 import { ConversationsController } from './modules/conversations.controller.js';
 import { ConversationsService } from './modules/conversations.service.js';
 import { DashboardController } from './modules/dashboard.controller.js';
 import { DashboardService } from './modules/dashboard.service.js';
 import { HumanTasksController } from './modules/human-tasks.controller.js';
+import { MainAgentOrchestratorService } from './modules/main-agent-orchestrator.service.js';
 import { RunsController } from './modules/runs.controller.js';
 import { RunsService } from './modules/runs.service.js';
 import { SandboxController } from './modules/sandbox.controller.js';
@@ -43,6 +45,7 @@ export class AppModule {
         SandboxController,
         DashboardController,
         ApplicationsController,
+        AssetsController,
         ConversationsController,
         UsersController,
       ],
@@ -51,6 +54,7 @@ export class AppModule {
         RunsService,
         ApplicationsService,
         WorkflowToolAdapter,
+        MainAgentOrchestratorService,
         ConversationsService,
         UsersService,
         { provide: STUDIO_DB, useValue: options.db },

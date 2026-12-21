@@ -1,4 +1,6 @@
+import crypto from 'node:crypto';
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -7,16 +9,19 @@ import {
   NotFoundException,
   Param,
   Post,
+  Put,
   Query,
   Res,
 } from '@nestjs/common';
 import { and, desc, eq, ne } from 'drizzle-orm';
 import type { Response } from 'express';
+import { UpdateArtifactRequestSchema, type RunSnapshot } from '@studio/contracts';
 import { CurrentActor, type RequestActor } from '../common/actor.guard.js';
 import { RequireRoles } from '../common/roles.decorator.js';
 import type { StudioDb } from '../db/client.js';
 import {
   artifacts,
+  executionSnapshots,
   nodeExecutions,
   workflowRuns,
   workflowVersions,
@@ -162,6 +167,82 @@ export class RunsController {
       .where(eq(artifacts.runId, runId))
       .orderBy(desc(artifacts.createdAt));
     return { artifacts: rows };
+  }
+
+  @Put('runs/:runId/artifacts/:artifactId')
+  async updateArtifact(
+    @Param('runId') runId: string,
+    @Param('artifactId') artifactId: string,
+    @Body() body: unknown,
+    @CurrentActor() actor: RequestActor,
+  ) {
+    await this.runsService.assertRunAccess(runId, actor);
+    const parsed = UpdateArtifactRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.flatten());
+    }
+
+    const [existing] = await this.db
+      .select()
+      .from(artifacts)
+      .where(and(eq(artifacts.id, artifactId), eq(artifacts.runId, runId)))
+      .limit(1);
+    if (!existing) {
+      throw new NotFoundException(`Artifact ${artifactId} for run ${runId} not found`);
+    }
+
+    const sameNameRows = await this.db
+      .select({ version: artifacts.version })
+      .from(artifacts)
+      .where(and(eq(artifacts.runId, runId), eq(artifacts.name, existing.name)));
+    const maxVersion = sameNameRows.reduce((acc, r) => Math.max(acc, r.version), 1);
+    const nextVersion = maxVersion + 1;
+    const nextId = `art_${crypto.randomUUID().slice(0, 12)}`;
+    const contentText = parsed.data.contentText;
+    const sizeBytes = Buffer.byteLength(contentText, 'utf8');
+
+    const [created] = await this.db
+      .insert(artifacts)
+      .values({
+        id: nextId,
+        runId,
+        nodeId: existing.nodeId,
+        attempt: existing.attempt,
+        name: existing.name,
+        mimeType: existing.mimeType,
+        sizeBytes,
+        version: nextVersion,
+        contentText,
+      })
+      .returning();
+
+    const snapshot = await this.eventStore.getSnapshot(runId);
+    if (snapshot) {
+      const nextSnapshot: RunSnapshot = {
+        ...snapshot,
+        artifacts: [
+          ...snapshot.artifacts,
+          {
+            artifactId: nextId,
+            runId,
+            nodeId: existing.nodeId,
+            attempt: existing.attempt,
+            name: existing.name,
+            mimeType: existing.mimeType,
+            sizeBytes,
+            version: nextVersion,
+            previewText: contentText.slice(0, 2048),
+          },
+        ],
+      };
+      await this.db
+        .update(executionSnapshots)
+        .set({ snapshotJson: nextSnapshot, updatedAt: new Date() })
+        .where(eq(executionSnapshots.runId, runId));
+      return { artifact: created, snapshot: nextSnapshot };
+    }
+
+    return { artifact: created, snapshot: null };
   }
 
   @Get('runs/:runId/artifacts/:artifactId/download')
