@@ -441,6 +441,14 @@ export function WorkflowCanvas({
           width: n.measured.width,
           height: n.measured.height,
         };
+        continue;
+      }
+      // 节点尚未回填 measured 时回退读取 DOM 实际尺寸，避免用估算尺寸布局导致真实节点重叠
+      const el = containerRef.current?.querySelector<HTMLElement>(
+        `[data-testid="workflow-node-${n.id}"]`,
+      );
+      if (el && el.offsetWidth > 0 && el.offsetHeight > 0) {
+        measuredDimensions[n.id] = { width: el.offsetWidth, height: el.offsetHeight };
       }
     }
     const res = await computeElkLayout(dsl, {
