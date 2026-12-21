@@ -1,0 +1,510 @@
+import express, { type Router } from 'express';
+import OpenAI from 'openai';
+import type {
+  ChatCompletionMessageParam,
+  ChatCompletionTool,
+} from 'openai/resources/chat/completions';
+import {
+  ProtocolStreamSanitizer,
+  type MainAgentTurnRequest,
+  type ProtocolLeakDiagnostics,
+} from '@studio/agent-protocol';
+import { validateSafeModelBaseUrl } from './url-security.js';
+
+export interface MainAgentPriorToolCall {
+  callId: string;
+  toolName: string;
+  args: Record<string, unknown>;
+  result: Record<string, unknown>;
+  runId?: string;
+}
+
+export interface MainAgentStepRequestBody {
+  request: MainAgentTurnRequest;
+  priorToolResults?: MainAgentPriorToolCall[];
+  round?: number;
+}
+
+export interface MainAgentStepToolCall {
+  callId: string;
+  toolName: string;
+  args: Record<string, unknown>;
+}
+
+function isModelNotFoundError(err: unknown): boolean {
+  const status = (err as { status?: number })?.status;
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    status === 404 ||
+    (status === 400 && /model|not exist|not found|invalid/i.test(msg)) ||
+    /model not exist|model_not_found/i.test(msg)
+  );
+}
+
+function buildSystemPrompt(req: MainAgentTurnRequest): string {
+  const workflowToolNames = req.tools
+    .filter((t) => t.kind === 'workflow_start')
+    .map((t) => `${t.name}（${t.workflowName ?? t.workflowId}）`)
+    .join('、');
+
+  const digestBlock =
+    req.runDigests.length > 0
+      ? `\n\n【当前会话最近的工作流运行摘要（L1 Run Digest，勿编造未出现的字段）】\n${JSON.stringify(
+          req.runDigests,
+          null,
+          2,
+        )}`
+      : '\n\n【当前会话尚未启动过工作流运行】';
+
+  return [
+    req.systemInstruction,
+    workflowToolNames ? `当前可调用的工作流工具：${workflowToolNames}。` : '',
+    '严格遵循以下对话与编排规则：',
+    '1. 普通问候、能力介绍、概念解释（如“你好”、“你能做什么”、“什么是差异率”）：直接自然地用中文回答，绝对不要启动工作流。',
+    '2. 启动工作流前必须检查必填参数：若用户要求执行业务任务但未给出必填参数（例如出库核验未提供 batchId 批次号），必须先向用户礼貌追问缺失参数（可提示示例格式如 BATCH-2026-001），严禁自行编造关键业务参数。若工具返回 status="missing_parameters"，立刻据此向用户追问。',
+    '3. 当用户明确提供参数并要求执行复杂业务任务时，调用对应的 start_workflow_* 工具；该工具会异步立刻返回 runId（status="accepted"）。调用成功后，用 1–2 句简明中文说明已启动哪个流程、后续会按既定步骤自动执行并实时更新卡片与拓扑，切勿假装流程已经完成。',
+    '4. 当用户追问历史或当前工作流的执行原因、异常明细、节点结论时（如“为什么刚才判定不通过？”），优先阅读 L1 Run Digest 或调用 get_workflow_node_detail / get_workflow_result 下钻查证并直接解答，绝对不要重新启动整个工作流。',
+    '5. 当后台工作流仍在运行、用户顺便提出其他问题或要求取消时，正常回答或调用 cancel_workflow / get_workflow_status。',
+    '6. 若存在等待人工审批的任务（pendingHumanTasks）且用户明确表示同意/放行/驳回，调用 provide_human_input 提交用户决策并反馈结果。',
+    '7. 当收到系统唤醒通知（workflow_wakeup）时，用 2–3 句精炼、业务化的中文汇报最终结论与关键变化；权威指标与业务对象卡片由系统自动挂载，请勿在正文中重复铺陈整张 Markdown 指标表或原始 JSON。',
+    digestBlock,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+function toOpenAiTools(req: MainAgentTurnRequest): ChatCompletionTool[] {
+  const activeTools =
+    req.trigger === 'workflow_wakeup'
+      ? req.tools.filter((t) => t.kind === 'workflow_read')
+      : req.tools;
+  return activeTools.map((t) => ({
+    type: 'function' as const,
+    function: {
+      name: t.name,
+      description: t.description,
+      parameters: t.parametersSchema,
+    },
+  }));
+}
+
+async function runOpenAiStep(
+  body: MainAgentStepRequestBody,
+  writeFrame: (frame: Record<string, unknown>) => void,
+  signal: AbortSignal,
+): Promise<boolean> {
+  const apiKey = process.env.DEEPSEEK_API_KEY?.trim();
+  if (!apiKey) return false;
+
+  const baseURL = await validateSafeModelBaseUrl(
+    process.env.DEEPSEEK_BASE_URL?.trim() || 'https://api.deepseek.com',
+  );
+  const primaryModel = process.env.DEEPSEEK_MODEL?.trim() || 'deepseek-chat';
+  const client = new OpenAI({ apiKey, baseURL, timeout: 45_000, maxRetries: 0 });
+
+  const req = body.request;
+  const messages: ChatCompletionMessageParam[] = [
+    { role: 'system', content: buildSystemPrompt(req) },
+  ];
+
+  for (const h of req.history.slice(-12)) {
+    if (!h.content.trim()) continue;
+    messages.push({
+      role: h.role === 'user' ? 'user' : 'assistant',
+      content: h.content,
+    });
+  }
+
+  if (req.trigger === 'workflow_wakeup' && req.wakeupContext) {
+    const wc = req.wakeupContext;
+    const wakeupInstruction =
+      wc.eventType === 'human_task.created'
+        ? `[系统异步通知] 工作流（runId=${wc.runId}）已进入人工审批挂起状态。请简短提醒用户可在上方审批卡片点击处理，或直接回复同意/驳回意见。`
+        : wc.eventType === 'workflow.failed'
+          ? `[系统异步通知] 工作流（runId=${wc.runId}）执行失败。请结合 Run Digest 用简明中文说明失败原因与建议处理方式。`
+          : `[系统异步通知] 工作流（runId=${wc.runId}）已全部执行完成。请结合 Run Digest 用 2–3 句精炼中文概述最终业务结论与处理结果。`;
+    messages.push({ role: 'user', content: wakeupInstruction });
+  }
+
+  const prior = body.priorToolResults ?? [];
+  if (prior.length > 0) {
+    messages.push({
+      role: 'assistant',
+      content: null,
+      tool_calls: prior.map((p) => ({
+        id: p.callId,
+        type: 'function',
+        function: { name: p.toolName, arguments: JSON.stringify(p.args ?? {}) },
+      })),
+    });
+    for (const p of prior) {
+      messages.push({
+        role: 'tool',
+        tool_call_id: p.callId,
+        content: JSON.stringify(p.result),
+      });
+    }
+  }
+
+  const round = body.round ?? 0;
+  const openAiTools = round < 3 ? toOpenAiTools(req) : [];
+  const reqBase = {
+    messages,
+    temperature: 0.25,
+    stream: true as const,
+    ...(openAiTools.length > 0 ? { tools: openAiTools, tool_choice: 'auto' as const } : {}),
+  };
+
+  let stream;
+  try {
+    stream = await client.chat.completions.create(
+      { ...reqBase, model: primaryModel },
+      { signal },
+    );
+  } catch (err) {
+    if (primaryModel !== 'deepseek-chat' && isModelNotFoundError(err)) {
+      stream = await client.chat.completions.create(
+        { ...reqBase, model: 'deepseek-chat' },
+        { signal },
+      );
+    } else {
+      throw err;
+    }
+  }
+
+  let roundText = '';
+  const sanitizer = new ProtocolStreamSanitizer();
+  const pendingCalls = new Map<number, { id: string; name: string; arguments: string }>();
+
+  for await (const chunk of stream) {
+    if (signal.aborted) break;
+    const delta = chunk.choices[0]?.delta;
+    if (!delta) continue;
+    if (delta.content) {
+      const clean = sanitizer.push(delta.content);
+      if (clean.length > 0) {
+        roundText += clean;
+        writeFrame({ type: 'text_delta', text: clean });
+      }
+    }
+    if (delta.tool_calls) {
+      for (const tc of delta.tool_calls) {
+        const entry = pendingCalls.get(tc.index) ?? {
+          id: tc.id || `call_${round}_${tc.index}`,
+          name: '',
+          arguments: '',
+        };
+        if (tc.id) entry.id = tc.id;
+        if (tc.function?.name) entry.name += tc.function.name;
+        if (tc.function?.arguments) entry.arguments += tc.function.arguments;
+        pendingCalls.set(tc.index, entry);
+      }
+    }
+  }
+
+  const tail = sanitizer.flush();
+  if (tail.length > 0) {
+    roundText += tail;
+    writeFrame({ type: 'text_delta', text: tail });
+  }
+  const diag = sanitizer.getDiagnostics();
+  const protocolDiagnostics: ProtocolLeakDiagnostics | undefined = diag
+    ? {
+        leakedProtocolCount: diag.leakedProtocolCount,
+        leakedProtocolRaw: diag.leakedProtocolRaw,
+        note: diag.note,
+      }
+    : undefined;
+
+  const toolCalls: MainAgentStepToolCall[] = Array.from(pendingCalls.values()).map((tc) => {
+    let parsedArgs: Record<string, unknown>;
+    try {
+      parsedArgs = JSON.parse(tc.arguments || '{}') as Record<string, unknown>;
+    } catch {
+      parsedArgs = {};
+    }
+    return { callId: tc.id, toolName: tc.name, args: parsedArgs };
+  });
+
+  writeFrame({
+    type: 'step_result',
+    text: roundText,
+    toolCalls,
+    done: toolCalls.length === 0,
+    ...(protocolDiagnostics ? { protocolDiagnostics } : {}),
+  });
+  return true;
+}
+
+function runFallbackStep(
+  body: MainAgentStepRequestBody,
+  writeFrame: (frame: Record<string, unknown>) => void,
+): void {
+  const req = body.request;
+  const prior = body.priorToolResults ?? [];
+
+  const finishText = (text: string) => {
+    if (text) writeFrame({ type: 'text_delta', text });
+    writeFrame({ type: 'step_result', text, toolCalls: [], done: true });
+  };
+
+  if (prior.length > 0) {
+    const last = prior[prior.length - 1]!;
+    if (last.toolName === 'cancel_workflow') {
+      finishText(
+        `已为你取消正在运行的工作流实例（${String(last.args.runId ?? '')}）。如需调整参数后重新发起，随时告诉我。`,
+      );
+      return;
+    }
+    if (last.toolName === 'provide_human_input') {
+      const approved = Boolean(last.args.approved ?? true);
+      finishText(
+        `已提交人工审批结论（${approved ? '同意放行' : '驳回'}），工作流已从人工节点恢复执行。`,
+      );
+      return;
+    }
+    if (last.toolName === 'get_workflow_node_detail') {
+      const nodes = Array.isArray(last.result.nodes)
+        ? (last.result.nodes as Array<{
+            label: string;
+            attempt: number;
+            status: string;
+            summary?: string;
+          }>)
+        : [];
+      const highlights = nodes
+        .filter((n) => n.summary)
+        .slice(0, 4)
+        .map((n) => `- **${n.label}（第 ${n.attempt} 轮）**：${n.summary}`)
+        .join('\n');
+      finishText(
+        highlights
+          ? `我已调取工作流（${String(last.args.runId ?? '')}）的节点执行明细，关键记录如下：\n\n${highlights}\n\n以上结论直接来自本次运行记录，无需重新触发工作流。`
+          : `工作流（${String(last.args.runId ?? '')}）当前状态为 **${String(last.result.status ?? 'unknown')}**。`,
+      );
+      return;
+    }
+    if (last.result.status === 'missing_parameters') {
+      const missing = Array.isArray(last.result.missingFields)
+        ? (last.result.missingFields as Array<{ key: string; label: string }>)
+        : [];
+      const labels = missing.map((f) => `**${f.label}**（\`${f.key}\`）`).join('、');
+      finishText(
+        `在启动工作流之前，还需要你提供必填参数：${labels || '出库批次号'}。例如你可以回复：「请核对批次 BATCH-2026-001 的出库差异」。`,
+      );
+      return;
+    }
+    if (last.result.status === 'already_running') {
+      finishText(
+        `当前会话中该工作流已有正在执行的任务（\`${String(last.result.activeRunId ?? '')}\`）。你可以先继续和我交流或查看右侧执行拓扑；如需重新发起，可以先告诉我「取消当前任务」。`,
+      );
+      return;
+    }
+    const targetBatch = typeof last.args.batchId === 'string' ? last.args.batchId : null;
+    finishText(
+      targetBatch
+        ? `好的，我会先核对批次 ${targetBatch} 的出库实发与开票差异，核验通过后为您发起审批。`
+        : `好的，我已安排工作流协同处理当前任务，完成后为您直接汇总结论。`,
+    );
+    return;
+  }
+
+  if (req.trigger === 'workflow_wakeup' && req.wakeupContext) {
+    const wc = req.wakeupContext;
+    const digest = req.runDigests.find((d) => d.runId === wc.runId) ?? req.runDigests[0];
+    if (wc.eventType === 'human_task.created') {
+      finishText(
+        `工作流「${digest?.workflowName ?? wc.runId}」已运行到人工复核节点。你可以在上方审批卡片中直接点击处理，也可以直接回复我“同意放行”或“驳回”。`,
+      );
+      return;
+    }
+    if (wc.eventType === 'workflow.failed') {
+      finishText(
+        `工作流「${digest?.workflowName ?? wc.runId}」（\`${wc.runId}\`）执行未能完成。${digest?.summaryText ?? '请查看右侧执行拓扑中的异常节点详情，或调整输入参数后重新发起。'}`,
+      );
+      return;
+    }
+    const summaryLine = digest?.summaryText
+      ? `核心结论：${digest.summaryText}`
+      : '所有节点已完成校验并生成最新业务简报。';
+    finishText(
+      `工作流「${digest?.workflowName ?? wc.runId}」已执行完成。${summaryLine} 权威指标卡片与相关单据已直接呈现在下方，无需重复整理数据表。`,
+    );
+    return;
+  }
+
+  const lastUser =
+    [...req.history].reverse().find((m) => m.role === 'user')?.content.trim() ?? '';
+  const workflowTools = req.tools.filter((t) => t.kind === 'workflow_start');
+  const latestDigest = req.runDigests[0];
+
+  // 1. Greeting / capability introduction / concept Q&A
+  if (
+    /^(你好|您好|hi|hello|在吗|早上好|下午好|谢谢|感谢)[!！。.?？\s]*$/i.test(lastUser) ||
+    /(你能做什么|你可以做什么|你是谁|怎么用|有什么功能|帮我介绍|介绍一下|什么是差异率|解释一下)/.test(
+      lastUser,
+    )
+  ) {
+    const capList = workflowTools
+      .map((t) => `- **${t.workflowName ?? t.name}**：${t.description}`)
+      .join('\n');
+    finishText(
+      [
+        '你好！我是当前应用的主智能体助手，可以理解你的业务意图，按需调度后台多智能体工作流并为你解读结果。',
+        capList ? `\n当前已接入的工作流能力：\n${capList}` : '',
+        '\n你可以直接向我提问概念、让我核对指定批次（如「请核对批次 BATCH-2026-001 的出库差异」），或在流程执行期间随时追问进度与原因。',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    );
+    return;
+  }
+
+  // 2. Cancel active workflow
+  const activeDigest = req.runDigests.find(
+    (d) => d.status === 'running' || d.status === 'waiting_human' || d.status === 'pending',
+  );
+  if (activeDigest && /(取消|停止|中止|算了|不要跑了)/.test(lastUser)) {
+    writeFrame({
+      type: 'step_result',
+      text: '',
+      toolCalls: [
+        {
+          callId: `call_cancel_${Date.now()}`,
+          toolName: 'cancel_workflow',
+          args: { runId: activeDigest.runId },
+        },
+      ],
+      done: false,
+    });
+    return;
+  }
+
+  // 3. Human-in-the-loop decision
+  const pendingTask = req.runDigests.flatMap((d) => d.pendingHumanTasks)[0];
+  if (pendingTask && /(同意|通过|放行|批准|驳回|拒绝|不通过)/.test(lastUser)) {
+    const approved = !/(驳回|拒绝|不通过)/.test(lastUser);
+    writeFrame({
+      type: 'step_result',
+      text: '',
+      toolCalls: [
+        {
+          callId: `call_human_${Date.now()}`,
+          toolName: 'provide_human_input',
+          args: { taskId: pendingTask.taskId, approved, comment: lastUser },
+        },
+      ],
+      done: false,
+    });
+    return;
+  }
+
+  // 4. Follow-up question on existing run
+  if (
+    latestDigest &&
+    /(为什么|原因|刚才|上一轮|第一轮|第二轮|哪条|哪个|异常|详情|明细|进度|状态|结果是什么)/.test(
+      lastUser,
+    ) &&
+    !/(重新|再跑|重算|新建|发起.*批次|核对批次\s*BATCH-)/i.test(lastUser)
+  ) {
+    writeFrame({
+      type: 'step_result',
+      text: '',
+      toolCalls: [
+        {
+          callId: `call_detail_${Date.now()}`,
+          toolName: 'get_workflow_node_detail',
+          args: { runId: latestDigest.runId },
+        },
+      ],
+      done: false,
+    });
+    return;
+  }
+
+  // 5. Pick matching workflow tool
+  let selectedTool = workflowTools[0];
+  if (workflowTools.length > 1) {
+    for (const candidate of workflowTools) {
+      const label = `${candidate.workflowName ?? ''} ${candidate.description}`;
+      if (
+        (/经营|财务|管理层|简报|风险/.test(lastUser) && /经营|简报|分析/.test(label)) ||
+        (/需求|架构|评审|技术方案/.test(lastUser) && /需求|架构|研发/.test(label)) ||
+        (/出库|批次|BATCH-|开票|实发/i.test(lastUser) && /出库/.test(label))
+      ) {
+        selectedTool = candidate;
+        break;
+      }
+    }
+  }
+
+  if (!selectedTool) {
+    finishText(`收到你的消息：「${lastUser}」。当前应用暂未绑定已发布的工作流，我可以先为你解答相关问题。`);
+    return;
+  }
+
+  const batchMatch = lastUser.match(/BATCH-[A-Z0-9-]+/i);
+  const args: Record<string, unknown> = { requirement: lastUser };
+  if (batchMatch) {
+    args.batchId = batchMatch[0].toUpperCase();
+  } else if (/标准业务任务|示例|演示/.test(lastUser)) {
+    args.batchId = 'BATCH-2026-001';
+  }
+
+  writeFrame({
+    type: 'step_result',
+    text: '',
+    toolCalls: [
+      {
+        callId: `call_start_${Date.now()}`,
+        toolName: selectedTool.name,
+        args,
+      },
+    ],
+    done: false,
+  });
+}
+
+export function createMainAgentRouter(): Router {
+  const router = express.Router();
+
+  router.post('/step', async (req, res) => {
+    const body = (req.body ?? {}) as MainAgentStepRequestBody;
+    if (!body.request) {
+      res.status(400).json({ message: 'Missing MainAgentTurnRequest payload' });
+      return;
+    }
+
+    res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.flushHeaders();
+
+    const controller = new AbortController();
+    res.on('close', () => {
+      if (!res.writableEnded) controller.abort();
+    });
+
+    const writeFrame = (frame: Record<string, unknown>) => {
+      if (!res.writableEnded) {
+        res.write(`${JSON.stringify(frame)}\n`);
+      }
+    };
+
+    try {
+      const handledByLlm = await runOpenAiStep(body, writeFrame, controller.signal);
+      if (!handledByLlm) {
+        runFallbackStep(body, writeFrame);
+      }
+    } catch {
+      if (!controller.signal.aborted) {
+        runFallbackStep(body, writeFrame);
+      }
+    } finally {
+      if (!res.writableEnded) {
+        res.end();
+      }
+    }
+  });
+
+  return router;
+}

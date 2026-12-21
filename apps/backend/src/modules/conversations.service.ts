@@ -19,7 +19,10 @@ import {
   type ConversationStreamEvent,
   type MessageDto,
 } from '@studio/contracts';
-import type { MainAgentToolExecutor } from '@studio/agent-protocol';
+import type { MainAgentAdapter, MainAgentToolExecutor } from '@studio/agent-protocol';
+import { resolveAgentProviderMode } from '../adapters/provider-config.js';
+import { TestMainAgentAdapter } from '../adapters/test-main-agent.adapter.js';
+import { WorkbenchMainAgentAdapter } from '../adapters/workbench-main-agent.adapter.js';
 import type { RequestActor } from '../common/actor.guard.js';
 import type { StudioDb } from '../db/client.js';
 import {
@@ -28,11 +31,9 @@ import {
   humanTasks,
   messages,
   workflowRuns,
-  workflows,
 } from '../db/schema.js';
 import { EventStoreService } from '../runtime/event-store.service.js';
 import { ApplicationsService } from './applications.service.js';
-import { MainAgentOrchestratorService } from './main-agent-orchestrator.service.js';
 import { RunsService } from './runs.service.js';
 import { STUDIO_DB } from './studio.tokens.js';
 import { WorkflowToolAdapter } from './workflow-tool.adapter.js';
@@ -127,8 +128,29 @@ export class ConversationsService {
     private readonly runsService: RunsService,
     private readonly workflowToolAdapter: WorkflowToolAdapter,
     private readonly eventStore: EventStoreService,
-    private readonly mainAgentOrchestrator: MainAgentOrchestratorService,
+    private readonly testMainAgentAdapter: TestMainAgentAdapter,
+    private readonly workbenchMainAgentAdapter: WorkbenchMainAgentAdapter,
   ) {}
+
+  private resolveMainAgentAdapter(): MainAgentAdapter {
+    return resolveAgentProviderMode() === 'sandbox'
+      ? this.testMainAgentAdapter
+      : this.workbenchMainAgentAdapter;
+  }
+
+  private buildSystemInstruction(app: {
+    name: string;
+    description: string;
+    mainAgentPrompt?: string | null;
+  }): string {
+    return [
+      `你是「${app.name}」的主对话智能体（Main Agent），负责与企业用户自然对话、理解意图、按需异步调度已发布的工作流能力并解释结果。`,
+      app.description ? `应用职责：${app.description}` : '',
+      app.mainAgentPrompt?.trim() ? `\n【应用级主 Agent 角色指令】\n${app.mainAgentPrompt.trim()}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
 
   subscribeConversationEvents(
     conversationId: string,
@@ -746,21 +768,23 @@ export class ConversationsService {
     let finalText = '';
 
     try {
-      const result = await this.mainAgentOrchestrator.runTurn({
-        applicationName: app.name,
-        applicationDescription: app.description,
-        mainAgentPrompt: app.mainAgentPrompt ?? null,
-        history: historyRows
-          .filter((r) => r.id !== assistantMsgId && (r.role === 'user' || r.role === 'assistant'))
-          .map((r) => ({ role: r.role as 'user' | 'assistant', content: r.content })),
-        runDigests,
-        tools,
-        toolExecutor: executor,
-        trigger: 'user_message',
-        useRealLlm: Boolean(process.env.DEEPSEEK_API_KEY?.trim()),
-        deltaPaceMs: 0,
-        signal: controller.signal,
-        onEvent: async (ev) => {
+      const adapter = this.resolveMainAgentAdapter();
+      const result = await adapter.runTurn(
+        {
+          idempotencyKey: `turn:${conversationId}:${assistantMsgId}`,
+          conversationId,
+          agentRef: app.mainAgentId ?? 'main-agent',
+          sessionCode: conv.mainAgentSessionCode ?? null,
+          systemInstruction: this.buildSystemInstruction(app),
+          history: historyRows
+            .filter((r) => r.id !== assistantMsgId && (r.role === 'user' || r.role === 'assistant'))
+            .map((r) => ({ role: r.role as 'user' | 'assistant', content: r.content })),
+          runDigests,
+          tools,
+          trigger: 'user_message',
+        },
+        executor,
+        async (ev) => {
           if (ev.type === 'text_delta') {
             finalText += ev.text;
             const textPart = parts[0];
@@ -811,7 +835,8 @@ export class ConversationsService {
             });
           }
         },
-      });
+        controller.signal,
+      );
       if (!finalText && result.finalText) {
         finalText = result.finalText;
         const textPart = parts[0];
@@ -905,12 +930,6 @@ export class ConversationsService {
     }
 
     const app = await this.applicationsService.getById(conv.applicationId);
-    const [wfRow] = await this.db
-      .select({ name: workflows.name })
-      .from(workflows)
-      .where(eq(workflows.id, runRow.workflowId))
-      .limit(1);
-    const workflowName = wfRow?.name ?? runRow.workflowId;
 
     const [historyRows, capabilities, tools, runDigests] = await Promise.all([
       this.db
@@ -934,21 +953,24 @@ export class ConversationsService {
           ? 'human_task.created'
           : 'workflow.completed';
 
-    const result = await this.mainAgentOrchestrator.runTurn({
-      applicationName: app.name,
-      applicationDescription: app.description,
-      mainAgentPrompt: app.mainAgentPrompt ?? null,
-      history: historyRows
-        .filter((r) => r.role === 'user' || r.role === 'assistant')
-        .map((r) => ({ role: r.role as 'user' | 'assistant', content: r.content })),
-      runDigests,
-      tools,
-      toolExecutor: executor,
-      trigger: 'workflow_wakeup',
-      wakeupContext: { runId, workflowName, eventType },
-      useRealLlm: Boolean(process.env.DEEPSEEK_API_KEY?.trim()),
-      deltaPaceMs: 0,
-    });
+    const adapter = this.resolveMainAgentAdapter();
+    const result = await adapter.runTurn(
+      {
+        idempotencyKey: `resummarize:${runId}:${summaryMsgId}`,
+        conversationId,
+        agentRef: app.mainAgentId ?? 'main-agent',
+        sessionCode: conv.mainAgentSessionCode ?? null,
+        systemInstruction: this.buildSystemInstruction(app),
+        history: historyRows
+          .filter((r) => r.role === 'user' || r.role === 'assistant')
+          .map((r) => ({ role: r.role as 'user' | 'assistant', content: r.content })),
+        runDigests,
+        tools,
+        trigger: 'workflow_wakeup',
+        wakeupContext: { runId, eventType, seq: runRow.latestSeq },
+      },
+      executor,
+    );
 
     const parts: ConversationMessagePartDto[] = [
       { kind: 'text', id: partId, phase: 'conclusion', sourceRunId: runId, text: result.finalText },

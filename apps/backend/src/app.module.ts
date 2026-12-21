@@ -2,6 +2,7 @@ import { Module, type DynamicModule } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import type pg from 'pg';
 import { A2AAgentAdapter } from './adapters/a2a-agent.adapter.js';
+import { TestMainAgentAdapter } from './adapters/test-main-agent.adapter.js';
 import { WorkbenchAgentAdapter } from './adapters/workbench-agent.adapter.js';
 import { WorkbenchMainAgentAdapter } from './adapters/workbench-main-agent.adapter.js';
 import { ActorGuard } from './common/actor.guard.js';
@@ -15,7 +16,6 @@ import { ConversationsService } from './modules/conversations.service.js';
 import { DashboardController } from './modules/dashboard.controller.js';
 import { DashboardService } from './modules/dashboard.service.js';
 import { HumanTasksController } from './modules/human-tasks.controller.js';
-import { MainAgentOrchestratorService } from './modules/main-agent-orchestrator.service.js';
 import { RunsController } from './modules/runs.controller.js';
 import { RunsService } from './modules/runs.service.js';
 import { SandboxController } from './modules/sandbox.controller.js';
@@ -54,7 +54,9 @@ export class AppModule {
         RunsService,
         ApplicationsService,
         WorkflowToolAdapter,
-        MainAgentOrchestratorService,
+        TestMainAgentAdapter,
+        WorkbenchAgentAdapter,
+        WorkbenchMainAgentAdapter,
         ConversationsService,
         UsersService,
         { provide: STUDIO_DB, useValue: options.db },
@@ -77,14 +79,13 @@ export class AppModule {
           provide: A2AAgentAdapter,
           useFactory: () => new A2AAgentAdapter(options.a2aBaseUrl),
         },
-        WorkbenchAgentAdapter,
-        WorkbenchMainAgentAdapter,
       ],
       exports: [
         EventStoreService,
         SessionManagerService,
         A2AAgentAdapter,
         WorkflowToolAdapter,
+        TestMainAgentAdapter,
         WorkbenchMainAgentAdapter,
       ],
     };
