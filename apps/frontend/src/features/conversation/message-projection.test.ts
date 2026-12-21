@@ -18,7 +18,17 @@ const MOCK_DSL = {
       id: 'nd_a',
       type: 'agent',
       label: '计算智能体',
-      config: { agentRef: { workbenchAgentId: 'fixture' } } as never,
+      config: {
+        agentRef: { workbenchAgentId: 'fixture' },
+        outputSchema: [
+          {
+            key: 'discrepancyRate',
+            type: 'number',
+            required: false,
+            presentation: { label: '差异率', format: 'percent' },
+          },
+        ],
+      } as never,
     },
     {
       id: 'nd_b',
@@ -105,7 +115,10 @@ describe('production presentation and copy', () => {
     expect(subagents[1]?.content).toBe('B 正在流式核验第 2 批明细...');
     expect(
       subagents[0]?.parts?.some(
-        (p) => p.kind === 'activity' && p.activity.toolName === 'query_outbound',
+        (p) =>
+          p.kind === 'activity' &&
+          p.activity.kind === 'tool' &&
+          p.activity.toolName === 'query_outbound',
       ),
     ).toBe(true);
     // Unexecuted nd_human must not appear
@@ -202,7 +215,7 @@ describe('production presentation and copy', () => {
     expect(
       result.sections
         .flatMap((s) => s.fields)
-        .some((m) => m.key.endsWith('discrepancyRate') && m.value === '0'),
+        .some((m) => m.key.endsWith('discrepancyRate') && m.value === '0.00%'),
     ).toBe(true);
     expect(parts.some((p) => p.kind === 'human')).toBe(true);
     expect(result.secondaryArtifacts[0]?.artifactId).toBe('art_1');

@@ -69,12 +69,36 @@ export class RunsController {
   @RequireRoles('designer', 'operator', 'admin')
   async listRuns(
     @Query('includeTest') includeTest: string | undefined,
+    @Query('includePayload') includePayload: string | undefined,
     @CurrentActor() actor: RequestActor,
   ) {
     const canSeeTest =
       includeTest === 'true' && (actor.role === 'designer' || actor.role === 'admin');
+    if (includePayload === 'true') {
+      const rows = await this.db
+        .select()
+        .from(workflowRuns)
+        .where(canSeeTest ? undefined : ne(workflowRuns.triggerSource, 'studio_test'))
+        .orderBy(desc(workflowRuns.startedAt))
+        .limit(50);
+      return { runs: rows };
+    }
+
     const rows = await this.db
-      .select()
+      .select({
+        id: workflowRuns.id,
+        workflowId: workflowRuns.workflowId,
+        workflowVersionId: workflowRuns.workflowVersionId,
+        applicationId: workflowRuns.applicationId,
+        conversationId: workflowRuns.conversationId,
+        dbosWorkflowId: workflowRuns.dbosWorkflowId,
+        status: workflowRuns.status,
+        triggerSource: workflowRuns.triggerSource,
+        latestSeq: workflowRuns.latestSeq,
+        error: workflowRuns.error,
+        startedAt: workflowRuns.startedAt,
+        finishedAt: workflowRuns.finishedAt,
+      })
       .from(workflowRuns)
       .where(canSeeTest ? undefined : ne(workflowRuns.triggerSource, 'studio_test'))
       .orderBy(desc(workflowRuns.startedAt))
@@ -86,30 +110,57 @@ export class RunsController {
   async getSnapshot(@Param('runId') runId: string, @CurrentActor() actor: RequestActor) {
     const run = await this.runsService.assertRunAccess(runId, actor);
 
-    const [version] = await this.db
-      .select()
-      .from(workflowVersions)
-      .where(eq(workflowVersions.id, run.workflowVersionId))
-      .limit(1);
-
-    const snapshot = await this.eventStore.getSnapshot(runId);
-    const execs = await this.db
-      .select()
-      .from(nodeExecutions)
-      .where(eq(nodeExecutions.runId, runId));
+    const [versionRows, snapshot, execs] = await Promise.all([
+      this.db
+        .select({ dslJson: workflowVersions.dslJson })
+        .from(workflowVersions)
+        .where(eq(workflowVersions.id, run.workflowVersionId))
+        .limit(1),
+      this.eventStore.getSnapshot(runId),
+      this.db
+        .select()
+        .from(nodeExecutions)
+        .where(eq(nodeExecutions.runId, runId)),
+    ]);
 
     return {
       run,
-      dsl: version?.dslJson ?? null,
+      dsl: versionRows[0]?.dslJson ?? null,
       snapshot,
       nodeExecutions: execs,
     };
   }
 
   @Get('runs/:runId/artifacts')
-  async getArtifacts(@Param('runId') runId: string, @CurrentActor() actor: RequestActor) {
+  async getArtifacts(
+    @Param('runId') runId: string,
+    @Query('summary') summary: string | undefined,
+    @CurrentActor() actor: RequestActor,
+  ) {
     await this.runsService.assertRunAccess(runId, actor);
-    const rows = await this.db.select().from(artifacts).where(eq(artifacts.runId, runId));
+    if (summary === 'true') {
+      const rows = await this.db
+        .select({
+          id: artifacts.id,
+          runId: artifacts.runId,
+          nodeId: artifacts.nodeId,
+          attempt: artifacts.attempt,
+          name: artifacts.name,
+          mimeType: artifacts.mimeType,
+          sizeBytes: artifacts.sizeBytes,
+          version: artifacts.version,
+          createdAt: artifacts.createdAt,
+        })
+        .from(artifacts)
+        .where(eq(artifacts.runId, runId))
+        .orderBy(desc(artifacts.createdAt));
+      return { artifacts: rows };
+    }
+    const rows = await this.db
+      .select()
+      .from(artifacts)
+      .where(eq(artifacts.runId, runId))
+      .orderBy(desc(artifacts.createdAt));
     return { artifacts: rows };
   }
 

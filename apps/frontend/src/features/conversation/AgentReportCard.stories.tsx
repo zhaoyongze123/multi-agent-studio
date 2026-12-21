@@ -1,5 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { BUSINESS_INSIGHT_WORKFLOW_PRESET } from '@studio/workflow-dsl';
+import {
+  BUSINESS_INSIGHT_WORKFLOW_PRESET,
+  REQUIREMENT_REVIEW_WORKFLOW_PRESET,
+} from '@studio/workflow-dsl';
 import { AgentReportCardView } from './AgentReportCard';
 
 const meta: Meta<typeof AgentReportCardView> = {
@@ -342,3 +345,140 @@ export const ReworkAttempts: Story = {
     onOpenTopology: () => {},
   },
 };
+
+export const RunningManyToolsOrderPreserved: Story = {
+  args: {
+    runId: 'run_many_tools',
+    dsl: BUSINESS_INSIGHT_WORKFLOW_PRESET,
+    snapshot: {
+      runId: 'run_many_tools',
+      workflowId: BUSINESS_INSIGHT_WORKFLOW_PRESET.workflowId,
+      workflowVersionId: 'ver_business_insight_v1',
+      status: 'running',
+      appliedSeq: 10,
+      startedAt: now,
+      nodes: {
+        nd_calc: {
+          nodeId: 'nd_calc',
+          status: 'running',
+          currentAttempt: 1,
+          attempts: [
+            {
+              attempt: 1,
+              status: 'running',
+              streamingText: '正在按步骤核对出库单、开票台账并交叉比对异常批次…',
+              toolCalls: [
+                {
+                  callId: 'tc_1',
+                  toolName: 'query_outbound_batch_detail',
+                  status: 'completed',
+                  startedAt: now,
+                  finishedAt: now,
+                  durationMs: 210,
+                  summary: '拉取 1,200 件出库单',
+                },
+                {
+                  callId: 'tc_2',
+                  toolName: 'query_billing_ledger',
+                  status: 'completed',
+                  startedAt: now,
+                  finishedAt: now,
+                  durationMs: 180,
+                  summary: '拉取开票台账',
+                },
+                {
+                  callId: 'tc_3',
+                  toolName: 'reconcile_sku_diff',
+                  status: 'completed',
+                  startedAt: now,
+                  finishedAt: now,
+                  durationMs: 140,
+                  summary: '识别 1 条 SKU 差异',
+                },
+                {
+                  callId: 'tc_4',
+                  toolName: 'verify_tax_invoice_sync',
+                  status: 'running',
+                  startedAt: now,
+                  summary: '正在核验税务开票同步状态',
+                },
+              ],
+              artifacts: [],
+              startedAt: now,
+            },
+          ],
+        },
+      },
+      edges: {},
+      artifacts: [],
+    },
+    onInspectNode: () => {},
+    onSelectArtifact: () => {},
+    onOpenTopology: () => {},
+  },
+};
+
+export const CrossWorkflowRequirementReview: Story = {
+  args: {
+    runId: 'run_req_review',
+    applicationName: '研发方案评审与架构助手',
+    dsl: REQUIREMENT_REVIEW_WORKFLOW_PRESET,
+    snapshot: {
+      runId: 'run_req_review',
+      workflowId: REQUIREMENT_REVIEW_WORKFLOW_PRESET.workflowId,
+      workflowVersionId: 'ver_requirement_review_v1',
+      status: 'completed',
+      appliedSeq: 18,
+      startedAt: now,
+      finishedAt: now,
+      output: {
+        finalDelivery: {
+          reviewRecordId: 'REV-2026-4012',
+          status: 'approved',
+          qualityScore: 92,
+          estimatedEffortDays: 14,
+          riskCount: 1,
+          milestones: [
+            { phase: 'M1 核心契约', deliverable: '领域模型与接口契约', owner: '后端负责人' },
+            { phase: 'M2 联调验收', deliverable: '端到端冒烟与压测报告', owner: '质量工程团队' },
+          ],
+          summary: '最终研发架构方案已汇总定稿（REV-2026-4012），预计工期 14 人天。',
+        },
+      },
+      nodes: {
+        nd_qa: {
+          nodeId: 'nd_qa',
+          status: 'succeeded',
+          currentAttempt: 1,
+          attempts: [
+            {
+              attempt: 1,
+              status: 'succeeded',
+              durationMs: 820,
+              streamingText: '架构评审完成：质量评分 92 分，发现 1 项低优改进建议。',
+              output: {
+                passed: true,
+                qualityScore: 92,
+                riskCount: 1,
+                findings: [
+                  { area: '事件幂等层', severity: '低', detail: '补充幂等键 TTL 归档策略' },
+                ],
+                summary: '架构评审通过',
+              },
+              toolCalls: [],
+              artifacts: [],
+              startedAt: now,
+              finishedAt: now,
+            },
+          ],
+        },
+      },
+      edges: {},
+      artifacts: [],
+    },
+    onInspectNode: () => {},
+    onSelectArtifact: () => {},
+    onOpenTopology: () => {},
+  },
+};
+

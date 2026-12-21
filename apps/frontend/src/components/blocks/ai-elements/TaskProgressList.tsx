@@ -1,11 +1,14 @@
+import type { RunSnapshot } from '@studio/contracts';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
 import { Bot, CheckCircle2, CircleDashed, GitBranch, Loader2, UserCheck, XCircle } from 'lucide-react';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { cn } from '@/lib/utils';
-import { useRuntimeStore } from '@/stores/runtime-store';
 
-interface TaskProgressListProps {
+export interface TaskProgressListProps {
   dsl: WorkflowDSL;
+  snapshot: RunSnapshot | null | undefined;
+  selectedNodeId: string | null;
+  onSelectNode: (nodeId: string) => void;
 }
 
 function renderStepIcon(status: string, nodeType: string) {
@@ -31,12 +34,15 @@ function renderStepIcon(status: string, nodeType: string) {
 }
 
 /**
- * 参考 shadcn/ui AI Elements Task/Queue：按 DSL 节点展示真实 Agent 协作进度与耗时。
+ * 参考 shadcn/ui AI Elements Task/Queue：按 DSL 节点展示真实 Agent 协作进度与耗时（纯展示组件，无全局 Store 耦合）。
  */
-export function TaskProgressList({ dsl }: TaskProgressListProps) {
-  const nodesRuntime = useRuntimeStore((s) => s.snapshot?.nodes);
-  const selectedNodeId = useRuntimeStore((s) => s.selectedNodeId);
-  const setSelectedNodeId = useRuntimeStore((s) => s.setSelectedNodeId);
+export function TaskProgressList({
+  dsl,
+  snapshot,
+  selectedNodeId,
+  onSelectNode,
+}: TaskProgressListProps) {
+  const nodesRuntime = snapshot?.nodes;
 
   return (
     <div className="space-y-1.5" data-testid="workspace-task-progress">
@@ -53,7 +59,7 @@ export function TaskProgressList({ dsl }: TaskProgressListProps) {
             <button
               key={node.id}
               type="button"
-              onClick={() => setSelectedNodeId(node.id)}
+              onClick={() => onSelectNode(node.id)}
               className={cn(
                 'flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors',
                 isSelected

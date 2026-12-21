@@ -1,25 +1,86 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { AppShell } from './components/layout/AppShell.tsx';
 import { PortalShell } from './components/layout/PortalShell.tsx';
 import { ForbiddenState } from './components/composite/ForbiddenState.tsx';
+import { Skeleton } from './components/ui/skeleton.tsx';
 import { TooltipProvider } from './components/ui/tooltip.tsx';
+import { SandboxRouteGuard } from './features/sandbox/SandboxRouteGuard.tsx';
 import { useCurrentUser } from './hooks/useCurrentUser.ts';
-import { AgentsPage } from './pages/AgentsPage.tsx';
-import { AppChatPage } from './pages/AppChatPage.tsx';
-import { ApplicationsPage } from './pages/ApplicationsPage.tsx';
-import { AppsPortalPage } from './pages/AppsPortalPage.tsx';
-import { DashboardPage } from './pages/DashboardPage.tsx';
-import { ExecutionsPage } from './pages/ExecutionsPage.tsx';
-import { InboxPage } from './pages/InboxPage.tsx';
-import { LiveExecutionPage } from './pages/LiveExecutionPage.tsx';
-import { ReplayPage } from './pages/ReplayPage.tsx';
-import { SettingsPage } from './pages/SettingsPage.tsx';
-import { StudioPage } from './pages/StudioPage.tsx';
-import { UsersPage } from './pages/UsersPage.tsx';
-import { WorkflowsPage } from './pages/WorkflowsPage.tsx';
-import { WorkspacePage } from './pages/WorkspacePage.tsx';
+import { routeLoaders } from './lib/route-loaders.ts';
+
+const DashboardPage = lazy(() =>
+  routeLoaders.dashboard().then((m) => ({ default: m.DashboardPage })),
+);
+const WorkspacePage = lazy(() =>
+  routeLoaders.workspace().then((m) => ({ default: m.WorkspacePage })),
+);
+const ApplicationsPage = lazy(() =>
+  routeLoaders.applications().then((m) => ({ default: m.ApplicationsPage })),
+);
+const WorkflowsPage = lazy(() =>
+  routeLoaders.workflows().then((m) => ({ default: m.WorkflowsPage })),
+);
+const StudioPage = lazy(() =>
+  routeLoaders.studio().then((m) => ({ default: m.StudioPage })),
+);
+const ExecutionsPage = lazy(() =>
+  routeLoaders.executions().then((m) => ({ default: m.ExecutionsPage })),
+);
+const LiveExecutionPage = lazy(() =>
+  routeLoaders.liveExecution().then((m) => ({ default: m.LiveExecutionPage })),
+);
+const ReplayPage = lazy(() =>
+  routeLoaders.replay().then((m) => ({ default: m.ReplayPage })),
+);
+const InboxPage = lazy(() =>
+  routeLoaders.inbox().then((m) => ({ default: m.InboxPage })),
+);
+const AgentsPage = lazy(() =>
+  routeLoaders.agents().then((m) => ({ default: m.AgentsPage })),
+);
+const UsersPage = lazy(() =>
+  routeLoaders.users().then((m) => ({ default: m.UsersPage })),
+);
+const SettingsPage = lazy(() =>
+  routeLoaders.settings().then((m) => ({ default: m.SettingsPage })),
+);
+const AppsPortalPage = lazy(() =>
+  routeLoaders.appsPortal().then((m) => ({ default: m.AppsPortalPage })),
+);
+const AppChatPage = lazy(() =>
+  routeLoaders.appChat().then((m) => ({ default: m.AppChatPage })),
+);
+const SandboxAgentsPage = lazy(() =>
+  routeLoaders.sandboxAgents().then((m) => ({ default: m.SandboxAgentsPage })),
+);
+const SandboxModelsPage = lazy(() =>
+  routeLoaders.sandboxModels().then((m) => ({ default: m.SandboxModelsPage })),
+);
+const SandboxSkillsPage = lazy(() =>
+  routeLoaders.sandboxSkills().then((m) => ({ default: m.SandboxSkillsPage })),
+);
+const SandboxConnectorsPage = lazy(() =>
+  routeLoaders.sandboxConnectors().then((m) => ({ default: m.SandboxConnectorsPage })),
+);
+const SandboxPlaygroundPage = lazy(() =>
+  routeLoaders.sandboxPlayground().then((m) => ({ default: m.SandboxPlaygroundPage })),
+);
+
+function RouteLoadingFallback() {
+  return (
+    <div className="flex flex-1 flex-col gap-4 p-6">
+      <Skeleton className="h-7 w-48" />
+      <div className="grid gap-4 md:grid-cols-3">
+        <Skeleton className="h-28 w-full" />
+        <Skeleton className="h-28 w-full" />
+        <Skeleton className="h-28 w-full" />
+      </div>
+      <Skeleton className="h-64 w-full" />
+    </div>
+  );
+}
 
 function StudioShellGuard({
   dark,
@@ -64,28 +125,73 @@ export function App() {
   return (
     <TooltipProvider>
       <BrowserRouter>
-        <Routes>
-          <Route element={<PortalShell dark={dark} onToggleDark={() => setDark((d) => !d)} />}>
-            <Route path="/apps" element={<AppsPortalPage />} />
-            <Route path="/apps/:appId/chat" element={<AppChatPage />} />
-            <Route path="/apps/:appId/chat/:conversationId" element={<AppChatPage />} />
-          </Route>
-          <Route element={<StudioShellGuard dark={dark} onToggleDark={() => setDark((d) => !d)} />}>
-            <Route path="/" element={<DashboardPage />} />
-            <Route path="/workspace" element={<WorkspacePage />} />
-            <Route path="/applications" element={<ApplicationsPage />} />
-            <Route path="/workflows" element={<WorkflowsPage />} />
-            <Route path="/studio/:workflowId" element={<StudioPage />} />
-            <Route path="/executions" element={<ExecutionsPage />} />
-            <Route path="/executions/:runId" element={<LiveExecutionPage />} />
-            <Route path="/replay/:runId" element={<ReplayPage />} />
-            <Route path="/inbox" element={<InboxPage />} />
-            <Route path="/agents" element={<AgentsPage />} />
-            <Route path="/users" element={<AdminOnlyUsersRoute />} />
-            <Route path="/settings" element={<SettingsPage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Route>
-        </Routes>
+        <Suspense fallback={<RouteLoadingFallback />}>
+          <Routes>
+            <Route element={<PortalShell dark={dark} onToggleDark={() => setDark((d) => !d)} />}>
+              <Route path="/apps" element={<AppsPortalPage />} />
+              <Route path="/apps/:appId/chat" element={<AppChatPage />} />
+              <Route path="/apps/:appId/chat/:conversationId" element={<AppChatPage />} />
+            </Route>
+            <Route
+              element={<StudioShellGuard dark={dark} onToggleDark={() => setDark((d) => !d)} />}
+            >
+              <Route path="/" element={<DashboardPage />} />
+              <Route path="/workspace" element={<WorkspacePage />} />
+              <Route path="/applications" element={<ApplicationsPage />} />
+              <Route path="/workflows" element={<WorkflowsPage />} />
+              <Route path="/studio/:workflowId" element={<StudioPage />} />
+              <Route path="/executions" element={<ExecutionsPage />} />
+              <Route path="/executions/:runId" element={<LiveExecutionPage />} />
+              <Route path="/replay/:runId" element={<ReplayPage />} />
+              <Route path="/inbox" element={<InboxPage />} />
+              <Route path="/agents" element={<AgentsPage />} />
+              <Route path="/users" element={<AdminOnlyUsersRoute />} />
+              <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/sandbox" element={<Navigate to="/sandbox/agents" replace />} />
+              <Route
+                path="/sandbox/agents"
+                element={
+                  <SandboxRouteGuard>
+                    <SandboxAgentsPage />
+                  </SandboxRouteGuard>
+                }
+              />
+              <Route
+                path="/sandbox/models"
+                element={
+                  <SandboxRouteGuard>
+                    <SandboxModelsPage />
+                  </SandboxRouteGuard>
+                }
+              />
+              <Route
+                path="/sandbox/skills"
+                element={
+                  <SandboxRouteGuard>
+                    <SandboxSkillsPage />
+                  </SandboxRouteGuard>
+                }
+              />
+              <Route
+                path="/sandbox/connectors"
+                element={
+                  <SandboxRouteGuard>
+                    <SandboxConnectorsPage />
+                  </SandboxRouteGuard>
+                }
+              />
+              <Route
+                path="/sandbox/playground"
+                element={
+                  <SandboxRouteGuard>
+                    <SandboxPlaygroundPage />
+                  </SandboxRouteGuard>
+                }
+              />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Route>
+          </Routes>
+        </Suspense>
       </BrowserRouter>
       <Toaster position="bottom-right" richColors closeButton />
     </TooltipProvider>

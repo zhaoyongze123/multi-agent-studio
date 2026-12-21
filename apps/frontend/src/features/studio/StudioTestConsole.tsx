@@ -14,7 +14,7 @@ import { RunActivityTimeline } from '@/features/conversation/activity/RunActivit
 import { projectRunActivities } from '@/features/conversation/run-activity-projection';
 import { useRunStream } from '@/hooks/useRunStream';
 import { studioApi } from '@/lib/api';
-import { useRuntimeStore } from '@/stores/runtime-store';
+import { useCanvasWorkspace } from '@/stores/runtime-store';
 
 export interface StudioTestConsoleProps {
   workflowId: string;
@@ -22,12 +22,13 @@ export interface StudioTestConsoleProps {
   valid: boolean;
   onClose: () => void;
   onSelectNode?: (nodeId: string) => void;
+  onActiveRunChange?: (runId: string | null) => void;
 }
 
 /**
  * Studio 内置草稿测试控制台：
  * - 复用 DynamicSchemaForm、useRunStream、RunActivityTimeline、BusinessResultCard 与 POST /api/workflows/:id/test-runs
- * - 无需发布即可直接测试当前画布草稿，画布同步进入 live 状态展示实时节点流转
+ * - 通过局部 CanvasWorkspaceContext 切换当前画布实时预览态，不影响其他路由
  */
 export function StudioTestConsole({
   workflowId,
@@ -35,6 +36,7 @@ export function StudioTestConsole({
   valid,
   onClose,
   onSelectNode,
+  onActiveRunChange,
 }: StudioTestConsoleProps) {
   const [testRunId, setTestRunId] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
@@ -43,26 +45,23 @@ export function StudioTestConsole({
   const [previewArtifact, setPreviewArtifact] = useState<ArtifactRefDto | null>(null);
   const startingRef = useRef(false);
 
-  const setMode = useRuntimeStore((s) => s.setMode);
-  const runtimeSnapshot = useRuntimeStore((s) => s.snapshot);
-  const snapshot = runtimeSnapshot?.runId === testRunId ? runtimeSnapshot : null;
-  const focusExecutionTarget = useRuntimeStore((s) => s.focusExecutionTarget);
+  const setMode = useCanvasWorkspace((s) => s.setMode);
+  const focusExecutionTarget = useCanvasWorkspace((s) => s.focusExecutionTarget);
 
   const stream = useRunStream(testRunId);
+  const snapshot = stream.snapshot;
 
   useEffect(() => {
-    if (testRunId) {
-      setMode('live');
-    } else {
-      setMode('design');
-    }
-  }, [testRunId, setMode]);
+    onActiveRunChange?.(testRunId);
+    setMode(testRunId ? 'live' : 'design');
+  }, [testRunId, setMode, onActiveRunChange]);
 
   useEffect(() => {
     return () => {
+      onActiveRunChange?.(null);
       setMode('design');
     };
-  }, [setMode]);
+  }, [setMode, onActiveRunChange]);
 
   const startInputs = useMemo(() => {
     const startNode = dsl.nodes.find((n) => n.type === 'start');
@@ -75,12 +74,12 @@ export function StudioTestConsole({
   const isCancelling = cancelling || snapshot?.status === 'cancelling';
   const isRunning = Boolean(
     testRunId &&
-    (!snapshot ||
-      snapshot.runId !== testRunId ||
-      snapshot.status === 'pending' ||
-      snapshot.status === 'running' ||
-      snapshot.status === 'waiting_human' ||
-      snapshot.status === 'cancelling'),
+      (!snapshot ||
+        snapshot.runId !== testRunId ||
+        snapshot.status === 'pending' ||
+        snapshot.status === 'running' ||
+        snapshot.status === 'waiting_human' ||
+        snapshot.status === 'cancelling'),
   );
 
   const activities = useMemo(
@@ -89,9 +88,10 @@ export function StudioTestConsole({
         runId: testRunId,
         events: stream.events,
         dsl: stream.dsl ?? dsl,
+        pendingHumanTasks: stream.humanTasks,
         snapshot,
       }),
-    [testRunId, stream.events, stream.dsl, dsl, snapshot],
+    [testRunId, stream.events, stream.dsl, stream.humanTasks, dsl, snapshot],
   );
 
   const runTestWithInput = async (input: Record<string, unknown>) => {
@@ -252,6 +252,7 @@ export function StudioTestConsole({
                     kind: 'node',
                     id: act.nodeId,
                     attempt: act.attempt,
+                    invocationId: act.invocationId,
                   });
                   onSelectNode?.(act.nodeId);
                 }}

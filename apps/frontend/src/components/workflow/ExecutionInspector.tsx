@@ -1,7 +1,8 @@
-import { CheckCircle2, Terminal, X } from 'lucide-react';
+import { useMemo } from 'react';
+import { AlertTriangle, CheckCircle2, Terminal, X } from 'lucide-react';
 import type { HumanTaskDto, RunSnapshot } from '@studio/contracts';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
-import { useRuntimeStore } from '../../stores/runtime-store.ts';
+import { selectInspectorVM } from '../../features/runtime/view-models.ts';
 import { MarkdownContent } from '../blocks/ai-elements/MarkdownContent.tsx';
 import { EmptyState } from '../composite/EmptyState.tsx';
 import { HumanTaskForm } from '../composite/HumanTaskForm.tsx';
@@ -23,7 +24,8 @@ export interface ExecutionInspectorProps {
   invocationId?: string;
   snapshot?: RunSnapshot | null;
   viewMode?: 'business' | 'developer';
-  pendingHumanTasks: HumanTaskDto[];
+  pendingHumanTasks?: HumanTaskDto[];
+  onClose?: () => void;
   onResolveHumanTask?: (taskId: string, response: Record<string, unknown>) => Promise<void>;
   className?: string;
 }
@@ -42,7 +44,7 @@ const NODE_TYPE_LABELS: Record<string, string> = {
 };
 
 /**
- * L3 ExecutionInspector: 运行态/回放态节点检查器（严格按 runId + nodeId 隔离人工待办，复用 HumanTaskForm、StatusBadge、ArtifactViewer）。
+ * L3 ExecutionInspector: 运行态/回放态节点检查器（纯展示层，所有节点/调用/人工待办投影收口在 selectInspectorVM）。
  */
 export function ExecutionInspector({
   dsl,
@@ -50,59 +52,29 @@ export function ExecutionInspector({
   nodeId,
   attempt,
   invocationId,
-  snapshot: snapshotProp,
+  snapshot,
   viewMode = 'developer',
-  pendingHumanTasks,
+  pendingHumanTasks = [],
+  onClose,
   onResolveHumanTask,
   className,
 }: ExecutionInspectorProps) {
-  const storeSelectedNodeId = useRuntimeStore((s) => s.selectedNodeId);
-  const setSelectedNodeId = useRuntimeStore((s) => s.setSelectedNodeId);
-  const storeSnapshot = useRuntimeStore((s) => s.snapshot);
-  const effectiveNodeId = nodeId ?? storeSelectedNodeId;
-  const effectiveSnapshot = snapshotProp !== undefined ? snapshotProp : storeSnapshot;
-  const snapshotRunId = effectiveSnapshot?.runId;
-  const nodeRuntime = effectiveNodeId ? effectiveSnapshot?.nodes[effectiveNodeId] : undefined;
-
-  if (!effectiveNodeId) return null;
-  const node = dsl.nodes.find((n) => n.id === effectiveNodeId);
-  if (!node) return null;
-
-  const effectiveRunId = runId ?? snapshotRunId;
-  const activeTask = effectiveRunId
-    ? pendingHumanTasks.find(
-        (t) => t.runId === effectiveRunId && t.nodeId === node.id && t.status === 'pending',
-      )
-    : undefined;
-
-  const scopedInvocations = Object.values(effectiveSnapshot?.invocations ?? {}).filter(
-    (inv) =>
-      inv.nodeId === effectiveNodeId &&
-      (!invocationId || inv.invocationId === invocationId) &&
-      (!attempt || inv.attempt === attempt),
+  const vm = useMemo(
+    () =>
+      selectInspectorVM({
+        dsl,
+        snapshot,
+        runId,
+        nodeId,
+        attempt,
+        invocationId,
+        pendingHumanTasks,
+      }),
+    [dsl, snapshot, runId, nodeId, attempt, invocationId, pendingHumanTasks],
   );
-  const focusedInvocation = invocationId ? scopedInvocations[0] : undefined;
-  const attempts = scopedInvocations.length
-    ? scopedInvocations.map((inv) => ({
-        attempt: inv.attempt,
-        status: inv.status,
-        startedAt: inv.startedAt,
-        finishedAt: inv.finishedAt,
-        durationMs: inv.durationMs,
-        output: inv.output,
-        error: inv.error,
-        streamingText: inv.parts.flatMap((p) => (p.kind === 'text' ? [p.text] : [])).join(''),
-        toolCalls: inv.parts.flatMap((p) => (p.kind === 'tool' ? [p.tool] : [])),
-        artifacts: inv.parts.flatMap((p) => (p.kind === 'artifact' ? [p.artifact] : [])),
-        sessionCode: inv.contextId,
-        input: undefined,
-        invocationId: inv.invocationId,
-        name: inv.name,
-      }))
-    : invocationId
-      ? []
-      : (nodeRuntime?.attempts ?? []).filter((a) => !attempt || a.attempt === attempt);
-  const allArtifacts = attempts.flatMap((att) => att.artifacts);
+
+  if (!vm) return null;
+  const { node, title, status, attempts, allArtifacts, activeHumanTask } = vm;
 
   return (
     <aside
@@ -121,33 +93,29 @@ export function ExecutionInspector({
                 ? (NODE_TYPE_LABELS[node.type] ?? node.type)
                 : `${node.type.toUpperCase()} · ${node.id}`}
             </span>
-            {focusedInvocation ? (
-              <StatusBadge status={focusedInvocation.status} />
-            ) : (
-              nodeRuntime && <StatusBadge status={nodeRuntime.status} />
-            )}
+            {status && <StatusBadge status={status} />}
           </div>
-          <div className="mt-0.5 truncate text-sm font-semibold">
-            {focusedInvocation?.name ?? node.label}
-          </div>
+          <div className="mt-0.5 truncate text-sm font-semibold">{title}</div>
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          onClick={() => setSelectedNodeId(null)}
-          aria-label="关闭检查器"
-        >
-          <X className="h-4 w-4" />
-        </Button>
+        {onClose && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={onClose}
+            aria-label="关闭检查器"
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        )}
       </div>
 
       <div className="flex-1 space-y-4 overflow-y-auto p-4 text-xs">
-        {activeTask && onResolveHumanTask && (
+        {activeHumanTask && onResolveHumanTask && (
           <HumanTaskForm
-            task={activeTask}
+            task={activeHumanTask}
             onResolve={onResolveHumanTask}
-            testIdPrefix={`inspector-human-${activeTask.taskId}`}
+            testIdPrefix={`inspector-human-${activeHumanTask.taskId}`}
             submitTestId="resolve-human-task-btn"
           />
         )}
@@ -167,32 +135,58 @@ export function ExecutionInspector({
               <EmptyState title="暂无执行记录" description="该节点尚未开始执行。" />
             ) : (
               attempts.map((att) => {
+                const nodeOutputSchema =
+                  node.type === 'agent' || node.type === 'supervisor'
+                    ? node.config.outputSchema
+                    : undefined;
+                const execution = buildExecutionPresentation({
+                  output: att.output,
+                  streamingText: att.streamingText,
+                  dsl,
+                  outputSchema: nodeOutputSchema,
+                });
+                const technicalFields = execution.presentation.technicalFields;
+
+                const technicalDiagnosticsBlock =
+                  technicalFields.length > 0 ? (
+                    <div
+                      data-testid={`inspector-technical-fields-${att.attempt}`}
+                      className="space-y-1.5 rounded-md border border-[var(--border)] bg-[var(--muted)]/35 p-2.5"
+                    >
+                      <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--muted-foreground)]">
+                        <Terminal className="h-3 w-3 shrink-0" />
+                        <span>技术诊断字段（{technicalFields.length}）</span>
+                      </div>
+                      <dl className="grid grid-cols-1 gap-y-1 text-[11px]">
+                        {technicalFields.map((tf) => (
+                          <div
+                            key={tf.key}
+                            className="flex items-baseline justify-between gap-3 border-b border-[var(--border)]/40 py-1 last:border-b-0"
+                          >
+                            <dt className="shrink-0 text-[var(--muted-foreground)]">{tf.label}</dt>
+                            <dd className="min-w-0 break-all text-right font-mono text-[var(--foreground)]">
+                              {tf.value}
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </div>
+                  ) : null;
+
                 if (viewMode === 'business') {
-                  const nodeOutputSchema =
-                    node.type === 'agent' || node.type === 'supervisor'
-                      ? node.config.outputSchema
-                      : undefined;
-                  // Chat / Inspector / 回放共用同一执行展示模型，避免 JSON 与摘要重复展示
-                  const execution = buildExecutionPresentation({
-                    output: att.output,
-                    streamingText: att.streamingText,
-                    dsl,
-                    outputSchema: nodeOutputSchema,
-                  });
                   const narrative = execution.narrative;
                   return (
                     <div
-                      key={'invocationId' in att ? String(att.invocationId) : att.attempt}
+                      key={att.key}
                       data-testid={`attempt-card-${att.attempt}`}
                       className="space-y-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)] p-3"
                     >
                       <div className="flex items-center justify-between font-medium">
                         <span className="inline-flex items-center gap-1.5 text-[var(--foreground)]">
                           <CheckCircle2 className="h-3.5 w-3.5 text-[var(--primary)]" />
-                          {'name' in att && <span>{String(att.name)} · </span>}第 {att.attempt}{' '}
-                          轮执行
+                          {att.name && <span>{att.name} · </span>}第 {att.attempt} 轮执行
                         </span>
-                        <StatusBadge status={att.status} />
+                        <StatusBadge status={att.status} category="execution" />
                       </div>
 
                       {narrative &&
@@ -210,7 +204,9 @@ export function ExecutionInspector({
                           output={execution.output}
                           dsl={dsl}
                           outputSchema={nodeOutputSchema}
+                          surface="diagnostic"
                           narrative={narrative}
+                          hideHeadline={Boolean(narrative)}
                           artifacts={[]}
                           compact
                           testId={`inspector-result-${att.attempt}`}
@@ -223,6 +219,8 @@ export function ExecutionInspector({
                         </p>
                       )}
 
+                      {technicalDiagnosticsBlock}
+
                       {att.error && (
                         <div className="rounded-md bg-[var(--destructive)]/10 px-2.5 py-2 text-xs text-[var(--destructive)]">
                           {att.error}
@@ -234,16 +232,16 @@ export function ExecutionInspector({
 
                 return (
                   <div
-                    key={'invocationId' in att ? String(att.invocationId) : att.attempt}
+                    key={att.key}
                     data-testid={`attempt-card-${att.attempt}`}
                     className="space-y-2 rounded-lg border border-[var(--border)] p-3"
                   >
                     <div className="flex items-center justify-between font-medium">
                       <span className="inline-flex items-center gap-1">
                         <CheckCircle2 className="h-3.5 w-3.5 text-[var(--primary)]" />
-                        {'name' in att && <span>{String(att.name)} · </span>}第 {att.attempt} 轮执行
+                        {att.name && <span>{att.name} · </span>}第 {att.attempt} 轮执行
                       </span>
-                      <StatusBadge status={att.status} />
+                      <StatusBadge status={att.status} category="execution" />
                     </div>
 
                     {att.sessionCode && (
@@ -251,6 +249,8 @@ export function ExecutionInspector({
                         Session: {att.sessionCode}
                       </div>
                     )}
+
+                    {technicalDiagnosticsBlock}
 
                     {att.input && (
                       <div>
@@ -274,6 +274,40 @@ export function ExecutionInspector({
                       </div>
                     )}
 
+                    {(() => {
+                      const rawDiag =
+                        att.output &&
+                        typeof att.output === 'object' &&
+                        'protocolDiagnostics' in att.output
+                          ? (att.output as Record<string, unknown>).protocolDiagnostics
+                          : null;
+                      if (!rawDiag || typeof rawDiag !== 'object') return null;
+                      const diag = rawDiag as {
+                        leakedProtocolCount?: number;
+                        note?: string;
+                        leakedProtocolRaw?: string[];
+                      };
+                      return (
+                        <div
+                          data-testid="inspector-protocol-diagnostics"
+                          className="space-y-1.5 rounded-md border border-[var(--warning)]/40 bg-[var(--warning)]/10 p-2.5 text-[11px]"
+                        >
+                          <div className="flex items-center gap-1.5 font-medium text-[var(--warning)]">
+                            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                            <span>
+                              已拦截原始协议泄露（{String(diag.leakedProtocolCount ?? 1)} 段）
+                            </span>
+                          </div>
+                          <p className="text-[var(--muted-foreground)]">
+                            {diag.note ?? '模型在文本流中输出了原始协议标签，已隔离。'}
+                          </p>
+                          <pre className="max-h-28 overflow-auto whitespace-pre-wrap rounded bg-[var(--background)] p-2 font-mono text-[10px] text-[var(--foreground)]">
+                            {JSON.stringify(diag.leakedProtocolRaw ?? [], null, 2)}
+                          </pre>
+                        </div>
+                      );
+                    })()}
+
                     {att.output && (
                       <div>
                         <div className="mb-1 text-[11px] text-[var(--muted-foreground)]">
@@ -282,6 +316,12 @@ export function ExecutionInspector({
                         <pre className="max-h-40 overflow-auto rounded bg-[var(--muted)] p-2 font-mono text-[11px]">
                           {JSON.stringify(att.output, null, 2)}
                         </pre>
+                      </div>
+                    )}
+
+                    {att.error && (
+                      <div className="rounded-md bg-[var(--destructive)]/10 px-2.5 py-2 text-xs text-[var(--destructive)]">
+                        {att.error}
                       </div>
                     )}
                   </div>

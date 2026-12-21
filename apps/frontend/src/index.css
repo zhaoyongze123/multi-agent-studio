@@ -4,7 +4,7 @@
 /* Streamdown 产物内含 Tailwind 工具类，pnpm 将其链接在 apps/frontend/node_modules，需显式纳入扫描 */
 @source "../node_modules/streamdown/dist/*.js";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
   --font-sans: "Geist", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;

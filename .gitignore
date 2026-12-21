@@ -11,3 +11,4 @@ test-results/
 playwright-report/
 tests/e2e/screenshots/
 storybook-static/
+.data/

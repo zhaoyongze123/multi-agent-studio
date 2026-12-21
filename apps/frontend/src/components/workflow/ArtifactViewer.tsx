@@ -1,14 +1,18 @@
-import { Check, Copy, Download, FileText } from 'lucide-react';
-import { useState } from 'react';
+import { Check, Copy, Download, Edit3, FileText, Save, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import type { ArtifactRefDto } from '@studio/contracts';
+import { cn } from '@/lib/utils';
 import { EmptyState } from '../composite/EmptyState.tsx';
 import { Badge } from '../ui/badge.tsx';
 import { Button } from '../ui/button.tsx';
+import { Textarea } from '../ui/textarea.tsx';
 import { FilePreviewRenderer } from './FilePreviewRenderer.tsx';
 
 export interface ArtifactViewerProps {
   artifacts: ArtifactRefDto[];
+  initialSelectedId?: string;
+  onSaveNewVersion?: (artifact: ArtifactRefDto, contentText: string) => Promise<ArtifactRefDto | void>;
 }
 
 function formatPreview(art: ArtifactRefDto): string | undefined {
@@ -29,14 +33,52 @@ function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function isEditableTextArtifact(art: ArtifactRefDto): boolean {
+  const mime = art.mimeType.toLowerCase();
+  if (
+    mime.startsWith('text/') ||
+    mime.includes('json') ||
+    mime.includes('markdown') ||
+    mime.includes('csv') ||
+    mime.includes('xml') ||
+    mime.includes('yaml')
+  ) {
+    return true;
+  }
+  return /\.(md|txt|json|csv|tsv|xml|yaml|yml|log)$/i.test(art.name);
+}
+
 /**
- * L3 ArtifactViewer: 统一产物预览、复制与真实服务端下载组件。
+ * L3 ArtifactViewer: 统一产物预览、版本切换、工作区轻编辑、复制与真实服务端下载组件。
  */
-export function ArtifactViewer({ artifacts }: ArtifactViewerProps) {
+export function ArtifactViewer({
+  artifacts,
+  initialSelectedId,
+  onSaveNewVersion,
+}: ArtifactViewerProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [selectedByName, setSelectedByName] = useState<Record<string, string>>({});
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState('');
+  const [loadingEdit, setLoadingEdit] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
 
-  if (artifacts.length === 0) {
+  const grouped = useMemo(() => {
+    const map = new Map<string, ArtifactRefDto[]>();
+    for (const art of artifacts) {
+      const key = art.name || art.artifactId;
+      const list = map.get(key) ?? [];
+      list.push(art);
+      map.set(key, list);
+    }
+    return Array.from(map.entries()).map(([name, versions]) => ({
+      name,
+      versions: [...versions].sort((a, b) => a.version - b.version),
+    }));
+  }, [artifacts]);
+
+  if (grouped.length === 0) {
     return (
       <EmptyState
         title="暂无文件产物"
@@ -83,16 +125,60 @@ export function ArtifactViewer({ artifacts }: ArtifactViewerProps) {
     }
   };
 
+  const handleStartEdit = async (art: ArtifactRefDto) => {
+    if (loadingEdit) return;
+    setLoadingEdit(true);
+    try {
+      const res = await fetch(
+        `/api/runs/${encodeURIComponent(art.runId)}/artifacts/${encodeURIComponent(art.artifactId)}/download`,
+      );
+      const fullText = res.ok ? await res.text() : (formatPreview(art) ?? '');
+      setEditDraft(fullText);
+      setEditingId(art.artifactId);
+    } catch {
+      setEditDraft(formatPreview(art) ?? '');
+      setEditingId(art.artifactId);
+    } finally {
+      setLoadingEdit(false);
+    }
+  };
+
+  const handleSaveEdit = async (groupName: string, art: ArtifactRefDto) => {
+    if (!onSaveNewVersion || savingEdit) return;
+    setSavingEdit(true);
+    try {
+      const created = await onSaveNewVersion(art, editDraft);
+      setEditingId(null);
+      if (created?.artifactId) {
+        setSelectedByName((prev) => ({ ...prev, [groupName]: created.artifactId }));
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '保存新版本失败');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
   return (
-    <div className="space-y-2.5">
-      {artifacts.map((art) => {
+    <div className="space-y-3">
+      {grouped.map((group) => {
+        const defaultVersion =
+          group.versions.find((v) => v.artifactId === initialSelectedId) ??
+          group.versions[group.versions.length - 1]!;
+        const selectedId = selectedByName[group.name] ?? defaultVersion.artifactId;
+        const art =
+          group.versions.find((v) => v.artifactId === selectedId) ?? defaultVersion;
         const preview = formatPreview(art);
+        const isEditing = editingId === art.artifactId;
+        const canEdit = Boolean(onSaveNewVersion && isEditableTextArtifact(art));
+
         return (
           <div
-            key={art.artifactId}
+            key={group.name}
+            data-testid={`artifact-card-${art.artifactId}`}
             className="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3"
           >
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-1.5 font-medium">
                 <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
                 <span className="truncate text-xs">
@@ -103,7 +189,21 @@ export function ArtifactViewer({ artifacts }: ArtifactViewerProps) {
                 <Badge variant="default" className="font-mono text-[10px]">
                   {art.mimeType} · {formatSize(art.sizeBytes)}
                 </Badge>
-                {preview && (
+                {canEdit && !isEditing && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={loadingEdit}
+                    onClick={() => void handleStartEdit(art)}
+                    data-testid="artifact-edit-btn"
+                    className="h-7 gap-1 px-2 text-xs"
+                  >
+                    <Edit3 className="h-3 w-3" />
+                    编辑
+                  </Button>
+                )}
+                {preview && !isEditing && (
                   <Button
                     type="button"
                     variant="ghost"
@@ -132,19 +232,90 @@ export function ArtifactViewer({ artifacts }: ArtifactViewerProps) {
               </div>
             </div>
 
-            {(preview ||
-              art.mimeType.includes('pdf') ||
-              art.mimeType.startsWith('image/') ||
-              art.mimeType.includes('spreadsheet') ||
-              art.mimeType.includes('excel')) && (
-              <div className="mt-2.5 flex min-h-0 flex-1 flex-col">
-                <FilePreviewRenderer
-                  name={art.name}
-                  mimeType={art.mimeType}
-                  contentText={preview}
-                  binaryUrl={`/api/runs/${encodeURIComponent(art.runId)}/artifacts/${encodeURIComponent(art.artifactId)}/download`}
-                />
+            {group.versions.length > 1 && (
+              <div
+                data-testid="artifact-version-switcher"
+                className="mt-2 flex flex-wrap items-center gap-1 border-t border-[var(--border)] pt-2"
+              >
+                <span className="mr-1 text-[11px] text-[var(--muted-foreground)]">版本</span>
+                {group.versions.map((ver) => {
+                  const active = ver.artifactId === art.artifactId;
+                  return (
+                    <button
+                      key={ver.artifactId}
+                      type="button"
+                      onClick={() => {
+                        setEditingId(null);
+                        setSelectedByName((prev) => ({
+                          ...prev,
+                          [group.name]: ver.artifactId,
+                        }));
+                      }}
+                      data-testid={`artifact-version-v${ver.version}`}
+                      aria-pressed={active}
+                      className={cn(
+                        'rounded-md border px-2 py-0.5 font-mono text-[11px] transition-colors',
+                        active
+                          ? 'border-[var(--primary)] bg-[var(--accent)] font-semibold text-[var(--foreground)]'
+                          : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]',
+                      )}
+                    >
+                      v{ver.version}
+                    </button>
+                  );
+                })}
               </div>
+            )}
+
+            {isEditing ? (
+              <div className="mt-2.5 space-y-2">
+                <Textarea
+                  value={editDraft}
+                  onChange={(e) => setEditDraft(e.target.value)}
+                  rows={12}
+                  data-testid="artifact-editor-textarea"
+                  className="font-mono text-xs leading-relaxed"
+                />
+                <div className="flex items-center justify-end gap-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={savingEdit}
+                    onClick={() => setEditingId(null)}
+                    className="h-7 gap-1 text-xs"
+                  >
+                    <X className="h-3 w-3" />
+                    取消
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={savingEdit}
+                    onClick={() => void handleSaveEdit(group.name, art)}
+                    data-testid="artifact-save-version-btn"
+                    className="h-7 gap-1 text-xs"
+                  >
+                    <Save className="h-3 w-3" />
+                    {savingEdit ? '保存中...' : `保存为 v${group.versions[group.versions.length - 1]!.version + 1}`}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              (preview ||
+                art.mimeType.includes('pdf') ||
+                art.mimeType.startsWith('image/') ||
+                art.mimeType.includes('spreadsheet') ||
+                art.mimeType.includes('excel')) && (
+                <div className="mt-2.5 flex min-h-0 flex-1 flex-col">
+                  <FilePreviewRenderer
+                    name={art.name}
+                    mimeType={art.mimeType}
+                    contentText={preview}
+                    binaryUrl={`/api/runs/${encodeURIComponent(art.runId)}/artifacts/${encodeURIComponent(art.artifactId)}/download`}
+                  />
+                </div>
+              )
             )}
           </div>
         );

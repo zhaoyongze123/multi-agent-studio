@@ -2,20 +2,19 @@ import React from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import { Bot, GitBranch, GitFork, Play, Repeat, Square, UserCheck } from 'lucide-react';
 import type { WorkflowNode } from '@studio/workflow-dsl';
-import type { NodeExecutionStatus, RunSnapshot } from '@studio/contracts';
-import { useRuntimeStore } from '../../stores/runtime-store.ts';
-import { resolveRuntime } from './canvas-runtime.ts';
+import type { NodeExecutionStatus, ResourceAvatarDto } from '@studio/contracts';
+import type { CanvasNodeRuntimeVM } from '../../features/runtime/view-models.ts';
 import { getSourcePorts } from '../../lib/dsl-utils.ts';
+import { ResourceAvatar } from '../composite/ResourceAvatar.tsx';
 import { StatusBadge } from '../composite/StatusBadge.tsx';
 
 export type StudioFlowNodeData = {
   dslNode: WorkflowNode;
+  agentAvatar?: ResourceAvatarDto | null;
   hasValidationError?: boolean;
   layoutDirection?: 'LR' | 'TB';
   compact?: boolean;
-  hasRuntimeOverride?: boolean;
-  overrideRunId?: string | null;
-  runtimeOverride?: RunSnapshot['nodes'][string];
+  runtimeVM: CanvasNodeRuntimeVM;
 };
 
 export type StudioFlowNode = Node<StudioFlowNodeData, 'studioNode'>;
@@ -62,49 +61,21 @@ export const WorkflowNodeCard = React.memo(function WorkflowNodeCard({
   data,
   selected,
 }: NodeProps<StudioFlowNode>) {
-  const storeMode = useRuntimeStore((s) => s.mode);
-  const storeRuntime = useRuntimeStore((s) => s.snapshot?.nodes[id]);
-  const storeSnapshotRunId = useRuntimeStore((s) => s.snapshot?.runId);
-  const focus = useRuntimeStore((s) => s.focus);
+  const { dslNode, runtimeVM } = data;
   const {
     mode,
-    runtime,
-    runId: snapshotRunId,
-  } = resolveRuntime(data, storeRuntime, storeSnapshotRunId, storeMode);
-  const dslNode = data.dslNode;
-
-  const isFocused = Boolean(
-    mode !== 'design' &&
-    focus &&
-    snapshotRunId &&
-    focus.runId === snapshotRunId &&
-    ((focus.target.kind === 'node' && focus.target.id === id) ||
-      (focus.target.kind === 'activity' && focus.target.nodeId === id)),
-  );
-  const hasOtherFocus = Boolean(
-    mode !== 'design' && focus && snapshotRunId && focus.runId === snapshotRunId && !isFocused,
-  );
-
-  const status: NodeExecutionStatus =
-    mode === 'design' ? 'pending' : (runtime?.status ?? 'pending');
-  const latestAttempt = runtime?.attempts[runtime.attempts.length - 1];
-  const attemptCount = runtime?.attempts.length ?? 0;
-  const matchedBranch =
-    dslNode.type === 'condition' && mode !== 'design'
-      ? latestAttempt?.output?.matchedBranch
-      : undefined;
-  const matchedBranchLabel =
-    typeof matchedBranch === 'string'
-      ? ((dslNode.type === 'condition'
-          ? dslNode.config.branches.find((branch) => branch.id === matchedBranch)?.label
-          : undefined) ?? matchedBranch)
-      : null;
+    status,
+    attemptCount,
+    latestDurationMs,
+    matchedBranchLabel,
+    isFocused,
+    hasOtherFocus,
+  } = runtimeVM;
 
   const layoutDirection = data.layoutDirection ?? 'LR';
   const isCompact = data.compact ?? false;
   const isVertical = layoutDirection === 'TB';
 
-  // 条件节点默认分支可能已在 branches 中，也可能独立存在；统一端口列表避免重复 key/Handle。
   const sourcePorts =
     dslNode.type === 'condition' || dslNode.type === 'parallel' ? getSourcePorts(dslNode) : null;
 
@@ -133,7 +104,17 @@ export const WorkflowNodeCard = React.memo(function WorkflowNodeCard({
 
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-[var(--muted-foreground)]">
-          {renderTypeIcon(dslNode.type)}
+          {dslNode.type === 'agent' || dslNode.type === 'supervisor' ? (
+            <ResourceAvatar
+              avatar={data.agentAvatar}
+              name={dslNode.label}
+              fallbackIcon="sparkles"
+              size="xs"
+              data-testid={`workflow-node-avatar-${id}`}
+            />
+          ) : (
+            renderTypeIcon(dslNode.type)
+          )}
           {!isCompact && <span>{dslNode.type}</span>}
         </div>
         {mode !== 'design' && status !== 'pending' && <StatusBadge status={status} />}
@@ -210,9 +191,7 @@ export const WorkflowNodeCard = React.memo(function WorkflowNodeCard({
       {mode !== 'design' && attemptCount > 0 && (
         <div className="mt-2 flex items-center justify-between border-t border-[var(--border)] pt-1.5 text-[11px] text-[var(--muted-foreground)]">
           <span>执行 {attemptCount} 次</span>
-          {latestAttempt?.durationMs !== undefined && (
-            <span>{(latestAttempt.durationMs / 1000).toFixed(2)}s</span>
-          )}
+          {latestDurationMs !== undefined && <span>{(latestDurationMs / 1000).toFixed(2)}s</span>}
         </div>
       )}
 

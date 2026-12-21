@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import OpenAI from 'openai';
 import {
   AgentToolEventSchema,
+  ProtocolStreamSanitizer,
   STUDIO_TOOL_EVENT_METADATA_KEY,
   type AgentStreamEvent,
 } from '@studio/agent-protocol';
@@ -78,6 +79,7 @@ export async function streamOpenAIChatCompletion(params: {
 
   let fullText = '';
   let finishReason: string | null = null;
+  const sanitizer = new ProtocolStreamSanitizer();
 
   for await (const chunk of stream) {
     if (params.signal?.aborted) {
@@ -89,9 +91,18 @@ export async function streamOpenAIChatCompletion(params: {
     }
     const delta = choice?.delta?.content;
     if (typeof delta === 'string' && delta.length > 0) {
-      fullText += delta;
-      params.onDelta?.(delta);
+      const cleanDelta = sanitizer.push(delta);
+      if (cleanDelta.length > 0) {
+        fullText += cleanDelta;
+        params.onDelta?.(cleanDelta);
+      }
     }
+  }
+
+  const tail = sanitizer.flush();
+  if (tail.length > 0) {
+    fullText += tail;
+    params.onDelta?.(tail);
   }
 
   if (!finishReason) {

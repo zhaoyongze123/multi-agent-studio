@@ -7,11 +7,11 @@
 1. **产品、角色与生命周期（L6）**：`docs/product/product-spec.md`、`docs/product/entity-lifecycle.md`、`docs/product/user-roles.md`、`docs/design-system/product-design-contract.md`
 2. **页面级 UX 契约与六层设计系统（L1–L5）**：`docs/design-system/README.md`、`docs/design-system/page-specs/app-shell.md`、`docs/design-system/page-specs/workflows.md`、`docs/design-system/page-specs/applications.md`、`docs/design-system/page-specs/portal-chat.md`、`docs/design-system/page-specs/users.md`、`docs/design-system/page-specs/dashboard.md`
 3. **前端复用与能力归属**：`docs/design-system/reuse-policy.md`、`docs/design-system/capability-ownership.json`、`docs/design-system/asset-registry.json`
-4. **系统与数据库架构**：`docs/architecture/system-architecture.md`、`docs/architecture/backend-architecture.md`
+4. **系统与数据库架构**：`docs/architecture/system-architecture.md`、`docs/architecture/backend-architecture.md`、`docs/architecture/conversation-orchestration-design.md`
 5. **核心业务契约**：`docs/contracts/core-contracts.md`、`docs/contracts/workbench-platform-gaps.md`、`docs/contracts/execution-reliability.md`
 6. **技术基线与需求追踪**：`docs/standards/technology-standards.md`、`docs/standards/engineering-standards.md`、`docs/standards/requirements-traceability.md`、`docs/standards/git-standards.md`
 7. **项目红线、测试与治理**：`docs/standards/project-redlines.md`、`docs/standards/testing-standards.md`、`docs/standards/governance-matrix.md`
-8. **决策记录与运维**：`docs/adr/0001-tech-stack.md`、`docs/adr/0002-reuse-and-governance.md`、`docs/adr/0004-dual-portal-and-conversation-domain.md`、`docs/adr/0005-assistant-ui-and-message-parts.md`、`docs/operations/dev-and-deployment.md`
+8. **决策记录与运维**：`docs/adr/0001-tech-stack.md`、`docs/adr/0002-reuse-and-governance.md`、`docs/adr/0004-dual-portal-and-conversation-domain.md`、`docs/adr/0005-assistant-ui-and-message-parts.md`、`docs/adr/0006-isolated-agent-sdk-runtime.md`、`docs/adr/0007-main-agent-conversation-orchestration.md`、`docs/operations/dev-and-deployment.md`
 
 ## 2. 多层治理与作用域（强制）
 

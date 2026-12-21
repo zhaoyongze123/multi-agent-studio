@@ -17,9 +17,9 @@
       "id": "shared-client-state",
       "owner": "Zustand",
       "packages": ["zustand"],
-      "responsibility": "跨组件共享的客户端交互状态和实时运行快照。",
-      "allowedCustomCode": ["产品特有的 store shape", "业务 actions", "selectors"],
-      "forbiddenCustomCode": ["重复全局 store", "复制 TanStack Query 服务端缓存"]
+      "responsibility": "工作区作用域内的客户端 UI 交互状态（画布模式、执行焦点、回放游标）。",
+      "allowedCustomCode": ["scoped store factory", "UI 交互 actions", "selectors"],
+      "forbiddenCustomCode": ["重复全局 store", "复制 TanStack Query 服务端缓存或运行快照"]
     },
     {
       "id": "local-ui-state",

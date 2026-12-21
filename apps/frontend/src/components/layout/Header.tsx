@@ -10,12 +10,17 @@ function resolveRouteCrumb(pathname: string): { group: string; page: string } {
   if (pathname.startsWith('/applications')) return { group: '构建', page: '应用管理' };
   if (pathname.startsWith('/workflows')) return { group: '构建', page: '流程中心' };
   if (pathname.startsWith('/studio')) return { group: '构建', page: '流程设计器' };
-  if (pathname.startsWith('/agents')) return { group: '构建', page: 'Agent 资源库' };
-  if (pathname.startsWith('/executions/')) return { group: '运行', page: '实时执行监控' };
-  if (pathname.startsWith('/executions')) return { group: '运行', page: '执行中心' };
-  if (pathname.startsWith('/replay')) return { group: '运行', page: '历史执行回放' };
+  if (pathname.startsWith('/agents')) return { group: '应用与构建', page: 'Agent 目录' };
+  if (pathname.startsWith('/executions/')) return { group: '运行与治理', page: '实时执行监控' };
+  if (pathname.startsWith('/executions')) return { group: '运行与治理', page: '执行中心' };
+  if (pathname.startsWith('/replay')) return { group: '运行与治理', page: '历史执行回放' };
   if (pathname.startsWith('/users')) return { group: '运行与治理', page: '用户与权限' };
   if (pathname.startsWith('/settings')) return { group: '运行与治理', page: '系统设置' };
+  if (pathname.startsWith('/sandbox/agents')) return { group: 'Agent Sandbox', page: 'Agent 配置' };
+  if (pathname.startsWith('/sandbox/models')) return { group: 'Agent Sandbox', page: '模型配置' };
+  if (pathname.startsWith('/sandbox/skills')) return { group: 'Agent Sandbox', page: 'Skills' };
+  if (pathname.startsWith('/sandbox/connectors')) return { group: 'Agent Sandbox', page: 'Connectors' };
+  if (pathname.startsWith('/sandbox/playground')) return { group: 'Agent Sandbox', page: 'Playground' };
   return { group: '工作空间', page: 'Multi-Agent Studio' };
 }
 

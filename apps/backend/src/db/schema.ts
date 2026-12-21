@@ -1,5 +1,7 @@
 import {
   bigint,
+  boolean,
+  index,
   integer,
   jsonb,
   pgTable,
@@ -8,47 +10,66 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
-export const workflows = pgTable('workflows', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  description: text('description').default(''),
-  category: text('category').default('通用'),
-  status: text('status').notNull().default('draft'), // draft | published
-  draftDsl: jsonb('draft_dsl').notNull(),
-  publishedVersionId: text('published_version_id'),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
-});
+export const workflows = pgTable(
+  'workflows',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    description: text('description').default(''),
+    category: text('category').default('通用'),
+    status: text('status').notNull().default('draft'), // draft | published
+    draftDsl: jsonb('draft_dsl').notNull(),
+    publishedVersionId: text('published_version_id'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index('workflows_status_updated_idx').on(t.status, t.updatedAt)],
+);
 
-export const workflowVersions = pgTable('workflow_versions', {
-  id: text('id').primaryKey(),
-  workflowId: text('workflow_id')
-    .notNull()
-    .references(() => workflows.id, { onDelete: 'cascade' }),
-  versionNumber: integer('version_number').notNull(),
-  dslJson: jsonb('dsl_json').notNull(),
-  publishedBy: text('published_by').default('system'),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-});
+export const workflowVersions = pgTable(
+  'workflow_versions',
+  {
+    id: text('id').primaryKey(),
+    workflowId: text('workflow_id')
+      .notNull()
+      .references(() => workflows.id, { onDelete: 'cascade' }),
+    versionNumber: integer('version_number').notNull(),
+    dslJson: jsonb('dsl_json').notNull(),
+    publishedBy: text('published_by').default('system'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index('wf_versions_wf_ver_idx').on(t.workflowId, t.versionNumber)],
+);
 
-export const workflowRuns = pgTable('workflow_runs', {
-  id: text('id').primaryKey(),
-  workflowId: text('workflow_id')
-    .notNull()
-    .references(() => workflows.id),
-  workflowVersionId: text('workflow_version_id').notNull(),
-  applicationId: text('application_id'),
-  conversationId: text('conversation_id'),
-  dbosWorkflowId: text('dbos_workflow_id'),
-  status: text('status').notNull().default('pending'),
-  triggerSource: text('trigger_source').notNull().default('studio'),
-  inputJson: jsonb('input_json').notNull(),
-  outputJson: jsonb('output_json'),
-  latestSeq: integer('latest_seq').notNull().default(0),
-  error: text('error'),
-  startedAt: timestamp('started_at', { withTimezone: true }).defaultNow().notNull(),
-  finishedAt: timestamp('finished_at', { withTimezone: true }),
-});
+export const workflowRuns = pgTable(
+  'workflow_runs',
+  {
+    id: text('id').primaryKey(),
+    workflowId: text('workflow_id')
+      .notNull()
+      .references(() => workflows.id),
+    workflowVersionId: text('workflow_version_id').notNull(),
+    applicationId: text('application_id'),
+    conversationId: text('conversation_id'),
+    triggeredByMessageId: text('triggered_by_message_id'),
+    idempotencyKey: text('idempotency_key'),
+    dbosWorkflowId: text('dbos_workflow_id'),
+    status: text('status').notNull().default('pending'),
+    triggerSource: text('trigger_source').notNull().default('studio'),
+    inputJson: jsonb('input_json').notNull(),
+    outputJson: jsonb('output_json'),
+    latestSeq: integer('latest_seq').notNull().default(0),
+    error: text('error'),
+    startedAt: timestamp('started_at', { withTimezone: true }).defaultNow().notNull(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('wf_runs_started_at_idx').on(t.startedAt),
+    index('wf_runs_wf_started_idx').on(t.workflowId, t.startedAt),
+    index('wf_runs_source_status_started_idx').on(t.triggerSource, t.status, t.startedAt),
+    index('wf_runs_conversation_started_idx').on(t.conversationId, t.startedAt),
+  ],
+);
 
 export const nodeExecutions = pgTable(
   'node_executions',
@@ -70,17 +91,21 @@ export const nodeExecutions = pgTable(
   (t) => [uniqueIndex('node_exec_run_node_attempt_idx').on(t.runId, t.nodeId, t.attempt)],
 );
 
-export const nodeAttempts = pgTable('node_attempts', {
-  id: text('id').primaryKey(),
-  nodeExecutionId: text('node_execution_id')
-    .notNull()
-    .references(() => nodeExecutions.id, { onDelete: 'cascade' }),
-  techAttempt: integer('tech_attempt').notNull(),
-  status: text('status').notNull(),
-  idempotencyKey: text('idempotency_key').notNull(),
-  error: text('error'),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-});
+export const nodeAttempts = pgTable(
+  'node_attempts',
+  {
+    id: text('id').primaryKey(),
+    nodeExecutionId: text('node_execution_id')
+      .notNull()
+      .references(() => nodeExecutions.id, { onDelete: 'cascade' }),
+    techAttempt: integer('tech_attempt').notNull(),
+    status: text('status').notNull(),
+    idempotencyKey: text('idempotency_key').notNull(),
+    error: text('error'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index('node_attempts_exec_idx').on(t.nodeExecutionId)],
+);
 
 export const executionEvents = pgTable(
   'execution_events',
@@ -123,38 +148,49 @@ export const sessionBindings = pgTable(
   (t) => [uniqueIndex('session_scope_agent_idx').on(t.scopeKey, t.agentId)],
 );
 
-export const artifacts = pgTable('artifacts', {
-  id: text('id').primaryKey(),
-  runId: text('run_id')
-    .notNull()
-    .references(() => workflowRuns.id, { onDelete: 'cascade' }),
-  nodeId: text('node_id').notNull(),
-  attempt: integer('attempt').notNull(),
-  name: text('name').notNull(),
-  mimeType: text('mime_type').notNull(),
-  sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull(),
-  version: integer('version').notNull().default(1),
-  contentText: text('content_text').notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-});
+export const artifacts = pgTable(
+  'artifacts',
+  {
+    id: text('id').primaryKey(),
+    runId: text('run_id')
+      .notNull()
+      .references(() => workflowRuns.id, { onDelete: 'cascade' }),
+    nodeId: text('node_id').notNull(),
+    attempt: integer('attempt').notNull(),
+    name: text('name').notNull(),
+    mimeType: text('mime_type').notNull(),
+    sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull(),
+    version: integer('version').notNull().default(1),
+    contentText: text('content_text').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index('artifacts_run_created_idx').on(t.runId, t.createdAt)],
+);
 
-export const humanTasks = pgTable('human_tasks', {
-  id: text('id').primaryKey(),
-  runId: text('run_id')
-    .notNull()
-    .references(() => workflowRuns.id, { onDelete: 'cascade' }),
-  nodeId: text('node_id').notNull(),
-  nodeLabel: text('node_label').notNull(),
-  attempt: integer('attempt').notNull(),
-  resumeTopic: text('resume_topic').notNull(),
-  status: text('status').notNull().default('pending'), // pending | resolved | expired
-  prompt: text('prompt').notNull(),
-  formSchema: jsonb('form_schema').notNull(),
-  contextJson: jsonb('context_json').notNull(),
-  responseJson: jsonb('response_json'),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-  resolvedAt: timestamp('resolved_at', { withTimezone: true }),
-});
+export const humanTasks = pgTable(
+  'human_tasks',
+  {
+    id: text('id').primaryKey(),
+    runId: text('run_id')
+      .notNull()
+      .references(() => workflowRuns.id, { onDelete: 'cascade' }),
+    nodeId: text('node_id').notNull(),
+    nodeLabel: text('node_label').notNull(),
+    attempt: integer('attempt').notNull(),
+    resumeTopic: text('resume_topic').notNull(),
+    status: text('status').notNull().default('pending'), // pending | resolved | expired
+    prompt: text('prompt').notNull(),
+    formSchema: jsonb('form_schema').notNull(),
+    contextJson: jsonb('context_json').notNull(),
+    responseJson: jsonb('response_json'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('human_tasks_status_created_idx').on(t.status, t.createdAt),
+    index('human_tasks_run_created_idx').on(t.runId, t.createdAt),
+  ],
+);
 
 export const agentRegistry = pgTable('agent_registry', {
   agentId: text('agent_id').primaryKey(),
@@ -166,43 +202,80 @@ export const agentRegistry = pgTable('agent_registry', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
-export const applications = pgTable('applications', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  description: text('description').notNull().default(''),
-  icon: text('icon'),
-  workflowId: text('workflow_id')
-    .notNull()
-    .references(() => workflows.id),
-  publishedVersionId: text('published_version_id'),
-  status: text('status').notNull().default('published'),
-  ownerId: text('owner_id').notNull().default('system'),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
-});
+export const applications = pgTable(
+  'applications',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    icon: text('icon'),
+    workflowId: text('workflow_id')
+      .notNull()
+      .references(() => workflows.id),
+    publishedVersionId: text('published_version_id'),
+    mainAgentId: text('main_agent_id'),
+    mainAgentPrompt: text('main_agent_prompt'),
+    status: text('status').notNull().default('published'),
+    ownerId: text('owner_id').notNull().default('system'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index('applications_status_updated_idx').on(t.status, t.updatedAt),
+    index('applications_workflow_idx').on(t.workflowId),
+  ],
+);
 
-export const conversations = pgTable('conversations', {
-  id: text('id').primaryKey(),
-  applicationId: text('application_id')
-    .notNull()
-    .references(() => applications.id, { onDelete: 'cascade' }),
-  title: text('title').notNull(),
-  createdBy: text('created_by').notNull().default('system'),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
-});
+export const applicationCapabilities = pgTable(
+  'application_capabilities',
+  {
+    id: text('id').primaryKey(),
+    applicationId: text('application_id')
+      .notNull()
+      .references(() => applications.id, { onDelete: 'cascade' }),
+    capabilityType: text('capability_type').notNull().default('workflow'), // workflow | connector | skill
+    targetId: text('target_id').notNull(),
+    toolAlias: text('tool_alias'),
+    toolDescription: text('tool_description'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex('app_cap_unique_idx').on(t.applicationId, t.capabilityType, t.targetId),
+  ],
+);
 
-export const messages = pgTable('messages', {
-  id: text('id').primaryKey(),
-  conversationId: text('conversation_id')
-    .notNull()
-    .references(() => conversations.id, { onDelete: 'cascade' }),
-  role: text('role').notNull(),
-  content: text('content').notNull(),
-  runId: text('run_id'),
-  metadata: jsonb('metadata'),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-});
+export const conversations = pgTable(
+  'conversations',
+  {
+    id: text('id').primaryKey(),
+    applicationId: text('application_id')
+      .notNull()
+      .references(() => applications.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    pinned: boolean('pinned').notNull().default(false),
+    mainAgentSessionCode: text('main_agent_session_code'),
+    createdBy: text('created_by').notNull().default('system'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index('conversations_app_updated_idx').on(t.applicationId, t.updatedAt)],
+);
+
+export const messages = pgTable(
+  'messages',
+  {
+    id: text('id').primaryKey(),
+    conversationId: text('conversation_id')
+      .notNull()
+      .references(() => conversations.id, { onDelete: 'cascade' }),
+    role: text('role').notNull(),
+    content: text('content').notNull(),
+    runId: text('run_id'),
+    metadata: jsonb('metadata'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index('messages_conv_created_idx').on(t.conversationId, t.createdAt)],
+);
 
 export const users = pgTable('users', {
   id: text('id').primaryKey(),
@@ -214,16 +287,20 @@ export const users = pgTable('users', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
-export const attachments = pgTable('attachments', {
-  id: text('id').primaryKey(),
-  conversationId: text('conversation_id')
-    .notNull()
-    .references(() => conversations.id, { onDelete: 'cascade' }),
-  messageId: text('message_id'),
-  name: text('name').notNull(),
-  mimeType: text('mime_type').notNull().default('text/plain'),
-  sizeBytes: integer('size_bytes').notNull().default(0),
-  contentText: text('content_text').notNull().default(''),
-  uploadedBy: text('uploaded_by').notNull().default('system'),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-});
+export const attachments = pgTable(
+  'attachments',
+  {
+    id: text('id').primaryKey(),
+    conversationId: text('conversation_id')
+      .notNull()
+      .references(() => conversations.id, { onDelete: 'cascade' }),
+    messageId: text('message_id'),
+    name: text('name').notNull(),
+    mimeType: text('mime_type').notNull().default('text/plain'),
+    sizeBytes: integer('size_bytes').notNull().default(0),
+    contentText: text('content_text').notNull().default(''),
+    uploadedBy: text('uploaded_by').notNull().default('system'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index('attachments_conv_created_idx').on(t.conversationId, t.createdAt)],
+);

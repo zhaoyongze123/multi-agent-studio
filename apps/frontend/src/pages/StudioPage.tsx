@@ -25,16 +25,28 @@ import {
 import { NodePalette, type PaletteNodeType } from '../features/studio/NodePalette.tsx';
 import { StudioTestConsole } from '../features/studio/StudioTestConsole.tsx';
 import { StudioToolbar } from '../features/studio/StudioToolbar.tsx';
+import { useRunSnapshot } from '../hooks/useRunStream.ts';
 import { studioApi } from '../lib/api.ts';
 import { createNodeByType } from '../lib/dsl-utils.ts';
-import { useRuntimeStore } from '../stores/runtime-store.ts';
+import {
+  CanvasWorkspaceProvider,
+  getFocusedNodeId,
+  useCanvasWorkspace,
+} from '../stores/runtime-store.ts';
 
 export function StudioPage() {
+  return (
+    <CanvasWorkspaceProvider mode="design">
+      <StudioPageInner />
+    </CanvasWorkspaceProvider>
+  );
+}
+
+function StudioPageInner() {
   const { workflowId } = useParams<{ workflowId: string }>();
   const queryClient = useQueryClient();
-  const setMode = useRuntimeStore((s) => s.setMode);
-  const setSelectedNodeId = useRuntimeStore((s) => s.setSelectedNodeId);
-  const selectedNodeId = useRuntimeStore((s) => s.selectedNodeId);
+  const setSelectedNodeId = useCanvasWorkspace((s) => s.setSelectedNodeId);
+  const selectedNodeId = useCanvasWorkspace((s) => getFocusedNodeId(s.focus));
 
   const [dsl, setDsl] = useState<WorkflowDSL | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
@@ -45,11 +57,9 @@ export function StudioPage() {
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [testOpen, setTestOpen] = useState(false);
+  const [activeTestRunId, setActiveTestRunId] = useState<string | null>(null);
   const [pendingDeleteDsl, setPendingDeleteDsl] = useState<WorkflowDSL | null>(null);
-
-  useEffect(() => {
-    setMode('design');
-  }, [setMode]);
+  const testRunSnapshot = useRunSnapshot(testOpen ? activeTestRunId : null);
 
   const wfQuery = useQuery({
     queryKey: ['workflow', workflowId],
@@ -262,6 +272,7 @@ export function StudioPage() {
                 <div className="h-full w-full overflow-hidden">
                   <WorkflowCanvas
                     dsl={dsl}
+                    snapshot={testRunSnapshot ?? null}
                     invalidNodeIds={invalidNodeIds}
                     onDslChange={handleDslChangeFromCanvas}
                     onNodeSelect={() => setSelectedEdgeId(null)}
@@ -278,7 +289,11 @@ export function StudioPage() {
                   workflowId={dsl.workflowId}
                   dsl={dsl}
                   valid={Boolean(validation?.valid)}
-                  onClose={() => setTestOpen(false)}
+                  onClose={() => {
+                    setTestOpen(false);
+                    setActiveTestRunId(null);
+                  }}
+                  onActiveRunChange={setActiveTestRunId}
                   onSelectNode={(nodeId) => {
                     setSelectedEdgeId(null);
                     setSelectedNodeId(nodeId);

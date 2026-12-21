@@ -11,6 +11,77 @@ export const ValueTypeSchema = z.enum([
 ]);
 export type ValueType = z.infer<typeof ValueTypeSchema>;
 
+export const FieldFormatSchema = z.enum(['plain', 'percent', 'currency', 'number', 'boolean', 'status']);
+export type FieldFormat = z.infer<typeof FieldFormatSchema>;
+
+export const FieldImportanceSchema = z.enum(['hero', 'standard', 'detail']);
+export type FieldImportance = z.infer<typeof FieldImportanceSchema>;
+
+export const FieldVisibilitySchema = z.enum(['business', 'technical']);
+export type FieldVisibility = z.infer<typeof FieldVisibilitySchema>;
+
+export const FieldBadgeToneSchema = z.enum(['default', 'success', 'warning', 'danger', 'info']);
+export type FieldBadgeTone = z.infer<typeof FieldBadgeToneSchema>;
+
+export const PresentationSurfaceSchema = z.enum(['reading', 'compact', 'diagnostic']);
+export type PresentationSurface = z.infer<typeof PresentationSurfaceSchema>;
+
+export const FieldThresholdRuleSchema = z.object({
+  op: z.enum(['eq', 'lte', 'lt', 'gte', 'gt']),
+  value: z.number(),
+  tone: FieldBadgeToneSchema,
+});
+export type FieldThresholdRule = z.infer<typeof FieldThresholdRuleSchema>;
+
+export const FieldColumnPresentationSchema = z.object({
+  key: z.string().min(1).max(64),
+  label: z.string().min(1).max(120),
+  format: FieldFormatSchema.optional(),
+  unit: z.string().max(24).optional(),
+  precision: z.number().int().min(0).max(6).optional(),
+  order: z.number().int().optional(),
+  visibility: FieldVisibilitySchema.optional(),
+  importance: FieldImportanceSchema.optional(),
+  surfaces: z.array(PresentationSurfaceSchema).optional(),
+  thresholds: z.array(FieldThresholdRuleSchema).optional(),
+  badges: z
+    .record(
+      z.object({
+        label: z.string().min(1).max(80),
+        tone: FieldBadgeToneSchema,
+      }),
+    )
+    .optional(),
+});
+export type FieldColumnPresentation = z.infer<typeof FieldColumnPresentationSchema>;
+
+export const VariablePresentationSchema = z.object({
+  label: z.string().max(120).optional(),
+  format: FieldFormatSchema.optional(),
+  unit: z.string().max(24).optional(),
+  precision: z.number().int().min(0).max(6).optional(),
+  order: z.number().int().optional(),
+  importance: FieldImportanceSchema.optional(),
+  visibility: FieldVisibilitySchema.optional(),
+  surfaces: z.array(PresentationSurfaceSchema).optional(),
+  thresholds: z.array(FieldThresholdRuleSchema).optional(),
+  emptyLabel: z.string().max(40).optional(),
+  entityType: z.string().max(64).optional(),
+  entityTitle: z.string().max(120).optional(),
+  entityStatusKey: z.string().max(64).optional(),
+  columns: z.array(FieldColumnPresentationSchema).optional(),
+  fields: z.array(FieldColumnPresentationSchema).optional(),
+  badges: z
+    .record(
+      z.object({
+        label: z.string().min(1).max(80),
+        tone: FieldBadgeToneSchema,
+      }),
+    )
+    .optional(),
+});
+export type VariablePresentation = z.infer<typeof VariablePresentationSchema>;
+
 export const VariableSchema = z.object({
   key: z
     .string()
@@ -21,21 +92,8 @@ export const VariableSchema = z.object({
   required: z.boolean().optional(),
   description: z.string().max(500).optional(),
   jsonSchema: z.record(z.unknown()).optional(),
-  // 业务字段展示元数据：标签、格式与枚举值徽标（由结构化输出驱动，不在前端硬编码业务判断）
-  presentation: z
-    .object({
-      label: z.string().max(120).optional(),
-      format: z.enum(['plain', 'percent', 'currency', 'number', 'boolean']).optional(),
-      badges: z
-        .record(
-          z.object({
-            label: z.string().min(1).max(80),
-            tone: z.enum(['default', 'success', 'warning', 'danger', 'info']),
-          }),
-        )
-        .optional(),
-    })
-    .optional(),
+  // 业务字段展示元数据：标签、格式、单位、精度、排序、嵌套列语义、分级权重、业务/技术可见性与枚举值徽标（由 DSL 契约驱动）
+  presentation: VariablePresentationSchema.optional(),
 });
 export type VariableDef = z.infer<typeof VariableSchema>;
 
@@ -300,13 +358,9 @@ export const WorkflowDSLSchema = z.object({
         key: z.string().min(1),
         type: ValueTypeSchema,
         source: BindingExprSchema,
-        presentation: z
-          .object({
-            label: z.string().optional(),
-            component: z.enum(['metric', 'text', 'table', 'file', 'summary']).optional(),
-            format: z.enum(['plain', 'percent', 'currency', 'number', 'boolean']).optional(),
-          })
-          .optional(),
+        presentation: VariablePresentationSchema.extend({
+          component: z.enum(['metric', 'text', 'table', 'file', 'summary']).optional(),
+        }).optional(),
       }),
     )
     .default([]),

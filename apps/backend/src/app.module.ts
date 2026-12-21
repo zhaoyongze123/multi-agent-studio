@@ -3,6 +3,7 @@ import { APP_GUARD } from '@nestjs/core';
 import type pg from 'pg';
 import { A2AAgentAdapter } from './adapters/a2a-agent.adapter.js';
 import { WorkbenchAgentAdapter } from './adapters/workbench-agent.adapter.js';
+import { WorkbenchMainAgentAdapter } from './adapters/workbench-main-agent.adapter.js';
 import { ActorGuard } from './common/actor.guard.js';
 import type { StudioDb } from './db/client.js';
 import { AgentsController } from './modules/agents.controller.js';
@@ -15,9 +16,11 @@ import { DashboardService } from './modules/dashboard.service.js';
 import { HumanTasksController } from './modules/human-tasks.controller.js';
 import { RunsController } from './modules/runs.controller.js';
 import { RunsService } from './modules/runs.service.js';
+import { SandboxController } from './modules/sandbox.controller.js';
 import { STUDIO_DB, STUDIO_PG_POOL } from './modules/studio.tokens.js';
 import { UsersController } from './modules/users.controller.js';
 import { UsersService } from './modules/users.service.js';
+import { WorkflowToolAdapter } from './modules/workflow-tool.adapter.js';
 import { WorkflowsController } from './modules/workflows.controller.js';
 import { EventStoreService } from './runtime/event-store.service.js';
 import { SessionManagerService } from './runtime/session-manager.service.js';
@@ -37,6 +40,7 @@ export class AppModule {
         RunsController,
         HumanTasksController,
         AgentsController,
+        SandboxController,
         DashboardController,
         ApplicationsController,
         ConversationsController,
@@ -46,6 +50,7 @@ export class AppModule {
         DashboardService,
         RunsService,
         ApplicationsService,
+        WorkflowToolAdapter,
         ConversationsService,
         UsersService,
         { provide: STUDIO_DB, useValue: options.db },
@@ -69,8 +74,15 @@ export class AppModule {
           useFactory: () => new A2AAgentAdapter(options.a2aBaseUrl),
         },
         WorkbenchAgentAdapter,
+        WorkbenchMainAgentAdapter,
       ],
-      exports: [EventStoreService, SessionManagerService, A2AAgentAdapter],
+      exports: [
+        EventStoreService,
+        SessionManagerService,
+        A2AAgentAdapter,
+        WorkflowToolAdapter,
+        WorkbenchMainAgentAdapter,
+      ],
     };
   }
 }

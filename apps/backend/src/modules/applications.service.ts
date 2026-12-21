@@ -18,14 +18,28 @@ import { applications, workflows, workflowVersions } from '../db/schema.js';
 import { STUDIO_DB } from './studio.tokens.js';
 
 function toApplicationDto(row: typeof applications.$inferSelect): ApplicationDto {
+  const status = row.status as ApplicationDto['status'];
   return {
     id: row.id,
     name: row.name,
+    summary: '',
     description: row.description,
     icon: row.icon ?? null,
+    avatar: null,
+    category: '通用助手',
+    tags: [],
     workflowId: row.workflowId,
     publishedVersionId: row.publishedVersionId ?? null,
-    status: row.status as ApplicationDto['status'],
+    welcomeMessage: '',
+    suggestedPrompts: [],
+    visibility: 'all',
+    allowedRoles: [],
+    status,
+    currentVersion: 1,
+    publishedAppVersion: status === 'published' ? 1 : null,
+    hasUnpublishedChanges: status === 'draft',
+    publishedConfigSnapshot: null,
+    versions: [],
     ownerId: row.ownerId,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),

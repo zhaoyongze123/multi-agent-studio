@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useParams } from 'react-router-dom';
-import type { WorkflowDSL } from '@studio/workflow-dsl';
 import { ExecutionTraceTree } from '../components/blocks/trace/ExecutionTraceTree.tsx';
 import { ErrorState } from '../components/composite/ErrorState.tsx';
 import { StatusBadge } from '../components/composite/StatusBadge.tsx';
@@ -16,46 +15,74 @@ import {
 import { Skeleton } from '../components/ui/skeleton.tsx';
 import { Slider } from '../components/ui/slider.tsx';
 import { ExecutionInspector } from '../components/workflow/ExecutionInspector.tsx';
-import { studioApi } from '../lib/api.ts';
-import { useRuntimeStore } from '../stores/runtime-store.ts';
+import { selectReplaySnapshot, selectRunMetrics } from '../features/runtime/view-models.ts';
+import { useRunData } from '../hooks/useRunStream.ts';
+import {
+  CanvasWorkspaceProvider,
+  getFocusedNodeId,
+  useCanvasWorkspace,
+} from '../stores/runtime-store.ts';
 
 export function ReplayPage() {
+  return (
+    <CanvasWorkspaceProvider mode="replay">
+      <ReplayPageInner />
+    </CanvasWorkspaceProvider>
+  );
+}
+
+function ReplayPageInner() {
   const { runId } = useParams<{ runId: string }>();
-  const [versionDsl, setVersionDsl] = useState<WorkflowDSL | null>(null);
-  const [error, setError] = useState<Error | null>(null);
-  const [reloadNonce, setReloadNonce] = useState(0);
-  const { loadReplay, seekReplay, snapshot, replayEvents, replayCursor, selectedNodeId } =
-    useRuntimeStore();
+  const focus = useCanvasWorkspace((s) => s.focus);
+  const replayCursor = useCanvasWorkspace((s) => s.replayCursor);
+  const setReplayCursor = useCanvasWorkspace((s) => s.setReplayCursor);
+  const setSelectedNodeId = useCanvasWorkspace((s) => s.setSelectedNodeId);
+  const clearFocus = useCanvasWorkspace((s) => s.clearExecutionFocus);
+
+  const selectedNodeId = getFocusedNodeId(focus);
+  const focusedAttempt =
+    focus?.target.kind === 'node' || focus?.target.kind === 'activity'
+      ? focus.target.attempt
+      : undefined;
+  const focusedInvocationId =
+    focus?.target.kind === 'node'
+      ? focus.target.invocationId
+      : focus?.target.kind === 'activity'
+        ? focus.target.id
+        : undefined;
 
   useEffect(() => {
-    if (!runId) return;
-    let cancelled = false;
-    setError(null);
-    (async () => {
-      try {
-        const [snapRes, eventsRes] = await Promise.all([
-          studioApi.getRunSnapshot(runId),
-          studioApi.getRunEvents(runId, 0),
-        ]);
-        if (cancelled) return;
-        setVersionDsl(snapRes.dsl);
-        loadReplay(runId, snapRes.run.workflowId, snapRes.run.workflowVersionId, eventsRes.events);
-      } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err : new Error(String(err)));
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [runId, reloadNonce, loadReplay]);
+    setReplayCursor(null);
+    clearFocus();
+  }, [runId, setReplayCursor, clearFocus]);
 
-  const reworkEdgeIds = (versionDsl?.edges ?? []).filter((e) => e.isRework).map((e) => e.id);
-  const reworkCount = reworkEdgeIds.reduce(
-    (sum, id) => sum + (snapshot?.edges[id]?.traversedCount ?? 0),
-    0,
-  );
+  const {
+    runRecord,
+    dsl: versionDsl,
+    snapshot: latestSnapshot,
+    events: replayEvents,
+    error,
+    retry,
+  } = useRunData(runId, { live: false, includeEvents: true });
+
+  const effectiveCursor =
+    replayCursor === null
+      ? replayEvents.length
+      : Math.max(0, Math.min(replayCursor, replayEvents.length));
+
+  const replaySnapshot = useMemo(() => {
+    if (!runId || !runRecord) return latestSnapshot;
+    if (replayEvents.length === 0) return latestSnapshot;
+    return selectReplaySnapshot({
+      runId,
+      workflowId: runRecord.workflowId,
+      workflowVersionId: runRecord.workflowVersionId,
+      events: replayEvents,
+      cursor: effectiveCursor,
+    });
+  }, [runId, runRecord, latestSnapshot, replayEvents, effectiveCursor]);
+
+  const metrics = selectRunMetrics(versionDsl, replaySnapshot);
 
   return (
     <WorkspaceLayout
@@ -66,9 +93,9 @@ export function ReplayPage() {
         >
           <div className="flex items-center gap-5">
             <span className="font-mono font-semibold">回放 · {runId}</span>
-            <StatusBadge data-testid="run-status" status={snapshot?.status ?? 'pending'} />
-            <span>事件序号: {snapshot?.appliedSeq ?? 0}</span>
-            <span>返工次数: {reworkCount}</span>
+            <StatusBadge data-testid="run-status" status={metrics.status} />
+            <span>事件序号: {metrics.appliedSeq}</span>
+            <span>返工次数: {metrics.reworkCount}</span>
           </div>
           <span className="text-[11px] text-[var(--muted-foreground)]">
             历史回放仅基于事件快照重建，不会重新调用任何 Agent
@@ -80,25 +107,24 @@ export function ReplayPage() {
         {versionDsl && (
           <>
             <ResizablePanel defaultSize="20%" minSize="15%" maxSize="30%">
-              <ExecutionTraceTree dsl={versionDsl} />
+              <ExecutionTraceTree dsl={versionDsl} snapshot={replaySnapshot} />
             </ResizablePanel>
             <ResizableHandle withHandle />
           </>
         )}
 
-        <ResizablePanel defaultSize={versionDsl && selectedNodeId ? '50%' : versionDsl ? '80%' : '100%'} minSize="35%">
+        <ResizablePanel
+          defaultSize={versionDsl && selectedNodeId ? '50%' : versionDsl ? '80%' : '100%'}
+          minSize="35%"
+        >
           <div className="flex h-full flex-col overflow-hidden">
             <div className="flex-1 overflow-hidden">
               {error ? (
                 <div className="p-6">
-                  <ErrorState
-                    title="加载历史回放失败"
-                    error={error}
-                    onRetry={() => setReloadNonce((n) => n + 1)}
-                  />
+                  <ErrorState title="加载历史回放失败" error={error} onRetry={retry} />
                 </div>
               ) : versionDsl ? (
-                <WorkflowCanvas dsl={versionDsl} />
+                <WorkflowCanvas dsl={versionDsl} snapshot={replaySnapshot} />
               ) : (
                 <div className="h-full p-6">
                   <Skeleton className="h-full w-full" />
@@ -111,30 +137,32 @@ export function ReplayPage() {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => seekReplay(replayCursor - 1)}
-                  disabled={replayCursor <= 0}
+                  onClick={() => setReplayCursor(Math.max(0, effectiveCursor - 1))}
+                  disabled={effectiveCursor <= 0}
                 >
                   <ChevronLeft className="h-3.5 w-3.5" /> 上一步
                 </Button>
                 <span data-testid="replay-cursor-label" className="w-28 shrink-0 font-mono">
-                  {replayCursor} / {replayEvents.length}
+                  {effectiveCursor} / {replayEvents.length}
                 </span>
                 <Slider
                   data-testid="replay-slider"
                   min={0}
                   max={replayEvents.length}
                   step={1}
-                  value={[replayCursor]}
+                  value={[effectiveCursor]}
                   onValueChange={(vals) => {
-                    if (vals[0] !== undefined) seekReplay(vals[0]);
+                    if (vals[0] !== undefined) setReplayCursor(vals[0]);
                   }}
                   className="flex-1"
                 />
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => seekReplay(replayCursor + 1)}
-                  disabled={replayCursor >= replayEvents.length}
+                  onClick={() =>
+                    setReplayCursor(Math.min(replayEvents.length, effectiveCursor + 1))
+                  }
+                  disabled={effectiveCursor >= replayEvents.length}
                 >
                   下一步 <ChevronRight className="h-3.5 w-3.5" />
                 </Button>
@@ -151,7 +179,12 @@ export function ReplayPage() {
                 className="flex h-full w-full flex-col bg-[var(--card)]"
                 dsl={versionDsl}
                 runId={runId}
+                nodeId={selectedNodeId}
+                attempt={focusedAttempt}
+                invocationId={focusedInvocationId}
+                snapshot={replaySnapshot}
                 pendingHumanTasks={[]}
+                onClose={() => setSelectedNodeId(null)}
               />
             </ResizablePanel>
           </>

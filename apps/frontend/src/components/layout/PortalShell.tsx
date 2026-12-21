@@ -1,19 +1,27 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Bot,
+  Layers,
   LayoutGrid,
   MessageSquare,
   MessageSquarePlus,
+  MoreHorizontal,
   Pencil,
+  Pin,
+  PinOff,
   Search,
   Trash2,
 } from 'lucide-react';
 import { Link, Outlet, useMatch, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
+import type { AttachmentRefDto, ConversationDto, MessageDto } from '@studio/contracts';
+import { groupConversationsByTime } from '@/components/blocks/ai-elements/chat-utils';
 import { ConfirmDialog } from '@/components/composite/ConfirmDialog';
 import { FormDialog } from '@/components/composite/FormDialog';
+import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
 import { Input } from '@/components/ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   Sidebar,
   SidebarContent,
@@ -31,6 +39,8 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar';
 import { studioApi } from '@/lib/api';
+import { prefetchRoutePath } from '@/lib/route-loaders';
+import { cn } from '@/lib/utils';
 import { UserAccountMenu } from './UserAccountMenu.tsx';
 
 interface PortalShellProps {
@@ -48,18 +58,31 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
   const activeAppId = chatMatch?.params.appId;
   const activeConvId = chatMatch?.params.conversationId;
 
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
-  const [renameTarget, setRenameTarget] = useState<{ id: string; title: string } | null>(
-    null,
-  );
+  const [openMenuConvId, setOpenMenuConvId] = useState<string | null>(null);
+  const [renameTarget, setRenameTarget] = useState<{ id: string; title: string } | null>(null);
   const [renameTitle, setRenameTitle] = useState('');
-  const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(
-    null,
-  );
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
+
+  useEffect(() => {
+    if (!activeAppId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeAppId]);
 
   const appsQuery = useQuery({
     queryKey: ['applications', 'published'],
     queryFn: () => studioApi.listApplications('published'),
+    enabled: !activeAppId,
+    staleTime: 60_000,
   });
 
   const conversationsQuery = useQuery({
@@ -68,34 +91,93 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
     enabled: Boolean(activeAppId),
   });
 
-  const filteredConversations = (conversationsQuery.data?.conversations ?? []).filter(
-    (c) =>
-      !searchTerm.trim() ||
-      c.title.toLowerCase().includes(searchTerm.trim().toLowerCase()),
+  const filteredConversations = useMemo(
+    () =>
+      (conversationsQuery.data?.conversations ?? []).filter(
+        (c) =>
+          !searchTerm.trim() ||
+          c.title.toLowerCase().includes(searchTerm.trim().toLowerCase()),
+      ),
+    [conversationsQuery.data?.conversations, searchTerm],
+  );
+
+  const groupedConversations = useMemo(
+    () => groupConversationsByTime(filteredConversations),
+    [filteredConversations],
   );
 
   async function handleNewChat() {
     if (!activeAppId) return;
     const created = await studioApi.createConversation(activeAppId, { title: '新对话' });
-    await queryClient.invalidateQueries({ queryKey: ['conversations', activeAppId] });
+    queryClient.setQueryData<{ conversations: ConversationDto[] }>(
+      ['conversations', activeAppId],
+      (old) => {
+        const list = old?.conversations ?? [];
+        if (list.some((c) => c.id === created.id)) return old;
+        return { conversations: [created, ...list] };
+      },
+    );
+    queryClient.setQueryData<{
+      conversation: ConversationDto;
+      messages: MessageDto[];
+      attachments: AttachmentRefDto[];
+    }>(['conversation', created.id], {
+      conversation: created,
+      messages: [],
+      attachments: [],
+    });
     navigate(`/apps/${activeAppId}/chat/${created.id}`);
+  }
+
+  async function handleTogglePin(convId: string, nextPinned: boolean) {
+    setOpenMenuConvId(null);
+    const updated = await studioApi.updateConversation(convId, { pinned: nextPinned });
+    queryClient.setQueryData<{ conversations: ConversationDto[] }>(
+      ['conversations', activeAppId],
+      (old) =>
+        old
+          ? { conversations: old.conversations.map((c) => (c.id === convId ? updated : c)) }
+          : old,
+    );
+    toast.success(nextPinned ? '已置顶会话' : '已取消置顶');
   }
 
   async function handleRenameSubmit() {
     if (!renameTarget || !renameTitle.trim()) return;
-    await studioApi.renameConversation(renameTarget.id, renameTitle.trim());
+    const targetId = renameTarget.id;
+    const updated = await studioApi.updateConversation(targetId, { title: renameTitle.trim() });
+    queryClient.setQueryData<{ conversations: ConversationDto[] }>(
+      ['conversations', activeAppId],
+      (old) =>
+        old
+          ? { conversations: old.conversations.map((c) => (c.id === targetId ? updated : c)) }
+          : old,
+    );
+    queryClient.setQueryData<{
+      conversation: ConversationDto;
+      messages: MessageDto[];
+      attachments: AttachmentRefDto[];
+    }>(['conversation', targetId], (old) =>
+      old ? { ...old, conversation: updated } : old,
+    );
     toast.success('会话名称已更新');
     setRenameTarget(null);
-    await queryClient.invalidateQueries({ queryKey: ['conversations', activeAppId] });
   }
 
   async function handleDeleteConfirm() {
     if (!deleteTarget || !activeAppId) return;
-    await studioApi.deleteConversation(deleteTarget.id);
-    toast.success('已删除会话');
     const deletedId = deleteTarget.id;
+    await studioApi.deleteConversation(deletedId);
+    toast.success('已删除会话');
     setDeleteTarget(null);
-    await queryClient.invalidateQueries({ queryKey: ['conversations', activeAppId] });
+    queryClient.setQueryData<{ conversations: ConversationDto[] }>(
+      ['conversations', activeAppId],
+      (old) =>
+        old
+          ? { conversations: old.conversations.filter((c) => c.id !== deletedId) }
+          : old,
+    );
+    queryClient.removeQueries({ queryKey: ['conversation', deletedId] });
     if (activeConvId === deletedId) {
       navigate(`/apps/${activeAppId}/chat`, { replace: true });
     }
@@ -105,10 +187,16 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
     <>
       <Sidebar collapsible="icon">
         <SidebarHeader>
-          <div className="flex h-8 items-center gap-2 px-1.5 text-sm font-semibold tracking-tight">
-            <Bot className="h-4 w-4 shrink-0 text-[var(--primary)]" />
+          <Link
+            to="/apps"
+            onMouseEnter={() => prefetchRoutePath('/apps')}
+            className="flex h-8 items-center gap-2.5 rounded-md px-1.5 text-sm font-semibold tracking-tight text-[var(--foreground)] transition-colors hover:bg-[var(--sidebar-accent)]/60"
+          >
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] shadow-xs">
+              <Layers className="h-3.5 w-3.5" />
+            </span>
             {!collapsed && <span className="truncate">Multi-Agent</span>}
-          </div>
+          </Link>
         </SidebarHeader>
 
         <SidebarContent>
@@ -148,9 +236,10 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
                   <div className="relative">
                     <Search className="pointer-events-none absolute left-2 top-2 h-3.5 w-3.5 text-[var(--muted-foreground)]" />
                     <Input
+                      ref={searchInputRef}
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
-                      placeholder="搜索历史会话..."
+                      placeholder="搜索历史会话 (⌘K)..."
                       data-testid="sidebar-history-search"
                       className="h-7 pl-7 text-xs"
                     />
@@ -158,54 +247,146 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
                 </div>
               )}
               <SidebarGroupContent>
-                <SidebarMenu>
-                  {filteredConversations.map((conv) => (
-                    <SidebarMenuItem key={conv.id} className="group/conv relative">
-                      <SidebarMenuButton
-                        asChild
-                        isActive={activeConvId === conv.id}
-                        tooltip={conv.title}
-                        className="pr-12"
-                      >
-                        <Link to={`/apps/${activeAppId}/chat/${conv.id}`}>
-                          <MessageSquare className="h-3.5 w-3.5 shrink-0" />
-                          {!collapsed && <span className="truncate">{conv.title}</span>}
-                        </Link>
-                      </SidebarMenuButton>
-                      {!collapsed && (
-                        <div className="absolute right-1 top-1 hidden items-center gap-0.5 group-hover/conv:flex">
-                          <button
-                            type="button"
-                            aria-label={`重命名 ${conv.title}`}
-                            data-testid={`rename-conv-${conv.id}`}
-                            onClick={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              setRenameTarget({ id: conv.id, title: conv.title });
-                              setRenameTitle(conv.title);
-                            }}
-                            className="rounded p-1 text-[var(--muted-foreground)] hover:bg-[var(--background)] hover:text-[var(--foreground)]"
-                          >
-                            <Pencil className="h-3 w-3" />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`删除 ${conv.title}`}
-                            data-testid={`delete-conv-${conv.id}`}
-                            onClick={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              setDeleteTarget({ id: conv.id, title: conv.title });
-                            }}
-                            className="rounded p-1 text-[var(--muted-foreground)] hover:bg-[var(--background)] hover:text-[var(--destructive)]"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </button>
-                        </div>
-                      )}
-                    </SidebarMenuItem>
-                  ))}
-                </SidebarMenu>
+                {conversationsQuery.isLoading ? (
+                  !collapsed && (
+                    <div className="space-y-1.5 px-2 py-1" aria-label="加载历史会话">
+                      <Skeleton className="h-7 w-full rounded-md" />
+                      <Skeleton className="h-7 w-5/6 rounded-md" />
+                      <Skeleton className="h-7 w-4/5 rounded-md" />
+                    </div>
+                  )
+                ) : groupedConversations.length === 0 ? (
+                  !collapsed && (
+                    <div className="px-3 py-4 text-center text-[11px] text-[var(--muted-foreground)]">
+                      {searchTerm.trim() ? '未找到匹配的会话' : '暂无历史会话'}
+                    </div>
+                  )
+                ) : (
+                  <div className="space-y-2.5">
+                    {groupedConversations.map((group) => (
+                      <div key={group.key} data-testid={`conv-group-${group.key}`}>
+                        {!collapsed && (
+                          <div className="px-2.5 pb-1 text-[10px] font-medium text-[var(--muted-foreground)]">
+                            {group.label}
+                          </div>
+                        )}
+                        <SidebarMenu>
+                          {group.items.map((conv) => {
+                            const menuOpen = openMenuConvId === conv.id;
+                            return (
+                              <SidebarMenuItem key={conv.id} className="group/conv relative">
+                                <SidebarMenuButton
+                                  asChild
+                                  isActive={activeConvId === conv.id}
+                                  tooltip={conv.title}
+                                  className="pr-8"
+                                >
+                                  <Link
+                                    to={`/apps/${activeAppId}/chat/${conv.id}`}
+                                    title={conv.title}
+                                    onMouseEnter={() => {
+                                      void queryClient.prefetchQuery({
+                                        queryKey: ['conversation', conv.id],
+                                        queryFn: () => studioApi.getConversation(conv.id),
+                                        staleTime: 20_000,
+                                      });
+                                    }}
+                                  >
+                                    {conv.pinned ? (
+                                      <Pin className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
+                                    ) : (
+                                      <MessageSquare className="h-3.5 w-3.5 shrink-0" />
+                                    )}
+                                    {!collapsed && <span className="truncate">{conv.title}</span>}
+                                  </Link>
+                                </SidebarMenuButton>
+                                {!collapsed && (
+                                  <div
+                                    className={cn(
+                                      'absolute right-1 top-1 flex items-center transition-opacity',
+                                      menuOpen
+                                        ? 'opacity-100'
+                                        : 'opacity-0 group-hover/conv:opacity-100 focus-within:opacity-100',
+                                    )}
+                                  >
+                                    <Popover
+                                      open={menuOpen}
+                                      onOpenChange={(open) =>
+                                        setOpenMenuConvId(open ? conv.id : null)
+                                      }
+                                    >
+                                      <PopoverTrigger asChild>
+                                        <button
+                                          type="button"
+                                          aria-label={`更多操作 ${conv.title}`}
+                                          data-testid={`conv-menu-${conv.id}`}
+                                          className="rounded p-1 text-[var(--muted-foreground)] hover:bg-[var(--background)] hover:text-[var(--foreground)] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                                        >
+                                          <MoreHorizontal className="h-3.5 w-3.5" />
+                                        </button>
+                                      </PopoverTrigger>
+                                      <PopoverContent
+                                        align="end"
+                                        sideOffset={4}
+                                        className="w-36 p-1"
+                                      >
+                                        <div role="menu" className="flex flex-col gap-0.5 text-xs">
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            data-testid={`pin-conv-${conv.id}`}
+                                            onClick={() =>
+                                              void handleTogglePin(conv.id, !conv.pinned)
+                                            }
+                                            className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[var(--foreground)] hover:bg-[var(--accent)]"
+                                          >
+                                            {conv.pinned ? (
+                                              <PinOff className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
+                                            ) : (
+                                              <Pin className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
+                                            )}
+                                            <span>{conv.pinned ? '取消置顶' : '置顶会话'}</span>
+                                          </button>
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            data-testid={`rename-conv-${conv.id}`}
+                                            onClick={() => {
+                                              setOpenMenuConvId(null);
+                                              setRenameTarget({ id: conv.id, title: conv.title });
+                                              setRenameTitle(conv.title);
+                                            }}
+                                            className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[var(--foreground)] hover:bg-[var(--accent)]"
+                                          >
+                                            <Pencil className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
+                                            <span>重命名</span>
+                                          </button>
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            data-testid={`delete-conv-${conv.id}`}
+                                            onClick={() => {
+                                              setOpenMenuConvId(null);
+                                              setDeleteTarget({ id: conv.id, title: conv.title });
+                                            }}
+                                            className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[var(--destructive)] hover:bg-[var(--destructive)]/10"
+                                          >
+                                            <Trash2 className="h-3.5 w-3.5" />
+                                            <span>删除会话</span>
+                                          </button>
+                                        </div>
+                                      </PopoverContent>
+                                    </Popover>
+                                  </div>
+                                )}
+                              </SidebarMenuItem>
+                            );
+                          })}
+                        </SidebarMenu>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </SidebarGroupContent>
             </SidebarGroup>
           ) : (
@@ -217,7 +398,12 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
                     <SidebarMenuItem key={app.id}>
                       <SidebarMenuButton asChild tooltip={app.name}>
                         <Link to={`/apps/${app.id}/chat`}>
-                          <Bot className="h-3.5 w-3.5 shrink-0" />
+                          <ResourceAvatar
+                            avatar={app.avatar}
+                            name={app.name}
+                            fallbackIcon="layers"
+                            size="xs"
+                          />
                           {!collapsed && <span className="truncate">{app.name}</span>}
                         </Link>
                       </SidebarMenuButton>

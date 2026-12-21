@@ -13,6 +13,8 @@ import {
 } from './agents.js';
 import { DeepSeekLlmAgentExecutor, type LlmAgentConfig } from './deepseek-agent.js';
 import { AgentSdkRuntime } from './runtime/agent-sdk-runtime.js';
+import { createSandboxRouter } from './sandbox-router.js';
+import { SandboxConfigStore } from './sandbox-store.js';
 import {
   ModelUrlSecurityError,
   resolveProviderApiKey,
@@ -240,6 +242,47 @@ export function createTestAgentApp(
     for (const cfg of presets) registerLlmAgent(cfg, { isPreset: true });
   }
 
+  const sandboxStore = new SandboxConfigStore({
+    filePath: process.env.SANDBOX_CONFIG_PATH?.trim() || undefined,
+  });
+
+  const syncSandboxAgent = (agent: ReturnType<SandboxConfigStore['getAgent']>) => {
+    if (!agent.enabled) {
+      if (!registry.get(agent.id)?.isPreset) {
+        registry.delete(agent.id);
+      }
+      return;
+    }
+    try {
+      const snapshot = sandboxStore.captureExecutionSnapshot(agent.id);
+      registerLlmAgent(
+        {
+          agentId: agent.id,
+          name: agent.name,
+          description: agent.description,
+          model: snapshot.modelConfig.model,
+          baseUrl: snapshot.modelConfig.baseUrl,
+          systemPrompt: snapshot.composedInstructions,
+          temperature: snapshot.modelConfig.temperature,
+          maxTokens: snapshot.modelConfig.maxTokens ?? undefined,
+          skills: [
+            ...snapshot.loadedSkills.map((s) => `${s.name}(${s.version})`),
+            ...snapshot.authorizedTools.map((t) => t.name),
+          ],
+        },
+        { isPreset: agent.isPreset },
+      );
+    } catch {
+      // Ignore invalid or disabled agent during sync
+    }
+  };
+
+  for (const agent of sandboxStore.listAgents()) {
+    if (!registry.has(agent.id) && agent.enabled) {
+      syncSandboxAgent(agent);
+    }
+  }
+
   app.get('/health', (_req, res) => {
     res.json({ ok: true, service: 'agent-test-service', agents: registry.size, runtime });
   });
@@ -270,6 +313,19 @@ export function createTestAgentApp(
     }
     return true;
   };
+
+  app.use(
+    '/sandbox',
+    createSandboxRouter({
+      store: sandboxStore,
+      mockSystems,
+      verifyInternalServiceToken,
+      onSyncAgentToRegistry: syncSandboxAgent,
+      onRemoveAgentFromRegistry: (agentId) => {
+        registry.delete(agentId);
+      },
+    }),
+  );
 
   app.post('/llm-agents', async (req, res) => {
     if (!verifyInternalServiceToken(req, res)) return;

@@ -18,6 +18,7 @@ import { Input } from '../components/ui/input.tsx';
 import { studioApi, type WorkflowRecord } from '../lib/api.ts';
 import { createBlankWorkflowDsl } from '../lib/dsl-utils.ts';
 import { formatFullTimestamp } from '../lib/format-time.ts';
+import { prefetchRoutePath } from '../lib/route-loaders.ts';
 
 const columnHelper = createColumnHelper<WorkflowRecord>();
 
@@ -67,7 +68,10 @@ export function WorkflowsPage() {
     }
   }
 
-  const workflowsQuery = useQuery({ queryKey: ['workflows'], queryFn: studioApi.listWorkflows });
+  const workflowsQuery = useQuery({
+    queryKey: ['workflows', 'summary'],
+    queryFn: () => studioApi.listWorkflows({ summary: true }),
+  });
   const versionDetailQuery = useQuery({
     queryKey: ['workflow', versionsWfId],
     queryFn: () => studioApi.getWorkflow(versionsWfId!),
@@ -106,7 +110,12 @@ export function WorkflowsPage() {
           return (
             <div className="flex items-center gap-1.5">
               <Button asChild variant="outline" size="sm">
-                <Link to={`/studio/${wf.id}`}>设计器</Link>
+                <Link
+                  to={`/studio/${wf.id}`}
+                  onMouseEnter={() => prefetchRoutePath(`/studio/${wf.id}`)}
+                >
+                  设计器
+                </Link>
               </Button>
               <Button
                 type="button"

@@ -41,6 +41,15 @@ export class ConversationsController {
     return this.conversationsService.sendMessage(id, body);
   }
 
+  @Post('conversations/:id/messages/:messageId/feedback')
+  async setMessageFeedback(
+    @Param('id') id: string,
+    @Param('messageId') messageId: string,
+    @Body() body: unknown,
+  ) {
+    return this.conversationsService.setMessageFeedback(id, messageId, body);
+  }
+
   @Get('conversations/:id/attachments')
   async listAttachments(@Param('id') id: string) {
     const attachments = await this.conversationsService.listAttachments(id);

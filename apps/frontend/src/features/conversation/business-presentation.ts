@@ -1,10 +1,26 @@
-import type { ArtifactRefDto } from '@studio/contracts';
-import type { VariableDef, WorkflowDSL } from '@studio/workflow-dsl';
+import {
+  ENTITY_STATUS_TAXONOMY,
+  resolveEntityStatusMeta,
+  type ArtifactRefDto,
+} from '@studio/contracts';
+import type {
+  FieldBadgeTone,
+  FieldColumnPresentation,
+  FieldFormat,
+  FieldThresholdRule,
+  PresentationSurface,
+  VariableDef,
+  WorkflowDSL,
+} from '@studio/workflow-dsl';
 
 export interface BusinessFieldItem {
   key: string;
+  rawKey?: string;
   label: string;
   value: string;
+  importance?: 'hero' | 'standard' | 'detail';
+  tone?: 'default' | 'success' | 'warning' | 'danger';
+  order?: number;
 }
 
 export interface BusinessSection {
@@ -15,6 +31,7 @@ export interface BusinessSection {
 
 export interface BusinessTableSection {
   key: string;
+  rawKey?: string;
   label: string;
   columns: Array<{ key: string; label: string }>;
   rows: Array<Record<string, string>>;
@@ -24,11 +41,25 @@ export interface BusinessBadge {
   key: string;
   label: string;
   value: string;
-  tone: 'default' | 'success' | 'warning' | 'danger' | 'info';
+  tone: FieldBadgeTone;
+}
+
+export interface BusinessEntityItem {
+  entityType: string;
+  entityId: string;
+  title: string;
+  status: string;
+  tone: FieldBadgeTone;
+  fieldKey: string;
+  statusKey?: string;
 }
 
 export interface BusinessPresentation {
   headline: string | null;
+  heroMetrics: BusinessFieldItem[];
+  standardFields: BusinessFieldItem[];
+  technicalFields: BusinessFieldItem[];
+  entities: BusinessEntityItem[];
   sections: BusinessSection[];
   tables: BusinessTableSection[];
   badges: BusinessBadge[];
@@ -36,7 +67,7 @@ export interface BusinessPresentation {
   secondaryArtifacts: ArtifactRefDto[];
 }
 
-const TECHNICAL_KEYS = new Set([
+const NARRATIVE_KEYS = new Set([
   'summary',
   'message',
   'feedback',
@@ -45,30 +76,111 @@ const TECHNICAL_KEYS = new Set([
   'report',
   'text',
   'content',
+]);
+
+/**
+ * 平台级技术元数据字段（默认归入技术视图，仅在执行详情 Inspector 展示，不进入业务 Chat 主视图）
+ */
+const DEFAULT_TECHNICAL_KEYS = new Set([
   'model',
   'finishReason',
   'llmModel',
+  'protocolDiagnostics',
+  'idempotentReused',
+  'idempotentHit',
+  'dataRevision',
+  'attempt',
+  'executionId',
+  'invocationId',
+  'traceId',
+  'rawJson',
 ]);
+
+export interface ScalarFormatOptions {
+  unit?: string;
+  precision?: number;
+  badges?: Record<string, { label: string; tone: FieldBadgeTone }>;
+}
 
 export function formatScalarValue(
   value: unknown,
-  format?: 'plain' | 'percent' | 'currency' | 'number' | 'boolean',
+  format?: FieldFormat,
+  opts?: ScalarFormatOptions,
 ): string {
+  if (value === null || value === undefined) return '';
+
+  if (opts?.badges) {
+    const key = String(value).trim();
+    const matched = opts.badges[key] ?? opts.badges[key.toLowerCase()];
+    if (matched) return matched.label;
+  }
+
   if (typeof value === 'boolean') {
-    return value ? '是 / 通过' : '否';
+    return value ? '是' : '否';
   }
   if (typeof value === 'number') {
+    const unitSuffix = opts?.unit ? ` ${opts.unit}` : '';
     if (format === 'percent') {
-      return `${(value * 100).toFixed(2).replace(/\.00$/, '')}%`;
+      const decimals = opts?.precision ?? 2;
+      return `${(value * 100).toFixed(decimals)}%`;
     }
     if (format === 'currency') {
-      return `¥${value.toLocaleString()}`;
+      const formatted =
+        typeof opts?.precision === 'number'
+          ? value.toLocaleString('zh-CN', {
+              minimumFractionDigits: opts.precision,
+              maximumFractionDigits: opts.precision,
+            })
+          : value.toLocaleString('zh-CN');
+      return `¥${formatted}`;
     }
-    return String(value);
+    if (format === 'number') {
+      const formatted =
+        typeof opts?.precision === 'number'
+          ? value.toLocaleString('zh-CN', {
+              minimumFractionDigits: opts.precision,
+              maximumFractionDigits: opts.precision,
+            })
+          : value.toLocaleString('zh-CN');
+      return `${formatted}${unitSuffix}`;
+    }
+    const base =
+      typeof opts?.precision === 'number' ? value.toFixed(opts.precision) : String(value);
+    return `${base}${unitSuffix}`;
   }
-  if (value === null || value === undefined) return '';
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    if (format === 'status' || normalized in ENTITY_STATUS_TAXONOMY) {
+      return resolveEntityStatusMeta(value).label;
+    }
+    return value;
+  }
   if (typeof value === 'object') return JSON.stringify(value);
   return String(value);
+}
+
+/**
+ * 纯声明式数值阈值着色彩：仅依据 DSL presentation.thresholds 求值，不做字段名正则硬编码。
+ */
+export function evaluateThresholdTone(
+  rawVal: unknown,
+  thresholds?: FieldThresholdRule[],
+): 'default' | 'success' | 'warning' | 'danger' {
+  if (typeof rawVal !== 'number' || !thresholds || thresholds.length === 0) {
+    return 'default';
+  }
+  for (const rule of thresholds) {
+    const matched =
+      (rule.op === 'eq' && rawVal === rule.value) ||
+      (rule.op === 'lte' && rawVal <= rule.value) ||
+      (rule.op === 'lt' && rawVal < rule.value) ||
+      (rule.op === 'gte' && rawVal >= rule.value) ||
+      (rule.op === 'gt' && rawVal > rule.value);
+    if (matched) {
+      return rule.tone === 'info' ? 'default' : rule.tone;
+    }
+  }
+  return 'default';
 }
 
 function extractHeadline(output: Record<string, unknown>): string | null {
@@ -85,67 +197,238 @@ function extractHeadline(output: Record<string, unknown>): string | null {
   return null;
 }
 
+interface EntitySchemaMeta {
+  entityType: string;
+  entityTitle?: string;
+  statusKey: string;
+  surfaces?: PresentationSurface[];
+}
+
+interface FieldSchemaHints {
+  labelMap: Map<string, string>;
+  formatMap: Map<string, FieldFormat>;
+  unitMap: Map<string, string>;
+  precisionMap: Map<string, number>;
+  orderMap: Map<string, number>;
+  importanceMap: Map<string, 'hero' | 'standard' | 'detail'>;
+  visibilityMap: Map<string, 'business' | 'technical'>;
+  surfacesMap: Map<string, PresentationSurface[]>;
+  thresholdsMap: Map<string, FieldThresholdRule[]>;
+  emptyLabelMap: Map<string, string>;
+  badgesMap: Map<string, Record<string, { label: string; tone: FieldBadgeTone }>>;
+  columnMap: Map<string, FieldColumnPresentation[]>;
+  entityMetaMap: Map<string, EntitySchemaMeta>;
+  sectionLabelMap: Map<string, string>;
+}
+
+function isTechnicalField(key: string, hints: FieldSchemaHints): boolean {
+  const declared = hints.visibilityMap.get(key);
+  if (declared === 'technical') return true;
+  if (declared === 'business') return false;
+  return DEFAULT_TECHNICAL_KEYS.has(key);
+}
+
+function isAllowedOnSurface(
+  key: string,
+  surface: PresentationSurface,
+  hints: FieldSchemaHints,
+  options?: { isNonEmptyTable?: boolean },
+): boolean {
+  if (surface === 'diagnostic') return true;
+  const declared = hints.surfacesMap.get(key);
+  if (declared && declared.length > 0) {
+    return declared.includes(surface);
+  }
+  if (surface === 'compact') {
+    // 紧凑态（子 Agent 过程）默认仅暴露非空明细表；普通标量必须显式在 schema.surfaces 中声明 'compact'
+    return Boolean(options?.isNonEmptyTable);
+  }
+  return true;
+}
+
+/**
+ * 从 jsonSchema.items.properties 提取通用列元数据（当未显式配置 presentation.columns 时作为 Schema 兜底）
+ */
+function extractColumnsFromJsonSchema(
+  jsonSchema?: Record<string, unknown>,
+): FieldColumnPresentation[] {
+  if (!jsonSchema || typeof jsonSchema !== 'object') return [];
+  const items = jsonSchema.items;
+  if (!items || typeof items !== 'object' || Array.isArray(items)) return [];
+  const props = (items as Record<string, unknown>).properties;
+  if (!props || typeof props !== 'object' || Array.isArray(props)) return [];
+
+  const columns: FieldColumnPresentation[] = [];
+  let idx = 0;
+  for (const [propKey, rawSpec] of Object.entries(props as Record<string, unknown>)) {
+    idx += 1;
+    if (!rawSpec || typeof rawSpec !== 'object' || Array.isArray(rawSpec)) {
+      columns.push({ key: propKey, label: propKey, order: idx });
+      continue;
+    }
+    const spec = rawSpec as Record<string, unknown>;
+    const label =
+      (typeof spec.title === 'string' && spec.title.trim()) ||
+      (typeof spec.description === 'string' && spec.description.trim()) ||
+      propKey;
+    const type = typeof spec.type === 'string' ? spec.type : undefined;
+    const format: FieldFormat | undefined =
+      type === 'number' || type === 'integer'
+        ? 'number'
+        : type === 'boolean'
+          ? 'boolean'
+          : undefined;
+    columns.push({
+      key: propKey,
+      label,
+      format,
+      order: idx,
+    });
+  }
+  return columns;
+}
+
 function collectObjectMembers(params: {
   prefixKey: string;
   sectionLabel: string;
   record: Record<string, unknown>;
-  nodeLabelMap: Map<string, string>;
-  format?: 'plain' | 'percent' | 'currency' | 'number' | 'boolean';
+  hints: FieldSchemaHints;
+  surface: PresentationSurface;
+  format?: FieldFormat;
   sections: BusinessSection[];
   tables: BusinessTableSection[];
+  technicalFields: BusinessFieldItem[];
+  rawValues: Map<string, unknown>;
   depth?: number;
 }) {
   const {
     prefixKey,
     sectionLabel,
     record,
-    nodeLabelMap,
+    hints,
+    surface,
     format,
     sections,
     tables,
+    technicalFields,
+    rawValues,
     depth = 0,
   } = params;
   const fields: BusinessFieldItem[] = [];
 
-  for (const [k, v] of Object.entries(record)) {
-    if (v === null || v === undefined || TECHNICAL_KEYS.has(k)) continue;
-    const fieldLabel = nodeLabelMap.get(k) ?? k;
+  const entries = Object.entries(record).sort(([aKey], [bKey]) => {
+    const aOrder = hints.orderMap.get(aKey) ?? Number.MAX_SAFE_INTEGER;
+    const bOrder = hints.orderMap.get(bKey) ?? Number.MAX_SAFE_INTEGER;
+    return aOrder - bOrder;
+  });
+
+  for (const [k, v] of entries) {
+    if (v === null || v === undefined || NARRATIVE_KEYS.has(k)) continue;
+    const fieldLabel = hints.labelMap.get(k) ?? hints.sectionLabelMap.get(k) ?? k;
+    const fieldFormat = hints.formatMap.get(k) ?? format;
+    const fieldUnit = hints.unitMap.get(k);
+    const fieldPrecision = hints.precisionMap.get(k);
+    const fieldBadges = hints.badgesMap.get(k);
+    const importance = hints.importanceMap.get(k);
+    const order = hints.orderMap.get(k);
     const fullKey = `${prefixKey}.${k}`;
 
+    if (isTechnicalField(k, hints)) {
+      technicalFields.push({
+        key: fullKey,
+        rawKey: k,
+        label: fieldLabel,
+        value: formatScalarValue(v, fieldFormat, {
+          unit: fieldUnit,
+          precision: fieldPrecision,
+          badges: fieldBadges,
+        }),
+        order,
+      });
+      continue;
+    }
+
     if (Array.isArray(v)) {
+      if (v.length === 0) {
+        if (surface === 'compact') {
+          // 紧凑态（子 Agent 过程）不展示空数组占位，避免无增量信息的噪音
+          continue;
+        }
+        if (!isAllowedOnSurface(k, surface, hints)) continue;
+        const emptyLabel = hints.emptyLabelMap.get(k);
+        if (emptyLabel) {
+          rawValues.set(fullKey, 0);
+          fields.push({
+            key: fullKey,
+            rawKey: k,
+            label: fieldLabel,
+            value: emptyLabel,
+            importance: importance ?? 'standard',
+            order,
+          });
+        }
+        continue;
+      }
+
+      const isObjectRows = v.every(
+        (item) => Boolean(item) && typeof item === 'object' && !Array.isArray(item),
+      );
+      if (!isAllowedOnSurface(k, surface, hints, { isNonEmptyTable: isObjectRows })) {
+        continue;
+      }
+
       collectArrayValue({
         key: fullKey,
-        label: `${sectionLabel} · ${fieldLabel}`,
+        rawKey: k,
+        label: fieldLabel,
         items: v,
-        nodeLabelMap,
-        format,
+        hints,
+        format: fieldFormat,
         fields,
         tables,
       });
     } else if (typeof v === 'object') {
       if (depth < 3) {
+        const nextSectionLabel = hints.sectionLabelMap.get(k) ?? fieldLabel;
         collectObjectMembers({
           prefixKey: fullKey,
-          sectionLabel: `${sectionLabel} · ${fieldLabel}`,
+          sectionLabel: nextSectionLabel,
           record: v as Record<string, unknown>,
-          nodeLabelMap,
+          hints,
+          surface,
           format,
           sections,
           tables,
+          technicalFields,
+          rawValues,
           depth: depth + 1,
         });
-      } else {
+      } else if (isAllowedOnSurface(k, surface, hints)) {
         fields.push({
           key: fullKey,
+          rawKey: k,
           label: fieldLabel,
           value: JSON.stringify(v),
+          importance,
+          order,
         });
       }
     } else {
+      if (!isAllowedOnSurface(k, surface, hints)) continue;
+      const formatted = formatScalarValue(v, fieldFormat, {
+        unit: fieldUnit,
+        precision: fieldPrecision,
+        badges: fieldBadges,
+      });
+      rawValues.set(fullKey, v);
       fields.push({
         key: fullKey,
+        rawKey: k,
         label: fieldLabel,
-        value: formatScalarValue(v, format),
+        value: formatted,
+        importance,
+        tone: evaluateThresholdTone(v, hints.thresholdsMap.get(k)),
+        order,
       });
     }
   }
@@ -157,14 +440,15 @@ function collectObjectMembers(params: {
 
 function collectArrayValue(params: {
   key: string;
+  rawKey: string;
   label: string;
   items: unknown[];
-  nodeLabelMap: Map<string, string>;
-  format?: 'plain' | 'percent' | 'currency' | 'number' | 'boolean';
+  hints: FieldSchemaHints;
+  format?: FieldFormat;
   fields: BusinessFieldItem[];
   tables: BusinessTableSection[];
 }) {
-  const { key, label, items, nodeLabelMap, format, fields, tables } = params;
+  const { key, rawKey, label, items, hints, format, fields, tables } = params;
   if (items.length === 0) return;
 
   const objectRows = items.filter(
@@ -173,31 +457,92 @@ function collectArrayValue(params: {
   );
 
   if (objectRows.length === items.length) {
-    const colKeySet = new Set<string>();
+    const presentKeys = new Set<string>();
     for (const row of objectRows) {
       for (const k of Object.keys(row)) {
-        colKeySet.add(k);
+        presentKeys.add(k);
       }
     }
-    const columns = Array.from(colKeySet).map((colKey) => ({
-      key: colKey,
-      label: nodeLabelMap.get(colKey) ?? colKey,
-    }));
+
+    const declaredColumns = hints.columnMap.get(rawKey) ?? [];
+    const columnSpecByKey = new Map<string, FieldColumnPresentation>();
+    for (const col of declaredColumns) {
+      columnSpecByKey.set(col.key, col);
+    }
+
+    const orderedColumns: Array<{
+      key: string;
+      label: string;
+      format?: FieldFormat;
+      unit?: string;
+      precision?: number;
+      badges?: Record<string, { label: string; tone: FieldBadgeTone }>;
+    }> = [];
+    const usedKeys = new Set<string>();
+
+    // 1. Schema-declared columns first, ordered by presentation.order
+    const sortedDeclared = [...declaredColumns].sort(
+      (a, b) => (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER),
+    );
+    for (const spec of sortedDeclared) {
+      if (spec.visibility === 'technical') {
+        usedKeys.add(spec.key);
+        continue;
+      }
+      if (!presentKeys.has(spec.key)) continue;
+      usedKeys.add(spec.key);
+      orderedColumns.push({
+        key: spec.key,
+        label: spec.label ?? hints.labelMap.get(spec.key) ?? spec.key,
+        format: spec.format ?? hints.formatMap.get(spec.key) ?? format,
+        unit: spec.unit ?? hints.unitMap.get(spec.key),
+        precision: spec.precision ?? hints.precisionMap.get(spec.key),
+        badges: spec.badges ?? hints.badgesMap.get(spec.key),
+      });
+    }
+
+    // 2. Remaining non-technical keys in object rows
+    for (const colKey of presentKeys) {
+      if (usedKeys.has(colKey)) continue;
+      if (isTechnicalField(colKey, hints)) continue;
+      const spec = columnSpecByKey.get(colKey);
+      orderedColumns.push({
+        key: colKey,
+        label: spec?.label ?? hints.labelMap.get(colKey) ?? colKey,
+        format: spec?.format ?? hints.formatMap.get(colKey) ?? format,
+        unit: spec?.unit ?? hints.unitMap.get(colKey),
+        precision: spec?.precision ?? hints.precisionMap.get(colKey),
+        badges: spec?.badges ?? hints.badgesMap.get(colKey),
+      });
+    }
+
     const rows = objectRows.map((row) => {
       const formatted: Record<string, string> = {};
-      for (const col of columns) {
-        formatted[col.key] = formatScalarValue(row[col.key], format);
+      for (const col of orderedColumns) {
+        formatted[col.key] = formatScalarValue(row[col.key], col.format, {
+          unit: col.unit,
+          precision: col.precision,
+          badges: col.badges,
+        });
       }
       return formatted;
     });
-    if (columns.length > 0) {
-      tables.push({ key, label, columns, rows });
+
+    if (orderedColumns.length > 0) {
+      tables.push({
+        key,
+        rawKey,
+        label,
+        columns: orderedColumns.map((c) => ({ key: c.key, label: c.label })),
+        rows,
+      });
     }
     return;
   }
 
   fields.push({
     key,
+    rawKey,
     label,
     value: items.map((item) => formatScalarValue(item, format)).join('、'),
   });
@@ -242,74 +587,285 @@ function resolveArtifacts(
 }
 
 /**
- * 统一业务结果呈现模型：
- * - 同时驱动 BusinessResultCard 渲染与 ActionBar 复制文本，确保“所见即所复制”
- * - 完整保留所有标量字段、嵌套子对象与数组表格，不做 6 字段截断
+ * 通用业务对象提取器：
+ * 严格基于 DSL presentation.entityType / entityTitle / entityStatusKey 扫描任意深度的业务对象，
+ * 不再写死 approvalId / approvalOrderId。
+ */
+function extractBusinessEntities(
+  output: Record<string, unknown> | null | undefined,
+  hints: FieldSchemaHints,
+  surface: PresentationSurface,
+): BusinessEntityItem[] {
+  if (!output || hints.entityMetaMap.size === 0) return [];
+  const entities: BusinessEntityItem[] = [];
+  const seenIds = new Set<string>();
+
+  const scanRecord = (record: Record<string, unknown>, depth: number) => {
+    for (const [key, val] of Object.entries(record)) {
+      if (typeof val === 'string' && val.trim()) {
+        const meta = hints.entityMetaMap.get(key);
+        if (meta) {
+          if (surface !== 'diagnostic') {
+            if (meta.surfaces && meta.surfaces.length > 0) {
+              if (!meta.surfaces.includes(surface)) continue;
+            } else if (surface === 'compact') {
+              continue;
+            }
+          }
+          const entityId = val.trim();
+          const dedupeKey = `${meta.entityType}:${entityId}`;
+          if (seenIds.has(dedupeKey)) continue;
+          seenIds.add(dedupeKey);
+
+          const rawStatus =
+            typeof record[meta.statusKey] === 'string' && String(record[meta.statusKey]).trim()
+              ? String(record[meta.statusKey]).trim()
+              : undefined;
+          const statusBadges = hints.badgesMap.get(meta.statusKey);
+          let statusLabel = '';
+          let statusTone: FieldBadgeTone = 'info';
+
+          if (rawStatus) {
+            const matchedBadge =
+              statusBadges?.[rawStatus] ?? statusBadges?.[rawStatus.toLowerCase()];
+            if (matchedBadge) {
+              statusLabel = matchedBadge.label;
+              statusTone = matchedBadge.tone;
+            } else {
+              const resolved = resolveEntityStatusMeta(rawStatus);
+              statusLabel = resolved.label;
+              statusTone = resolved.tone;
+            }
+          }
+
+          entities.push({
+            entityType: meta.entityType,
+            entityId,
+            title: meta.entityTitle ?? hints.labelMap.get(key) ?? key,
+            status: statusLabel,
+            tone: statusTone,
+            fieldKey: key,
+            statusKey: rawStatus ? meta.statusKey : undefined,
+          });
+        }
+      } else if (val && typeof val === 'object' && !Array.isArray(val) && depth < 3) {
+        scanRecord(val as Record<string, unknown>, depth + 1);
+      }
+    }
+  };
+
+  scanRecord(output, 0);
+  return entities;
+}
+
+/**
+ * 统一业务结果呈现模型（纯 Schema 驱动、零特定流程硬编码）：
+ * - 遵守 DSL presentation（importance / visibility / surfaces / thresholds / emptyLabel / entityType / columns / unit / precision / order）与 jsonSchema 兜底
+ * - 技术字段严格隔离到 technicalFields，仅在开发者 Inspector 展示
+ * - 支持 reading / compact / diagnostic 三态展示面
  */
 export function buildBusinessPresentation(
   output?: Record<string, unknown> | null,
   dsl?: WorkflowDSL | null,
   artifacts: ArtifactRefDto[] = [],
   outputSchema?: VariableDef[],
+  surface: PresentationSurface = 'reading',
 ): BusinessPresentation {
   const headline = output ? extractHeadline(output) : null;
   const sections: BusinessSection[] = [];
   const tables: BusinessTableSection[] = [];
+  const technicalFields: BusinessFieldItem[] = [];
+  const rawValues = new Map<string, unknown>();
 
-  const nodeLabelMap = new Map<string, string>();
+  const hints: FieldSchemaHints = {
+    labelMap: new Map(),
+    formatMap: new Map(),
+    unitMap: new Map(),
+    precisionMap: new Map(),
+    orderMap: new Map(),
+    importanceMap: new Map(),
+    visibilityMap: new Map(),
+    surfacesMap: new Map(),
+    thresholdsMap: new Map(),
+    emptyLabelMap: new Map(),
+    badgesMap: new Map(),
+    columnMap: new Map(),
+    entityMetaMap: new Map(),
+    sectionLabelMap: new Map(),
+  };
+
+  const applySchemaDef = (field: VariableDef) => {
+    const label = field.presentation?.label ?? field.description;
+    if (label) hints.labelMap.set(field.key, label);
+    if (field.presentation?.format) hints.formatMap.set(field.key, field.presentation.format);
+    if (field.presentation?.unit) hints.unitMap.set(field.key, field.presentation.unit);
+    if (typeof field.presentation?.precision === 'number') {
+      hints.precisionMap.set(field.key, field.presentation.precision);
+    }
+    if (typeof field.presentation?.order === 'number') {
+      hints.orderMap.set(field.key, field.presentation.order);
+    }
+    if (field.presentation?.importance) {
+      hints.importanceMap.set(field.key, field.presentation.importance);
+    }
+    if (field.presentation?.visibility) {
+      hints.visibilityMap.set(field.key, field.presentation.visibility);
+    }
+    if (field.presentation?.surfaces && field.presentation.surfaces.length > 0) {
+      hints.surfacesMap.set(field.key, field.presentation.surfaces);
+    }
+    if (field.presentation?.thresholds && field.presentation.thresholds.length > 0) {
+      hints.thresholdsMap.set(field.key, field.presentation.thresholds);
+    }
+    if (field.presentation?.emptyLabel) {
+      hints.emptyLabelMap.set(field.key, field.presentation.emptyLabel);
+    }
+    if (field.presentation?.badges) {
+      hints.badgesMap.set(field.key, field.presentation.badges);
+    }
+    if (field.presentation?.entityType) {
+      hints.entityMetaMap.set(field.key, {
+        entityType: field.presentation.entityType,
+        entityTitle: field.presentation.entityTitle,
+        statusKey: field.presentation.entityStatusKey ?? 'status',
+        surfaces: field.presentation.surfaces,
+      });
+    }
+
+    // Explicit presentation.columns take precedence; fallback to jsonSchema.items.properties
+    if (field.presentation?.columns && field.presentation.columns.length > 0) {
+      hints.columnMap.set(field.key, field.presentation.columns);
+    } else if (field.jsonSchema) {
+      const inferredCols = extractColumnsFromJsonSchema(field.jsonSchema);
+      if (inferredCols.length > 0 && !hints.columnMap.has(field.key)) {
+        hints.columnMap.set(field.key, inferredCols);
+      }
+    }
+
+    // Nested object presentation.fields
+    if (field.presentation?.fields && field.presentation.fields.length > 0) {
+      for (const sub of field.presentation.fields) {
+        if (sub.label) hints.labelMap.set(sub.key, sub.label);
+        if (sub.format) hints.formatMap.set(sub.key, sub.format);
+        if (sub.unit) hints.unitMap.set(sub.key, sub.unit);
+        if (typeof sub.precision === 'number') hints.precisionMap.set(sub.key, sub.precision);
+        if (typeof sub.order === 'number') hints.orderMap.set(sub.key, sub.order);
+        if (sub.importance) hints.importanceMap.set(sub.key, sub.importance);
+        if (sub.visibility) hints.visibilityMap.set(sub.key, sub.visibility);
+        if (sub.surfaces && sub.surfaces.length > 0) hints.surfacesMap.set(sub.key, sub.surfaces);
+        if (sub.thresholds && sub.thresholds.length > 0) {
+          hints.thresholdsMap.set(sub.key, sub.thresholds);
+        }
+        if (sub.badges) hints.badgesMap.set(sub.key, sub.badges);
+      }
+    }
+  };
+
+  // 从 DSL 节点与结束节点输出绑定自动推导分组标签（零硬编码字典）
+  const nodeLabelById = new Map<string, string>();
   for (const node of dsl?.nodes ?? []) {
+    nodeLabelById.set(node.id, node.label);
     if (node.type === 'agent' || node.type === 'supervisor') {
       for (const field of node.config.outputSchema ?? []) {
-        const label = field.presentation?.label ?? field.description;
-        if (label) {
-          nodeLabelMap.set(field.key, label);
+        applySchemaDef(field);
+      }
+    }
+    if (node.type === 'end') {
+      for (const outExpr of node.config.outputs ?? []) {
+        if (outExpr.value.kind === 'ref' && outExpr.value.sourceId) {
+          const sourceLabel = nodeLabelById.get(outExpr.value.sourceId);
+          if (sourceLabel) hints.sectionLabelMap.set(outExpr.key, sourceLabel);
         }
       }
     }
   }
+  for (const def of dsl?.outputs ?? []) {
+    applySchemaDef(def);
+    if (def.presentation?.label) {
+      hints.sectionLabelMap.set(def.key, def.presentation.label);
+    }
+  }
   // 当前节点显式声明的输出 schema 优先于全局字段标签
   for (const field of outputSchema ?? []) {
-    const label = field.presentation?.label ?? field.description;
-    if (label) {
-      nodeLabelMap.set(field.key, label);
-    }
+    applySchemaDef(field);
   }
 
   if (output) {
     const outputDefs = dsl?.outputs ?? [];
-    if (outputDefs.length > 0) {
+    if (outputDefs.length > 0 && surface !== 'compact') {
       const topFields: BusinessFieldItem[] = [];
       for (const def of outputDefs) {
         const val = output[def.key];
         if (val === undefined || val === null) continue;
-        const sectionLabel = def.presentation?.label ?? def.key;
-        const format = def.presentation?.format;
+        if (isTechnicalField(def.key, hints)) {
+          technicalFields.push({
+            key: def.key,
+            rawKey: def.key,
+            label: def.presentation?.label ?? def.key,
+            value: formatScalarValue(val, def.presentation?.format, {
+              unit: def.presentation?.unit,
+              precision: def.presentation?.precision,
+              badges: def.presentation?.badges,
+            }),
+          });
+          continue;
+        }
+        const sectionLabel = def.presentation?.label ?? hints.sectionLabelMap.get(def.key) ?? def.key;
+        const format = def.presentation?.format ?? hints.formatMap.get(def.key);
 
         if (Array.isArray(val)) {
-          collectArrayValue({
-            key: def.key,
-            label: sectionLabel,
-            items: val,
-            nodeLabelMap,
-            format,
-            fields: topFields,
-            tables,
-          });
+          if (val.length === 0) {
+            const emptyLabel = hints.emptyLabelMap.get(def.key);
+            if (emptyLabel && isAllowedOnSurface(def.key, surface, hints)) {
+              topFields.push({
+                key: def.key,
+                rawKey: def.key,
+                label: sectionLabel,
+                value: emptyLabel,
+                importance: def.presentation?.importance ?? 'standard',
+                order: def.presentation?.order,
+              });
+            }
+          } else if (isAllowedOnSurface(def.key, surface, hints, { isNonEmptyTable: true })) {
+            collectArrayValue({
+              key: def.key,
+              rawKey: def.key,
+              label: sectionLabel,
+              items: val,
+              hints,
+              format,
+              fields: topFields,
+              tables,
+            });
+          }
         } else if (typeof val === 'object') {
           collectObjectMembers({
             prefixKey: def.key,
             sectionLabel,
             record: val as Record<string, unknown>,
-            nodeLabelMap,
+            hints,
+            surface,
             format,
             sections,
             tables,
+            technicalFields,
+            rawValues,
           });
-        } else {
+        } else if (isAllowedOnSurface(def.key, surface, hints)) {
+          const formatted = formatScalarValue(val, format, {
+            unit: def.presentation?.unit,
+            precision: def.presentation?.precision,
+            badges: def.presentation?.badges,
+          });
+          rawValues.set(def.key, val);
           topFields.push({
             key: def.key,
+            rawKey: def.key,
             label: sectionLabel,
-            value: formatScalarValue(val, format),
+            value: formatted,
+            importance: def.presentation?.importance,
+            tone: evaluateThresholdTone(val, hints.thresholdsMap.get(def.key)),
+            order: def.presentation?.order,
           });
         }
       }
@@ -323,18 +879,82 @@ export function buildBusinessPresentation(
         prefixKey: 'summary',
         sectionLabel: '业务结果',
         record: output,
-        nodeLabelMap,
+        hints,
+        surface,
         sections,
         tables,
+        technicalFields,
+        rawValues,
       });
     }
   }
 
+  const entities = extractBusinessEntities(output, hints, surface);
+  const allFields = sections.flatMap((s) => s.fields);
+
+  // 紧凑态（子 Agent 过程）不渲染大字号 Hero 指标，避免喧宾夺主
+  const explicitHero =
+    surface === 'compact'
+      ? []
+      : allFields
+          .filter((f) => f.importance === 'hero')
+          .sort(
+            (a, b) =>
+              (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER),
+          )
+          .slice(0, 3);
+
+  const heroMetrics: BusinessFieldItem[] =
+    surface === 'compact'
+      ? []
+      : explicitHero.length > 0
+        ? explicitHero
+        : allFields
+            .filter((f) => {
+              const rawKey = f.rawKey ?? f.key;
+              if (f.importance === 'detail') return false;
+              if (hints.entityMetaMap.has(rawKey) || hints.badgesMap.has(rawKey)) return false;
+              const raw = rawValues.get(f.key);
+              return typeof raw === 'number';
+            })
+            .slice(0, 2);
+
+  const heroKeySet = new Set(heroMetrics.map((f) => f.key));
+  const entitySkipRawKeys = new Set<string>();
+  for (const entity of entities) {
+    entitySkipRawKeys.add(entity.fieldKey);
+    if (entity.statusKey) entitySkipRawKeys.add(entity.statusKey);
+  }
+
+  const rawBadges = deriveBusinessBadges(output, dsl, outputSchema, surface);
+  const badges = rawBadges.filter((b) => !entitySkipRawKeys.has(b.key));
+  const badgeKeySet = new Set(badges.map((b) => b.key));
+
+  const seenStandardLabels = new Set<string>();
+  const standardFields: BusinessFieldItem[] = [];
+
+  for (const field of allFields) {
+    if (heroKeySet.has(field.key)) continue;
+    if (field.importance === 'detail' && surface !== 'diagnostic') continue;
+    if (field.rawKey && entitySkipRawKeys.has(field.rawKey)) continue;
+    if (field.rawKey && badgeKeySet.has(field.rawKey) && surface !== 'diagnostic') continue;
+    if (seenStandardLabels.has(field.label)) continue;
+    seenStandardLabels.add(field.label);
+    standardFields.push(field);
+  }
+
+  standardFields.sort(
+    (a, b) => (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER),
+  );
+
   const { primaryArtifact, secondaryArtifacts } = resolveArtifacts(artifacts, dsl);
-  const badges = deriveBusinessBadges(output, outputSchema);
 
   return {
     headline,
+    heroMetrics,
+    standardFields,
+    technicalFields,
+    entities,
     sections,
     tables,
     badges,
@@ -345,25 +965,59 @@ export function buildBusinessPresentation(
 
 function deriveBusinessBadges(
   output: Record<string, unknown> | null | undefined,
+  dsl?: WorkflowDSL | null,
   outputSchema?: VariableDef[],
+  surface: PresentationSurface = 'reading',
 ): BusinessBadge[] {
-  if (!output || !outputSchema) return [];
+  if (!output) return [];
   const badges: BusinessBadge[] = [];
-  for (const def of outputSchema) {
-    const badgeMap = def.presentation?.badges;
-    if (!badgeMap) continue;
-    const raw = output[def.key];
-    if (raw === undefined || raw === null) continue;
-    const key = String(raw).trim();
-    const cfg = badgeMap[key] ?? badgeMap[key.toLowerCase()];
-    if (!cfg) continue;
-    badges.push({
-      key: def.key,
-      label: def.presentation?.label ?? def.description ?? def.key,
-      value: cfg.label,
-      tone: cfg.tone,
-    });
+  const seen = new Set<string>();
+
+  const collectFromDefs = (defs: VariableDef[], record: Record<string, unknown>) => {
+    for (const def of defs) {
+      const badgeMap = def.presentation?.badges;
+      if (!badgeMap || seen.has(def.key)) continue;
+      if (surface !== 'diagnostic') {
+        const surfaces = def.presentation?.surfaces;
+        if (surfaces && surfaces.length > 0 && !surfaces.includes(surface)) {
+          continue;
+        }
+      }
+      const raw = record[def.key];
+      if (raw === undefined || raw === null) continue;
+      const key = String(raw).trim();
+      const cfg = badgeMap[key] ?? badgeMap[key.toLowerCase()];
+      if (!cfg) continue;
+      seen.add(def.key);
+      badges.push({
+        key: def.key,
+        label: def.presentation?.label ?? def.description ?? def.key,
+        value: cfg.label,
+        tone: cfg.tone,
+      });
+    }
+  };
+
+  if (outputSchema && outputSchema.length > 0) {
+    collectFromDefs(outputSchema, output);
+  } else if (dsl) {
+    const nestedRecords: Record<string, unknown>[] = [output];
+    for (const val of Object.values(output)) {
+      if (val && typeof val === 'object' && !Array.isArray(val)) {
+        nestedRecords.push(val as Record<string, unknown>);
+      }
+    }
+    for (const node of dsl.nodes) {
+      if (node.type === 'agent' || node.type === 'supervisor') {
+        const defs = node.config.outputSchema ?? [];
+        if (defs.length === 0) continue;
+        for (const rec of nestedRecords) {
+          collectFromDefs(defs, rec);
+        }
+      }
+    }
   }
+
   return badges;
 }
 
@@ -408,52 +1062,39 @@ export function isStructuredText(text?: string | null): boolean {
   );
 }
 
-function normalizeDisplayText(text: string): string {
-  return text.replace(/\s+/g, ' ').trim();
-}
-
 /**
- * 正文与结构化摘要去重：正文已包含摘要时只展示正文；正文只是摘要片段时只展示摘要。
+ * 确定性正文/摘要职责划分（不做复杂 NLP 语义去重）：
+ * - narrative（流式/正文）存在时，始终展示 narrative；
+ * - headline（结构化 summary）仅在无有效 narrative 时作为兜底。
  */
 export function shouldRenderNarrative(
   narrative?: string | null,
-  headline?: string | null,
+  _headline?: string | null,
 ): boolean {
-  if (!narrative?.trim()) return false;
-  if (!headline?.trim()) return true;
-  const n = normalizeDisplayText(narrative);
-  const h = normalizeDisplayText(headline);
-  if (n === h) return false;
-  if (n.includes(h)) return true;
-  if (h.includes(n)) return false;
-  return true;
+  return Boolean(narrative?.trim());
 }
 
 export function shouldRenderHeadline(narrative?: string | null, headline?: string | null): boolean {
   if (!headline?.trim()) return false;
-  if (!narrative?.trim()) return true;
-  const n = normalizeDisplayText(narrative);
-  const h = normalizeDisplayText(headline);
-  if (n === h) return false;
-  if (n.includes(h)) return false;
-  if (h.includes(n)) return true;
-  return true;
+  return !narrative?.trim();
 }
 
-/**
- * 统一执行展示模型：Chat 时间线、节点 Inspector、历史回放共用。
- * - 流式原始 JSON 不进入业务正文，结构化 output 到达后更新内容块而不是追加重复摘要
- * - 自然语言汇报原样保留
- * - 业务徽标仅由 outputSchema 显式声明的 presentation 驱动
- */
 export function buildExecutionPresentation(params: {
   output?: Record<string, unknown> | null;
   streamingText?: string | null;
   dsl?: WorkflowDSL | null;
   artifacts?: ArtifactRefDto[];
   outputSchema?: VariableDef[];
+  surface?: PresentationSurface;
 }): ExecutionPresentation {
-  const { output: declaredOutput, streamingText, dsl, artifacts = [], outputSchema } = params;
+  const {
+    output: declaredOutput,
+    streamingText,
+    dsl,
+    artifacts = [],
+    outputSchema,
+    surface = 'reading',
+  } = params;
   const trimmed = streamingText?.trim() ?? '';
   const hasDeclaredOutput = Boolean(declaredOutput && Object.keys(declaredOutput).length > 0);
   const parsedFromText = hasDeclaredOutput ? null : parseStructuredObjectFromText(trimmed);
@@ -464,6 +1105,7 @@ export function buildExecutionPresentation(params: {
     dsl,
     artifacts,
     outputSchema,
+    surface,
   );
   return {
     output: resolvedOutput ?? null,

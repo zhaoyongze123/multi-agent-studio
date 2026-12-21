@@ -3,7 +3,19 @@ import type { VariableDef } from '@studio/workflow-dsl';
 export interface AgentDescriptor {
   agentId: string;
   name: string;
+  summary?: string;
   description: string;
+  avatar?: {
+    kind: 'preset' | 'image';
+    presetIcon?: string;
+    colorTone?: 'slate' | 'blue' | 'indigo' | 'cyan' | 'emerald' | 'amber' | 'violet' | 'rose';
+    imageUrl?: string;
+  } | null;
+  category?: string;
+  tags?: string[];
+  status?: 'draft' | 'published' | 'disabled' | 'archived';
+  version?: number | null;
+  updatedAt?: string;
   source: 'a2a-test' | 'workbench';
   capabilities: string[];
   streaming: boolean;
@@ -61,3 +73,81 @@ export interface AgentAdapter {
 export { parseSupervisorDecision, SupervisorDecisionSchema } from './supervisor-decision.js';
 export type { SupervisorDecision } from './supervisor-decision.js';
 export { AgentToolEventSchema, STUDIO_TOOL_EVENT_METADATA_KEY } from './tool-events.js';
+export {
+  buildStandardWorkflowLifecycleTools,
+  compileWorkflowToToolDefinition,
+  extractStartInputSchema,
+  sanitizeWorkflowToolName,
+  validateWorkflowToolArgs,
+} from './main-agent.js';
+export type {
+  ConversationRunDigest,
+  ConversationToolDefinition,
+  MainAgentAdapter,
+  MainAgentHistoryMessage,
+  MainAgentStreamEvent,
+  MainAgentToolExecutor,
+  MainAgentTurnRequest,
+  MainAgentTurnResult,
+  WorkflowToolArgValidation,
+} from './main-agent.js';
+export {
+  AgentAvatarSchema,
+  AgentProviderModeSchema,
+  buildProviderCapabilities,
+  composeAgentInstructionsWithSkills,
+  CreateSandboxAgentSchema,
+  CreateSandboxModelSchema,
+  CreateSandboxSkillSchema,
+  DEFAULT_ALLOWED_API_KEY_ENV_REFS,
+  isAllowedApiKeyEnvRef,
+  parseAndMigrateSandboxConfig,
+  PlaygroundMessageSchema,
+  PlaygroundSessionSchema,
+  PlaygroundStreamEventSchema,
+  PlaygroundToolTraceSchema,
+  ProviderCapabilitiesSchema,
+  SANDBOX_CONFIG_SCHEMA_VERSION,
+  SANDBOX_DEFAULT_MODEL_NAME,
+  SandboxAgentConfigSchema,
+  SandboxAgentStatusSchema,
+  SandboxAgentVersionSchema,
+  SandboxConfigDocumentSchema,
+  SandboxConnectorSchema,
+  SandboxModelConfigSchema,
+  SandboxSkillSchema,
+  SandboxToolDefinitionSchema,
+  UpdateSandboxAgentSchema,
+  UpdateSandboxModelSchema,
+  UpdateSandboxSkillSchema,
+} from './sandbox.js';
+export type {
+  AgentAvatarDto,
+  AgentProviderMode,
+  CreateSandboxAgentRequest,
+  CreateSandboxModelRequest,
+  CreateSandboxSkillRequest,
+  PlaygroundMessageDto,
+  PlaygroundSessionDto,
+  PlaygroundStreamEvent,
+  PlaygroundToolTraceDto,
+  ProviderCapabilitiesDto,
+  SandboxAgentConfigDto,
+  SandboxAgentExecutionSnapshot,
+  SandboxAgentStatus,
+  SandboxAgentVersionDto,
+  SandboxConfigDocument,
+  SandboxConnectorDto,
+  SandboxModelConfigDto,
+  SandboxModelConfigViewDto,
+  SandboxSkillDto,
+  SandboxToolDefinitionDto,
+  UpdateSandboxAgentRequest,
+  UpdateSandboxModelRequest,
+  UpdateSandboxSkillRequest,
+} from './sandbox.js';
+export {
+  ProtocolStreamSanitizer,
+  sanitizeProtocolText,
+} from './protocol-stream-sanitizer.js';
+export type { ProtocolLeakDiagnostics } from './protocol-stream-sanitizer.js';

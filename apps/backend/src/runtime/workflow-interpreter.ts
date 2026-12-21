@@ -8,7 +8,13 @@ import {
   type RuntimeVariableContext,
 } from '@studio/variable-engine';
 import type { WorkflowDSL, WorkflowEdge, WorkflowNode } from '@studio/workflow-dsl';
-import type { ArtifactRefDto, InvocationIdentity, CollaborationPlan } from '@studio/contracts';
+import {
+  truncateInputSummary,
+  truncatePreviewText,
+  type ArtifactRefDto,
+  type InvocationIdentity,
+  type CollaborationPlan,
+} from '@studio/contracts';
 import {
   parseSupervisorDecision,
   type AgentArtifactPayload,
@@ -18,7 +24,13 @@ import { Ajv } from 'ajv';
 import { AgentInvocationCancelledError } from '../adapters/a2a-agent.adapter.js';
 import { humanTasks, nodeAttempts, nodeExecutions, workflowRuns } from '../db/schema.js';
 import { DeltaBatcher } from './delta-batcher.js';
-import { getRuntimeBridge } from './runtime-bridge.js';
+import { getRuntimeBridge, type ConversationWakeupPayload } from './runtime-bridge.js';
+
+async function notifyConversationWakeupStep(payload: ConversationWakeupPayload): Promise<void> {
+  const { onConversationWakeup } = getRuntimeBridge();
+  if (!onConversationWakeup) return;
+  await onConversationWakeup(payload);
+}
 
 export interface RunWorkflowPayload {
   runId: string;
@@ -151,7 +163,10 @@ async function invokeAgentWithPersistence(params: {
       throw new Error(error);
     }
     const started = Date.now();
-    await emit('invocation.started', { invocation: params.identity });
+    await emit('invocation.started', {
+      invocation: params.identity,
+      input: truncateInputSummary({ instruction: params.instruction, inputs: params.inputs }),
+    });
     let partOrdinal = 0;
     let textPartId = '';
     const newPart = () => `${invocationId}:part:${++partOrdinal}`;
@@ -235,7 +250,7 @@ async function invokeAgentWithPersistence(params: {
               mimeType: ev.artifact.mimeType,
               sizeBytes: Buffer.byteLength(ev.artifact.content, 'utf8'),
               version: ev.artifact.version ?? params.attempt,
-              previewText: ev.artifact.content,
+              previewText: truncatePreviewText(ev.artifact.content),
             };
             await eventStore.appendEvent({
               ...scope,
@@ -804,10 +819,18 @@ async function createHumanTaskStep(params: {
     type: 'human.waiting',
     payload: {
       taskId,
+      nodeLabel: node.label,
       prompt,
       formSchema: node.config.formSchema,
       context: resolvedContext,
     },
+  });
+
+  await notifyConversationWakeupStep({
+    runId,
+    eventType: 'human_task.created',
+    wakeupKey: `conv-wakeup:${runId}:human:${taskId}`,
+    humanTaskId: taskId,
   });
 
   return { taskId, resumeTopic };
@@ -1304,6 +1327,16 @@ async function runInterpreterImpl(payload: RunWorkflowPayload): Promise<Record<s
           { name: `workflow-completed` },
         );
 
+        await DBOS.runStep(
+          () =>
+            notifyConversationWakeupStep({
+              runId,
+              eventType: 'workflow.completed',
+              wakeupKey: `conv-wakeup:${runId}:completed`,
+            }),
+          { name: `conversation-wakeup-completed` },
+        );
+
         return finalOutput;
       }
 
@@ -1352,6 +1385,15 @@ async function runInterpreterImpl(payload: RunWorkflowPayload): Promise<Record<s
           payload: { error: message },
         }),
       { name: `workflow-failed` },
+    );
+    await DBOS.runStep(
+      () =>
+        notifyConversationWakeupStep({
+          runId,
+          eventType: 'workflow.failed',
+          wakeupKey: `conv-wakeup:${runId}:failed`,
+        }),
+      { name: `conversation-wakeup-failed` },
     );
     throw err;
   }

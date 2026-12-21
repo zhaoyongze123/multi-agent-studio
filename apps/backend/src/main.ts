@@ -6,6 +6,7 @@ import { NestFactory } from '@nestjs/core';
 import type { INestApplication } from '@nestjs/common';
 import { AppModule } from './app.module.js';
 import { A2AAgentAdapter } from './adapters/a2a-agent.adapter.js';
+import { createBackendCompressionMiddleware } from './common/compression.middleware.js';
 import { ensureSchema } from './db/bootstrap.js';
 import { createDbPool, createDrizzle } from './db/client.js';
 import { EventStoreService } from './runtime/event-store.service.js';
@@ -52,6 +53,7 @@ export async function startBackend(options?: {
     { cors: true },
   );
 
+  app.use(createBackendCompressionMiddleware());
   await app.init();
 
   registerRuntimeBridge({

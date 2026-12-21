@@ -13,6 +13,12 @@ import { and, eq, notInArray } from 'drizzle-orm';
 import type pg from 'pg';
 import { z } from 'zod';
 import { A2AAgentAdapter } from '../adapters/a2a-agent.adapter.js';
+import {
+  assertSandboxProviderEnabled,
+  getProviderCapabilities,
+  resolveAgentProviderMode,
+} from '../adapters/provider-config.js';
+import { WorkbenchAgentAdapter } from '../adapters/workbench-agent.adapter.js';
 import { RequireRoles } from '../common/roles.decorator.js';
 import type { StudioDb } from '../db/client.js';
 import { agentRegistry, sessionBindings } from '../db/schema.js';
@@ -23,7 +29,6 @@ const CreateLlmAgentSchema = z.object({
   name: z.string().trim().min(1).max(120),
   description: z.string().trim().max(1000).optional(),
   baseUrl: z.string().trim().url().optional().or(z.literal('')),
-  apiKey: z.string().trim().max(512).optional(),
   model: z.string().trim().min(1).max(120).optional(),
   systemPrompt: z.string().max(16000).optional(),
   temperature: z.number().min(0).max(2).optional(),
@@ -37,6 +42,7 @@ export class AgentsController {
     @Inject(STUDIO_DB) private readonly db: StudioDb,
     @Inject(STUDIO_PG_POOL) private readonly pool: pg.Pool,
     private readonly a2aAdapter: A2AAgentAdapter,
+    private readonly workbenchAdapter: WorkbenchAgentAdapter,
   ) {}
 
   @Get('health')
@@ -47,6 +53,9 @@ export class AgentsController {
 
   @Get('system/status')
   async systemStatus() {
+    const providerMode = resolveAgentProviderMode();
+    const providerCapabilities = getProviderCapabilities();
+
     let dbStatus: 'connected' | 'disconnected' = 'connected';
     let dbDetail = 'PostgreSQL 连接正常';
     try {
@@ -56,25 +65,30 @@ export class AgentsController {
       dbDetail = err instanceof Error ? err.message : '数据库连接失败';
     }
 
-    let a2aStatus: 'connected' | 'degraded' | 'disconnected' = 'connected';
-    let a2aDetail: string;
+    let a2aStatus: 'connected' | 'degraded' | 'disconnected' = 'disconnected';
+    let a2aDetail = '当前处于 Workbench 正式模式，已隔离禁用 Sandbox 服务';
     let a2aAgentCount = 0;
-    try {
-      const agents = await this.a2aAdapter.listAgents();
-      a2aAgentCount = agents.length;
-      if (agents.length === 0) {
-        a2aStatus = 'degraded';
-        a2aDetail = 'A2A 服务已连通但当前无可用 Agent';
-      } else {
-        a2aDetail = `已发现 ${agents.length} 个可用 Agent`;
+
+    if (providerMode === 'sandbox') {
+      a2aStatus = 'connected';
+      try {
+        const agents = await this.a2aAdapter.listAgents();
+        a2aAgentCount = agents.length;
+        if (agents.length === 0) {
+          a2aStatus = 'degraded';
+          a2aDetail = 'Agent Sandbox 已连通但当前无已启用 Agent';
+        } else {
+          a2aDetail = `已通过 Agent Sandbox 发现 ${agents.length} 个可用 Agent`;
+        }
+      } catch (err) {
+        a2aStatus = 'disconnected';
+        a2aDetail = err instanceof Error ? err.message : 'Agent Sandbox 服务不可达';
       }
-    } catch (err) {
-      a2aStatus = 'disconnected';
-      a2aDetail = err instanceof Error ? err.message : 'A2A 服务不可达';
     }
 
     return {
       checkedAt: new Date().toISOString(),
+      providerCapabilities,
       database: {
         status: dbStatus,
         detail: dbDetail,
@@ -91,13 +105,33 @@ export class AgentsController {
       },
       workbenchAdapter: {
         status: 'pending' as const,
-        detail: '等待平台开放指定 Agent 调用与后台委托接口',
+        detail: '等待平台开放指定 Agent 调用、动态工具回调与后台委托接口',
       },
     };
   }
 
   @Get('agents')
   async listAgents() {
+    const providerMode = resolveAgentProviderMode();
+    if (providerMode === 'workbench') {
+      // 生产 Workbench 模式：绝不静默回退到 Sandbox / 测试服务
+      try {
+        const agents = await this.workbenchAdapter.listAgents();
+        return { agents, source: 'workbench', provider: 'workbench' };
+      } catch (err) {
+        const cached = await this.db
+          .select()
+          .from(agentRegistry)
+          .where(eq(agentRegistry.source, 'workbench'));
+        return {
+          agents: cached,
+          source: 'workbench-pending',
+          provider: 'workbench',
+          detail: err instanceof Error ? err.message : 'Workbench Agent discovery API pending',
+        };
+      }
+    }
+
     try {
       const agents = await this.a2aAdapter.listAgents();
       for (const ag of agents) {
@@ -136,17 +170,18 @@ export class AgentsController {
       } else {
         await this.db.delete(agentRegistry).where(eq(agentRegistry.source, 'a2a-test'));
       }
-      return { agents, source: 'live-a2a' };
+      return { agents, source: 'live-sandbox', provider: 'sandbox' };
     } catch (err) {
-      console.error('[AgentsController.listAgents] live-a2a failed:', err);
+      console.error('[AgentsController.listAgents] live-sandbox failed:', err);
       const cached = await this.db.select().from(agentRegistry);
-      return { agents: cached, source: 'cached' };
+      return { agents: cached, source: 'cached', provider: 'sandbox' };
     }
   }
 
   @Post('agents/llm')
   @RequireRoles('designer', 'admin')
   async createLlmAgent(@Body() rawBody: unknown) {
+    assertSandboxProviderEnabled();
     const parsed = CreateLlmAgentSchema.safeParse(rawBody);
     if (!parsed.success) {
       throw new BadRequestException({
@@ -168,7 +203,6 @@ export class AgentsController {
       );
     }
 
-    // Persist metadata only (never persist apiKey)
     await this.db
       .insert(agentRegistry)
       .values({
@@ -197,6 +231,7 @@ export class AgentsController {
   @Delete('agents/llm/:agentId')
   @RequireRoles('designer', 'admin')
   async deleteLlmAgent(@Param('agentId') agentId: string) {
+    assertSandboxProviderEnabled();
     try {
       await this.a2aAdapter.deleteLlmAgent(agentId);
     } catch (err) {

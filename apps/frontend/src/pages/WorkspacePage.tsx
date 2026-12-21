@@ -10,18 +10,39 @@ import { ErrorState } from '../components/composite/ErrorState.tsx';
 import { StatusBadge } from '../components/composite/StatusBadge.tsx';
 import { WorkflowCanvas } from '../components/graph/WorkflowCanvas.tsx';
 import { WorkspaceLayout } from '../components/layout/WorkspaceLayout.tsx';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select.tsx';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../components/ui/select.tsx';
 import { ExecutionInspector } from '../components/workflow/ExecutionInspector.tsx';
-import { useRunStream } from '../hooks/useRunStream.ts';
+import { runSnapshotQueryKey, useRunStream } from '../hooks/useRunStream.ts';
 import { studioApi } from '../lib/api.ts';
-import { useRuntimeStore } from '../stores/runtime-store.ts';
+import {
+  CanvasWorkspaceProvider,
+  getFocusedNodeId,
+  useCanvasWorkspace,
+} from '../stores/runtime-store.ts';
 
 export function WorkspacePage() {
+  return (
+    <CanvasWorkspaceProvider mode="live">
+      <WorkspacePageInner />
+    </CanvasWorkspaceProvider>
+  );
+}
+
+function WorkspacePageInner() {
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const initialWorkflowId = searchParams.get('workflowId');
 
-  const workflowsQuery = useQuery({ queryKey: ['workflows'], queryFn: studioApi.listWorkflows });
+  const workflowsQuery = useQuery({
+    queryKey: ['workflows'],
+    queryFn: () => studioApi.listWorkflows(),
+  });
   const publishedWorkflows = (workflowsQuery.data?.workflows ?? []).filter(
     (w) => w.status === 'published' && w.publishedVersionId && w.publishedDsl,
   );
@@ -30,15 +51,9 @@ export function WorkspacePage() {
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const [submittingRun, setSubmittingRun] = useState(false);
 
-  const setMode = useRuntimeStore((s) => s.setMode);
-  const setSnapshot = useRuntimeStore((s) => s.setSnapshot);
-  const runStatus = useRuntimeStore((s) => s.snapshot?.status);
-  const appliedSeq = useRuntimeStore((s) => s.snapshot?.appliedSeq ?? 0);
-  const artifactCount = useRuntimeStore((s) => s.snapshot?.artifacts.length ?? 0);
-
-  useEffect(() => {
-    setMode('live');
-  }, [setMode]);
+  const selectedNodeId = useCanvasWorkspace((s) => getFocusedNodeId(s.focus));
+  const setSelectedNodeId = useCanvasWorkspace((s) => s.setSelectedNodeId);
+  const clearFocus = useCanvasWorkspace((s) => s.clearExecutionFocus);
 
   useEffect(() => {
     if (selectedWorkflowId) return;
@@ -52,19 +67,18 @@ export function WorkspacePage() {
   const selectedWorkflow = publishedWorkflows.find((w) => w.id === selectedWorkflowId);
   const publishedDsl = selectedWorkflow?.publishedDsl ?? null;
 
-  const humanTasksQuery = useQuery({
-    queryKey: ['human-tasks', activeRunId],
-    queryFn: () => studioApi.listHumanTasks(activeRunId!),
-    enabled: Boolean(activeRunId),
-    refetchInterval: activeRunId ? 2000 : false,
-  });
-
   const {
     dsl: activeRunDsl,
+    snapshot,
+    humanTasks,
     connectionState,
     error: streamError,
     retry: retryStream,
   } = useRunStream(activeRunId);
+
+  const runStatus = snapshot?.status;
+  const appliedSeq = snapshot?.appliedSeq ?? 0;
+  const artifactCount = snapshot?.artifacts.length ?? 0;
 
   const handleStartRun = async (values: Record<string, unknown>) => {
     if (!selectedWorkflow || submittingRun) return;
@@ -104,7 +118,7 @@ export function WorkspacePage() {
               onValueChange={(val) => {
                 setSelectedWorkflowId(val);
                 setActiveRunId(null);
-                setSnapshot(null);
+                clearFocus();
               }}
             >
               <SelectTrigger data-testid="workspace-workflow-select">
@@ -121,7 +135,10 @@ export function WorkspacePage() {
           </div>
 
           {workflowsQuery.isError ? (
-            <ErrorState error={workflowsQuery.error} onRetry={() => void workflowsQuery.refetch()} />
+            <ErrorState
+              error={workflowsQuery.error}
+              onRetry={() => void workflowsQuery.refetch()}
+            />
           ) : publishedDsl ? (
             <DynamicSchemaForm
               fields={publishedDsl.inputs}
@@ -135,7 +152,9 @@ export function WorkspacePage() {
             <EmptyState title="暂无已发布流程" description="请先在流程中心发布至少一个流程" />
           )}
 
-          {streamError && <ErrorState title="实时流连接异常" error={streamError} onRetry={retryStream} />}
+          {streamError && (
+            <ErrorState title="实时流连接异常" error={streamError} onRetry={retryStream} />
+          )}
 
           {activeRunId && runStatus && (
             <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--background)] p-3 text-xs">
@@ -158,14 +177,21 @@ export function WorkspacePage() {
             </div>
           )}
 
-          {activeRunId && displayDsl && <TaskProgressList dsl={displayDsl} />}
+          {activeRunId && displayDsl && (
+            <TaskProgressList
+              dsl={displayDsl}
+              snapshot={snapshot}
+              selectedNodeId={selectedNodeId}
+              onSelectNode={setSelectedNodeId}
+            />
+          )}
         </div>
       </aside>
 
       {/* Center Live Collaborative Canvas */}
       <div className="relative flex flex-1 flex-col overflow-hidden">
         {displayDsl ? (
-          <WorkflowCanvas dsl={displayDsl} />
+          <WorkflowCanvas dsl={displayDsl} snapshot={snapshot} />
         ) : (
           <div className="flex flex-1 items-center justify-center p-8">
             <EmptyState title="请选择流程并提交任务" />
@@ -178,11 +204,16 @@ export function WorkspacePage() {
         <ExecutionInspector
           dsl={displayDsl}
           runId={activeRunId}
-          pendingHumanTasks={humanTasksQuery.data?.tasks ?? []}
+          nodeId={selectedNodeId}
+          snapshot={snapshot}
+          pendingHumanTasks={humanTasks}
+          onClose={() => setSelectedNodeId(null)}
           onResolveHumanTask={async (taskId, response) => {
             await studioApi.resolveHumanTask(taskId, response);
-            await queryClient.invalidateQueries({ queryKey: ['human-tasks'] });
-            await queryClient.invalidateQueries({ queryKey: ['human-tasks', activeRunId] });
+            await Promise.all([
+              queryClient.invalidateQueries({ queryKey: runSnapshotQueryKey(activeRunId) }),
+              queryClient.invalidateQueries({ queryKey: ['human-tasks'] }),
+            ]);
           }}
         />
       )}

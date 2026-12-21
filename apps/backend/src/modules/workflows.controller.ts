@@ -12,8 +12,9 @@ import {
   Param,
   Post,
   Put,
+  Query,
 } from '@nestjs/common';
-import { and, desc, eq, gt, inArray, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, ne, sql } from 'drizzle-orm';
 import {
   ALL_PRESET_APP_SEEDS,
   WorkflowDSLSchema,
@@ -77,39 +78,48 @@ export class WorkflowsController implements OnModuleInit {
   }
 
   @Get()
-  async list() {
-    const rows = await this.db.select().from(workflows).orderBy(desc(workflows.updatedAt));
-    const versionIds = rows
-      .map((r) => r.publishedVersionId)
-      .filter((id): id is string => Boolean(id));
-
-    const versionMap = new Map<
-      string,
-      { dslJson: unknown; versionNumber: number }
-    >();
-    if (versionIds.length > 0) {
-      const vers = await this.db
+  async list(@Query('summary') summary?: string) {
+    if (summary === 'true') {
+      const rows = await this.db
         .select({
-          id: workflowVersions.id,
-          dslJson: workflowVersions.dslJson,
-          versionNumber: workflowVersions.versionNumber,
+          id: workflows.id,
+          name: workflows.name,
+          description: workflows.description,
+          category: workflows.category,
+          status: workflows.status,
+          publishedVersionId: workflows.publishedVersionId,
+          createdAt: workflows.createdAt,
+          updatedAt: workflows.updatedAt,
+          publishedVersionNumber: workflowVersions.versionNumber,
         })
-        .from(workflowVersions)
-        .where(inArray(workflowVersions.id, versionIds));
-      for (const v of vers) {
-        versionMap.set(v.id, { dslJson: v.dslJson, versionNumber: v.versionNumber });
-      }
+        .from(workflows)
+        .leftJoin(workflowVersions, eq(workflows.publishedVersionId, workflowVersions.id))
+        .orderBy(desc(workflows.updatedAt));
+
+      return {
+        workflows: rows.map((r) => ({
+          ...r,
+          publishedVersionNumber: r.publishedVersionNumber ?? null,
+        })),
+      };
     }
 
+    const rows = await this.db
+      .select({
+        workflow: workflows,
+        publishedDsl: workflowVersions.dslJson,
+        publishedVersionNumber: workflowVersions.versionNumber,
+      })
+      .from(workflows)
+      .leftJoin(workflowVersions, eq(workflows.publishedVersionId, workflowVersions.id))
+      .orderBy(desc(workflows.updatedAt));
+
     return {
-      workflows: rows.map((r) => {
-        const pub = r.publishedVersionId ? versionMap.get(r.publishedVersionId) : undefined;
-        return {
-          ...r,
-          publishedDsl: pub?.dslJson ?? null,
-          publishedVersionNumber: pub?.versionNumber ?? null,
-        };
-      }),
+      workflows: rows.map((r) => ({
+        ...r.workflow,
+        publishedDsl: r.publishedDsl ?? null,
+        publishedVersionNumber: r.publishedVersionNumber ?? null,
+      })),
     };
   }
 
@@ -117,21 +127,39 @@ export class WorkflowsController implements OnModuleInit {
   async getOne(@Param('id') id: string) {
     const [row] = await this.db.select().from(workflows).where(eq(workflows.id, id)).limit(1);
     if (!row) throw new NotFoundException(`Workflow ${id} not found`);
-    const versions = await this.db
-      .select()
-      .from(workflowVersions)
-      .where(eq(workflowVersions.workflowId, id))
-      .orderBy(desc(workflowVersions.versionNumber));
-    const publishedVer = row.publishedVersionId
-      ? versions.find((v) => v.id === row.publishedVersionId)
-      : undefined;
+
+    const [versions, publishedRows] = await Promise.all([
+      this.db
+        .select({
+          id: workflowVersions.id,
+          workflowId: workflowVersions.workflowId,
+          versionNumber: workflowVersions.versionNumber,
+          publishedBy: workflowVersions.publishedBy,
+          createdAt: workflowVersions.createdAt,
+        })
+        .from(workflowVersions)
+        .where(and(eq(workflowVersions.workflowId, id), gt(workflowVersions.versionNumber, 0)))
+        .orderBy(desc(workflowVersions.versionNumber)),
+      row.publishedVersionId
+        ? this.db
+            .select({
+              dslJson: workflowVersions.dslJson,
+              versionNumber: workflowVersions.versionNumber,
+            })
+            .from(workflowVersions)
+            .where(eq(workflowVersions.id, row.publishedVersionId))
+            .limit(1)
+        : Promise.resolve([]),
+    ]);
+
+    const publishedVer = publishedRows[0];
     return {
       workflow: {
         ...row,
         publishedDsl: publishedVer?.dslJson ?? null,
         publishedVersionNumber: publishedVer?.versionNumber ?? null,
       },
-      versions: versions.filter((v) => v.versionNumber > 0),
+      versions,
     };
   }
 

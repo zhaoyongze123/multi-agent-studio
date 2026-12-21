@@ -5,10 +5,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import {
   CreateConversationRequestSchema,
+  MessageFeedbackRequestSchema,
   SendMessageRequestSchema,
+  UpdateConversationRequestSchema,
   UploadAttachmentRequestSchema,
   type AttachmentRefDto,
   type ConversationDto,
@@ -25,9 +27,45 @@ function toConversationDto(row: typeof conversations.$inferSelect): Conversation
     id: row.id,
     applicationId: row.applicationId,
     title: row.title,
+    pinned: Boolean(row.pinned),
     createdBy: row.createdBy,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+interface AttachmentPreviewRow {
+  id: string;
+  conversationId: string;
+  messageId: string | null;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  previewText: string;
+  createdAt: Date;
+}
+
+const ATTACHMENT_PREVIEW_SELECT = {
+  id: attachments.id,
+  conversationId: attachments.conversationId,
+  messageId: attachments.messageId,
+  name: attachments.name,
+  mimeType: attachments.mimeType,
+  sizeBytes: attachments.sizeBytes,
+  previewText: sql<string>`left(${attachments.contentText}, 600)`,
+  createdAt: attachments.createdAt,
+};
+
+function toAttachmentPreviewDto(row: AttachmentPreviewRow): AttachmentRefDto {
+  return {
+    id: row.id,
+    conversationId: row.conversationId,
+    messageId: row.messageId ?? null,
+    name: row.name,
+    mimeType: row.mimeType,
+    sizeBytes: row.sizeBytes,
+    previewText: row.previewText,
+    createdAt: row.createdAt.toISOString(),
   };
 }
 
@@ -74,7 +112,7 @@ export class ConversationsService {
       .select()
       .from(conversations)
       .where(eq(conversations.applicationId, applicationId))
-      .orderBy(desc(conversations.updatedAt));
+      .orderBy(desc(conversations.pinned), desc(conversations.updatedAt));
     return rows.map(toConversationDto);
   }
 
@@ -97,6 +135,7 @@ export class ConversationsService {
         id,
         applicationId,
         title,
+        pinned: false,
         createdBy,
       })
       .returning();
@@ -108,20 +147,69 @@ export class ConversationsService {
     conversationId: string,
     rawBody: unknown,
   ): Promise<ConversationDto> {
-    const parsed = CreateConversationRequestSchema.safeParse(rawBody);
-    if (!parsed.success || !parsed.data.title) {
-      throw new BadRequestException('会话名称不能为空');
+    const parsed = UpdateConversationRequestSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      throw new BadRequestException('会话更新参数无效');
+    }
+
+    const patch: { title?: string; pinned?: boolean; updatedAt: Date } = {
+      updatedAt: new Date(),
+    };
+    if (parsed.data.title !== undefined) {
+      const trimmed = parsed.data.title.trim();
+      if (!trimmed) throw new BadRequestException('会话名称不能为空');
+      patch.title = trimmed;
+    }
+    if (parsed.data.pinned !== undefined) {
+      patch.pinned = parsed.data.pinned;
     }
 
     const [updated] = await this.db
       .update(conversations)
-      .set({ title: parsed.data.title.trim(), updatedAt: new Date() })
+      .set(patch)
       .where(eq(conversations.id, conversationId))
       .returning();
     if (!updated) {
       throw new NotFoundException(`Conversation ${conversationId} not found`);
     }
     return toConversationDto(updated);
+  }
+
+  async setMessageFeedback(
+    conversationId: string,
+    messageId: string,
+    rawBody: unknown,
+  ): Promise<MessageDto> {
+    const parsed = MessageFeedbackRequestSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.flatten());
+    }
+    const [existing] = await this.db
+      .select()
+      .from(messages)
+      .where(and(eq(messages.id, messageId), eq(messages.conversationId, conversationId)))
+      .limit(1);
+    if (!existing) {
+      throw new NotFoundException(`Message ${messageId} not found`);
+    }
+    const nextMeta: Record<string, unknown> = {
+      ...((existing.metadata as Record<string, unknown> | null) ?? {}),
+    };
+    if (parsed.data.rating === null) {
+      delete nextMeta.feedback;
+    } else {
+      nextMeta.feedback = {
+        rating: parsed.data.rating,
+        ...(parsed.data.comment ? { comment: parsed.data.comment } : {}),
+        updatedAt: new Date().toISOString(),
+      };
+    }
+    const [updated] = await this.db
+      .update(messages)
+      .set({ metadata: nextMeta })
+      .where(eq(messages.id, messageId))
+      .returning();
+    return toMessageDto(updated!);
   }
 
   async deleteConversation(conversationId: string): Promise<{ ok: boolean; deletedId: string }> {
@@ -141,7 +229,7 @@ export class ConversationsService {
     uploadedBy = 'user',
   ): Promise<AttachmentRefDto> {
     const [conv] = await this.db
-      .select()
+      .select({ id: conversations.id })
       .from(conversations)
       .where(eq(conversations.id, conversationId))
       .limit(1);
@@ -175,7 +263,7 @@ export class ConversationsService {
 
   async listAttachments(conversationId: string): Promise<AttachmentRefDto[]> {
     const [conv] = await this.db
-      .select()
+      .select({ id: conversations.id })
       .from(conversations)
       .where(eq(conversations.id, conversationId))
       .limit(1);
@@ -184,12 +272,12 @@ export class ConversationsService {
     }
 
     const rows = await this.db
-      .select()
+      .select(ATTACHMENT_PREVIEW_SELECT)
       .from(attachments)
       .where(eq(attachments.conversationId, conversationId))
       .orderBy(desc(attachments.createdAt));
 
-    return rows.map(toAttachmentDto);
+    return rows.map(toAttachmentPreviewDto);
   }
 
   async getAttachment(conversationId: string, attachmentId: string) {
@@ -234,13 +322,13 @@ export class ConversationsService {
         .where(eq(messages.conversationId, conversationId))
         .orderBy(asc(messages.createdAt)),
       this.db
-        .select()
+        .select(ATTACHMENT_PREVIEW_SELECT)
         .from(attachments)
         .where(eq(attachments.conversationId, conversationId))
         .orderBy(desc(attachments.createdAt)),
     ]);
 
-    const attDtos = attRows.map(toAttachmentDto);
+    const attDtos = attRows.map(toAttachmentPreviewDto);
     const byMsg = new Map<string, AttachmentRefDto[]>();
     for (const att of attDtos) {
       if (att.messageId) {

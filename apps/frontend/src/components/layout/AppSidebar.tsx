@@ -2,10 +2,14 @@ import { useQuery } from '@tanstack/react-query';
 import {
   Activity,
   AppWindow,
+  BookOpen,
   Bot,
+  Cpu,
   Inbox,
   LayoutDashboard,
   MessageSquareCode,
+  Play,
+  Plug,
   Settings,
   Users,
   Workflow as WorkflowIcon,
@@ -27,7 +31,9 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useProviderCapabilities } from '@/hooks/useProviderCapabilities';
 import { studioApi } from '@/lib/api';
+import { prefetchRoutePath } from '@/lib/route-loaders';
 import { UserAccountMenu } from './UserAccountMenu.tsx';
 
 interface AppSidebarProps {
@@ -35,17 +41,21 @@ interface AppSidebarProps {
   onToggleDark: () => void;
 }
 
-const NAV_GROUPS: Array<{
+interface NavItem {
+  to: string;
   label: string;
-  items: Array<{
-    to: string;
-    label: string;
-    icon: typeof LayoutDashboard;
-    end?: boolean;
-    showPendingBadge?: boolean;
-    adminOnly?: boolean;
-  }>;
-}> = [
+  icon: typeof LayoutDashboard;
+  end?: boolean;
+  showPendingBadge?: boolean;
+  adminOnly?: boolean;
+}
+
+interface NavGroup {
+  label: string;
+  items: NavItem[];
+}
+
+const NAV_GROUPS: NavGroup[] = [
   {
     label: '工作空间',
     items: [
@@ -59,7 +69,7 @@ const NAV_GROUPS: Array<{
     items: [
       { to: '/applications', label: '应用管理', icon: AppWindow },
       { to: '/workflows', label: '流程中心', icon: WorkflowIcon },
-      { to: '/agents', label: 'Agent 资源库', icon: Bot },
+      { to: '/agents', label: 'Agent 目录', icon: Bot },
     ],
   },
   {
@@ -72,22 +82,38 @@ const NAV_GROUPS: Array<{
   },
 ];
 
+const SANDBOX_NAV_GROUP: NavGroup = {
+  label: 'Agent Sandbox',
+  items: [
+    { to: '/sandbox/agents', label: 'Agent 配置', icon: Bot },
+    { to: '/sandbox/models', label: '模型配置', icon: Cpu },
+    { to: '/sandbox/skills', label: 'Skills', icon: BookOpen },
+    { to: '/sandbox/connectors', label: 'Connectors', icon: Plug },
+    { to: '/sandbox/playground', label: 'Playground', icon: Play },
+  ],
+};
+
 /**
  * 基于 shadcn-admin + sidebar-07 的分组可折叠应用侧栏。
+ * Agent Sandbox 菜单组严格由后端返回的 providerCapabilities.sandboxEnabled 控制。
  */
 export function AppSidebar({ dark, onToggleDark }: AppSidebarProps) {
   const { pathname } = useLocation();
   const { state, isMobile } = useSidebar();
   const collapsed = state === 'collapsed' && !isMobile;
   const { canManageUsers } = useCurrentUser();
+  const { sandboxEnabled } = useProviderCapabilities();
 
   const tasksQuery = useQuery({
-    queryKey: ['human-tasks'],
-    queryFn: () => studioApi.listHumanTasks(),
-    refetchInterval: 5000,
+    queryKey: ['human-tasks', 'pending-summary'],
+    queryFn: () => studioApi.listHumanTasks({ status: 'pending', summary: true }),
+    staleTime: 10_000,
+    refetchInterval: 15_000,
+    refetchIntervalInBackground: false,
   });
 
-  const pendingCount = (tasksQuery.data?.tasks ?? []).filter((t) => t.status === 'pending').length;
+  const pendingCount = tasksQuery.data?.tasks.length ?? 0;
+  const visibleGroups = sandboxEnabled ? [...NAV_GROUPS, SANDBOX_NAV_GROUP] : NAV_GROUPS;
 
   return (
     <Sidebar collapsible="icon">
@@ -99,7 +125,7 @@ export function AppSidebar({ dark, onToggleDark }: AppSidebarProps) {
       </SidebarHeader>
 
       <SidebarContent>
-        {NAV_GROUPS.map((group) => (
+        {visibleGroups.map((group) => (
           <SidebarGroup key={group.label}>
             <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
             <SidebarGroupContent>
@@ -107,28 +133,31 @@ export function AppSidebar({ dark, onToggleDark }: AppSidebarProps) {
                 {group.items
                   .filter((item) => !item.adminOnly || canManageUsers)
                   .map((item) => {
-                  const Icon = item.icon;
-                  const active = item.end
-                    ? pathname === item.to
-                    : pathname === item.to || pathname.startsWith(`${item.to}/`);
-                  return (
-                    <SidebarMenuItem key={item.to}>
-                      <SidebarMenuButton asChild isActive={active} tooltip={item.label}>
-                        <NavLink
-                          to={item.to}
-                          end={item.end}
-                          data-testid={`nav-${item.to === '/' ? 'dashboard' : item.to.slice(1)}`}
-                        >
-                          <Icon className="h-4 w-4 shrink-0" />
-                          {!collapsed && <span className="truncate">{item.label}</span>}
-                          {item.showPendingBadge && pendingCount > 0 && (
-                            <SidebarMenuBadge>{pendingCount}</SidebarMenuBadge>
-                          )}
-                        </NavLink>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  );
-                })}
+                    const Icon = item.icon;
+                    const active = item.end
+                      ? pathname === item.to
+                      : pathname === item.to || pathname.startsWith(`${item.to}/`);
+                    const testId = `nav-${item.to === '/' ? 'dashboard' : item.to.slice(1).replace(/\//g, '-')}`;
+                    return (
+                      <SidebarMenuItem key={item.to}>
+                        <SidebarMenuButton asChild isActive={active} tooltip={item.label}>
+                          <NavLink
+                            to={item.to}
+                            end={item.end}
+                            data-testid={testId}
+                            onMouseEnter={() => prefetchRoutePath(item.to)}
+                            onFocus={() => prefetchRoutePath(item.to)}
+                          >
+                            <Icon className="h-4 w-4 shrink-0" />
+                            {!collapsed && <span className="truncate">{item.label}</span>}
+                            {item.showPendingBadge && pendingCount > 0 && (
+                              <SidebarMenuBadge>{pendingCount}</SidebarMenuBadge>
+                            )}
+                          </NavLink>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    );
+                  })}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>

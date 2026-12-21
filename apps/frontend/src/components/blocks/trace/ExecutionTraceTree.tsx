@@ -1,11 +1,27 @@
+import { useMemo } from 'react';
+import type { RunSnapshot } from '@studio/contracts';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
-import { Bot, CheckCircle2, Clock, FileText, GitBranch, Loader2, UserCheck, XCircle } from 'lucide-react';
+import {
+  Bot,
+  CheckCircle2,
+  Clock,
+  FileText,
+  GitBranch,
+  Layers,
+  Loader2,
+  UserCheck,
+  XCircle,
+} from 'lucide-react';
 import { StatusBadge } from '@/components/composite/StatusBadge';
+import { selectTraceTreeVM } from '@/features/runtime/view-models';
 import { cn } from '@/lib/utils';
-import { useRuntimeStore } from '@/stores/runtime-store';
+import { useCanvasWorkspace, type ExecutionFocus } from '@/stores/runtime-store';
 
-interface ExecutionTraceTreeProps {
+export interface ExecutionTraceTreeProps {
   dsl: WorkflowDSL;
+  snapshot: RunSnapshot | null | undefined;
+  focus?: ExecutionFocus | null;
+  onSelectNode?: (nodeId: string, attempt?: number, invocationId?: string) => void;
 }
 
 function traceIcon(status: string, type: string) {
@@ -31,12 +47,35 @@ function traceIcon(status: string, type: string) {
 }
 
 /**
- * 参考 shadcn/ui Trace 与 Langfuse：分层展示节点及执行轮次轨迹，点击联动选中节点与 Inspector。
+ * 执行轨迹树：基于 selectTraceTreeVM 分层展示节点、轮次、协作组与成员调用轨迹，点击联动焦点与检查器。
  */
-export function ExecutionTraceTree({ dsl }: ExecutionTraceTreeProps) {
-  const nodesRuntime = useRuntimeStore((s) => s.snapshot?.nodes);
-  const selectedNodeId = useRuntimeStore((s) => s.selectedNodeId);
-  const setSelectedNodeId = useRuntimeStore((s) => s.setSelectedNodeId);
+export function ExecutionTraceTree({
+  dsl,
+  snapshot,
+  focus: focusProp,
+  onSelectNode,
+}: ExecutionTraceTreeProps) {
+  const workspaceFocus = useCanvasWorkspace((s) => s.focus);
+  const focusExecutionTarget = useCanvasWorkspace((s) => s.focusExecutionTarget);
+  const focus = focusProp !== undefined ? focusProp : workspaceFocus;
+
+  const nodesVM = useMemo(
+    () => selectTraceTreeVM({ dsl, snapshot, focus }),
+    [dsl, snapshot, focus],
+  );
+
+  const handleSelect = (nodeId: string, attempt?: number, invocationId?: string) => {
+    if (onSelectNode) {
+      onSelectNode(nodeId, attempt, invocationId);
+    } else if (snapshot?.runId) {
+      focusExecutionTarget(snapshot.runId, {
+        kind: 'node',
+        id: nodeId,
+        attempt,
+        invocationId,
+      });
+    }
+  };
 
   return (
     <aside
@@ -48,48 +87,40 @@ export function ExecutionTraceTree({ dsl }: ExecutionTraceTreeProps) {
       </div>
 
       <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2.5 text-xs">
-        {dsl.nodes.map((node) => {
-          const rt = nodesRuntime?.[node.id];
-          const status = rt?.status ?? 'pending';
-          const attempts = rt?.attempts ?? [];
-          const isSelected = selectedNodeId === node.id;
+        {nodesVM.map((node) => (
+          <div key={node.nodeId} className="space-y-1">
+            <button
+              type="button"
+              onClick={() => handleSelect(node.nodeId)}
+              className={cn(
+                'flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors',
+                node.isSelected
+                  ? 'border-[var(--primary)] bg-[var(--accent)]'
+                  : 'border-[var(--border)] bg-[var(--background)] hover:bg-[var(--muted)]/50',
+              )}
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                {traceIcon(node.status, node.nodeType)}
+                <span className="truncate font-medium text-[var(--foreground)]">{node.label}</span>
+              </div>
+              {node.status !== 'pending' && <StatusBadge status={node.status} />}
+            </button>
 
-          return (
-            <div key={node.id} className="space-y-1">
-              <button
-                type="button"
-                onClick={() => setSelectedNodeId(node.id)}
-                className={cn(
-                  'flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors',
-                  isSelected
-                    ? 'border-[var(--primary)] bg-[var(--accent)]'
-                    : 'border-[var(--border)] bg-[var(--background)] hover:bg-[var(--muted)]/50',
-                )}
-              >
-                <div className="flex min-w-0 items-center gap-2">
-                  {traceIcon(status, node.type)}
-                  <span className="truncate font-medium text-[var(--foreground)]">
-                    {node.label}
-                  </span>
-                </div>
-                {status !== 'pending' && <StatusBadge status={status} />}
-              </button>
-
-              {attempts.length > 0 && (
-                <div className="ml-3 space-y-1 border-l border-[var(--border)] pl-2.5">
-                  {attempts.map((att) => (
+            {node.attempts.length > 0 && (
+              <div className="ml-3 space-y-1 border-l border-[var(--border)] pl-2.5">
+                {node.attempts.map((att) => (
+                  <div key={att.attempt} className="space-y-1">
                     <button
-                      key={att.attempt}
                       type="button"
-                      onClick={() => setSelectedNodeId(node.id)}
+                      onClick={() => handleSelect(node.nodeId, att.attempt)}
                       className="flex w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left text-[11px] text-[var(--muted-foreground)] hover:bg-[var(--muted)]/50"
                     >
                       <span>第 {att.attempt} 轮</span>
                       <span className="flex items-center gap-2 tabular-nums">
-                        {att.artifacts.length > 0 && (
+                        {att.artifactCount > 0 && (
                           <span className="inline-flex items-center gap-0.5">
                             <FileText className="h-3 w-3" />
-                            {att.artifacts.length}
+                            {att.artifactCount}
                           </span>
                         )}
                         {att.durationMs !== undefined && (
@@ -97,12 +128,72 @@ export function ExecutionTraceTree({ dsl }: ExecutionTraceTreeProps) {
                         )}
                       </span>
                     </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })}
+
+                    {att.groups.map((group) => (
+                      <div
+                        key={group.groupId}
+                        className="ml-2 space-y-1 border-l border-dashed border-[var(--border)] pl-2"
+                      >
+                        <div className="flex items-center justify-between gap-1 text-[10px] text-[var(--muted-foreground)]">
+                          <span className="inline-flex items-center gap-1">
+                            <Layers className="h-2.5 w-2.5" />
+                            {group.mode === 'parallel' ? '并行协作' : '任务委派'}
+                          </span>
+                          <StatusBadge status={group.status} />
+                        </div>
+                        {group.members.map((member) => (
+                          <button
+                            key={member.invocationId}
+                            type="button"
+                            onClick={() =>
+                              handleSelect(member.nodeId, member.attempt, member.invocationId)
+                            }
+                            className={cn(
+                              'flex w-full items-center justify-between gap-1.5 rounded px-1.5 py-1 text-left text-[11px] transition-colors',
+                              member.isSelected
+                                ? 'bg-[var(--accent)] font-medium text-[var(--foreground)]'
+                                : 'text-[var(--muted-foreground)] hover:bg-[var(--muted)]/50',
+                            )}
+                          >
+                            <span className="flex min-w-0 items-center gap-1.5">
+                              {traceIcon(member.status, 'agent')}
+                              <span className="truncate">{member.name}</span>
+                            </span>
+                            {member.durationMs !== undefined && (
+                              <span className="shrink-0 tabular-nums text-[10px]">
+                                {(member.durationMs / 1000).toFixed(2)}s
+                              </span>
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    ))}
+
+                    {att.standaloneInvocations.map((inv) => (
+                      <button
+                        key={inv.invocationId}
+                        type="button"
+                        onClick={() => handleSelect(inv.nodeId, inv.attempt, inv.invocationId)}
+                        className={cn(
+                          'ml-2 flex w-full items-center justify-between gap-1.5 rounded px-1.5 py-1 text-left text-[11px] transition-colors',
+                          inv.isSelected
+                            ? 'bg-[var(--accent)] font-medium text-[var(--foreground)]'
+                            : 'text-[var(--muted-foreground)] hover:bg-[var(--muted)]/50',
+                        )}
+                      >
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          {traceIcon(inv.status, 'supervisor')}
+                          <span className="truncate">{inv.name}</span>
+                        </span>
+                        <StatusBadge status={inv.status} />
+                      </button>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
       </div>
     </aside>
   );

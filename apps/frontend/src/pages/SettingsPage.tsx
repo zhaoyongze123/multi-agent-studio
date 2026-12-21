@@ -23,7 +23,8 @@ export function SettingsPage() {
   const statusQuery = useQuery({
     queryKey: ['system-status'],
     queryFn: studioApi.getSystemStatus,
-    refetchInterval: 10_000,
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   });
 
   const status = statusQuery.data;
@@ -117,6 +118,28 @@ export function SettingsPage() {
                         status={status.a2aAdapter.status}
                       />
                     </div>
+
+                    {status.providerCapabilities && (
+                      <div className="flex items-center justify-between gap-4">
+                        <div>
+                          <div className="font-medium">Agent Provider 运行模式</div>
+                          <div className="text-[11px] text-[var(--muted-foreground)]">
+                            {status.providerCapabilities.sandboxEnabled
+                              ? `Sandbox 测试模式（默认模型 ${status.providerCapabilities.defaultModel ?? 'deepseek-flash'}，管理入口已开启）`
+                              : 'Workbench 正式模式（Sandbox 管理接口与页面已在服务端隔离禁用）'}
+                          </div>
+                        </div>
+                        <StatusBadge
+                          data-testid="status-provider"
+                          status={status.providerCapabilities.sandboxEnabled ? 'connected' : 'pending'}
+                          label={
+                            status.providerCapabilities.sandboxEnabled
+                              ? 'Agent Sandbox'
+                              : 'Workbench'
+                          }
+                        />
+                      </div>
+                    )}
 
                     <div className="flex items-center justify-between gap-4">
                       <div>

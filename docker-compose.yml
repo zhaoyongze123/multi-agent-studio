@@ -16,7 +16,7 @@ services:
       timeout: 5s
       retries: 10
 
-  agent-test-service:
+  agent-sandbox:
     build:
       context: .
       dockerfile: apps/agent-test-service/Dockerfile
@@ -24,11 +24,14 @@ services:
       - '4100:4100'
     environment:
       PORT: 4100
-      AGENT_TEST_RUNTIME: ${AGENT_TEST_RUNTIME:-direct-model}
+      AGENT_TEST_RUNTIME: ${AGENT_TEST_RUNTIME:-agent-sdk}
+      SANDBOX_CONFIG_PATH: /data/sandbox/config.json
       DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
       DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
-    profiles: ['app']
+    volumes:
+      - mas_sandbox_data:/data/sandbox
+    profiles: ['sandbox']
 
   backend:
     build:
@@ -40,7 +43,9 @@ services:
       PORT: 3100
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/multi_agent_studio
       DBOS_SYSTEM_DATABASE_URL: postgres://postgres:postgres@postgres:5432/multi_agent_studio_dbos
-      A2A_TEST_SERVICE_URL: http://agent-test-service:4100
+      AGENT_PROVIDER: ${AGENT_PROVIDER:-workbench}
+      SANDBOX_SERVICE_URL: ${SANDBOX_SERVICE_URL:-}
+      A2A_TEST_SERVICE_URL: ${A2A_TEST_SERVICE_URL:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -48,3 +53,4 @@ services:
 
 volumes:
   mas_pg_data:
+  mas_sandbox_data:

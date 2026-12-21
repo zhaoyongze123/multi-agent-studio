@@ -141,6 +141,8 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
 
     ALTER TABLE workflow_runs ADD COLUMN IF NOT EXISTS application_id TEXT;
     ALTER TABLE workflow_runs ADD COLUMN IF NOT EXISTS conversation_id TEXT;
+    ALTER TABLE workflow_runs ADD COLUMN IF NOT EXISTS triggered_by_message_id TEXT;
+    ALTER TABLE workflow_runs ADD COLUMN IF NOT EXISTS idempotency_key TEXT;
 
     CREATE TABLE IF NOT EXISTS applications (
       id TEXT PRIMARY KEY,
@@ -149,20 +151,40 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       icon TEXT,
       workflow_id TEXT NOT NULL REFERENCES workflows(id),
       published_version_id TEXT,
+      main_agent_id TEXT,
+      main_agent_prompt TEXT,
       status TEXT NOT NULL DEFAULT 'published',
       owner_id TEXT NOT NULL DEFAULT 'system',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+    ALTER TABLE applications ADD COLUMN IF NOT EXISTS main_agent_id TEXT;
+    ALTER TABLE applications ADD COLUMN IF NOT EXISTS main_agent_prompt TEXT;
+
+    CREATE TABLE IF NOT EXISTS application_capabilities (
+      id TEXT PRIMARY KEY,
+      application_id TEXT NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+      capability_type TEXT NOT NULL DEFAULT 'workflow',
+      target_id TEXT NOT NULL,
+      tool_alias TEXT,
+      tool_description TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS app_cap_unique_idx
+      ON application_capabilities(application_id, capability_type, target_id);
 
     CREATE TABLE IF NOT EXISTS conversations (
       id TEXT PRIMARY KEY,
       application_id TEXT NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
       title TEXT NOT NULL,
+      pinned BOOLEAN NOT NULL DEFAULT FALSE,
+      main_agent_session_code TEXT,
       created_by TEXT NOT NULL DEFAULT 'system',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+    ALTER TABLE conversations ADD COLUMN IF NOT EXISTS main_agent_session_code TEXT;
+    ALTER TABLE conversations ADD COLUMN IF NOT EXISTS pinned BOOLEAN NOT NULL DEFAULT FALSE;
 
     CREATE TABLE IF NOT EXISTS messages (
       id TEXT PRIMARY KEY,
@@ -195,6 +217,38 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       uploaded_by TEXT NOT NULL DEFAULT 'system',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
+    -- Performance indexes aligned with query predicates & sort orders
+    CREATE INDEX IF NOT EXISTS workflows_status_updated_idx
+      ON workflows(status, updated_at DESC);
+    CREATE INDEX IF NOT EXISTS wf_versions_wf_ver_idx
+      ON workflow_versions(workflow_id, version_number DESC);
+    CREATE INDEX IF NOT EXISTS wf_runs_started_at_idx
+      ON workflow_runs(started_at DESC);
+    CREATE INDEX IF NOT EXISTS wf_runs_wf_started_idx
+      ON workflow_runs(workflow_id, started_at DESC);
+    CREATE INDEX IF NOT EXISTS wf_runs_source_status_started_idx
+      ON workflow_runs(trigger_source, status, started_at DESC);
+    CREATE INDEX IF NOT EXISTS wf_runs_conversation_started_idx
+      ON workflow_runs(conversation_id, started_at DESC);
+    CREATE INDEX IF NOT EXISTS node_attempts_exec_idx
+      ON node_attempts(node_execution_id);
+    CREATE INDEX IF NOT EXISTS artifacts_run_created_idx
+      ON artifacts(run_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS human_tasks_status_created_idx
+      ON human_tasks(status, created_at DESC);
+    CREATE INDEX IF NOT EXISTS human_tasks_run_created_idx
+      ON human_tasks(run_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS applications_status_updated_idx
+      ON applications(status, updated_at DESC);
+    CREATE INDEX IF NOT EXISTS applications_workflow_idx
+      ON applications(workflow_id);
+    CREATE INDEX IF NOT EXISTS conversations_app_updated_idx
+      ON conversations(application_id, updated_at DESC);
+    CREATE INDEX IF NOT EXISTS messages_conv_created_idx
+      ON messages(conversation_id, created_at ASC);
+    CREATE INDEX IF NOT EXISTS attachments_conv_created_idx
+      ON attachments(conversation_id, created_at DESC);
 
     -- 前向迁移：早期版本使用无时区 TIMESTAMP，且同一列混有两种写入来源：
     -- DEFAULT NOW() 写入数据库会话时区墙钟；Drizzle 的 new Date() 序列化为带 Z 的 UTC 字符串后，

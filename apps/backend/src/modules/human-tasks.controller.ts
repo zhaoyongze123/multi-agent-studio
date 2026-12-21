@@ -26,13 +26,54 @@ export class HumanTasksController {
   ) {}
 
   @Get()
-  async list(@Query('runId') runId: string | undefined, @CurrentActor() actor: RequestActor) {
+  async list(
+    @Query('runId') runId: string | undefined,
+    @Query('status') statusFilter: string | undefined,
+    @Query('summary') summary: string | undefined,
+    @CurrentActor() actor: RequestActor,
+  ) {
+    const isSummary = summary === 'true';
+
     if (runId) {
       await this.runsService.assertRunAccess(runId, actor);
+      const condition = statusFilter
+        ? and(eq(humanTasks.runId, runId), eq(humanTasks.status, statusFilter))
+        : eq(humanTasks.runId, runId);
+
+      if (isSummary) {
+        const rows = await this.db
+          .select({
+            id: humanTasks.id,
+            runId: humanTasks.runId,
+            nodeId: humanTasks.nodeId,
+            nodeLabel: humanTasks.nodeLabel,
+            attempt: humanTasks.attempt,
+            status: humanTasks.status,
+            createdAt: humanTasks.createdAt,
+            resolvedAt: humanTasks.resolvedAt,
+          })
+          .from(humanTasks)
+          .where(condition)
+          .orderBy(desc(humanTasks.createdAt))
+          .limit(50);
+        return {
+          tasks: rows.map((r) => ({
+            taskId: r.id,
+            runId: r.runId,
+            nodeId: r.nodeId,
+            nodeLabel: r.nodeLabel,
+            attempt: r.attempt,
+            status: r.status,
+            createdAt: r.createdAt.toISOString(),
+            resolvedAt: r.resolvedAt ? r.resolvedAt.toISOString() : undefined,
+          })),
+        };
+      }
+
       const rows = await this.db
         .select()
         .from(humanTasks)
-        .where(eq(humanTasks.runId, runId))
+        .where(condition)
         .orderBy(desc(humanTasks.createdAt))
         .limit(50);
       return {
@@ -57,11 +98,46 @@ export class HumanTasksController {
       throw new ForbiddenException('end_user 无权查看全局人工待办列表');
     }
 
+    const globalCondition = statusFilter
+      ? and(ne(workflowRuns.triggerSource, 'studio_test'), eq(humanTasks.status, statusFilter))
+      : ne(workflowRuns.triggerSource, 'studio_test');
+
+    if (isSummary) {
+      const rows = await this.db
+        .select({
+          id: humanTasks.id,
+          runId: humanTasks.runId,
+          nodeId: humanTasks.nodeId,
+          nodeLabel: humanTasks.nodeLabel,
+          attempt: humanTasks.attempt,
+          status: humanTasks.status,
+          createdAt: humanTasks.createdAt,
+          resolvedAt: humanTasks.resolvedAt,
+        })
+        .from(humanTasks)
+        .innerJoin(workflowRuns, eq(humanTasks.runId, workflowRuns.id))
+        .where(globalCondition)
+        .orderBy(desc(humanTasks.createdAt))
+        .limit(50);
+      return {
+        tasks: rows.map((r) => ({
+          taskId: r.id,
+          runId: r.runId,
+          nodeId: r.nodeId,
+          nodeLabel: r.nodeLabel,
+          attempt: r.attempt,
+          status: r.status,
+          createdAt: r.createdAt.toISOString(),
+          resolvedAt: r.resolvedAt ? r.resolvedAt.toISOString() : undefined,
+        })),
+      };
+    }
+
     const rows = await this.db
       .select({ task: humanTasks })
       .from(humanTasks)
       .innerJoin(workflowRuns, eq(humanTasks.runId, workflowRuns.id))
-      .where(ne(workflowRuns.triggerSource, 'studio_test'))
+      .where(globalCondition)
       .orderBy(desc(humanTasks.createdAt))
       .limit(50);
     return {

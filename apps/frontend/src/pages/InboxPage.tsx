@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, ExternalLink, UserCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -20,12 +20,16 @@ export function InboxPage() {
   const tasksQuery = useQuery({
     queryKey: ['human-tasks'],
     queryFn: () => studioApi.listHumanTasks(),
-    refetchInterval: 3000,
+    refetchInterval: (query) => {
+      const hasPending = (query.state.data?.tasks ?? []).some((t) => t.status === 'pending');
+      return hasPending ? 5_000 : 15_000;
+    },
+    refetchIntervalInBackground: false,
   });
 
-  const tasks = tasksQuery.data?.tasks ?? [];
-  const pendingTasks = tasks.filter((t) => t.status === 'pending');
-  const resolvedTasks = tasks.filter((t) => t.status !== 'pending');
+  const tasks = useMemo(() => tasksQuery.data?.tasks ?? [], [tasksQuery.data?.tasks]);
+  const pendingTasks = useMemo(() => tasks.filter((t) => t.status === 'pending'), [tasks]);
+  const resolvedTasks = useMemo(() => tasks.filter((t) => t.status !== 'pending'), [tasks]);
 
   useEffect(() => {
     if (selectedTaskId && tasks.some((t) => t.taskId === selectedTaskId)) {
@@ -34,7 +38,10 @@ export function InboxPage() {
     setSelectedTaskId(pendingTasks[0]?.taskId ?? resolvedTasks[0]?.taskId ?? null);
   }, [pendingTasks, resolvedTasks, selectedTaskId, tasks]);
 
-  const selectedTask = tasks.find((t) => t.taskId === selectedTaskId) ?? null;
+  const selectedTask = useMemo(
+    () => tasks.find((t) => t.taskId === selectedTaskId) ?? null,
+    [selectedTaskId, tasks],
+  );
 
   return (
     <ContentLayout

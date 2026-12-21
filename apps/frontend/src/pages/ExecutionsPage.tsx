@@ -15,7 +15,13 @@ export function ExecutionsPage() {
   const runsQuery = useQuery({
     queryKey: ['runs'],
     queryFn: studioApi.listRuns,
-    refetchInterval: 3000,
+    refetchInterval: (query) => {
+      const hasActive = (query.state.data?.runs ?? []).some(
+        (r) => r.status === 'pending' || r.status === 'running' || r.status === 'waiting_human',
+      );
+      return hasActive ? 3_000 : 15_000;
+    },
+    refetchIntervalInBackground: false,
   });
 
   const data = runsQuery.data?.runs ?? [];

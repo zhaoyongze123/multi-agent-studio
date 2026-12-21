@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   Background,
   Controls,
@@ -14,6 +15,11 @@ import { Copy, LayoutGrid, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { RunSnapshot } from '@studio/contracts';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
+import { studioApi } from '../../lib/api.ts';
+import {
+  selectCanvasEdgeVM,
+  selectCanvasNodeVM,
+} from '../../features/runtime/view-models.ts';
 import {
   connectEdgeCommand,
   deleteElementsCommand,
@@ -22,7 +28,11 @@ import {
   moveNodesCommand,
   reconnectEdgeCommand,
 } from '../../features/studio/graph-commands.ts';
-import { useRuntimeStore, type CanvasMode } from '../../stores/runtime-store.ts';
+import {
+  getFocusedNodeId,
+  useCanvasWorkspace,
+  type CanvasMode,
+} from '../../stores/runtime-store.ts';
 import { Button } from '../ui/button.tsx';
 import { computeElkLayout, type NodeDimension } from './elk-layout.ts';
 import { WorkflowEdge, type StudioFlowEdge } from './WorkflowEdge.tsx';
@@ -33,10 +43,11 @@ const edgeTypes = { studioEdge: WorkflowEdge };
 
 interface WorkflowCanvasProps {
   dsl: WorkflowDSL;
+  snapshot?: RunSnapshot | null;
+  mode?: CanvasMode;
   invalidNodeIds?: Set<string>;
   onDslChange?: (nextDsl: WorkflowDSL) => void;
   compact?: boolean;
-  snapshotOverride?: RunSnapshot | null;
   onNodeSelect?: (nodeId: string) => void;
   onNodeDoubleClick?: (nodeId: string) => void;
   onEdgeSelect?: (edgeId: string) => void;
@@ -44,7 +55,7 @@ interface WorkflowCanvasProps {
 
 function FocusViewportController() {
   const { fitView } = useReactFlow();
-  const focus = useRuntimeStore((s) => s.focus);
+  const focus = useCanvasWorkspace((s) => s.focus);
 
   useEffect(() => {
     if (!focus) return;
@@ -72,10 +83,12 @@ function FocusViewportController() {
 function CompactAutoFit({
   containerRef,
   layoutVersion,
+  measuredKey,
   userInteractedRef,
 }: {
   containerRef: React.RefObject<HTMLDivElement | null>;
   layoutVersion: number;
+  measuredKey: string;
   userInteractedRef: React.RefObject<boolean>;
 }) {
   const { fitView } = useReactFlow();
@@ -84,22 +97,30 @@ function CompactAutoFit({
     if (userInteractedRef.current) return;
     const timer = setTimeout(() => {
       if (!userInteractedRef.current) {
-        void fitView({ padding: 0.14, duration: 150 });
+        void fitView({ padding: 0.18, minZoom: 0.35, duration: 150 });
       }
-    }, 30);
+    }, 45);
     return () => clearTimeout(timer);
-  }, [fitView, layoutVersion, userInteractedRef]);
+  }, [fitView, layoutVersion, measuredKey, userInteractedRef]);
 
   useEffect(() => {
     const el = containerRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
     const observer = new ResizeObserver(() => {
-      if (!userInteractedRef.current) {
-        void fitView({ padding: 0.14, duration: 120 });
-      }
+      if (userInteractedRef.current) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (!userInteractedRef.current) {
+          void fitView({ padding: 0.18, minZoom: 0.35, duration: 120 });
+        }
+      }, 80);
     });
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      if (timer) clearTimeout(timer);
+      observer.disconnect();
+    };
   }, [containerRef, fitView, userInteractedRef]);
 
   return null;
@@ -107,21 +128,23 @@ function CompactAutoFit({
 
 export function WorkflowCanvas({
   dsl,
+  snapshot = null,
+  mode: modeProp,
   invalidNodeIds,
   onDslChange,
   compact = false,
-  snapshotOverride,
   onNodeSelect,
   onNodeDoubleClick,
   onEdgeSelect,
 }: WorkflowCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const userInteractedRef = useRef(false);
-  const mode = useRuntimeStore((s) => s.mode);
-  const selectedNodeId = useRuntimeStore((s) => s.selectedNodeId);
-  const setSelectedNodeId = useRuntimeStore((s) => s.setSelectedNodeId);
-  const snapshotEdges = useRuntimeStore((s) => s.snapshot?.edges);
-  const isDesign = mode === 'design';
+  const workspaceMode = useCanvasWorkspace((s) => s.mode);
+  const focus = useCanvasWorkspace((s) => s.focus);
+  const setSelectedNodeId = useCanvasWorkspace((s) => s.setSelectedNodeId);
+  const effectiveMode: CanvasMode = modeProp ?? workspaceMode;
+  const selectedNodeId = getFocusedNodeId(focus);
+  const isDesign = effectiveMode === 'design';
 
   const [compactPositions, setCompactPositions] = useState<
     Record<string, { x: number; y: number }>
@@ -158,7 +181,6 @@ export function WorkflowCanvas({
     return `${dsl.workflowId}|${nodeSig}|${edgeSig}|${measuredKey}`;
   }, [dsl.workflowId, dsl.nodes, dsl.edges, measuredKey]);
 
-  // Compute unified ELK layout in compact mode using real measured dimensions whenever topology or node dimensions change
   useEffect(() => {
     if (!compact) return;
     let cancelled = false;
@@ -180,7 +202,6 @@ export function WorkflowCanvas({
     };
   }, [compact, topologyKey]);
 
-  // Invalidate stale ELK edge routes when DSL mutates in design mode (undo/redo, config changes, etc.)
   useEffect(() => {
     if (compact || !isDesign) return;
     if (preserveRoutesOnceRef.current) {
@@ -191,58 +212,87 @@ export function WorkflowCanvas({
     setElkLabelPositions({});
   }, [compact, dsl, isDesign]);
 
-  const initialNodes = useMemo<StudioFlowNode[]>(
-    () =>
-      dsl.nodes.map((n, index) => ({
-        id: n.id,
-        type: 'studioNode',
-        position: compact
-          ? (compactPositions[n.id] ?? { x: 40, y: index * 130 })
-          : (dsl.layout[n.id] ?? { x: index * 260, y: 180 }),
-        data: {
-          dslNode: n,
-          hasValidationError: invalidNodeIds?.has(n.id) ?? false,
-          layoutDirection: compact ? 'TB' : 'LR',
-          compact,
-          ...(snapshotOverride !== undefined
-            ? {
-                hasRuntimeOverride: true,
-                overrideRunId: snapshotOverride?.runId ?? null,
-                runtimeOverride: snapshotOverride?.nodes[n.id],
-              }
-            : {}),
-        },
-      })),
-    [compact, compactPositions, dsl, invalidNodeIds, snapshotOverride],
+  const agentsQuery = useQuery({
+    queryKey: ['agents'],
+    queryFn: () => studioApi.listAgents(),
+    staleTime: 5 * 60_000,
+  });
+  const agentAvatarMap = useMemo(
+    () => new Map((agentsQuery.data?.agents ?? []).map((a) => [a.agentId, a.avatar ?? null])),
+    [agentsQuery.data?.agents],
   );
 
-  const initialEdges = useMemo<StudioFlowEdge[]>(() => {
-    const effectiveMode: CanvasMode =
-      snapshotOverride !== undefined ? (snapshotOverride?.runId ? 'replay' : 'design') : mode;
-    const edgeStates = snapshotOverride !== undefined ? snapshotOverride?.edges : snapshotEdges;
-    return dsl.edges.map((e) => ({
-      id: e.id,
-      type: 'studioEdge',
-      source: e.source,
-      target: e.target,
-      sourceHandle: e.sourcePort ?? undefined,
-      targetHandle: e.targetPort ?? undefined,
-      animated: effectiveMode === 'live' && Boolean(edgeStates?.[e.id]?.active),
-      data: {
-        label: e.label,
-        isRework: e.isRework,
-        elkPoints: elkEdgePaths[e.id],
-        labelPosition: elkLabelPositions[e.id],
-        ...(snapshotOverride !== undefined
-          ? {
-              hasRuntimeOverride: true,
-              overrideRunId: snapshotOverride?.runId ?? null,
-              runtimeOverride: snapshotOverride?.edges[e.id],
-            }
-          : {}),
-      },
-    }));
-  }, [dsl.edges, elkEdgePaths, elkLabelPositions, mode, snapshotEdges, snapshotOverride]);
+  const initialNodes = useMemo<StudioFlowNode[]>(
+    () =>
+      dsl.nodes.map((n, index) => {
+        const agentId =
+          n.type === 'agent'
+            ? n.config.agentRef.workbenchAgentId
+            : n.type === 'supervisor'
+              ? n.config.supervisorAgentRef.workbenchAgentId
+              : undefined;
+        const historicalAvatar =
+          snapshot?.actorSnapshots?.[n.id]?.avatar ??
+          (agentId ? snapshot?.actorSnapshots?.[agentId]?.avatar : undefined);
+        const resolvedAvatar =
+          historicalAvatar !== undefined
+            ? historicalAvatar
+            : agentId
+              ? (agentAvatarMap.get(agentId) ?? null)
+              : null;
+
+        return {
+          id: n.id,
+          type: 'studioNode',
+          position: compact
+            ? (compactPositions[n.id] ?? { x: 40, y: index * 130 })
+            : (dsl.layout[n.id] ?? { x: index * 260, y: 180 }),
+          data: {
+            dslNode: n,
+            agentAvatar: resolvedAvatar,
+            hasValidationError: invalidNodeIds?.has(n.id) ?? false,
+            layoutDirection: compact ? 'TB' : 'LR',
+            compact,
+            runtimeVM: selectCanvasNodeVM({
+              dslNode: n,
+              snapshot,
+              mode: effectiveMode,
+              focus,
+            }),
+          },
+        };
+      }),
+    [agentAvatarMap, compact, compactPositions, dsl, effectiveMode, focus, invalidNodeIds, snapshot],
+  );
+
+  const initialEdges = useMemo<StudioFlowEdge[]>(
+    () =>
+      dsl.edges.map((e) => {
+        const runtimeVM = selectCanvasEdgeVM({
+          edgeId: e.id,
+          snapshot,
+          mode: effectiveMode,
+          focus,
+        });
+        return {
+          id: e.id,
+          type: 'studioEdge',
+          source: e.source,
+          target: e.target,
+          sourceHandle: e.sourcePort ?? undefined,
+          targetHandle: e.targetPort ?? undefined,
+          animated: runtimeVM.isActive,
+          data: {
+            label: e.label,
+            isRework: e.isRework,
+            elkPoints: elkEdgePaths[e.id],
+            labelPosition: elkLabelPositions[e.id],
+            runtimeVM,
+          },
+        };
+      }),
+    [dsl.edges, effectiveMode, elkEdgePaths, elkLabelPositions, focus, snapshot],
+  );
 
   const [nodes, setNodes, rawOnNodesChange] = useNodesState<StudioFlowNode>(initialNodes);
   const [edges, setEdges, rawOnEdgesChange] = useEdgesState<StudioFlowEdge>(initialEdges);
@@ -457,7 +507,7 @@ export function WorkflowCanvas({
           if (_ev) userInteractedRef.current = true;
         }}
         onNodeClick={(_e, node) => {
-          setSelectedNodeId(node.id);
+          setSelectedNodeId(node.id, snapshot?.runId);
           onNodeSelect?.(node.id);
         }}
         onNodeDoubleClick={(_e, node) => {
@@ -467,8 +517,11 @@ export function WorkflowCanvas({
           onEdgeSelect?.(edge.id);
         }}
         onPaneClick={() => setSelectedNodeId(null)}
+        proOptions={{ hideAttribution: true }}
+        minZoom={0.35}
+        maxZoom={1.5}
         fitView
-        fitViewOptions={{ padding: compact ? 0.12 : 0.2 }}
+        fitViewOptions={{ padding: compact ? 0.18 : 0.2, minZoom: 0.35 }}
       >
         <Background gap={20} size={1} />
         <Controls showInteractive={!compact} />
@@ -478,6 +531,7 @@ export function WorkflowCanvas({
           <CompactAutoFit
             containerRef={containerRef}
             layoutVersion={layoutVersion}
+            measuredKey={measuredKey}
             userInteractedRef={userInteractedRef}
           />
         )}

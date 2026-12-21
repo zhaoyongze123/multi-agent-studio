@@ -1,6 +1,7 @@
 import { DashboardSnapshotSchema } from '@studio/contracts';
 import type {
   ApplicationDto,
+  ArtifactRefDto,
   AttachmentRefDto,
   ConversationDto,
   CreateApplicationRequest,
@@ -10,9 +11,12 @@ import type {
   ExecutionEvent,
   HumanTaskDto,
   MessageDto,
+  MessageFeedbackRequest,
+  ResourceAvatarDto,
   RunSnapshot,
   SendMessageRequest,
   UpdateApplicationRequest,
+  UpdateConversationRequest,
   UpdateUserRequest,
   UploadAttachmentRequest,
   UserDto,
@@ -25,10 +29,23 @@ export interface WorkflowRecord {
   description: string;
   category: string;
   status: string;
-  draftDsl: WorkflowDSL;
+  draftDsl?: WorkflowDSL;
   publishedDsl?: WorkflowDSL | null;
   publishedVersionNumber?: number | null;
   publishedVersionId: string | null;
+}
+
+export interface ProviderCapabilitiesDto {
+  provider: 'workbench' | 'sandbox';
+  sandboxEnabled: boolean;
+  canManageAgents: boolean;
+  canManageModels: boolean;
+  canManageSkills: boolean;
+  canManageConnectors: boolean;
+  canUsePlayground: boolean;
+  workbenchReady: boolean;
+  allowedApiKeyEnvRefs: string[];
+  defaultModel?: string;
 }
 
 export interface SystemStatusResponse {
@@ -41,6 +58,7 @@ export interface SystemStatusResponse {
     detail: string;
   };
   workbenchAdapter: { status: 'pending'; detail: string };
+  providerCapabilities?: ProviderCapabilitiesDto;
 }
 
 export interface RunRecord {
@@ -57,24 +75,19 @@ export interface RunRecord {
 export interface AgentItem {
   agentId: string;
   name: string;
+  summary?: string;
   description: string;
+  avatar?: ResourceAvatarDto | null;
+  category?: string;
+  tags?: string[];
+  status?: string;
+  version?: number;
+  updatedAt?: string;
   source: string;
   capabilities: string[];
   streaming?: boolean;
   model?: string;
   systemPrompt?: string;
-}
-
-export interface CreateLlmAgentRequest {
-  agentId: string;
-  name: string;
-  description?: string;
-  baseUrl?: string;
-  apiKey?: string;
-  model: string;
-  systemPrompt: string;
-  temperature?: number;
-  maxTokens?: number;
 }
 
 export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -90,16 +103,28 @@ export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> 
   });
   if (!res.ok) {
     const text = await res.text();
-    throw new Error(`HTTP ${res.status}: ${text}`);
+    let message = '';
+    try {
+      const parsed = JSON.parse(text) as { message?: string };
+      if (typeof parsed?.message === 'string' && parsed.message.trim()) {
+        message = parsed.message.trim();
+      }
+    } catch {
+      // ignore non-JSON body
+    }
+    throw new Error(message || `HTTP ${res.status}: ${text}`);
   }
   return (await res.json()) as T;
 }
 
 export const studioApi = {
   getDashboard: async () => DashboardSnapshotSchema.parse(await fetchJson<unknown>('/api/dashboard')),
-  listWorkflows: () => fetchJson<{ workflows: WorkflowRecord[] }>('/api/workflows'),
+  listWorkflows: (options?: { summary?: boolean }) =>
+    fetchJson<{ workflows: WorkflowRecord[] }>(
+      options?.summary ? '/api/workflows?summary=true' : '/api/workflows',
+    ),
   getWorkflow: (id: string) =>
-    fetchJson<{ workflow: WorkflowRecord; versions: Array<{ id: string; versionNumber: number; createdAt: string }> }>(
+    fetchJson<{ workflow: WorkflowRecord & { draftDsl: WorkflowDSL }; versions: Array<{ id: string; versionNumber: number; createdAt: string }> }>(
       `/api/workflows/${id}`,
     ),
   createWorkflow: (dsl: WorkflowDSL) =>
@@ -125,15 +150,6 @@ export const studioApi = {
       { method: 'POST', body: JSON.stringify({ dsl }) },
     ),
   listAgents: () => fetchJson<{ agents: AgentItem[]; source: string }>('/api/agents'),
-  createLlmAgent: (payload: CreateLlmAgentRequest) =>
-    fetchJson<{ ok: boolean; agent: AgentItem }>('/api/agents/llm', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
-  deleteLlmAgent: (agentId: string) =>
-    fetchJson<{ ok: boolean; deletedId: string }>(`/api/agents/llm/${encodeURIComponent(agentId)}`, {
-      method: 'DELETE',
-    }),
   startRun: (workflowId: string, input: Record<string, unknown>) =>
     fetchJson<{ runId: string; workflowVersionId: string }>(`/api/workflows/${workflowId}/runs`, {
       method: 'POST',
@@ -160,10 +176,20 @@ export const studioApi = {
     }>(`/api/runs/${runId}/snapshot`),
   getRunEvents: (runId: string, afterSeq = 0) =>
     fetchJson<{ events: ExecutionEvent[] }>(`/api/runs/${runId}/events/history?afterSeq=${afterSeq}`),
-  listHumanTasks: (runId?: string) =>
-    fetchJson<{ tasks: HumanTaskDto[] }>(
-      runId ? `/api/human-tasks?runId=${encodeURIComponent(runId)}` : '/api/human-tasks',
-    ),
+  listHumanTasks: (
+    runIdOrOptions?: string | { runId?: string; status?: string; summary?: boolean },
+  ) => {
+    const opts =
+      typeof runIdOrOptions === 'string'
+        ? { runId: runIdOrOptions }
+        : (runIdOrOptions ?? {});
+    const params = new URLSearchParams();
+    if (opts.runId) params.set('runId', opts.runId);
+    if (opts.status) params.set('status', opts.status);
+    if (opts.summary) params.set('summary', 'true');
+    const qs = params.toString();
+    return fetchJson<{ tasks: HumanTaskDto[] }>(qs ? `/api/human-tasks?${qs}` : '/api/human-tasks');
+  },
   getSystemStatus: () => fetchJson<SystemStatusResponse>('/api/system/status'),
   resolveHumanTask: (taskId: string, response: Record<string, unknown>) =>
     fetchJson<{ ok: boolean }>(`/api/human-tasks/${taskId}/resolve`, {
@@ -185,11 +211,42 @@ export const studioApi = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
+  publishApplication: (id: string, note?: string) =>
+    fetchJson<ApplicationDto>(`/api/applications/${id}/publish`, {
+      method: 'POST',
+      body: JSON.stringify({ note }),
+    }),
+  disableApplication: (id: string) =>
+    fetchJson<ApplicationDto>(`/api/applications/${id}/disable`, {
+      method: 'POST',
+    }),
+  archiveApplication: (id: string) =>
+    fetchJson<ApplicationDto>(`/api/applications/${id}/archive`, {
+      method: 'POST',
+    }),
+  restoreApplication: (id: string) =>
+    fetchJson<ApplicationDto>(`/api/applications/${id}/restore`, {
+      method: 'POST',
+    }),
+  deleteApplication: (id: string) =>
+    fetchJson<{ ok: boolean; deletedId: string }>(`/api/applications/${id}`, {
+      method: 'DELETE',
+    }),
+  uploadAvatarAsset: (dataUrl: string) =>
+    fetchJson<{ id: string; url: string; mimeType: string; size: number }>('/api/assets/avatars', {
+      method: 'POST',
+      body: JSON.stringify({ dataUrl }),
+    }),
   listConversations: (appId: string) =>
     fetchJson<{ conversations: ConversationDto[] }>(`/api/applications/${appId}/conversations`),
   createConversation: (appId: string, payload: CreateConversationRequest = {}) =>
     fetchJson<ConversationDto>(`/api/applications/${appId}/conversations`, {
       method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateConversation: (conversationId: string, payload: UpdateConversationRequest) =>
+    fetchJson<ConversationDto>(`/api/conversations/${conversationId}`, {
+      method: 'PATCH',
       body: JSON.stringify(payload),
     }),
   renameConversation: (conversationId: string, title: string) =>
@@ -224,11 +281,40 @@ export const studioApi = {
     fetchJson<{
       userMessage: MessageDto;
       assistantMessage: MessageDto;
-      run: { runId: string; dbosWorkflowId: string; workflowVersionId: string };
+      run: { runId: string; dbosWorkflowId: string; workflowVersionId: string } | null;
     }>(`/api/conversations/${conversationId}/messages`, {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  submitMessageFeedback: (
+    conversationId: string,
+    messageId: string,
+    payload: MessageFeedbackRequest,
+  ) =>
+    fetchJson<MessageDto>(`/api/conversations/${conversationId}/messages/${messageId}/feedback`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  resummarizeRun: (conversationId: string, runId: string) =>
+    fetchJson<{ message: MessageDto; sourceRunId: string }>(
+      `/api/conversations/${conversationId}/runs/${runId}/resummarize`,
+      {
+        method: 'POST',
+      },
+    ),
+  updateRunArtifact: (runId: string, artifactId: string, contentText: string) =>
+    fetchJson<{ artifact: ArtifactRefDto & { contentText: string }; snapshot: RunSnapshot }>(
+      `/api/runs/${runId}/artifacts/${artifactId}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ contentText }),
+      },
+    ),
+  cancelConversationTurn: (conversationId: string) =>
+    fetchJson<{ ok: boolean; cancelled: boolean }>(
+      `/api/conversations/${conversationId}/cancel-turn`,
+      { method: 'POST' },
+    ),
   deleteWorkflow: (id: string) =>
     fetchJson<{ ok: boolean; deletedId: string }>(`/api/workflows/${id}`, {
       method: 'DELETE',

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, count, desc, eq, gte, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ne, sql } from 'drizzle-orm';
 import { DashboardSnapshotSchema, type DashboardSnapshot } from '@studio/contracts';
 import type { StudioDb } from '../db/client.js';
 import { humanTasks, workflowRuns, workflows, workflowVersions } from '../db/schema.js';
@@ -34,21 +34,13 @@ export class DashboardService {
             ne(workflowRuns.triggerSource, 'studio_test'),
           ),
         );
-      const [active] = await tx.select({ value: count() }).from(workflowRuns)
-        .where(
-          and(
-            ne(workflowRuns.triggerSource, 'studio_test'),
-            inArray(workflowRuns.status, ['pending', 'running', 'waiting_human']),
-          ),
-        );
-      const [failed] = await tx.select({ value: count() }).from(workflowRuns)
-        .where(
-          and(
-            ne(workflowRuns.triggerSource, 'studio_test'),
-            eq(workflowRuns.status, 'failed'),
-            gte(workflowRuns.startedAt, since),
-          ),
-        );
+      const [runCounts] = await tx
+        .select({
+          activeRuns: sql<number>`count(*) filter (where ${workflowRuns.status} in ('pending', 'running', 'waiting_human'))::int`,
+          failedStartedLast24h: sql<number>`count(*) filter (where ${workflowRuns.status} = 'failed' and ${workflowRuns.startedAt} >= ${since})::int`,
+        })
+        .from(workflowRuns)
+        .where(ne(workflowRuns.triggerSource, 'studio_test'));
       const [published] = await tx.select({ value: count() }).from(workflows)
         .innerJoin(workflowVersions, publishedJoin)
         .where(eq(workflows.status, 'published'));
@@ -99,8 +91,8 @@ export class DashboardService {
         asOf: asOf.toISOString(),
         counts: {
           pendingTasks: pending?.value ?? 0,
-          activeRuns: active?.value ?? 0,
-          failedStartedLast24h: failed?.value ?? 0,
+          activeRuns: runCounts?.activeRuns ?? 0,
+          failedStartedLast24h: runCounts?.failedStartedLast24h ?? 0,
           publishedWorkflows: published?.value ?? 0,
         },
         pendingTasks: tasks.map((task) => ({ ...task, createdAt: task.createdAt.toISOString() })),

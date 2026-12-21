@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { lazy, Suspense } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Bot,
@@ -13,20 +13,29 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ArtifactRefDto, AttachmentRefDto } from '@studio/contracts';
+import type { WorkflowDSL } from '@studio/workflow-dsl';
 import { EmptyState } from '@/components/composite/EmptyState';
 import { ErrorState } from '@/components/composite/ErrorState';
 import { StatusBadge } from '@/components/composite/StatusBadge';
-import { WorkflowCanvas } from '@/components/graph/WorkflowCanvas';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ArtifactViewer } from '@/components/workflow/ArtifactViewer';
 import { ExecutionInspector } from '@/components/workflow/ExecutionInspector';
 import { FilePreviewRenderer } from '@/components/workflow/FilePreviewRenderer';
-import type { StreamConnectionState } from '@/hooks/useRunStream';
+import {
+  runSnapshotQueryKey,
+  useRunData,
+  type RunSnapshotQueryData,
+  type StreamConnectionState,
+} from '@/hooks/useRunStream';
 import { studioApi } from '@/lib/api';
 import { cn } from '@/lib/utils';
-import { useRuntimeStore } from '@/stores/runtime-store';
-import type { WorkflowDSL } from '@studio/workflow-dsl';
+import { useCanvasWorkspace } from '@/stores/runtime-store';
+
+const WorkflowCanvas = lazy(() =>
+  import('@/components/graph/WorkflowCanvas').then((m) => ({ default: m.WorkflowCanvas })),
+);
 
 export type WorkspaceTab =
   | { id: 'topology'; kind: 'topology'; title: string; closable: false }
@@ -155,10 +164,8 @@ function AttachmentPreviewPane({
 }
 
 /**
- * Codex 风格侧边多标签工作区：
- * - 固定标签：执行拓扑（compact 只读 React Flow）、产物与附件
- * - 动态标签：节点详情（node:*）、产物预览（artifact:*）、附件预览（attachment:*），支持去重与关闭
- * - 能力：拖拽调宽（外层 Resizable）、最大化/还原、收起
+ * 侧边多标签工作区：
+ * - 统一通过 useRunData(runId) 按 runId 隔离读取实时/历史快照（无全局 mode 污染、无 snapshotOverride、无冗余 human-tasks 轮询）
  */
 export function TabbedSideWorkspace({
   conversationId,
@@ -181,75 +188,48 @@ export function TabbedSideWorkspace({
   onClose,
 }: TabbedSideWorkspaceProps) {
   const queryClient = useQueryClient();
-  const snapshot = useRuntimeStore((s) => s.snapshot);
-  const focusExecutionTarget = useRuntimeStore((s) => s.focusExecutionTarget);
-  const setMode = useRuntimeStore((s) => s.setMode);
-  const setSelectedNodeId = useRuntimeStore((s) => s.setSelectedNodeId);
+  const focusExecutionTarget = useCanvasWorkspace((s) => s.focusExecutionTarget);
 
   const isHistoricalTopology = Boolean(runId && runId !== (liveRunId ?? null));
+  const topologyRun = useRunData(runId, { live: !isHistoricalTopology });
+
+  const baseSnapshot = topologyRun.snapshot;
+  const baseDsl = topologyRun.dsl ?? (!isHistoricalTopology ? dsl : null);
   const isTerminal =
-    snapshot?.status === 'completed' ||
-    snapshot?.status === 'failed' ||
-    snapshot?.status === 'cancelled';
+    baseSnapshot?.status === 'completed' ||
+    baseSnapshot?.status === 'failed' ||
+    baseSnapshot?.status === 'cancelled';
+  const canvasMode = isHistoricalTopology || isTerminal ? 'replay' : 'live';
 
-  useEffect(() => {
-    if (!isHistoricalTopology) {
-      setMode(isTerminal ? 'replay' : 'live');
-    }
-  }, [isHistoricalTopology, isTerminal, setMode]);
+  const activeTab = tabs.find((t) => t.id === activeTabId) ?? tabs[0]!;
+  const tabRunId =
+    activeTab.kind === 'node' || activeTab.kind === 'artifact' ? (activeTab.runId ?? runId) : runId;
+  const isHistoricalTab = Boolean(tabRunId && tabRunId !== (liveRunId ?? null));
+  const tabRun = useRunData(tabRunId, { live: !isHistoricalTab });
 
-  const humanTasksQuery = useQuery({
-    queryKey: ['human-tasks', runId],
-    queryFn: () => studioApi.listHumanTasks(runId!),
-    enabled: Boolean(runId) && !isHistoricalTopology,
-    refetchInterval: runId && !isHistoricalTopology && !isTerminal ? 2500 : false,
-  });
+  const inspectedSnapshot = tabRun.snapshot;
+  const inspectedDsl = tabRun.dsl ?? baseDsl;
+  const inspectedHumanTasks = tabRun.humanTasks;
+  const runArtifacts = baseSnapshot?.artifacts ?? [];
+  const inspectedArtifacts = inspectedSnapshot?.artifacts ?? [];
 
   async function handleResolveHumanTask(taskId: string, response: Record<string, unknown>) {
     await studioApi.resolveHumanTask(taskId, response);
     toast.success('人工确认已提交，流程已恢复');
-    await queryClient.invalidateQueries({ queryKey: ['human-tasks', runId] });
+    await queryClient.invalidateQueries({ queryKey: ['human-tasks'] });
+    await queryClient.invalidateQueries({ queryKey: ['run-snapshot', tabRunId] });
   }
 
-  const activeTab = tabs.find((t) => t.id === activeTabId) ?? tabs[0]!;
-  const topologyRunQuery = useQuery({
-    queryKey: ['run-snapshot', runId],
-    queryFn: () => studioApi.getRunSnapshot(runId!),
-    enabled: isHistoricalTopology,
-  });
-
-  const baseSnapshot = isHistoricalTopology ? (topologyRunQuery.data?.snapshot ?? null) : snapshot;
-  const baseDsl = isHistoricalTopology ? (topologyRunQuery.data?.dsl ?? null) : dsl;
-
-  const tabRunId =
-    activeTab.kind === 'node' || activeTab.kind === 'artifact' ? (activeTab.runId ?? runId) : runId;
-  const isHistoricalTab = Boolean(tabRunId && tabRunId !== (liveRunId ?? null));
-
-  const tabRunQuery = useQuery({
-    queryKey: ['run-snapshot', tabRunId],
-    queryFn: () => studioApi.getRunSnapshot(tabRunId!),
-    enabled: isHistoricalTab,
-  });
-
-  const tabHumanTasksQuery = useQuery({
-    queryKey: ['human-tasks', tabRunId],
-    queryFn: () => studioApi.listHumanTasks(tabRunId!),
-    enabled: isHistoricalTab,
-  });
-
-  const inspectedSnapshot = isHistoricalTab ? (tabRunQuery.data?.snapshot ?? null) : baseSnapshot;
-  const inspectedDsl = isHistoricalTab ? (tabRunQuery.data?.dsl ?? baseDsl) : baseDsl;
-  const inspectedHumanTasks = isHistoricalTab
-    ? (tabHumanTasksQuery.data?.tasks ?? [])
-    : (humanTasksQuery.data?.tasks ?? []);
-  const runArtifacts = baseSnapshot?.artifacts ?? [];
-  const inspectedArtifacts = inspectedSnapshot?.artifacts ?? [];
-
-  useEffect(() => {
-    if (activeTab.kind === 'node' && !isHistoricalTab) {
-      setSelectedNodeId(activeTab.nodeId);
-    }
-  }, [activeTab, isHistoricalTab, setSelectedNodeId]);
+  async function handleSaveArtifactNewVersion(art: ArtifactRefDto, contentText: string) {
+    const res = await studioApi.updateRunArtifact(art.runId, art.artifactId, contentText);
+    queryClient.setQueryData<RunSnapshotQueryData>(
+      runSnapshotQueryKey(art.runId),
+      (old) => (old ? { ...old, snapshot: res.snapshot } : old),
+    );
+    await queryClient.invalidateQueries({ queryKey: runSnapshotQueryKey(art.runId) });
+    toast.success(`已保存为新版本 v${res.artifact.version}`);
+    return res.artifact;
+  }
 
   return (
     <aside
@@ -349,38 +329,55 @@ export function TabbedSideWorkspace({
             <div className="p-4">
               <ErrorState title="执行流加载失败" error={streamError} onRetry={onRetryStream} />
             </div>
-          ) : isHistoricalTopology && topologyRunQuery.isError ? (
+          ) : isHistoricalTopology && topologyRun.isError ? (
             <div className="p-4">
               <ErrorState
                 title="历史执行拓扑加载失败"
-                error={topologyRunQuery.error}
-                onRetry={() => void topologyRunQuery.refetch()}
+                error={topologyRun.error}
+                onRetry={topologyRun.retry}
               />
             </div>
           ) : !baseDsl ? (
-            <div className="flex h-full items-center justify-center p-4 text-xs text-[var(--muted-foreground)]">
-              正在加载执行拓扑...
+            <div className="flex h-full flex-col items-center justify-center gap-4 p-6" aria-label="正在加载执行拓扑">
+              <Skeleton className="h-16 w-48 rounded-xl" />
+              <Skeleton className="h-5 w-0.5" />
+              <Skeleton className="h-16 w-48 rounded-xl" />
+              <Skeleton className="h-5 w-0.5" />
+              <Skeleton className="h-16 w-48 rounded-xl" />
             </div>
           ) : (
-            <WorkflowCanvas
-              dsl={baseDsl}
-              compact
-              snapshotOverride={isHistoricalTopology ? baseSnapshot : undefined}
-              onNodeSelect={(nodeId) => {
-                if (runId) {
-                  focusExecutionTarget(runId, { kind: 'node', id: nodeId });
-                }
-              }}
-              onNodeDoubleClick={(nodeId) => {
-                const label = baseDsl.nodes.find((n) => n.id === nodeId)?.label ?? nodeId;
-                onOpenNodeTab(nodeId, label);
-              }}
-              onEdgeSelect={(edgeId) => {
-                if (runId) {
-                  focusExecutionTarget(runId, { kind: 'edge', id: edgeId });
-                }
-              }}
-            />
+            <Suspense
+              fallback={
+                <div className="flex h-full flex-col items-center justify-center gap-4 p-6" aria-label="正在加载执行拓扑画布">
+                  <Skeleton className="h-16 w-48 rounded-xl" />
+                  <Skeleton className="h-5 w-0.5" />
+                  <Skeleton className="h-16 w-48 rounded-xl" />
+                  <Skeleton className="h-5 w-0.5" />
+                  <Skeleton className="h-16 w-48 rounded-xl" />
+                </div>
+              }
+            >
+              <WorkflowCanvas
+                dsl={baseDsl}
+                snapshot={baseSnapshot}
+                mode={canvasMode}
+                compact
+                onNodeSelect={(nodeId) => {
+                  if (runId) {
+                    focusExecutionTarget(runId, { kind: 'node', id: nodeId });
+                  }
+                }}
+                onNodeDoubleClick={(nodeId) => {
+                  const label = baseDsl.nodes.find((n) => n.id === nodeId)?.label ?? nodeId;
+                  onOpenNodeTab(nodeId, label);
+                }}
+                onEdgeSelect={(edgeId) => {
+                  if (runId) {
+                    focusExecutionTarget(runId, { kind: 'edge', id: edgeId });
+                  }
+                }}
+              />
+            </Suspense>
           ))}
 
         {activeTab.kind === 'files' && (
@@ -444,9 +441,11 @@ export function TabbedSideWorkspace({
         )}
 
         {activeTab.kind === 'node' &&
-          (!inspectedDsl || (isHistoricalTab && tabRunQuery.isLoading) ? (
-            <div className="p-4 text-xs text-[var(--muted-foreground)]">
-              正在加载节点执行详情...
+          (!inspectedDsl || (isHistoricalTab && tabRun.isLoading) ? (
+            <div className="space-y-3 p-4" aria-label="正在加载节点执行详情">
+              <Skeleton className="h-6 w-40" />
+              <Skeleton className="h-20 w-full rounded-xl" />
+              <Skeleton className="h-32 w-full rounded-xl" />
             </div>
           ) : (
             <div className="h-full overflow-y-auto">
@@ -459,6 +458,7 @@ export function TabbedSideWorkspace({
                 snapshot={inspectedSnapshot}
                 viewMode="business"
                 pendingHumanTasks={inspectedHumanTasks}
+                onClose={() => onCloseTab(activeTab.id)}
                 onResolveHumanTask={handleResolveHumanTask}
                 className="flex h-full w-full flex-col bg-[var(--card)]"
               />
@@ -467,12 +467,27 @@ export function TabbedSideWorkspace({
 
         {activeTab.kind === 'artifact' && (
           <div className="flex h-full min-h-0 flex-col overflow-y-auto p-4">
-            {isHistoricalTab && tabRunQuery.isLoading ? (
-              <div className="text-xs text-[var(--muted-foreground)]">正在加载产物详情...</div>
+            {isHistoricalTab && tabRun.isLoading ? (
+              <div className="space-y-3" aria-label="正在加载产物详情">
+                <Skeleton className="h-6 w-44" />
+                <Skeleton className="h-48 w-full rounded-xl" />
+              </div>
             ) : (
-              <ArtifactViewer
-                artifacts={inspectedArtifacts.filter((a) => a.artifactId === activeTab.artifactId)}
-              />
+              (() => {
+                const target = inspectedArtifacts.find(
+                  (a) => a.artifactId === activeTab.artifactId,
+                );
+                const sameNameVersions = target
+                  ? inspectedArtifacts.filter((a) => a.name === target.name)
+                  : [];
+                return (
+                  <ArtifactViewer
+                    artifacts={sameNameVersions}
+                    initialSelectedId={activeTab.artifactId}
+                    onSaveNewVersion={handleSaveArtifactNewVersion}
+                  />
+                );
+              })()
             )}
           </div>
         )}

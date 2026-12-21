@@ -1,5 +1,4 @@
-import { useEffect } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { History } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { ExecutionTraceTree } from '../components/blocks/trace/ExecutionTraceTree.tsx';
@@ -15,36 +14,50 @@ import {
 } from '../components/ui/resizable.tsx';
 import { Skeleton } from '../components/ui/skeleton.tsx';
 import { ExecutionInspector } from '../components/workflow/ExecutionInspector.tsx';
-import { useRunStream } from '../hooks/useRunStream.ts';
+import { selectRunMetrics } from '../features/runtime/view-models.ts';
+import { runSnapshotQueryKey, useRunStream } from '../hooks/useRunStream.ts';
 import { studioApi } from '../lib/api.ts';
-import { useRuntimeStore } from '../stores/runtime-store.ts';
+import {
+  CanvasWorkspaceProvider,
+  getFocusedNodeId,
+  useCanvasWorkspace,
+} from '../stores/runtime-store.ts';
 
 export function LiveExecutionPage() {
+  return (
+    <CanvasWorkspaceProvider mode="live">
+      <LiveExecutionPageInner />
+    </CanvasWorkspaceProvider>
+  );
+}
+
+function LiveExecutionPageInner() {
   const { runId } = useParams<{ runId: string }>();
   const queryClient = useQueryClient();
-  const setMode = useRuntimeStore((s) => s.setMode);
-  const selectedNodeId = useRuntimeStore((s) => s.selectedNodeId);
-  const runStatus = useRuntimeStore((s) => s.snapshot?.status);
-  const appliedSeq = useRuntimeStore((s) => s.snapshot?.appliedSeq ?? 0);
-  const artifactCount = useRuntimeStore((s) => s.snapshot?.artifacts.length ?? 0);
+  const focus = useCanvasWorkspace((s) => s.focus);
+  const setSelectedNodeId = useCanvasWorkspace((s) => s.setSelectedNodeId);
+  const selectedNodeId = getFocusedNodeId(focus);
+  const focusedAttempt =
+    focus?.target.kind === 'node' || focus?.target.kind === 'activity'
+      ? focus.target.attempt
+      : undefined;
+  const focusedInvocationId =
+    focus?.target.kind === 'node'
+      ? focus.target.invocationId
+      : focus?.target.kind === 'activity'
+        ? focus.target.id
+        : undefined;
 
-  useEffect(() => {
-    setMode('live');
-  }, [setMode]);
+  const {
+    dsl: versionDsl,
+    snapshot,
+    humanTasks,
+    connectionState,
+    error,
+    retry,
+  } = useRunStream(runId);
 
-  const humanTasksQuery = useQuery({
-    queryKey: ['human-tasks', runId],
-    queryFn: () => studioApi.listHumanTasks(runId!),
-    enabled: Boolean(runId),
-    refetchInterval: 2000,
-  });
-
-  const { dsl: versionDsl, connectionState, error, retry } = useRunStream(runId);
-
-  const reworkEdgeIds = (versionDsl?.edges ?? []).filter((e) => e.isRework).map((e) => e.id);
-  const reworkCount = useRuntimeStore((s) =>
-    reworkEdgeIds.reduce((sum, id) => sum + (s.snapshot?.edges[id]?.traversedCount ?? 0), 0),
-  );
+  const metrics = selectRunMetrics(versionDsl, snapshot);
 
   return (
     <WorkspaceLayout
@@ -55,14 +68,11 @@ export function LiveExecutionPage() {
         >
           <div className="flex items-center gap-4">
             <span className="font-mono font-semibold">{runId}</span>
-            <StatusBadge
-              data-testid="run-status"
-              status={runStatus ?? 'pending'}
-            />
+            <StatusBadge data-testid="run-status" status={metrics.status} />
             <StatusBadge status={connectionState} />
-            <span>事件序号: {appliedSeq}</span>
-            <span>返工次数: {reworkCount}</span>
-            <span>产物: {artifactCount} 份</span>
+            <span>事件序号: {metrics.appliedSeq}</span>
+            <span>返工次数: {metrics.reworkCount}</span>
+            <span>产物: {metrics.artifactCount} 份</span>
           </div>
 
           {runId && (
@@ -79,20 +89,23 @@ export function LiveExecutionPage() {
         {versionDsl && (
           <>
             <ResizablePanel defaultSize="20%" minSize="15%" maxSize="30%">
-              <ExecutionTraceTree dsl={versionDsl} />
+              <ExecutionTraceTree dsl={versionDsl} snapshot={snapshot} />
             </ResizablePanel>
             <ResizableHandle withHandle />
           </>
         )}
 
-        <ResizablePanel defaultSize={versionDsl && selectedNodeId ? '50%' : versionDsl ? '80%' : '100%'} minSize="35%">
+        <ResizablePanel
+          defaultSize={versionDsl && selectedNodeId ? '50%' : versionDsl ? '80%' : '100%'}
+          minSize="35%"
+        >
           <div className="h-full w-full overflow-hidden">
             {error ? (
               <div className="p-6">
                 <ErrorState title="加载运行实例失败" error={error} onRetry={retry} />
               </div>
             ) : versionDsl ? (
-              <WorkflowCanvas dsl={versionDsl} />
+              <WorkflowCanvas dsl={versionDsl} snapshot={snapshot} />
             ) : (
               <div className="flex h-full flex-col gap-3 p-6">
                 <Skeleton className="h-full w-full" />
@@ -109,11 +122,18 @@ export function LiveExecutionPage() {
                 className="flex h-full w-full flex-col bg-[var(--card)]"
                 dsl={versionDsl}
                 runId={runId}
-                pendingHumanTasks={humanTasksQuery.data?.tasks ?? []}
+                nodeId={selectedNodeId}
+                attempt={focusedAttempt}
+                invocationId={focusedInvocationId}
+                snapshot={snapshot}
+                pendingHumanTasks={humanTasks}
+                onClose={() => setSelectedNodeId(null)}
                 onResolveHumanTask={async (taskId, response) => {
                   await studioApi.resolveHumanTask(taskId, response);
-                  await queryClient.invalidateQueries({ queryKey: ['human-tasks'] });
-                  await queryClient.invalidateQueries({ queryKey: ['human-tasks', runId] });
+                  await Promise.all([
+                    queryClient.invalidateQueries({ queryKey: runSnapshotQueryKey(runId) }),
+                    queryClient.invalidateQueries({ queryKey: ['human-tasks'] }),
+                  ]);
                 }}
               />
             </ResizablePanel>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link2, X } from 'lucide-react';
 import { resolveAvailableVariables } from '@studio/variable-engine';
 import type {
@@ -7,14 +7,19 @@ import type {
 } from '@studio/workflow-dsl';
 import type { AgentItem } from '../../lib/api.ts';
 import { getSourcePorts, syncInstructionRefs } from '../../lib/dsl-utils.ts';
-import { useRuntimeStore } from '../../stores/runtime-store.ts';
-import { InstructionEditor } from '../editor/InstructionEditor.tsx';
+import { getFocusedNodeId, useCanvasWorkspace } from '../../stores/runtime-store.ts';
+import { AgentPicker } from '../composite/AgentPicker.tsx';
 import { Button } from '../ui/button.tsx';
 import { Input } from '../ui/input.tsx';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select.tsx';
+import { Skeleton } from '../ui/skeleton.tsx';
 import { ConditionEditor, type ConditionNodeConfig } from './ConditionEditor.tsx';
 import { SessionPolicyEditor } from './SessionPolicyEditor.tsx';
 import { VariablePicker } from './VariablePicker.tsx';
+
+const InstructionEditor = lazy(() =>
+  import('../editor/InstructionEditor.tsx').then((m) => ({ default: m.InstructionEditor })),
+);
 
 export interface NodeConfigFormProps {
   dsl: WorkflowDSL;
@@ -48,8 +53,8 @@ export function NodeConfigForm({
   onAddEdge,
   className,
 }: NodeConfigFormProps) {
-  const selectedNodeId = useRuntimeStore((s) => s.selectedNodeId);
-  const setSelectedNodeId = useRuntimeStore((s) => s.setSelectedNodeId);
+  const selectedNodeId = useCanvasWorkspace((s) => getFocusedNodeId(s.focus));
+  const setSelectedNodeId = useCanvasWorkspace((s) => s.setSelectedNodeId);
   const [selectedSourcePort, setSelectedSourcePort] = useState<string>('');
 
   const node = dsl.nodes.find((n) => n.id === selectedNodeId);
@@ -177,27 +182,13 @@ export function NodeConfigForm({
               <label className="mb-1.5 block font-medium text-[var(--foreground)]">
                 绑定 Workbench / A2A Agent
               </label>
-              <Select
+              <AgentPicker
+                agents={agents}
                 value={node.config.agentRef.workbenchAgentId}
-                onValueChange={(val) => onUpdateAgentBinding(node.id, val)}
-              >
-                <SelectTrigger data-testid="inspector-agent-select">
-                  <SelectValue placeholder="请选择可用 Agent" />
-                </SelectTrigger>
-                <SelectContent>
-                  {agents.map((ag) => (
-                    <SelectItem key={ag.agentId} value={ag.agentId}>
-                      {ag.name} ({ag.agentId})
-                    </SelectItem>
-                  ))}
-                  {node.config.agentRef.workbenchAgentId &&
-                    !agents.some((a) => a.agentId === node.config.agentRef.workbenchAgentId) && (
-                      <SelectItem value={node.config.agentRef.workbenchAgentId}>
-                        {node.config.agentRef.workbenchAgentId}
-                      </SelectItem>
-                    )}
-                </SelectContent>
-              </Select>
+                onChange={(val) => onUpdateAgentBinding(node.id, val)}
+                placeholder="请选择可用 Agent"
+                data-testid="inspector-agent-select"
+              />
             </div>
 
             <div>
@@ -214,11 +205,13 @@ export function NodeConfigForm({
                   <VariablePicker variables={availableVars} onSelect={insertVariableToken} />
                 </div>
               </div>
-              <InstructionEditor
-                value={instructionText}
-                variables={availableVars}
-                onChange={handleInstructionChange}
-              />
+              <Suspense fallback={<Skeleton className="h-28 w-full rounded-md" />}>
+                <InstructionEditor
+                  value={instructionText}
+                  variables={availableVars}
+                  onChange={handleInstructionChange}
+                />
+              </Suspense>
             </div>
 
             <SessionPolicyEditor

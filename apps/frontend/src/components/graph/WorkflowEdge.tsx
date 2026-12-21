@@ -6,18 +6,14 @@ import {
   type Edge,
   type EdgeProps,
 } from '@xyflow/react';
-import type { RunSnapshot } from '@studio/contracts';
-import { useRuntimeStore } from '../../stores/runtime-store.ts';
-import { resolveRuntime } from './canvas-runtime.ts';
+import type { CanvasEdgeRuntimeVM } from '../../features/runtime/view-models.ts';
 
 export type StudioFlowEdgeData = {
   label?: string;
   isRework?: boolean;
   elkPoints?: Array<{ x: number; y: number }>;
   labelPosition?: { x: number; y: number };
-  hasRuntimeOverride?: boolean;
-  overrideRunId?: string | null;
-  runtimeOverride?: RunSnapshot['edges'][string];
+  runtimeVM: CanvasEdgeRuntimeVM;
 };
 
 export type StudioFlowEdge = Edge<StudioFlowEdgeData, 'studioEdge'>;
@@ -66,15 +62,11 @@ export const WorkflowEdge = React.memo(function WorkflowEdge({
   data,
   markerEnd,
 }: EdgeProps<StudioFlowEdge>) {
-  const storeMode = useRuntimeStore((s) => s.mode);
-  const storeEdgeState = useRuntimeStore((s) => s.snapshot?.edges[id]);
-  const storeSnapshotRunId = useRuntimeStore((s) => s.snapshot?.runId);
-  const focus = useRuntimeStore((s) => s.focus);
-  const {
-    mode,
-    runtime: edgeState,
-    runId: snapshotRunId,
-  } = resolveRuntime(data, storeEdgeState, storeSnapshotRunId, storeMode);
+  const runtimeVM = data?.runtimeVM;
+  const isTraversed = runtimeVM?.isTraversed ?? false;
+  const isActive = runtimeVM?.isActive ?? false;
+  const isFocused = runtimeVM?.isFocused ?? false;
+  const traversedCount = runtimeVM?.traversedCount ?? 0;
 
   const [edgePath, computedLabelX, computedLabelY] =
     data?.elkPoints && data.elkPoints.length >= 2
@@ -97,16 +89,6 @@ export const WorkflowEdge = React.memo(function WorkflowEdge({
       ? data.labelPosition.y
       : computedLabelY;
 
-  const isTraversed = mode !== 'design' && (edgeState?.traversedCount ?? 0) > 0;
-  const isActive = mode === 'live' && Boolean(edgeState?.active);
-  const isFocused = Boolean(
-    mode !== 'design' &&
-    focus &&
-    snapshotRunId &&
-    focus.runId === snapshotRunId &&
-    focus.target.kind === 'edge' &&
-    focus.target.id === id,
-  );
   const strokeColor = isFocused
     ? 'var(--primary)'
     : data?.isRework
@@ -129,7 +111,7 @@ export const WorkflowEdge = React.memo(function WorkflowEdge({
           strokeWidth: isFocused ? 2.8 : isTraversed ? 2.2 : 1.5,
         }}
       />
-      {(data?.label || (isTraversed && (edgeState?.traversedCount ?? 0) > 1)) && (
+      {(data?.label || (isTraversed && traversedCount > 1)) && (
         <EdgeLabelRenderer>
           <div
             style={{
@@ -144,9 +126,7 @@ export const WorkflowEdge = React.memo(function WorkflowEdge({
             }`}
           >
             {data?.label ?? ''}
-            {isTraversed && (edgeState?.traversedCount ?? 0) > 1
-              ? ` ×${edgeState?.traversedCount}`
-              : ''}
+            {isTraversed && traversedCount > 1 ? ` ×${traversedCount}` : ''}
           </div>
         </EdgeLabelRenderer>
       )}

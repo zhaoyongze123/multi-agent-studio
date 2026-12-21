@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Code2, Eye, ZoomIn, ZoomOut } from 'lucide-react';
-import * as XLSX from 'xlsx';
 import { MarkdownContent } from '@/components/blocks/ai-elements/MarkdownContent';
 import { Button } from '@/components/ui/button';
 import {
@@ -214,18 +213,38 @@ export function FilePreviewRenderer({
     }
   }, [contentText, format]);
 
-  const tableRows = useMemo(() => {
-    if (format !== 'table' || !contentText) return null;
-    try {
-      const wb = XLSX.read(contentText, { type: 'string' });
-      const firstSheet = wb.SheetNames[0];
-      if (!firstSheet) return null;
-      const sheet = wb.Sheets[firstSheet];
-      if (!sheet) return null;
-      return XLSX.utils.sheet_to_json<string[]>(sheet, { header: 1 });
-    } catch {
-      return null;
+  const [tableRows, setTableRows] = useState<string[][] | null>(null);
+
+  useEffect(() => {
+    if (format !== 'table' || !contentText) {
+      setTableRows(null);
+      return;
     }
+    let cancelled = false;
+    async function parseSpreadsheet() {
+      try {
+        const XLSX = await import('xlsx');
+        const wb = XLSX.read(contentText, { type: 'string' });
+        const firstSheet = wb.SheetNames[0];
+        if (!firstSheet) {
+          if (!cancelled) setTableRows(null);
+          return;
+        }
+        const sheet = wb.Sheets[firstSheet];
+        if (!sheet) {
+          if (!cancelled) setTableRows(null);
+          return;
+        }
+        const rows = XLSX.utils.sheet_to_json<string[]>(sheet, { header: 1 });
+        if (!cancelled) setTableRows(rows);
+      } catch {
+        if (!cancelled) setTableRows(null);
+      }
+    }
+    void parseSpreadsheet();
+    return () => {
+      cancelled = true;
+    };
   }, [contentText, format]);
 
   return (
