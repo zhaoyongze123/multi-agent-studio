@@ -5,7 +5,6 @@ import {
   Inject,
   Injectable,
   NotFoundException,
-  OnModuleInit,
 } from '@nestjs/common';
 import { desc, eq } from 'drizzle-orm';
 import {
@@ -102,14 +101,25 @@ function toApplicationDto(row: typeof applications.$inferSelect): ApplicationDto
 }
 
 @Injectable()
-export class ApplicationsService implements OnModuleInit {
+export class ApplicationsService {
   constructor(@Inject(STUDIO_DB) private readonly db: StudioDb) {}
 
-  async onModuleInit(): Promise<void> {
-    await this.seedDefaultApplication();
+  /**
+   * 解析应用正式运行配置：已发布应用以发布快照为准，草稿或历史无快照数据回退当前记录。
+   * 这样管理员修改草稿中的主 Agent、工作流绑定或工具配置不会提前影响已发布用户。
+   */
+  resolveRuntimeApplication(app: ApplicationDto): ApplicationDto {
+    const snapshot = app.publishedConfigSnapshot;
+    if (!snapshot) return app;
+    return { ...app, ...snapshot, icon: app.icon };
   }
 
-  async seedDefaultApplication(): Promise<void> {
+  /**
+   * 显式导入演示预设（工作流 + 已发布版本 + 示例应用）。
+   * 仅由初始化命令或测试显式调用，正式服务启动时不再自动写入业务预设。
+   */
+  async seedDemoPresets(): Promise<{ seeded: string[] }> {
+    const seeded: string[] = [];
     for (const preset of ALL_PRESET_APP_SEEDS) {
       const wf = preset.workflow;
       await this.db
@@ -136,7 +146,41 @@ export class ApplicationsService implements OnModuleInit {
         })
         .onConflictDoNothing();
 
-      await this.db
+      const snapshot: ApplicationConfigSnapshot = {
+        name: preset.name,
+        summary: '',
+        description: preset.description,
+        avatar: null,
+        category: '通用助手',
+        tags: [],
+        workflowId: wf.workflowId,
+        publishedVersionId: preset.versionId,
+        mainAgentId: null,
+        mainAgentPrompt: null,
+        boundWorkflowIds: [wf.workflowId],
+        welcomeMessage: '',
+        suggestedPrompts: [],
+        visibility: 'all',
+        allowedRoles: [],
+      };
+      const configJson: StoredApplicationConfig = {
+        summary: '',
+        avatar: null,
+        category: '通用助手',
+        tags: [],
+        boundWorkflowIds: [wf.workflowId],
+        welcomeMessage: '',
+        suggestedPrompts: [],
+        visibility: 'all',
+        allowedRoles: [],
+        currentVersion: 1,
+        publishedAppVersion: 1,
+        hasUnpublishedChanges: false,
+        publishedConfigSnapshot: snapshot,
+        versions: [],
+      };
+
+      const inserted = await this.db
         .insert(applications)
         .values({
           id: preset.appId,
@@ -145,11 +189,19 @@ export class ApplicationsService implements OnModuleInit {
           icon: preset.icon,
           workflowId: wf.workflowId,
           publishedVersionId: preset.versionId,
+          configJson,
           status: 'published',
           ownerId: 'system',
         })
-        .onConflictDoNothing();
+        .onConflictDoNothing()
+        .returning({ id: applications.id });
+
+      if (inserted.length > 0) {
+        await this.syncWorkflowCapabilities(preset.appId, [wf.workflowId]);
+        seeded.push(preset.appId);
+      }
     }
+    return { seeded };
   }
 
   async list(status?: string): Promise<ApplicationDto[]> {
@@ -346,7 +398,17 @@ export class ApplicationsService implements OnModuleInit {
         : undefined;
     const nextVersion = existing.publishedAppVersion ? existing.publishedAppVersion + 1 : 1;
     const now = new Date();
-    const snapshot = buildConfigSnapshot(existing);
+    // 发布时锁定工作流版本：应用记录未显式指定时取工作流当前已发布版本
+    let lockedVersionId = existing.publishedVersionId;
+    if (!lockedVersionId) {
+      const [wf] = await this.db
+        .select({ publishedVersionId: workflows.publishedVersionId })
+        .from(workflows)
+        .where(eq(workflows.id, existing.workflowId))
+        .limit(1);
+      lockedVersionId = wf?.publishedVersionId ?? null;
+    }
+    const snapshot = buildConfigSnapshot({ ...existing, publishedVersionId: lockedVersionId });
     const nextVersions: ApplicationVersionDto[] = [
       {
         version: nextVersion,

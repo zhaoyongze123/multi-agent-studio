@@ -8,7 +8,7 @@ import {
   type ConversationRunDigest,
   type ConversationToolDefinition,
 } from '@studio/agent-protocol';
-import type { RunSnapshot } from '@studio/contracts';
+import type { ApplicationConfigSnapshot, RunSnapshot } from '@studio/contracts';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
 import type { RequestActor } from '../common/actor.guard.js';
 import type { StudioDb } from '../db/client.js';
@@ -53,35 +53,56 @@ export class WorkflowToolAdapter {
       .limit(1);
     if (!app) return [];
 
-    const capRows = await this.db
-      .select()
-      .from(applicationCapabilities)
-      .where(
-        and(
-          eq(applicationCapabilities.applicationId, applicationId),
-          eq(applicationCapabilities.capabilityType, 'workflow'),
-        ),
-      );
+    const storedConfig = (app.configJson ?? {}) as {
+      publishedConfigSnapshot?: ApplicationConfigSnapshot | null;
+    };
+    const snapshot = storedConfig.publishedConfigSnapshot ?? null;
 
     const workflowBindings: Array<{
       workflowId: string;
       preferredVersionId?: string | null;
       toolAlias?: string;
       toolDescription?: string;
-    }> = [
-      {
+    }> = [];
+
+    if (snapshot) {
+      // 正式运行只消费发布快照：工作流集合、锁定版本与工具配置均以发布版本为准
+      const boundIds =
+        snapshot.boundWorkflowIds?.length > 0 ? snapshot.boundWorkflowIds : [snapshot.workflowId];
+      for (const wfId of boundIds) {
+        const toolCfg = snapshot.workflowToolConfigs?.[wfId];
+        workflowBindings.push({
+          workflowId: wfId,
+          preferredVersionId: wfId === snapshot.workflowId ? snapshot.publishedVersionId : null,
+          toolAlias: toolCfg?.toolAlias ?? undefined,
+          toolDescription: toolCfg?.toolDescription ?? undefined,
+        });
+      }
+    } else {
+      // 兼容历史未生成快照的数据：回退到当前应用记录与能力绑定表
+      const capRows = await this.db
+        .select()
+        .from(applicationCapabilities)
+        .where(
+          and(
+            eq(applicationCapabilities.applicationId, applicationId),
+            eq(applicationCapabilities.capabilityType, 'workflow'),
+          ),
+        );
+
+      workflowBindings.push({
         workflowId: app.workflowId,
         preferredVersionId: app.publishedVersionId,
-      },
-    ];
+      });
 
-    for (const cap of capRows) {
-      if (!workflowBindings.some((b) => b.workflowId === cap.targetId)) {
-        workflowBindings.push({
-          workflowId: cap.targetId,
-          toolAlias: cap.toolAlias ?? undefined,
-          toolDescription: cap.toolDescription ?? undefined,
-        });
+      for (const cap of capRows) {
+        if (!workflowBindings.some((b) => b.workflowId === cap.targetId)) {
+          workflowBindings.push({
+            workflowId: cap.targetId,
+            toolAlias: cap.toolAlias ?? undefined,
+            toolDescription: cap.toolDescription ?? undefined,
+          });
+        }
       }
     }
 

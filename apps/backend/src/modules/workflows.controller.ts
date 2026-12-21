@@ -8,18 +8,13 @@ import {
   Get,
   Inject,
   NotFoundException,
-  OnModuleInit,
   Param,
   Post,
   Put,
   Query,
 } from '@nestjs/common';
 import { and, desc, eq, gt, ne, sql } from 'drizzle-orm';
-import {
-  ALL_PRESET_APP_SEEDS,
-  WorkflowDSLSchema,
-  validateWorkflow,
-} from '@studio/workflow-dsl';
+import { WorkflowDSLSchema, validateWorkflow } from '@studio/workflow-dsl';
 import { CurrentActor, type RequestActor } from '../common/actor.guard.js';
 import { RequireRoles } from '../common/roles.decorator.js';
 import type { StudioDb } from '../db/client.js';
@@ -27,55 +22,8 @@ import { applications, workflowRuns, workflows, workflowVersions } from '../db/s
 import { STUDIO_DB } from './studio.tokens.js';
 
 @Controller('api/workflows')
-export class WorkflowsController implements OnModuleInit {
+export class WorkflowsController {
   constructor(@Inject(STUDIO_DB) private readonly db: StudioDb) {}
-
-  async onModuleInit(): Promise<void> {
-    await this.seedPresetIfEmpty();
-  }
-
-  private async seedPresetIfEmpty(): Promise<void> {
-    // Clean up legacy PoC preset if it exists from initial Phase 0 test
-    await this.db
-      .delete(workflows)
-      .where(eq(workflows.id, 'wf_dev_qa_acceptance'))
-      .catch(() => undefined);
-
-    for (const preset of ALL_PRESET_APP_SEEDS) {
-      const wf = preset.workflow;
-      const [existing] = await this.db
-        .select()
-        .from(workflows)
-        .where(eq(workflows.id, wf.workflowId))
-        .limit(1);
-
-      if (existing) continue;
-
-      await this.db
-        .insert(workflows)
-        .values({
-          id: wf.workflowId,
-          name: wf.meta.name,
-          description: wf.meta.description ?? '',
-          category: wf.meta.category ?? '通用协作',
-          status: 'published',
-          draftDsl: wf,
-          publishedVersionId: preset.versionId,
-        })
-        .onConflictDoNothing();
-
-      await this.db
-        .insert(workflowVersions)
-        .values({
-          id: preset.versionId,
-          workflowId: wf.workflowId,
-          versionNumber: 1,
-          dslJson: wf,
-          publishedBy: 'system',
-        })
-        .onConflictDoNothing();
-    }
-  }
 
   @Get()
   async list(@Query('summary') summary?: string) {

@@ -24,6 +24,12 @@ export class ApplicationsController {
     return this.applicationsService.create(body);
   }
 
+  @Post('demo-seed')
+  @RequireRoles('admin')
+  async seedDemoPresets() {
+    return this.applicationsService.seedDemoPresets();
+  }
+
   @Patch(':id')
   @RequireRoles('designer', 'admin')
   async update(@Param('id') id: string, @Body() body: unknown) {

@@ -11,4 +11,15 @@ const STATE_FILE = path.join(ROOT_DIR, '.runtime', 'e2e-run.json');
 export default async function globalSetup() {
   fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
   fs.writeFileSync(STATE_FILE, JSON.stringify({ startedAt: new Date().toISOString() }), 'utf8');
+
+  // 演示预设不再随服务启动自动写入，E2E 显式调用初始化入口导入（幂等）
+  const port = Number(process.env.PORT || 3100);
+  const res = await fetch(`http://127.0.0.1:${port}/api/applications/demo-seed`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-dev-role': 'admin' },
+    body: '{}',
+  });
+  if (!res.ok) {
+    throw new Error(`[e2e] 演示预设初始化失败 HTTP ${res.status}: ${await res.text()}`);
+  }
 }

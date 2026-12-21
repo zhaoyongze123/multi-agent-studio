@@ -46,7 +46,9 @@ test('Admin /applications -> End-User Portal /apps -> Attachment Upload -> Tabbe
     },
   ]);
   await expect(page.locator('[data-testid^="composer-attachment-"]').first()).toBeVisible();
-  await page.getByTestId('chat-input').fill('请核算出库批次 BATCH-2026-001 的数据并完成维护检查');
+  await page
+    .getByTestId('chat-input')
+    .fill('请核算出库批次 BATCH-2026-001，businessRule=差异率<=2%，并完成维护检查');
   await page.getByTestId('chat-send-btn').click();
 
   // 4. Real AgentReportCard renders natural-language summary & TabbedSideWorkspace opens with vertical React Flow topology

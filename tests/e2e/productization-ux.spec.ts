@@ -61,8 +61,8 @@ test('Productization UX: Draft round-trip, Historical vs Live isolation, Full Co
   await expect(page).toHaveURL(conv2Url, { timeout: 10_000 });
   await expect(chatInput).toHaveValue('', { timeout: 5_000 });
   await expect(async () => {
-    await chatInput.fill('请核算出库批次 BATCH-2026-001');
-    await expect(chatInput).toHaveValue('请核算出库批次 BATCH-2026-001');
+    await chatInput.fill('请核算出库批次 BATCH-2026-001，businessRule=差异率<=2%');
+    await expect(chatInput).toHaveValue('请核算出库批次 BATCH-2026-001，businessRule=差异率<=2%');
   }).toPass({ timeout: 5_000 });
   await page.getByTestId('chat-send-btn').click();
 
@@ -86,7 +86,7 @@ test('Productization UX: Draft round-trip, Historical vs Live isolation, Full Co
 
   // 2. Historical Run vs Active Live Run isolation:
   // Start Run B, immediately inspect Run A's topology while Run B is active, and verify Run B still completes
-  await chatInput.fill('请再次核算出库批次 BATCH-2026-001');
+  await chatInput.fill('请再次核算出库批次 BATCH-2026-001，businessRule=差异率<=2%');
   await page.getByTestId('chat-send-btn').click();
   const reportB = page.locator('[data-testid^="agent-report-"]').nth(1);
   await expect(reportB).toBeVisible({ timeout: 15_000 });
