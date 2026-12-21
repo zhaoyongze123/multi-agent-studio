@@ -21,11 +21,14 @@ export interface BuildSuggestedFollowupsInput {
 function stripMarkdown(raw: string): string {
   return raw
     .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/^\s*\|?[\s:-]+\|[\s|:-]*$/gm, ' ')
+    .replace(/\(?\brunId\s*[:=]\s*[A-Za-z0-9_-]+\)?/gi, '')
     .replace(/`([^`]+)`/g, '$1')
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, '')
-    .replace(/[*_~|]/g, '')
+    .replace(/-{2,}/g, ' ')
+    .replace(/[*_~|]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -70,7 +73,7 @@ export function extractAnswerSnippet(answerText: string, maxChars = 36): string 
   const sentences = plain
     .split(/[。！？!?\n；;]/)
     .map((s) => sanitizeTopic(s))
-    .filter((s) => s.length >= 6);
+    .filter((s) => s.length >= 6 && !/^[\s\-:|_]+$/.test(s));
   const candidate =
     sentences.find((s) => /(结论|差异|异常|建议|完成|结果|核验|发现|合计|总计)/.test(s)) ??
     sentences[0] ??

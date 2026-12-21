@@ -106,4 +106,12 @@ describe('buildSuggestedFollowups', () => {
       expect(f.label).not.toMatch(/（[^）]*$/);
     }
   });
+
+  it('filters markdown table separator dashes and runId tokens from snippets and followups', () => {
+    const snippet = extractAnswerSnippet(
+      '| 项目 | 数值 |\n| --- | --- |\n| 实发 | 320 |\n\n已完成核验（runId: run_12345）。',
+    );
+    expect(snippet).not.toContain('--');
+    expect(snippet).not.toContain('run_12345');
+  });
 });

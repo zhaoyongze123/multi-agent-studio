@@ -124,6 +124,67 @@ for (const file of files) {
   }
 }
 
+// Chat Workspace 严格表面归属与 Minimal Chrome 静态门禁（docs/design-system/chat-ux-contract.md）
+const CHAT_UX_CHECKS = [
+  {
+    file: 'src/features/conversation/MessageRows.tsx',
+    rule: 'chat-no-duplicate-topology',
+    test: (src) => /执行拓扑|查看拓扑|查看执行拓扑/.test(src),
+    hint: '执行拓扑入口仅归属 AgentReportCard 与 RunRecordsPanel，禁止在 MessageRows 重复挂载。',
+  },
+  {
+    file: 'src/features/conversation/ComposerDock.tsx',
+    rule: 'chat-no-duplicate-topology',
+    test: (src) => /执行拓扑|查看拓扑|查看执行拓扑/.test(src),
+    hint: '执行拓扑入口仅归属 AgentReportCard 与 RunRecordsPanel，禁止在 ComposerDock 重复挂载。',
+  },
+  {
+    file: 'src/features/conversation/activity/BusinessResultCard.tsx',
+    rule: 'chat-no-duplicate-topology',
+    test: (src) => /执行拓扑|查看拓扑|查看执行拓扑/.test(src),
+    hint: '执行拓扑入口仅归属 AgentReportCard 与 RunRecordsPanel，禁止在 BusinessResultCard 重复挂载。',
+  },
+  {
+    file: 'src/features/conversation/ConversationWorkspace.tsx',
+    rule: 'chat-no-fixed-followups-above-composer',
+    test: (src) => /<SuggestedFollowups\b/.test(src),
+    hint: '推荐追问必须紧跟最新一条有效助手消息（MessageRows），禁止固定贴在 ComposerDock 上方。',
+  },
+  {
+    file: 'src/features/conversation/ComposerDock.tsx',
+    rule: 'chat-no-chrome-noise',
+    test: (src) => /Enter\s*发送|Shift\+Enter/.test(src),
+    hint: '遵循 Minimal Chrome 铁律：禁止在输入框常驻教程式快捷键文案（Enter 发送 / Shift+Enter）。',
+  },
+  {
+    file: 'src/features/conversation/MessageRows.tsx',
+    rule: 'chat-no-chrome-noise',
+    test: (src) => /异步结果汇报/.test(src),
+    hint: '遵循 Business-First Presentation：禁止向终端用户渲染内部技术徽标「异步结果汇报」。',
+  },
+  {
+    file: 'src/components/workflow/ArtifactViewer.tsx',
+    rule: 'chat-no-duplicate-file-header',
+    test: (src) => /<FilePreviewRenderer\b/.test(src) && !/hideHeader/.test(src),
+    hint: 'ArtifactViewer 嵌入 FilePreviewRenderer 时必须传入 hideHeader，避免重复渲染文件标题栏。',
+  },
+  {
+    file: 'src/features/conversation/TabbedSideWorkspace.tsx',
+    rule: 'chat-no-duplicate-file-header',
+    test: (src) => /<FilePreviewRenderer\b/.test(src) && !/hideHeader/.test(src),
+    hint: 'TabbedSideWorkspace 嵌入 FilePreviewRenderer 时必须传入 hideHeader，避免重复渲染文件标题栏。',
+  },
+];
+
+for (const check of CHAT_UX_CHECKS) {
+  const full = path.join(FRONTEND_ROOT, check.file);
+  if (!fs.existsSync(full)) continue;
+  const src = fs.readFileSync(full, 'utf8');
+  if (check.test(src) && !isAllowlisted(check.file, check.rule)) {
+    failures.push({ file: check.file, rule: check.rule, hint: check.hint });
+  }
+}
+
 // Verify every L3 composite component has at least one real consumer outside composite/
 const compositeDir = path.join(SRC_DIR, 'components', 'composite');
 if (fs.existsSync(compositeDir)) {

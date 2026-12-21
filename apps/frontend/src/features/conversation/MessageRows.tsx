@@ -1,8 +1,9 @@
 import { createContext, useContext } from 'react';
 import { ActionBarPrimitive, MessagePrimitive, useAuiState } from '@assistant-ui/react';
-import { Check, Copy, GitBranch, Loader2, Sparkles } from 'lucide-react';
+import { Check, Copy, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
+  sanitizeSuggestedFollowups,
   type ArtifactRefDto,
   type AttachmentRefDto,
   type ContextReferenceLocator,
@@ -26,7 +27,6 @@ import {
 import { ClarificationPromptCard } from '@/components/blocks/ai-elements/ClarificationPromptCard';
 import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
 import { StatusBadge } from '@/components/composite/StatusBadge';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useRunData } from '@/hooks/useRunStream';
 import type { AgentItem } from '@/lib/api';
@@ -41,6 +41,7 @@ import {
 } from './conversation-helpers';
 import { MessagePartRenderer } from '@/components/blocks/ai-elements/MessagePartRenderer';
 import { SentQuoteBlock } from './QuoteBlocks';
+import { SuggestedFollowups } from './SuggestedFollowups';
 
 export interface ConversationWorkspaceContextValue {
   applicationName: string;
@@ -185,7 +186,14 @@ function OrderedAssistantContent({ text }: { text: string }) {
   const isWakeup = msg.metadata?.kind === 'wakeup_summary';
   const isLastAssistant = ctx.lastAssistantMessageId === msgId;
   const feedback = readMessageFeedback(msg);
-  const hasWorkflowCallPart = normalizedParts.some((p) => p.kind === 'workflow_call');
+  const suggestedFollowups = sanitizeSuggestedFollowups(msg.suggestedFollowups);
+  const canShowFollowups =
+    isLastAssistant &&
+    !isStreaming &&
+    status === 'completed' &&
+    !ctx.isBusy &&
+    !ctx.isReadOnlyApp &&
+    suggestedFollowups.length > 0;
 
   const runDurationMs =
     runSnapshot?.startedAt && runSnapshot?.finishedAt
@@ -299,40 +307,10 @@ function OrderedAssistantContent({ text }: { text: string }) {
               {durationLabel ? ` · 耗时 ${durationLabel}` : ''}
             </span>
           )}
-          {isWakeup && (
-            <span className="inline-flex items-center gap-1 rounded bg-[var(--primary)]/10 px-1.5 py-0.5 text-[10px] font-medium text-[var(--primary)]">
-              <Sparkles className="h-2.5 w-2.5 shrink-0" />
-              异步结果汇报
-            </span>
-          )}
-          {status === 'cancelled' && (
-            <Badge variant="warning" className="text-[10px]">
-              已停止生成
-            </Badge>
-          )}
-          {status === 'failed' && (
-            <Badge variant="danger" className="text-[10px]">
-              响应异常
-            </Badge>
-          )}
           {runSnapshot && runSnapshot.status !== 'completed' && !isWakeup && (
             <StatusBadge status={runSnapshot.status} />
           )}
         </div>
-
-        {linkedRunId && !hasWorkflowCallPart && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => ctx.onOpenTopology(linkedRunId)}
-            className="h-7 shrink-0 gap-1 px-2 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-          >
-            <GitBranch className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">执行拓扑</span>
-            <span className="sm:hidden">拓扑</span>
-          </Button>
-        )}
       </div>
 
       {hasVisibleContent ? (
@@ -454,6 +432,14 @@ function OrderedAssistantContent({ text }: { text: string }) {
           feedback={feedback}
           onFeedback={(next) => ctx.onFeedbackMessage(msgId, next)}
           alwaysVisible={isLastAssistant}
+        />
+      )}
+
+      {canShowFollowups && (
+        <SuggestedFollowups
+          followups={suggestedFollowups}
+          disabled={ctx.isBusy}
+          onSelect={ctx.onSuggestedFollowup}
         />
       )}
     </div>

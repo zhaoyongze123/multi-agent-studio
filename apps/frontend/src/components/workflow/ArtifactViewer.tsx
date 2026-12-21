@@ -176,9 +176,9 @@ export function ArtifactViewer({
           <div
             key={group.name}
             data-testid={`artifact-card-${art.artifactId}`}
-            className="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3"
+            className="space-y-2"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-2">
               <div className="flex min-w-0 items-center gap-1.5 font-medium">
                 <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
                 <span className="truncate text-xs">

@@ -163,10 +163,10 @@ async function runOpenAiStep(
     const wc = req.wakeupContext;
     const wakeupInstruction =
       wc.eventType === 'human_task.created'
-        ? `[系统异步通知] 工作流（runId=${wc.runId}）已进入人工审批挂起状态。请简短提醒用户可在上方审批卡片点击处理，或直接回复同意/驳回意见。`
+        ? `[系统异步通知] 工作流（runId=${wc.runId}）已进入人工审批挂起状态。请简短提醒用户可在上方审批卡片点击处理，或直接回复同意/驳回意见。注意：面向用户的中文回复禁止暴露 runId、nd_* 等内部技术标识。`
         : wc.eventType === 'workflow.failed'
-          ? `[系统异步通知] 工作流（runId=${wc.runId}）执行失败。请结合 Run Digest 用简明中文说明失败原因与建议处理方式。`
-          : `[系统异步通知] 工作流（runId=${wc.runId}）已全部执行完成。请结合 Run Digest 用 2–3 句精炼中文概述最终业务结论与处理结果。`;
+          ? `[系统异步通知] 工作流（runId=${wc.runId}）执行失败。请结合 Run Digest 用简明中文说明失败原因与建议处理方式。注意：面向用户的中文回复禁止暴露 runId、nd_* 等内部技术标识。`
+          : `[系统异步通知] 工作流（runId=${wc.runId}）已全部执行完成。请结合 Run Digest 用 2–3 句精炼中文概述最终业务结论与处理结果。注意：面向用户的中文回复禁止暴露 runId、nd_* 等内部技术标识。`;
     messages.push({ role: 'user', content: wakeupInstruction });
   }
 

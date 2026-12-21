@@ -8,11 +8,10 @@ import {
 } from '@assistant-ui/react';
 import {
   AlertCircle,
-  GitBranch,
+  ArrowUp,
   Loader2,
   Paperclip,
   Quote as QuoteIcon,
-  Send,
   Sparkles,
   Square,
   X,
@@ -69,7 +68,6 @@ export function ComposerDock({
   activeRunId,
   cancelling,
   isCancellingState,
-  onOpenTopology,
   onCancelWorkflowRun,
   onRegisterRestoreDraft,
   onRegisterQuoteAction,
@@ -86,7 +84,6 @@ export function ComposerDock({
   activeRunId: string | null;
   cancelling: boolean;
   isCancellingState: boolean;
-  onOpenTopology: (runId: string) => void;
   onCancelWorkflowRun: () => void;
   onRegisterRestoreDraft: (fn: (draft: ComposerDraft) => void) => void;
   onRegisterQuoteAction: (actions: ComposerQuoteAction) => void;
@@ -259,17 +256,6 @@ export function ComposerDock({
             <div className="flex shrink-0 items-center gap-1">
               <Button
                 type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => onOpenTopology(activeRunId)}
-                className="h-6 gap-1 px-2 text-[11px]"
-              >
-                <GitBranch className="h-3 w-3" />
-                <span className="hidden sm:inline">查看拓扑</span>
-                <span className="sm:hidden">拓扑</span>
-              </Button>
-              <Button
-                type="button"
                 variant="destructive"
                 size="sm"
                 disabled={stopDisabled}
@@ -398,25 +384,21 @@ export function ComposerDock({
             </div>
 
             <div className="flex items-center justify-between gap-2 border-t border-[var(--border)]/50 pt-1">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center">
                 <ComposerPrimitive.AddAttachment asChild>
                   <Button
                     type="button"
                     variant="ghost"
-                    size="sm"
+                    size="icon"
                     disabled={sending || isReadOnly}
                     data-testid="chat-add-attachment-btn"
-                    aria-label="上传附件"
-                    title="上传附件"
-                    className="h-7 gap-1 px-1.5 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] sm:px-2"
+                    aria-label="添加附件"
+                    title="添加附件"
+                    className="h-7 w-7 text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                   >
-                    <Paperclip className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">添加附件</span>
+                    <Paperclip className="h-4 w-4" />
                   </Button>
                 </ComposerPrimitive.AddAttachment>
-                <span className="hidden text-[11px] text-[var(--muted-foreground)] sm:inline">
-                  Enter 发送 · Shift+Enter 换行
-                </span>
               </div>
 
               <div className="flex items-center gap-1.5">
@@ -425,12 +407,13 @@ export function ComposerDock({
                     <Button
                       type="button"
                       variant="outline"
-                      size="sm"
+                      size="icon"
                       data-testid="cancel-turn-btn"
-                      className="h-7 shrink-0 gap-1 rounded-lg px-2.5 text-xs"
+                      aria-label="停止回复"
+                      title="停止回复 (Esc)"
+                      className="h-7 w-7 shrink-0 rounded-full"
                     >
                       <Square className="h-3 w-3" />
-                      停止回复
                     </Button>
                   </ComposerPrimitive.Cancel>
                 </ThreadPrimitive.If>
@@ -439,13 +422,14 @@ export function ComposerDock({
                   <ComposerPrimitive.Send asChild>
                     <Button
                       type="submit"
-                      size="sm"
+                      size="icon"
                       disabled={!canSend}
                       data-testid="chat-send-btn"
-                      className="h-7 shrink-0 gap-1 rounded-lg px-2.5 text-xs sm:px-3"
+                      aria-label="发送"
+                      title="发送 (Enter)"
+                      className="h-7 w-7 shrink-0 rounded-full"
                     >
-                      <Send className="h-3 w-3" />
-                      发送
+                      <ArrowUp className="h-4 w-4" />
                     </Button>
                   </ComposerPrimitive.Send>
                 </ThreadPrimitive.If>

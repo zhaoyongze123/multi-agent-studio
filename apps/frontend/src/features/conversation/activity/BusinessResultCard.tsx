@@ -6,7 +6,6 @@ import {
   ChevronRight,
   FileBarChart2,
   FileCheck2,
-  GitBranch,
   ShieldCheck,
 } from 'lucide-react';
 import type { ArtifactRefDto } from '@studio/contracts';
@@ -21,7 +20,6 @@ import { MarkdownContent } from '@/components/blocks/ai-elements/MarkdownContent
 import { ResourceReferenceStrip } from '@/components/blocks/ai-elements/ResourceReferenceChip';
 import { AttachmentItem } from '@/components/composite/AttachmentItem';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
   Table,
@@ -89,9 +87,9 @@ function renderEntityIcon(entityType: string) {
 function BusinessEntityStrip({
   entity,
   detailFields,
-  runId,
+  runId: _runId,
   embedded = false,
-  onOpenTopology,
+  onOpenTopology: _onOpenTopology,
 }: {
   entity: BusinessEntityItem;
   detailFields: Array<{ key: string; label: string; value: string }>;
@@ -174,22 +172,10 @@ function BusinessEntityStrip({
           </dl>
         )}
 
-        <div className="flex items-center justify-between gap-2 border-t border-[var(--border)] pt-2">
+        <div className="border-t border-[var(--border)] pt-2">
           <span className="text-[11px] text-[var(--muted-foreground)]">
             业务对象已关联当前执行记录
           </span>
-          {runId && onOpenTopology && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => onOpenTopology(runId)}
-              className="h-7 gap-1 px-2 text-xs"
-            >
-              <GitBranch className="h-3.5 w-3.5" />
-              查看执行拓扑
-            </Button>
-          )}
         </div>
       </PopoverContent>
     </Popover>

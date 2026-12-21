@@ -24,3 +24,4 @@
 
 ## 页面级 UX 契约
 [Dashboard / 概览首页](page-specs/dashboard.md) 细化 L5–L6 的逐元素设计、数据和验收，不新增治理层。
+[Chat Workspace 设计工程契约](chat-ux-contract.md) 定义 Chat 工作台的 4 类问题诊断法、Minimal Chrome、严格表面归属与 `lint:design` 静态防线。

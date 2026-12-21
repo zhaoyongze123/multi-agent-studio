@@ -7,22 +7,30 @@ test('Chat UX Audit: Run-scoped workspace, typography variants, conversation fol
   await page.goto('/apps/app_outbound_calc/chat');
   await page.getByTestId('new-conversation-btn').click();
   await expect(page).toHaveURL(/\/apps\/app_outbound_calc\/chat\/conv_/, { timeout: 15_000 });
+  await page.waitForTimeout(300);
   const convId = page.url().split('/chat/')[1]!;
 
-  // 1. 顶部栏仅有单一「工作区」开关；普通闲聊不创建执行拓扑标签
-  await expect(page.getByTestId('toggle-workspace-btn')).toBeVisible();
+  // 1. 顶部栏仅有单一纯图标「工作区」开关；普通闲聊不创建执行拓扑标签
+  const toggleWorkspaceBtn = page.getByTestId('toggle-workspace-btn');
+  await expect(toggleWorkspaceBtn).toBeVisible();
+  expect((await toggleWorkspaceBtn.innerText()).trim()).toBe('');
+  await expect(toggleWorkspaceBtn).toHaveAttribute('aria-label', /工作区/);
   await expect(page.getByTestId('toggle-files-btn')).toHaveCount(0);
   await expect(page.getByTestId('toggle-topology-btn')).toHaveCount(0);
 
   await page.getByTestId('chat-input').fill('你好');
+  await expect(page.getByTestId('chat-send-btn')).toBeEnabled();
   await page.getByTestId('chat-send-btn').click();
   await expect(page.getByTestId('main-agent-msg').first()).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('[data-testid^="workspace-tab-topology:"]')).toHaveCount(0);
+  await expect(page.locator('[data-testid="assistant-identity-header"]').getByRole('button', { name: /拓扑/ })).toHaveCount(0);
+  await expect(page.getByText('异步结果汇报')).toHaveCount(0);
+  await expect(page.getByText(/Enter 发送/)).toHaveCount(0);
 
-  // 2. 推荐追问位于会话交互层（消息气泡外），且 Ghost Text 支持 Esc 忽略与 Tab 接受（不自动发送）
-  const followupsRegion = page.getByTestId('conversation-followups-region');
-  await expect(followupsRegion).toBeVisible({ timeout: 15_000 });
-  await expect(page.locator('[data-testid="main-agent-msg"] [data-testid="suggested-followups"]')).toHaveCount(0);
+  // 2. 推荐追问紧跟最新有效助手消息下方（消息流内），输入框上方无固定推荐区；Ghost Text 支持 Esc/Tab
+  const followupsInMsg = page.locator('[data-testid="main-agent-msg"] [data-testid="suggested-followups"]');
+  await expect(followupsInMsg).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('conversation-followups-region')).toHaveCount(0);
 
   const ghost = page.getByTestId('composer-ghost-text');
   await expect(ghost).toBeVisible();
@@ -31,8 +39,8 @@ test('Chat UX Audit: Run-scoped workspace, typography variants, conversation fol
   await page.keyboard.press('Escape');
   await expect(ghost).toHaveCount(0);
 
-  // 点击会话级推荐追问仅填入输入框，不自动发送
-  const firstFollowupBtn = followupsRegion.locator('button').first();
+  // 点击推荐追问仅填入输入框，不自动发送
+  const firstFollowupBtn = followupsInMsg.locator('button').first();
   const firstFollowupTitle = (await firstFollowupBtn.getAttribute('title')) ?? '';
   await firstFollowupBtn.click();
   await expect(chatInput).toHaveValue(firstFollowupTitle);
@@ -41,7 +49,7 @@ test('Chat UX Audit: Run-scoped workspace, typography variants, conversation fol
   // 清空后刷新恢复，测试 Tab 接受 Ghost Text
   await chatInput.fill('');
   await page.reload();
-  await expect(followupsRegion).toBeVisible({ timeout: 15_000 });
+  await expect(followupsInMsg).toBeVisible({ timeout: 15_000 });
   await expect(ghost).toBeVisible();
   await chatInput.focus();
   await page.keyboard.press('Tab');
@@ -51,7 +59,7 @@ test('Chat UX Audit: Run-scoped workspace, typography variants, conversation fol
   await chatInput.fill('请核算出库批次 BATCH-2026-001，businessRule=差异率<=2%，并完成维护检查');
   await page.getByTestId('chat-send-btn').click();
   // 发送后旧推荐追问立即隐藏
-  await expect(followupsRegion).toHaveCount(0);
+  await expect(followupsInMsg).toHaveCount(0);
 
   const reportCard1 = page.locator('[data-testid^="agent-report-"]').first();
   await expect(reportCard1).toBeVisible({ timeout: 20_000 });

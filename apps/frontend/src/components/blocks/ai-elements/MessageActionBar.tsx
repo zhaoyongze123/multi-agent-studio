@@ -50,13 +50,12 @@ function PrimitiveCopyAction({ className }: { className: string }) {
   return (
     <ActionBarPrimitive.Copy
       copiedDuration={1800}
-      className={cn(className, isCopied && 'text-[var(--success)]')}
+      className={cn(className, 'w-7 justify-center px-0', isCopied && 'text-[var(--success)]')}
       title={isCopied ? '已复制' : '复制内容'}
       aria-label={isCopied ? '已复制消息内容' : '复制消息内容'}
       data-testid="msg-action-copy"
     >
-      {isCopied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-      <span>{isCopied ? '已复制' : '复制'}</span>
+      {isCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
     </ActionBarPrimitive.Copy>
   );
 }
@@ -109,7 +108,7 @@ export function MessageActionBar({
     'inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-1.5 text-[11px] text-[var(--muted-foreground)] transition-colors duration-150 hover:bg-[var(--accent)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-40';
 
   const hasOverflowActions = Boolean(
-    exportText || onQuote || onRegenerate || onResummarize || onRerun,
+    exportText || onRegenerate || onResummarize || onRerun,
   );
 
   const content = (
@@ -120,87 +119,25 @@ export function MessageActionBar({
         <button
           type="button"
           onClick={() => void handleManualCopy()}
-          className={cn(btnBase, manualCopied && 'text-[var(--success)]')}
+          className={cn(btnBase, 'w-7 justify-center px-0', manualCopied && 'text-[var(--success)]')}
           title="复制内容"
           aria-label="复制消息内容"
           data-testid="msg-action-copy"
         >
-          {manualCopied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-          <span>{manualCopied ? '已复制' : '复制'}</span>
+          {manualCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
         </button>
       ) : null}
 
-      {/* Desktop inline secondary actions */}
       {onQuote ? (
         <button
           type="button"
           onClick={onQuote}
-          className={cn(btnBase, 'hidden sm:inline-flex')}
+          className={cn(btnBase, 'w-7 justify-center px-0')}
           title="引用整条回答到输入框（不会自动发送）"
-          aria-label="引用整条回答"
+          aria-label="引用"
           data-testid="msg-action-quote"
         >
-          <QuoteIcon className="h-3 w-3" />
-          <span>引用</span>
-        </button>
-      ) : null}
-
-      {onRegenerate ? (
-        <button
-          type="button"
-          onClick={onRegenerate}
-          disabled={regenerating}
-          className={cn(btnBase, 'hidden sm:inline-flex')}
-          title="仅重新生成自然语言回复"
-          aria-label="重新生成回复"
-          data-testid="msg-action-regenerate"
-        >
-          <RotateCcw className="h-3 w-3" />
-          <span>重新生成</span>
-        </button>
-      ) : null}
-
-      {onResummarize ? (
-        <button
-          type="button"
-          onClick={onResummarize}
-          disabled={regenerating}
-          className={cn(btnBase, 'hidden sm:inline-flex')}
-          title="读取已有执行结果重新汇总，不重复触发审批或业务副作用"
-          aria-label="重新汇总执行结果"
-          data-testid="msg-action-resummarize"
-        >
-          <RefreshCw className="h-3 w-3" />
-          <span>重新汇总</span>
-        </button>
-      ) : null}
-
-      {onRerun ? (
-        <button
-          type="button"
-          onClick={onRerun}
-          disabled={regenerating}
-          className={cn(btnBase, 'hidden sm:inline-flex')}
-          title="创建新的工作流运行重新执行任务"
-          aria-label="重新执行任务"
-          data-testid="msg-action-rerun"
-        >
-          <Play className="h-3 w-3" />
-          <span>重新执行任务</span>
-        </button>
-      ) : null}
-
-      {exportText ? (
-        <button
-          type="button"
-          onClick={handleExport}
-          className={cn(btnBase, 'hidden sm:inline-flex')}
-          title="导出 Markdown"
-          aria-label="导出为 Markdown 文件"
-          data-testid="msg-action-export"
-        >
-          <Download className="h-3 w-3" />
-          <span>导出</span>
+          <QuoteIcon className="h-3.5 w-3.5" />
         </button>
       ) : null}
 
@@ -239,35 +176,22 @@ export function MessageActionBar({
         </div>
       ) : null}
 
-      {/* Mobile overflow menu for secondary actions */}
+      {/* Overflow menu for secondary actions (desktop & mobile) */}
       {hasOverflowActions ? (
-        <div className="sm:hidden">
+        <div>
           <Popover open={menuOpen} onOpenChange={setMenuOpen}>
             <PopoverTrigger asChild>
               <button
                 type="button"
                 aria-label="更多消息操作"
+                title="更多操作"
                 data-testid="msg-action-more"
-                className={cn(btnBase, 'px-1.5')}
+                className={cn(btnBase, 'w-7 justify-center px-0')}
               >
                 <MoreHorizontal className="h-3.5 w-3.5" />
               </button>
             </PopoverTrigger>
             <PopoverContent align="start" className="w-40 p-1" role="menu">
-              {onQuote ? (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onQuote();
-                  }}
-                  className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-[var(--foreground)] hover:bg-[var(--accent)]"
-                >
-                  <QuoteIcon className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
-                  引用回答
-                </button>
-              ) : null}
               {onRegenerate ? (
                 <button
                   type="button"

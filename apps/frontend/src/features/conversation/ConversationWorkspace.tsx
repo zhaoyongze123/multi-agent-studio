@@ -42,6 +42,7 @@ import {
   type ChatConnectionState,
 } from '@/components/blocks/ai-elements/ConnectionStatusBanner';
 import { type MessageFeedbackRating } from '@/components/blocks/ai-elements/MessageActionBar';
+import { IconActionButton } from '@/components/composite/IconActionButton';
 import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Button } from '@/components/ui/button';
@@ -94,7 +95,6 @@ import {
   UserMessageRow,
 } from './MessageRows';
 import { MessageSelectionToolbar } from './SelectionToolbar';
-import { SuggestedFollowups } from './SuggestedFollowups';
 import type { ConversationRunSummary } from './workspace-panels';
 
 const TabbedSideWorkspace = lazy(() =>
@@ -1360,26 +1360,23 @@ function ConversationWorkspaceInner({
                 <StatusBadge status={application.status} className="shrink-0" />
               )}
             </div>
-            {/* 单一工作区开关：具体视图由右侧工作区内部标签管理，避免顶部入口重复 */}
+            {/* 单一工作区开关：纯图标 + Tooltip，与左侧 SidebarTrigger 视觉对称 */}
             <div className="flex shrink-0 items-center">
-              <Button
-                type="button"
-                variant={panelOpen ? 'default' : 'outline'}
-                size="sm"
+              <IconActionButton
+                variant="ghost"
                 aria-pressed={panelOpen}
-                aria-label={panelOpen ? '收起工作区' : '打开工作区'}
-                title={panelOpen ? '收起工作区' : '打开工作区'}
+                tooltip={panelOpen ? '收起工作区' : '打开工作区'}
                 data-testid="toggle-workspace-btn"
+                className={panelOpen ? 'bg-[var(--accent)] text-[var(--foreground)]' : undefined}
                 onClick={() => setPanelOpen((prev) => !prev)}
-                className="h-7 gap-1.5 px-2.5 text-xs"
-              >
-                {panelOpen ? (
-                  <PanelRightClose className="h-3.5 w-3.5" />
-                ) : (
-                  <PanelRight className="h-3.5 w-3.5" />
-                )}
-                <span>工作区</span>
-              </Button>
+                icon={
+                  panelOpen ? (
+                    <PanelRightClose className="h-4 w-4" />
+                  ) : (
+                    <PanelRight className="h-4 w-4" />
+                  )
+                }
+              />
             </div>
           </div>
 
@@ -1484,50 +1481,34 @@ function ConversationWorkspaceInner({
               lastMsg && typeof lastMsg.metadata?.status === 'string'
                 ? lastMsg.metadata.status
                 : 'completed';
-            const canShowConversationFollowups =
+            const canPredict =
               !isReadOnlyApp &&
               !sending &&
               !isMainAgentStreaming &&
               Boolean(lastMsg && lastMsg.role === 'assistant' && lastStatus === 'completed');
-            const activeFollowups = canShowConversationFollowups
+            const activeFollowups = canPredict
               ? sanitizeSuggestedFollowups(lastMsg?.suggestedFollowups)
               : [];
             const predictivePrompt =
               activeFollowups.find((f) => f.intent !== 'execute')?.prompt ?? null;
             return (
-              <>
-                {activeFollowups.length > 0 && (
-                  <div
-                    data-testid="conversation-followups-region"
-                    className="mx-auto w-full max-w-3xl shrink-0 px-3 pb-1.5 sm:px-4"
-                  >
-                    <SuggestedFollowups
-                      followups={activeFollowups}
-                      disabled={sending || isMainAgentStreaming}
-                      onSelect={handleSuggestedFollowup}
-                    />
-                  </div>
-                )}
-
-                <ComposerDock
-                  applicationId={application.id}
-                  activeConvId={activeConvId}
-                  readOnlyNotice={readOnlyNotice}
-                  showSuggestions={false}
-                  suggestions={configuredSuggestions}
-                  predictiveSuggestion={predictivePrompt}
-                  sending={sending}
-                  isMainAgentStreaming={isMainAgentStreaming}
-                  isRunActive={isRunActive}
-                  activeRunId={liveRunId}
-                  cancelling={cancelling}
-                  isCancellingState={liveSnapshot?.status === 'cancelling'}
-                  onOpenTopology={handleOpenTopology}
-                  onCancelWorkflowRun={() => void handleCancelRun()}
-                  onRegisterRestoreDraft={registerRestoreDraft}
-                  onRegisterQuoteAction={registerQuoteAction}
-                />
-              </>
+              <ComposerDock
+                applicationId={application.id}
+                activeConvId={activeConvId}
+                readOnlyNotice={readOnlyNotice}
+                showSuggestions={false}
+                suggestions={configuredSuggestions}
+                predictiveSuggestion={predictivePrompt}
+                sending={sending}
+                isMainAgentStreaming={isMainAgentStreaming}
+                isRunActive={isRunActive}
+                activeRunId={liveRunId}
+                cancelling={cancelling}
+                isCancellingState={liveSnapshot?.status === 'cancelling'}
+                onCancelWorkflowRun={() => void handleCancelRun()}
+                onRegisterRestoreDraft={registerRestoreDraft}
+                onRegisterQuoteAction={registerQuoteAction}
+              />
             );
           })()}
         </ThreadPrimitive.Root>
