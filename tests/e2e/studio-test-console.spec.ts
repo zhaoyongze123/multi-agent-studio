@@ -5,7 +5,7 @@ test('AgentsPage LLM creation + Studio in-place draft Test Console', async ({ pa
 
   // 1. Create a dynamic LLM Agent in /agents
   await page.goto('/agents');
-  await expect(page.getByRole('heading', { name: 'Agent 资源库' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Agent 目录' })).toBeVisible();
   await page.getByTestId('create-llm-agent-btn').click();
   await page.getByTestId('llm-agent-id-input').fill('e2e-deepseek-agent');
   await page.getByTestId('llm-agent-name-input').fill('E2E DeepSeek 助手');

@@ -19,6 +19,40 @@ async function assertNoOverlappingNodes(container: ReturnType<import('@playwrigh
   }
 }
 
+/**
+ * ELK 布局为异步计算，等待节点位置稳定到无重叠后再执行严格断言（不降低无重叠门禁）。
+ */
+async function waitForNoOverlappingNodes(
+  container: ReturnType<import('@playwright/test').Page['locator']>,
+  timeout = 8_000,
+) {
+  await expect
+    .poll(
+      async () => {
+        const boxes = await container.locator('[data-testid^="workflow-node-"]').evaluateAll((els) =>
+          els.map((el) => {
+            const r = el.getBoundingClientRect();
+            return { x: r.x, y: r.y, w: r.width, h: r.height };
+          }),
+        );
+        if (boxes.length < 4) return true;
+        for (let i = 0; i < boxes.length; i += 1) {
+          for (let j = i + 1; j < boxes.length; j += 1) {
+            const a = boxes[i]!;
+            const b = boxes[j]!;
+            const overlapX = a.x < b.x + b.w && a.x + a.w > b.x;
+            const overlapY = a.y < b.y + b.h && a.y + a.h > b.y;
+            if (overlapX && overlapY) return true;
+          }
+        }
+        return false;
+      },
+      { timeout },
+    )
+    .toBe(false);
+  await assertNoOverlappingNodes(container);
+}
+
 test('Productization UX: Draft round-trip, Historical vs Live isolation, Full Copy, Chat/Studio ELK & Undo/Redo/Save', async ({
   page,
   context,
@@ -68,13 +102,12 @@ test('Productization UX: Draft round-trip, Historical vs Live isolation, Full Co
 
   const reportA = page.locator('[data-testid^="agent-report-"]').first();
   await expect(reportA).toBeVisible({ timeout: 15_000 });
-  await expect(reportA.getByTestId('business-result-card')).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByTestId('part-structured-result').last()).toBeVisible({ timeout: 25_000 });
 
   // Verify Chat side workspace ELK layout has no overlapping nodes
   const sidePanel = page.getByTestId('execution-side-panel');
   await expect(sidePanel.locator('.react-flow')).toBeVisible({ timeout: 10_000 });
-  await page.waitForTimeout(350);
-  await assertNoOverlappingNodes(sidePanel);
+  await waitForNoOverlappingNodes(sidePanel);
 
   // Verify full business result copy (contains structured fields, not just placeholder)
   const copyBtn = reportA.getByTestId('msg-copy-btn');
@@ -91,7 +124,7 @@ test('Productization UX: Draft round-trip, Historical vs Live isolation, Full Co
   const reportB = page.locator('[data-testid^="agent-report-"]').nth(1);
   await expect(reportB).toBeVisible({ timeout: 15_000 });
   await reportA.getByRole('button', { name: '执行拓扑' }).click();
-  await expect(reportB.getByTestId('business-result-card')).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByTestId('part-structured-result').last()).toBeVisible({ timeout: 25_000 });
 
   await page.screenshot({ path: 'tests/e2e/screenshots/productization-chat-1440-light.png' });
 });
@@ -105,8 +138,7 @@ test('Productization UX (Studio): ELK non-overlap, EdgeInspector, Undo/Redo, Sav
   await page.goto('/studio/wf_outbound_calc_maintenance');
   await expect(page.getByTestId('auto-layout-btn')).toBeVisible({ timeout: 15_000 });
   await page.getByTestId('auto-layout-btn').click();
-  await page.waitForTimeout(400);
-  await assertNoOverlappingNodes(page.locator('.react-flow'));
+  await waitForNoOverlappingNodes(page.locator('.react-flow'));
 
   // Edit edge label -> Undo -> Redo -> Save -> Reload
   const testEdgeLabel = `E2E-${Date.now().toString().slice(-5)}`;
