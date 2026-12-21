@@ -22,6 +22,7 @@ test.describe('Multi-Agent Studio Productized E2E', () => {
     await expect(page.getByRole('heading', { name: '流程中心' })).toBeVisible();
     await expect(page.locator('table')).toBeVisible();
     await page.getByTestId('create-workflow-btn').click();
+    await page.getByTestId('wf-template-blank').click();
     await page.getByTestId('new-workflow-name-input').fill(wfName);
     await page.getByTestId('confirm-create-workflow-btn').click();
 

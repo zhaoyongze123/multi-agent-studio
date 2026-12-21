@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Braces, Plus, Search } from 'lucide-react';
 import type { resolveAvailableVariables } from '@studio/variable-engine';
+import type { ValueType } from '@studio/workflow-dsl';
 import { Badge } from '../ui/badge.tsx';
 
 export type AvailableVariable = ReturnType<typeof resolveAvailableVariables>[number];
@@ -14,26 +15,61 @@ export interface VariablePickerProps {
   triggerLabel?: string;
 }
 
+const TYPE_LABELS: Record<ValueType, string> = {
+  string: '文本',
+  number: '数字',
+  boolean: '是/否',
+  object: '对象',
+  array: '列表',
+  file_ref: '文件',
+  artifact_ref: '产物',
+};
+
+function resolveGroupTitle(v: AvailableVariable): string {
+  if (v.scope === 'start') return '用户输入';
+  if (v.scope === 'state') return '流程状态';
+  if (v.scope === 'loop') return '循环上下文';
+  if (v.scope === 'env') return '环境变量';
+  const dotIdx = v.label.indexOf('.');
+  return dotIdx > 0 ? v.label.slice(0, dotIdx) : v.sourceId ?? '上游节点';
+}
+
+function resolveFriendlyName(v: AvailableVariable): string {
+  if (v.description?.trim()) return v.description.trim();
+  const dotIdx = v.label.indexOf('.');
+  return dotIdx > 0 ? v.label.slice(dotIdx + 1) : v.label;
+}
+
 /**
- * L3 VariablePicker: 基于 Popover 的上游变量选择器，按作用域与类型展示并支持搜索。
+ * L3 VariablePicker: 按来源分组的业务友好变量选择器。
  */
 export function VariablePicker({
   variables,
   onSelect,
-  triggerLabel = '插入变量',
+  triggerLabel = '引用数据',
 }: VariablePickerProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
 
-  const filtered = useMemo(() => {
+  const grouped = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return variables;
-    return variables.filter(
-      (v) =>
-        v.token.toLowerCase().includes(q) ||
-        (v.description ?? '').toLowerCase().includes(q) ||
-        v.scope.toLowerCase().includes(q),
-    );
+    const filtered = !q
+      ? variables
+      : variables.filter(
+          (v) =>
+            v.token.toLowerCase().includes(q) ||
+            v.label.toLowerCase().includes(q) ||
+            (v.description ?? '').toLowerCase().includes(q),
+        );
+
+    const map = new Map<string, AvailableVariable[]>();
+    for (const item of filtered) {
+      const group = resolveGroupTitle(item);
+      const list = map.get(group) ?? [];
+      list.push(item);
+      map.set(group, list);
+    }
+    return Array.from(map.entries());
   }, [variables, search]);
 
   return (
@@ -56,42 +92,47 @@ export function VariablePicker({
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="搜索变量 token 或说明..."
+            placeholder="搜索数据名称或来源..."
             className="h-7 pl-8 text-xs"
           />
         </div>
-        <div className="max-h-56 space-y-1 overflow-y-auto">
-          {filtered.length === 0 ? (
+        <div className="max-h-64 space-y-2.5 overflow-y-auto">
+          {grouped.length === 0 ? (
             <div className="py-4 text-center text-[11px] text-[var(--muted-foreground)]">
-              无匹配上游变量
+              暂无可引用的上游数据
             </div>
           ) : (
-            filtered.map((v) => (
-              <button
-                key={v.token}
-                type="button"
-                onClick={() => {
-                  onSelect(v.token);
-                  setOpen(false);
-                  setSearch('');
-                }}
-                className="flex w-full items-start justify-between gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-[var(--accent)]"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1 font-mono text-[11px] font-medium text-[var(--foreground)]">
-                    <Plus className="h-3 w-3 shrink-0 text-[var(--primary)]" />
-                    <span className="truncate">{v.token}</span>
-                  </div>
-                  {v.description && (
-                    <div className="truncate pl-4 text-[10px] text-[var(--muted-foreground)]">
-                      {v.description}
-                    </div>
-                  )}
+            grouped.map(([groupName, items]) => (
+              <div key={groupName} className="space-y-1">
+                <div className="px-2 text-[10px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
+                  {groupName}
                 </div>
-                <Badge variant="default" className="shrink-0 font-mono text-[10px]">
-                  {v.type}
-                </Badge>
-              </button>
+                {items.map((v) => (
+                  <button
+                    key={v.token}
+                    type="button"
+                    onClick={() => {
+                      onSelect(v.token);
+                      setOpen(false);
+                      setSearch('');
+                    }}
+                    className="flex w-full items-start justify-between gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-[var(--accent)]"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1 text-[11px] font-medium text-[var(--foreground)]">
+                        <Plus className="h-3 w-3 shrink-0 text-[var(--primary)]" />
+                        <span className="truncate">{resolveFriendlyName(v)}</span>
+                      </div>
+                      <div className="truncate pl-4 font-mono text-[10px] text-[var(--muted-foreground)]">
+                        {v.token}
+                      </div>
+                    </div>
+                    <Badge variant="default" className="shrink-0 text-[10px]">
+                      {TYPE_LABELS[v.type] ?? v.type}
+                    </Badge>
+                  </button>
+                ))}
+              </div>
             ))
           )}
         </div>

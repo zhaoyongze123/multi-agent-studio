@@ -1,12 +1,14 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
-import { Bot, GitBranch, GitFork, Play, Repeat, Square, UserCheck } from 'lucide-react';
+import { Bot, GitBranch, GitFork, Play, Plus, Repeat, Square, UserCheck } from 'lucide-react';
 import type { WorkflowNode } from '@studio/workflow-dsl';
 import type { NodeExecutionStatus, ResourceAvatarDto } from '@studio/contracts';
+import type { PaletteNodeType } from '../../features/studio/NodePalette.tsx';
 import type { CanvasNodeRuntimeVM } from '../../features/runtime/view-models.ts';
 import { getSourcePorts } from '../../lib/dsl-utils.ts';
 import { ResourceAvatar } from '../composite/ResourceAvatar.tsx';
 import { StatusBadge } from '../composite/StatusBadge.tsx';
+import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover.tsx';
 
 export type StudioFlowNodeData = {
   dslNode: WorkflowNode;
@@ -15,6 +17,7 @@ export type StudioFlowNodeData = {
   layoutDirection?: 'LR' | 'TB';
   compact?: boolean;
   runtimeVM: CanvasNodeRuntimeVM;
+  onQuickAddNext?: (sourceNodeId: string, nextType: PaletteNodeType) => void;
 };
 
 export type StudioFlowNode = Node<StudioFlowNodeData, 'studioNode'>;
@@ -75,6 +78,7 @@ export const WorkflowNodeCard = React.memo(function WorkflowNodeCard({
   const layoutDirection = data.layoutDirection ?? 'LR';
   const isCompact = data.compact ?? false;
   const isVertical = layoutDirection === 'TB';
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
 
   const sourcePorts =
     dslNode.type === 'condition' || dslNode.type === 'parallel' ? getSourcePorts(dslNode) : null;
@@ -201,6 +205,55 @@ export const WorkflowNodeCard = React.memo(function WorkflowNodeCard({
           position={isVertical ? Position.Bottom : Position.Right}
           className="!h-2.5 !w-2.5 !border-2 !border-[var(--card)] !bg-[var(--primary)]"
         />
+      )}
+
+      {mode === 'design' && dslNode.type !== 'end' && data.onQuickAddNext && !isCompact && (
+        <Popover open={quickAddOpen} onOpenChange={setQuickAddOpen}>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              data-testid={`node-quick-add-${id}`}
+              title="添加下一步节点"
+              onClick={(e) => e.stopPropagation()}
+              className="nodrag nopan absolute -right-7 top-1/2 z-10 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] shadow-sm transition-colors hover:border-[var(--primary)] hover:bg-[var(--primary)] hover:text-white"
+            >
+              <Plus className="h-3 w-3" />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent
+            className="w-44 p-1.5"
+            side="right"
+            align="center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-2 py-1 text-[10px] font-semibold text-[var(--muted-foreground)]">
+              添加下一步
+            </div>
+            {(
+              [
+                { type: 'agent', label: '智能体' },
+                { type: 'condition', label: '条件分流' },
+                { type: 'human', label: '人工审批' },
+                { type: 'parallel', label: '并行执行' },
+                { type: 'end', label: '结束' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.type}
+                type="button"
+                data-testid={`node-quick-add-${id}-${opt.type}`}
+                onClick={() => {
+                  setQuickAddOpen(false);
+                  data.onQuickAddNext?.(id, opt.type);
+                }}
+                className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-xs hover:bg-[var(--accent)] hover:text-[var(--primary)]"
+              >
+                <Plus className="h-3 w-3" />
+                <span>{opt.label}</span>
+              </button>
+            ))}
+          </PopoverContent>
+        </Popover>
       )}
     </div>
   );

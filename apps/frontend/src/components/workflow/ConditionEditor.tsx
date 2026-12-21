@@ -17,17 +17,20 @@ export interface ConditionEditorProps {
 type VisualOp = '=' | '!=' | '>' | '>=' | '<' | '<=' | 'contains';
 
 const VISUAL_OPS: Array<{ value: VisualOp; label: string }> = [
-  { value: '=', label: '等于 (=)' },
-  { value: '!=', label: '不等于 (!=)' },
-  { value: '>', label: '大于 (>)' },
-  { value: '>=', label: '大于等于 (>=)' },
-  { value: '<', label: '小于 (<)' },
-  { value: '<=', label: '小于等于 (<=)' },
-  { value: 'contains', label: '包含 (contains)' },
+  { value: '=', label: '等于' },
+  { value: '!=', label: '不等于' },
+  { value: '>', label: '大于' },
+  { value: '>=', label: '大于等于' },
+  { value: '<', label: '小于' },
+  { value: '<=', label: '小于等于' },
+  { value: 'contains', label: '包含' },
 ];
 
 function parseSimpleFeel(expr: string): { variable: string; op: VisualOp; value: string } | null {
   const trimmed = expr.trim();
+  if (!trimmed || trimmed === 'true' || trimmed === 'false') {
+    return { variable: '', op: '=', value: trimmed || 'true' };
+  }
   const containsMatch = /^contains\s*\(\s*([a-zA-Z0-9_.]+)\s*,\s*"([^"]*)"\s*\)$/.exec(trimmed);
   if (containsMatch) {
     return { variable: containsMatch[1]!, op: 'contains', value: containsMatch[2]! };
@@ -46,7 +49,8 @@ function parseSimpleFeel(expr: string): { variable: string; op: VisualOp; value:
 }
 
 function buildFeelExpression(variable: string, op: VisualOp, rawValue: string): string {
-  const v = variable.trim() || 'true';
+  const v = variable.trim();
+  if (!v) return 'true';
   const trimmedVal = rawValue.trim();
   if (op === 'contains') {
     const escaped = trimmedVal.replace(/"/g, '\\"');
@@ -63,7 +67,7 @@ function buildFeelExpression(variable: string, op: VisualOp, rawValue: string): 
 }
 
 /**
- * L3 ConditionEditor: 支持可视化条件构造器与高级 FEEL 表达式、优先级及默认分支配置。
+ * L3 ConditionEditor: 默认自然语言可视化条件构造器，支持按需切换高级公式模式。
  */
 export function ConditionEditor({
   config,
@@ -71,6 +75,7 @@ export function ConditionEditor({
   onChange,
 }: ConditionEditorProps) {
   const [rawModeIds, setRawModeIds] = useState<Record<string, boolean>>({});
+  const hasAnyRaw = Object.values(rawModeIds).some(Boolean);
 
   const handleAddBranch = () => {
     const id = `branch_${Date.now().toString(36).slice(-4)}`;
@@ -80,7 +85,7 @@ export function ConditionEditor({
         ...config.branches,
         {
           id,
-          label: `分支 ${config.branches.length + 1}`,
+          label: `条件分支 ${config.branches.length + 1}`,
           condition: { kind: 'expr', lang: 'feel', expression: 'true' },
           priority: config.branches.length + 1,
         },
@@ -112,17 +117,16 @@ export function ConditionEditor({
 
   const handleDeleteBranch = (branchId: string) => {
     if (config.branches.length <= 1) return;
-    const nextBranches = config.branches.filter((b) => b.id !== branchId);
     onChange({
       ...config,
-      branches: nextBranches,
+      branches: config.branches.filter((b) => b.id !== branchId),
     });
   };
 
   return (
     <div className="space-y-2.5" data-testid="condition-editor">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-medium text-[var(--foreground)]">条件分支配置</span>
+        <span className="text-xs font-medium text-[var(--foreground)]">分流条件设置</span>
         <Button
           type="button"
           variant="outline"
@@ -130,7 +134,7 @@ export function ConditionEditor({
           onClick={handleAddBranch}
           data-testid="condition-add-branch"
         >
-          <Plus className="h-3 w-3" /> 新增分支
+          <Plus className="h-3 w-3" /> 添加条件
         </Button>
       </div>
 
@@ -142,6 +146,7 @@ export function ConditionEditor({
           op: '=' as VisualOp,
           value: 'true',
         };
+        const matchedVar = availableVariables.find((v) => v.token === visualState.variable);
 
         return (
           <div
@@ -154,23 +159,14 @@ export function ConditionEditor({
                 value={b.label}
                 onChange={(e) => handleUpdateBranch(b.id, { label: e.target.value })}
                 className="h-7 text-xs font-medium"
-                placeholder="分支名称"
-              />
-              <Input
-                type="number"
-                value={b.priority ?? 0}
-                onChange={(e) =>
-                  handleUpdateBranch(b.id, { priority: Number(e.target.value) || 0 })
-                }
-                className="h-7 w-14 shrink-0 text-center text-[11px]"
-                title="优先级（数值越小越优先）"
+                placeholder="路径名称（如：高风险）"
               />
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
                 className="h-7 w-7 shrink-0"
-                title={isRaw ? '切换到可视化构造器' : '切换到高级 FEEL 表达式'}
+                title={isRaw ? '切回可视化条件' : '切换到高级公式'}
                 onClick={() =>
                   setRawModeIds((prev) => ({
                     ...prev,
@@ -192,7 +188,7 @@ export function ConditionEditor({
                   size="icon"
                   className="h-7 w-7 shrink-0"
                   onClick={() => handleDeleteBranch(b.id)}
-                  aria-label={`删除分支 ${b.label}`}
+                  aria-label={`删除条件 ${b.label}`}
                 >
                   <Trash2 className="h-3.5 w-3.5 text-[var(--destructive)]" />
                 </Button>
@@ -202,8 +198,11 @@ export function ConditionEditor({
             {!isRaw ? (
               <div className="space-y-1.5">
                 <div className="flex items-center gap-1.5">
+                  <span className="shrink-0 text-[11px] font-medium text-[var(--muted-foreground)]">
+                    如果
+                  </span>
                   <Input
-                    value={visualState.variable}
+                    value={matchedVar?.description || matchedVar?.label || visualState.variable}
                     onChange={(e) =>
                       handleUpdateBranch(b.id, {
                         expression: buildFeelExpression(
@@ -213,13 +212,13 @@ export function ConditionEditor({
                         ),
                       })
                     }
-                    placeholder="选择或输入变量"
-                    className="h-7 font-mono text-[11px]"
+                    placeholder="点击右侧选择上游数据"
+                    className="h-7 text-[11px]"
                     data-testid={`condition-visual-var-${idx}`}
                   />
                   <VariablePicker
                     variables={availableVariables}
-                    triggerLabel="选变量"
+                    triggerLabel="选择"
                     onSelect={(token) =>
                       handleUpdateBranch(b.id, {
                         expression: buildFeelExpression(
@@ -267,54 +266,69 @@ export function ConditionEditor({
                         ),
                       })
                     }
-                    placeholder="比较值，如 true / 0.02"
+                    placeholder="期望值（如 true / 0.02）"
                     className="h-7 text-[11px]"
                     data-testid={`condition-visual-val-${idx}`}
                   />
                 </div>
               </div>
             ) : (
-              <div className="flex items-center gap-1.5">
-                <Input
-                  value={b.condition.expression}
-                  onChange={(e) => handleUpdateBranch(b.id, { expression: e.target.value })}
-                  className="h-8 font-mono text-[11px]"
-                  placeholder="FEEL 表达式，如 node.output.passed = true"
-                  data-testid={`condition-raw-expr-${idx}`}
-                />
-                <VariablePicker
-                  variables={availableVariables}
-                  triggerLabel="变量"
-                  onSelect={(token) =>
-                    handleUpdateBranch(b.id, {
-                      expression: b.condition.expression
-                        ? `${b.condition.expression} ${token}`
-                        : token,
-                    })
-                  }
-                />
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1.5">
+                  <Input
+                    value={b.condition.expression}
+                    onChange={(e) => handleUpdateBranch(b.id, { expression: e.target.value })}
+                    className="h-8 font-mono text-[11px]"
+                    placeholder="条件公式，如 nd_calc.output.passed = true"
+                    data-testid={`condition-raw-expr-${idx}`}
+                  />
+                  <VariablePicker
+                    variables={availableVariables}
+                    triggerLabel="引用"
+                    onSelect={(token) =>
+                      handleUpdateBranch(b.id, {
+                        expression: b.condition.expression
+                          ? `${b.condition.expression} ${token}`
+                          : token,
+                      })
+                    }
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2 text-[10px] text-[var(--muted-foreground)]">
+                  <span>优先级（数字越小越优先）</span>
+                  <Input
+                    type="number"
+                    value={b.priority ?? 0}
+                    onChange={(e) =>
+                      handleUpdateBranch(b.id, { priority: Number(e.target.value) || 0 })
+                    }
+                    className="h-6 w-14 text-center text-[11px]"
+                  />
+                </div>
               </div>
             )}
           </div>
         );
       })}
 
-      <div className="space-y-1 rounded-lg border border-dashed border-[var(--border)] p-2.5">
-        <label className="block text-[11px] text-[var(--muted-foreground)]">
-          默认兜底分支端口 (defaultBranchId)
-        </label>
-        <Input
-          value={config.defaultBranchId}
-          onChange={(e) =>
-            onChange({
-              ...config,
-              defaultBranchId: e.target.value.trim() || config.defaultBranchId,
-            })
-          }
-          className="h-7 font-mono text-[11px]"
-          placeholder="如 branch_default"
-          data-testid="condition-default-branch"
-        />
+      <div className="rounded-lg border border-dashed border-[var(--border)] px-2.5 py-2 text-[11px] text-[var(--muted-foreground)]">
+        <div>否则：以上条件均不满足时，自动走「兜底」路径</div>
+        {hasAnyRaw && (
+          <div className="mt-1.5 flex items-center gap-1.5">
+            <span className="shrink-0 text-[10px]">兜底端口 ID：</span>
+            <Input
+              value={config.defaultBranchId}
+              onChange={(e) =>
+                onChange({
+                  ...config,
+                  defaultBranchId: e.target.value.trim() || config.defaultBranchId,
+                })
+              }
+              className="h-6 font-mono text-[10px]"
+              data-testid="condition-default-branch"
+            />
+          </div>
+        )}
       </div>
     </div>
   );

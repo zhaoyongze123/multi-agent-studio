@@ -33,6 +33,7 @@ import {
   useCanvasWorkspace,
   type CanvasMode,
 } from '../../stores/runtime-store.ts';
+import type { PaletteNodeType } from '../../features/studio/NodePalette.tsx';
 import { Button } from '../ui/button.tsx';
 import { computeElkLayout, type NodeDimension } from './elk-layout.ts';
 import { WorkflowEdge, type StudioFlowEdge } from './WorkflowEdge.tsx';
@@ -51,6 +52,7 @@ interface WorkflowCanvasProps {
   onNodeSelect?: (nodeId: string) => void;
   onNodeDoubleClick?: (nodeId: string) => void;
   onEdgeSelect?: (edgeId: string) => void;
+  onQuickAddNext?: (sourceNodeId: string, nextType: PaletteNodeType) => void;
 }
 
 function FocusViewportController() {
@@ -136,6 +138,7 @@ export function WorkflowCanvas({
   onNodeSelect,
   onNodeDoubleClick,
   onEdgeSelect,
+  onQuickAddNext,
 }: WorkflowCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const userInteractedRef = useRef(false);
@@ -253,6 +256,7 @@ export function WorkflowCanvas({
             hasValidationError: invalidNodeIds?.has(n.id) ?? false,
             layoutDirection: compact ? 'TB' : 'LR',
             compact,
+            onQuickAddNext,
             runtimeVM: selectCanvasNodeVM({
               dslNode: n,
               snapshot,
@@ -262,7 +266,17 @@ export function WorkflowCanvas({
           },
         };
       }),
-    [agentAvatarMap, compact, compactPositions, dsl, effectiveMode, focus, invalidNodeIds, snapshot],
+    [
+      agentAvatarMap,
+      compact,
+      compactPositions,
+      dsl,
+      effectiveMode,
+      focus,
+      invalidNodeIds,
+      onQuickAddNext,
+      snapshot,
+    ],
   );
 
   const initialEdges = useMemo<StudioFlowEdge[]>(

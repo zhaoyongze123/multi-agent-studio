@@ -25,33 +25,33 @@ export interface VariableSchemaEditorProps {
 }
 
 const VALUE_TYPES: Array<{ value: ValueType; label: string }> = [
-  { value: 'string', label: '文本 (string)' },
-  { value: 'number', label: '数值 (number)' },
-  { value: 'boolean', label: '布尔 (boolean)' },
-  { value: 'object', label: '对象 (object)' },
-  { value: 'array', label: '数组 (array)' },
-  { value: 'file_ref', label: '文件引用 (file_ref)' },
-  { value: 'artifact_ref', label: '产物引用 (artifact_ref)' },
+  { value: 'string', label: '文本' },
+  { value: 'number', label: '数字' },
+  { value: 'boolean', label: '是 / 否' },
+  { value: 'object', label: '结构化对象' },
+  { value: 'array', label: '列表' },
+  { value: 'file_ref', label: '文件' },
+  { value: 'artifact_ref', label: '生成产物' },
 ];
 
 const FIELD_FORMATS: Array<{ value: FieldFormat; label: string }> = [
-  { value: 'plain', label: '纯文本 (plain)' },
-  { value: 'number', label: '数字 (number)' },
-  { value: 'percent', label: '百分比 (percent)' },
-  { value: 'currency', label: '金额 (currency)' },
-  { value: 'boolean', label: '布尔 (boolean)' },
-  { value: 'status', label: '状态徽标 (status)' },
+  { value: 'plain', label: '普通文本' },
+  { value: 'number', label: '数值' },
+  { value: 'percent', label: '百分比' },
+  { value: 'currency', label: '金额' },
+  { value: 'boolean', label: '是 / 否' },
+  { value: 'status', label: '状态标签' },
 ];
 
 const FIELD_IMPORTANCE: Array<{ value: FieldImportance; label: string }> = [
-  { value: 'hero', label: '核心指标 (hero)' },
-  { value: 'standard', label: '标准字段 (standard)' },
-  { value: 'detail', label: '明细字段 (detail)' },
+  { value: 'hero', label: '重点展示' },
+  { value: 'standard', label: '常规展示' },
+  { value: 'detail', label: '次要明细' },
 ];
 
 const FIELD_VISIBILITY: Array<{ value: FieldVisibility; label: string }> = [
-  { value: 'business', label: '业务可见 (business)' },
-  { value: 'technical', label: '技术诊断 (technical)' },
+  { value: 'business', label: '业务用户可见' },
+  { value: 'technical', label: '仅调试诊断可见' },
 ];
 
 function sanitizeKey(raw: string): string {
@@ -88,14 +88,14 @@ function parseDefaultInput(raw: string, type: ValueType): unknown {
 }
 
 /**
- * L3 VariableSchemaEditor: 统一编辑 Start inputs、Agent/Supervisor outputSchema、Human formSchema 与 flowStateSchema。
+ * L3 VariableSchemaEditor: 面向业务人员的去代码化字段配置器，内部 key 自动生成并收纳至「更多设置」。
  */
 export function VariableSchemaEditor({
   title,
   variables,
   onChange,
   addLabel = '新增字段',
-  emptyHint = '暂无字段定义，点击右上角新增',
+  emptyHint = '暂无字段，点击右上角添加',
   showRequired = true,
   showDefaultValue = true,
   showPresentation = true,
@@ -159,50 +159,40 @@ export function VariableSchemaEditor({
         <div className="space-y-2">
           {variables.map((item, idx) => {
             const isExpanded = expandedIdx === idx;
+            const displayName = item.presentation?.label ?? item.key;
             return (
               <div
-                key={`${idx}-${item.key}`}
+                key={idx}
                 className="space-y-2 rounded-md border border-[var(--border)] bg-[var(--card)] p-2.5"
                 data-testid={`${testIdPrefix}-row-${idx}`}
               >
                 <div className="flex items-center gap-1.5">
                   <Input
-                    value={item.key}
-                    onChange={(e) => handlePatch(idx, { key: sanitizeKey(e.target.value) })}
-                    placeholder="字段键名 (key)"
-                    className="h-7 font-mono text-[11px]"
-                    data-testid={`${testIdPrefix}-key-${idx}`}
-                  />
-                  <Input
-                    value={item.presentation?.label ?? ''}
-                    onChange={(e) =>
+                    value={displayName}
+                    onChange={(e) => {
+                      const nextLabel = e.target.value;
+                      const ascii = nextLabel.replace(/[^a-zA-Z0-9_]/g, '');
+                      const autoKey =
+                        item.key.startsWith('field_') && /^[a-zA-Z][a-zA-Z0-9_]{1,24}$/.test(ascii)
+                          ? ascii
+                          : item.key;
                       handlePatch(idx, {
-                        presentation: { ...item.presentation, label: e.target.value || undefined },
-                      })
-                    }
-                    placeholder="显示名称"
-                    className="h-7 text-[11px]"
+                        key: autoKey,
+                        presentation: { ...item.presentation, label: nextLabel || undefined },
+                      });
+                    }}
+                    placeholder="字段名称（如：订单编号）"
+                    className="h-7 text-[11px] font-medium"
                     data-testid={`${testIdPrefix}-label-${idx}`}
                   />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7 shrink-0"
-                    onClick={() => handleDelete(idx)}
-                    aria-label={`删除字段 ${item.key}`}
-                    data-testid={`${testIdPrefix}-del-${idx}`}
-                  >
-                    <Trash2 className="h-3.5 w-3.5 text-[var(--destructive)]" />
-                  </Button>
-                </div>
-
-                <div className="grid grid-cols-2 gap-1.5">
                   <Select
                     value={item.type}
                     onValueChange={(val) => handlePatch(idx, { type: val as ValueType })}
                   >
-                    <SelectTrigger className="h-7 text-[11px]" data-testid={`${testIdPrefix}-type-${idx}`}>
+                    <SelectTrigger
+                      className="h-7 w-28 shrink-0 text-[11px]"
+                      data-testid={`${testIdPrefix}-type-${idx}`}
+                    >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -213,28 +203,32 @@ export function VariableSchemaEditor({
                       ))}
                     </SelectContent>
                   </Select>
-
-                  {showDefaultValue ? (
-                    <Input
-                      value={formatDefaultInput(item.defaultValue)}
-                      onChange={(e) =>
-                        handlePatch(idx, {
-                          defaultValue: parseDefaultInput(e.target.value, item.type),
-                        })
-                      }
-                      placeholder="默认值（可选）"
-                      className="h-7 text-[11px]"
-                      data-testid={`${testIdPrefix}-default-${idx}`}
-                    />
-                  ) : (
-                    <Input
-                      value={item.description ?? ''}
-                      onChange={(e) => handlePatch(idx, { description: e.target.value })}
-                      placeholder="字段说明"
-                      className="h-7 text-[11px]"
-                    />
-                  )}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7 shrink-0"
+                    onClick={() => handleDelete(idx)}
+                    aria-label={`删除字段 ${displayName}`}
+                    data-testid={`${testIdPrefix}-del-${idx}`}
+                  >
+                    <Trash2 className="h-3.5 w-3.5 text-[var(--destructive)]" />
+                  </Button>
                 </div>
+
+                {showDefaultValue && (
+                  <Input
+                    value={formatDefaultInput(item.defaultValue)}
+                    onChange={(e) =>
+                      handlePatch(idx, {
+                        defaultValue: parseDefaultInput(e.target.value, item.type),
+                      })
+                    }
+                    placeholder="默认值（可选）"
+                    className="h-7 text-[11px]"
+                    data-testid={`${testIdPrefix}-default-${idx}`}
+                  />
+                )}
 
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   {showRequired ? (
@@ -244,7 +238,7 @@ export function VariableSchemaEditor({
                         onCheckedChange={(checked) => handlePatch(idx, { required: Boolean(checked) })}
                         data-testid={`${testIdPrefix}-required-${idx}`}
                       />
-                      <span>必填字段</span>
+                      <span>必填</span>
                     </label>
                   ) : (
                     <span />
@@ -255,26 +249,59 @@ export function VariableSchemaEditor({
                       type="button"
                       className="inline-flex items-center gap-1 text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                       onClick={() => setExpandedIdx(isExpanded ? null : idx)}
+                      data-testid={`${testIdPrefix}-more-${idx}`}
                     >
                       {isExpanded ? (
                         <ChevronDown className="h-3 w-3" />
                       ) : (
                         <ChevronRight className="h-3 w-3" />
                       )}
-                      <span>业务呈现与描述</span>
+                      <span>更多设置</span>
                     </button>
                   )}
                 </div>
 
                 {showPresentation && isExpanded && (
                   <div className="space-y-2 border-t border-[var(--border)] pt-2">
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <div>
+                        <label className="mb-0.5 block text-[10px] text-[var(--muted-foreground)]">
+                          内部变量名
+                        </label>
+                        <Input
+                          value={item.key}
+                          onChange={(e) => handlePatch(idx, { key: sanitizeKey(e.target.value) })}
+                          placeholder="英文标识"
+                          className="h-7 font-mono text-[11px]"
+                          data-testid={`${testIdPrefix}-key-${idx}`}
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-0.5 block text-[10px] text-[var(--muted-foreground)]">
+                          单位（可选）
+                        </label>
+                        <Input
+                          value={item.presentation?.unit ?? ''}
+                          onChange={(e) =>
+                            handlePatch(idx, {
+                              presentation: {
+                                ...item.presentation,
+                                unit: e.target.value || undefined,
+                              },
+                            })
+                          }
+                          placeholder="如 %、元"
+                          className="h-7 text-[11px]"
+                        />
+                      </div>
+                    </div>
                     <Input
                       value={item.description ?? ''}
                       onChange={(e) => handlePatch(idx, { description: e.target.value })}
-                      placeholder="字段业务说明（供 AI 理解与用户提示）"
+                      placeholder="字段说明（帮助 AI 与用户理解填写要求）"
                       className="h-7 text-[11px]"
                     />
-                    <div className="grid grid-cols-2 gap-1.5">
+                    <div className="grid grid-cols-3 gap-1.5">
                       <Select
                         value={item.presentation?.format ?? 'plain'}
                         onValueChange={(val) =>
@@ -294,20 +321,6 @@ export function VariableSchemaEditor({
                           ))}
                         </SelectContent>
                       </Select>
-
-                      <Input
-                        value={item.presentation?.unit ?? ''}
-                        onChange={(e) =>
-                          handlePatch(idx, {
-                            presentation: {
-                              ...item.presentation,
-                              unit: e.target.value || undefined,
-                            },
-                          })
-                        }
-                        placeholder="单位（如 %、元）"
-                        className="h-7 text-[11px]"
-                      />
 
                       <Select
                         value={item.presentation?.importance ?? 'standard'}

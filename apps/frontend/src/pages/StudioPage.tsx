@@ -27,7 +27,7 @@ import { StudioTestConsole } from '../features/studio/StudioTestConsole.tsx';
 import { StudioToolbar } from '../features/studio/StudioToolbar.tsx';
 import { useRunSnapshot } from '../hooks/useRunStream.ts';
 import { studioApi } from '../lib/api.ts';
-import { createNodeByType } from '../lib/dsl-utils.ts';
+import { createNodeByType, getSourcePorts } from '../lib/dsl-utils.ts';
 import {
   CanvasWorkspaceProvider,
   getFocusedNodeId,
@@ -188,6 +188,43 @@ function StudioPageInner() {
     setSelectedNodeId(newNode.id);
   };
 
+  const handleQuickAddNext = useCallback(
+    (sourceNodeId: string, nextType: PaletteNodeType) => {
+      if (!dsl) return;
+      const defaultAgentId = agentsQuery.data?.agents[0]?.agentId ?? '';
+      const newNode = createNodeByType(nextType, defaultAgentId);
+      const srcPos = dsl.layout[sourceNodeId] ?? { x: 200, y: 180 };
+      const withNode = addNodeCommand(dsl, newNode, {
+        x: srcPos.x + 280,
+        y: srcPos.y,
+      });
+
+      const sourceNode = dsl.nodes.find((n) => n.id === sourceNodeId);
+      let sourcePort: string | undefined;
+      let edgeLabel: string | undefined;
+      if (sourceNode && (sourceNode.type === 'condition' || sourceNode.type === 'parallel')) {
+        const ports = getSourcePorts(sourceNode, { defaultBranchLabel: '兜底' });
+        const usedPorts = new Set(
+          dsl.edges.filter((e) => e.source === sourceNodeId).map((e) => e.sourcePort),
+        );
+        const free = ports.find((p) => !usedPorts.has(p.id)) ?? ports[0];
+        sourcePort = free?.id;
+        edgeLabel = free?.label;
+      }
+
+      const connected = connectEdgeCommand(withNode, {
+        source: sourceNodeId,
+        target: newNode.id,
+        sourcePort,
+        label: edgeLabel,
+      });
+      commitDsl(connected.ok ? connected.nextDsl : withNode);
+      setSelectedEdgeId(null);
+      setSelectedNodeId(newNode.id);
+    },
+    [agentsQuery.data?.agents, commitDsl, dsl, setSelectedNodeId],
+  );
+
   const handleSave = async () => {
     if (!dsl || saving) return;
     setSaving(true);
@@ -311,6 +348,7 @@ function StudioPageInner() {
                 dsl={dsl}
                 invalidNodeIds={invalidNodeIds}
                 onDslChange={handleDslChangeFromCanvas}
+                onQuickAddNext={handleQuickAddNext}
                 onNodeSelect={() => setSelectedEdgeId(null)}
                 onEdgeSelect={(edgeId) => {
                   setSelectedEdgeId(edgeId);

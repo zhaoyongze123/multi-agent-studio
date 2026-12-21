@@ -242,3 +242,159 @@ export function createNodeByType(
       };
   }
 }
+
+export type WorkflowTemplateId = 'single_agent' | 'review_approval' | 'parallel_summary' | 'blank';
+
+export const WORKFLOW_STARTER_TEMPLATES: Array<{
+  id: WorkflowTemplateId;
+  title: string;
+  description: string;
+}> = [
+  {
+    id: 'single_agent',
+    title: '单智能体助手',
+    description: '开始 -> 智能体 -> 结束，最快 1 分钟跑通',
+  },
+  {
+    id: 'review_approval',
+    title: '智能分析 + 人工审批',
+    description: '分析结果按条件分流，高风险自动转人工确认',
+  },
+  {
+    id: 'parallel_summary',
+    title: '多专家并行协作',
+    description: '2 路智能体并行处理后汇总输出，适合多维度分析',
+  },
+  {
+    id: 'blank',
+    title: '空白画布',
+    description: '仅含开始与结束节点，自由从零搭建',
+  },
+];
+
+export function createWorkflowFromTemplate(
+  templateId: WorkflowTemplateId,
+  workflowId: string,
+  name: string,
+  description = '',
+  defaultAgentId = 'deepseek-chat-agent',
+): WorkflowDSL {
+  const base = createBlankWorkflowDsl(workflowId, name, description);
+  if (templateId === 'blank') {
+    return base;
+  }
+
+  if (templateId === 'single_agent') {
+    const agent = createNodeByType('agent', defaultAgentId);
+    agent.id = 'nd_agent_main';
+    agent.label = '业务处理智能体';
+    return {
+      ...base,
+      nodes: [base.nodes[0]!, agent, base.nodes[1]!],
+      edges: [
+        { id: 'e_start_agent', source: 'nd_start', target: agent.id },
+        { id: 'e_agent_end', source: agent.id, target: 'nd_end' },
+      ],
+      layout: {
+        nd_start: { x: 80, y: 180 },
+        [agent.id]: { x: 360, y: 180 },
+        nd_end: { x: 680, y: 180 },
+      },
+    };
+  }
+
+  if (templateId === 'review_approval') {
+    const agent = createNodeByType('agent', defaultAgentId);
+    agent.id = 'nd_analyze';
+    agent.label = '智能分析';
+    if (agent.type === 'agent') {
+      agent.config.outputSchema = [
+        {
+          key: 'needApproval',
+          type: 'boolean',
+          required: false,
+          description: '是否需要人工审批',
+          presentation: { label: '需要人工审批' },
+        },
+        {
+          key: 'summary',
+          type: 'string',
+          required: false,
+          description: '分析结论',
+          presentation: { label: '分析结论' },
+        },
+      ];
+    }
+    const cond = createNodeByType('condition');
+    cond.id = 'nd_route';
+    cond.label = '风险分流';
+    if (cond.type === 'condition') {
+      cond.config.branches = [
+        {
+          id: 'branch_approve',
+          label: '需人工审批',
+          condition: { kind: 'expr', lang: 'feel', expression: 'nd_analyze.output.needApproval = true' },
+          priority: 1,
+        },
+      ];
+      cond.config.defaultBranchId = 'branch_direct';
+    }
+    const human = createNodeByType('human');
+    human.id = 'nd_human_review';
+    human.label = '人工复核';
+
+    return {
+      ...base,
+      nodes: [base.nodes[0]!, agent, cond, human, base.nodes[1]!],
+      edges: [
+        { id: 'e_1', source: 'nd_start', target: agent.id },
+        { id: 'e_2', source: agent.id, target: cond.id },
+        { id: 'e_3', source: cond.id, sourcePort: 'branch_approve', label: '需人工审批', target: human.id },
+        { id: 'e_4', source: cond.id, sourcePort: 'branch_direct', label: '直接交付', target: 'nd_end' },
+        { id: 'e_5', source: human.id, target: 'nd_end' },
+      ],
+      layout: {
+        nd_start: { x: 60, y: 180 },
+        [agent.id]: { x: 300, y: 180 },
+        [cond.id]: { x: 560, y: 180 },
+        [human.id]: { x: 820, y: 80 },
+        nd_end: { x: 1080, y: 180 },
+      },
+    };
+  }
+
+  // parallel_summary
+  const parallel = createNodeByType('parallel');
+  parallel.id = 'nd_parallel';
+  parallel.label = '并行分配';
+  const agentA = createNodeByType('agent', defaultAgentId);
+  agentA.id = 'nd_expert_a';
+  agentA.label = '专家 A 分析';
+  const agentB = createNodeByType('agent', defaultAgentId);
+  agentB.id = 'nd_expert_b';
+  agentB.label = '专家 B 分析';
+  const summary = createNodeByType('agent', defaultAgentId);
+  summary.id = 'nd_summary';
+  summary.label = '汇总结论';
+
+  return {
+    ...base,
+    nodes: [base.nodes[0]!, parallel, agentA, agentB, summary, base.nodes[1]!],
+    edges: [
+      { id: 'e_1', source: 'nd_start', target: parallel.id },
+      { id: 'e_2', source: parallel.id, sourcePort: 'branch_a', label: '分支 A', target: agentA.id },
+      { id: 'e_3', source: parallel.id, sourcePort: 'branch_b', label: '分支 B', target: agentB.id },
+      { id: 'e_4', source: agentA.id, target: summary.id },
+      { id: 'e_5', source: agentB.id, target: summary.id },
+      { id: 'e_6', source: summary.id, target: 'nd_end' },
+    ],
+    layout: {
+      nd_start: { x: 60, y: 180 },
+      [parallel.id]: { x: 280, y: 180 },
+      [agentA.id]: { x: 540, y: 80 },
+      [agentB.id]: { x: 540, y: 280 },
+      [summary.id]: { x: 820, y: 180 },
+      nd_end: { x: 1080, y: 180 },
+    },
+  };
+}
