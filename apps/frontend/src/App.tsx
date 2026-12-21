@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { MotionConfig } from 'motion/react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { AppShell } from './components/layout/AppShell.tsx';
@@ -123,7 +124,8 @@ export function App() {
   }, [dark]);
 
   return (
-    <TooltipProvider>
+    <MotionConfig reducedMotion="user">
+      <TooltipProvider>
       <BrowserRouter>
         <Suspense fallback={<RouteLoadingFallback />}>
           <Routes>
@@ -193,7 +195,8 @@ export function App() {
           </Routes>
         </Suspense>
       </BrowserRouter>
-      <Toaster position="bottom-right" richColors closeButton />
-    </TooltipProvider>
+        <Toaster position="bottom-right" richColors closeButton />
+      </TooltipProvider>
+    </MotionConfig>
   );
 }

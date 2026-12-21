@@ -40,6 +40,7 @@ import {
   readMessageFeedback,
 } from './conversation-helpers';
 import { MessagePartRenderer } from '@/components/blocks/ai-elements/MessagePartRenderer';
+import { TextShimmer } from '@/components/motion-primitives/text-shimmer';
 import { SentQuoteBlock } from './QuoteBlocks';
 import { SuggestedFollowups } from './SuggestedFollowups';
 
@@ -356,7 +357,7 @@ function OrderedAssistantContent({ text }: { text: string }) {
       ) : isStreaming ? (
         <div className="inline-flex items-center gap-1.5 py-1 text-xs text-[var(--muted-foreground)]">
           <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--primary)] motion-reduce:animate-none" />
-          <span>主 Agent 正在思考...</span>
+          <TextShimmer>主 Agent 正在思考...</TextShimmer>
         </div>
       ) : null}
 
@@ -376,7 +377,7 @@ function OrderedAssistantContent({ text }: { text: string }) {
       {isStreaming && hasVisibleContent && (
         <div className="inline-flex items-center gap-1.5 text-[11px] text-[var(--muted-foreground)]">
           <Loader2 className="h-3 w-3 animate-spin text-[var(--primary)] motion-reduce:animate-none" />
-          <span>正在生成…</span>
+          <TextShimmer>正在生成…</TextShimmer>
         </div>
       )}
 

@@ -162,6 +162,22 @@
       "strategy": "npm-package",
       "status": "active",
       "consumers": ["components/workflow/FilePreviewRenderer.tsx"]
+    },
+    {
+      "id": "motion-primitives",
+      "upstream": "ibelick/motion-primitives",
+      "sourcePath": "components/motion-primitives (text-shimmer, disclosure, transition-panel, animated-group)",
+      "revision": "beta-mit-2026-12",
+      "license": "MIT",
+      "strategy": "source-adaptation",
+      "status": "active",
+      "consumers": [
+        "components/motion-primitives/*",
+        "MessageRows",
+        "ToolCallCard",
+        "TabbedSideWorkspace",
+        "ConversationWorkspace"
+      ]
     }
   ]
 }

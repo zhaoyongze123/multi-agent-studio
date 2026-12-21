@@ -13,7 +13,9 @@
 ## 企业级高频工作台动效收敛原则
 
 - **Productive Motion 优先（参考 IBM Carbon Motion）**：高频生产力工具追求秒开与零阻断，**不引入 Brand Reveal / Rive / Three.js** 等表现性重动效；宿主品牌揭示职责在 Workbench 平台层。
-- **零依赖复用策略**：可从 Animista、Motion Primitives、Animate UI、CSS Loaders、Pqoqubbw Icons 参考动效设计与交互模式，但**不得直接安装重叠动画框架或整套第三方动画组件库**，必须转化为现有 CSS Tokens + SVG 实现。
+- **零依赖复用策略**：可从 Animista、Motion Primitives、Animate UI、CSS Loaders、Pqoqubbw Icons 参考动效设计与交互模式；第三方动效组件唯一正式来源为 **Motion Primitives**（MIT 源码分发至 `apps/frontend/src/components/motion-primitives/`，复用已安装的 `motion` 引擎并全局挂载 `<MotionConfig reducedMotion="user">`），禁止混用 Magic UI / Animate UI / Aceternity UI。
+- **选型优先级**：优先使用现有 CSS Tokens（`--motion-*`）→ 其次按需引入 `Motion Primitives`（统一替换色值为语义 Token）→ 最后才考虑自研。
+- **首批接入组件（P0/P1）**：`text-shimmer`（思考/生成态流光提示）、`disclosure`（`ToolActivityGroup` 平滑折叠）、`transition-panel`（`TabbedSideWorkspace` 面板切换）、`animated-group`（空会话欢迎页提示卡入场）。
 - **四层 Motion Patterns 架构**：
   1. **Motion Tokens**：`--motion-fast (120ms)`、`--motion-normal (200ms)`、`--motion-slow (280ms)`、`--ease-out-expo`（定义于 `apps/frontend/src/index.css`）。
   2. **Motion Primitives**：Fade / Slide / Collapse / Ambient Pulse / Icon Feedback 基础 CSS 原语。

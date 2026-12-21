@@ -22,6 +22,7 @@ import type { WorkflowDSL } from '@studio/workflow-dsl';
 import { EmptyState } from '@/components/composite/EmptyState';
 import { ErrorState } from '@/components/composite/ErrorState';
 import { IconActionButton } from '@/components/composite/IconActionButton';
+import { TransitionPanel } from '@/components/motion-primitives/transition-panel';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Button } from '@/components/ui/button';
 import {
@@ -481,7 +482,7 @@ export function TabbedSideWorkspace({
       </div>
 
       {/* 标签页内容区 */}
-      <div key={activeTab.id} className="workspace-pane-enter min-h-0 flex-1 overflow-hidden">
+      <TransitionPanel activeKey={activeTab.id} className="min-h-0 flex-1 overflow-hidden">
         {activeTab.kind === 'overview' && (
           <TaskOverviewPanel
             runId={runId}
@@ -757,7 +758,7 @@ export function TabbedSideWorkspace({
             typographyVariant={maximized ? 'fullscreen-doc' : 'side-doc'}
           />
         )}
-      </div>
+      </TransitionPanel>
     </aside>
   );
 }

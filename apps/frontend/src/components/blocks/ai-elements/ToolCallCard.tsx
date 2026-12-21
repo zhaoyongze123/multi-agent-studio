@@ -1,5 +1,10 @@
 import { CheckCircle2, ChevronDown, ChevronRight, Loader2, Wrench, XCircle } from 'lucide-react';
 import { useState } from 'react';
+import {
+  Disclosure,
+  DisclosureContent,
+  DisclosureTrigger,
+} from '@/components/motion-primitives/disclosure';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import {
@@ -354,35 +359,44 @@ export function ToolActivityGroup({
       : `已执行 ${tools.length} 项操作`;
 
   return (
-    <div data-testid="tool-activity-group" className={cn('space-y-1 text-xs', className)}>
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 text-[var(--muted-foreground)] transition-colors hover:bg-[var(--muted)]/50 hover:text-[var(--foreground)]"
-      >
-        {hasRunning ? (
-          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--running)] motion-reduce:animate-none" />
-        ) : hasFailed ? (
-          <XCircle className="h-3.5 w-3.5 shrink-0 text-[var(--destructive)]" />
-        ) : (
-          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--muted-foreground)]" />
-        )}
-        <span className={cn('font-medium', hasFailed && 'text-[var(--destructive)]')}>{label}</span>
-        {open ? (
-          <ChevronDown className="h-3 w-3 shrink-0" />
-        ) : (
-          <ChevronRight className="h-3 w-3 shrink-0" />
-        )}
-      </button>
-      {open && (
-        <div className="ml-1.5 space-y-0.5 border-l border-[var(--border)]/70 pl-3">
-          {tools.map((tool) => (
-            <ToolCallCard key={tool.callId} tool={tool} mode={mode} variant="inline" />
-          ))}
-        </div>
-      )}
-    </div>
+    <Disclosure
+      open={open}
+      onOpenChange={setOpen}
+      data-testid="tool-activity-group"
+      className={cn('space-y-1 text-xs', className)}
+    >
+      <div data-testid="tool-activity-group">
+        <DisclosureTrigger>
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 text-[var(--muted-foreground)] transition-colors hover:bg-[var(--muted)]/50 hover:text-[var(--foreground)]"
+          >
+            {hasRunning ? (
+              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--running)] motion-reduce:animate-none" />
+            ) : hasFailed ? (
+              <XCircle className="h-3.5 w-3.5 shrink-0 text-[var(--destructive)]" />
+            ) : (
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--muted-foreground)]" />
+            )}
+            <span className={cn('font-medium', hasFailed && 'text-[var(--destructive)]')}>
+              {label}
+            </span>
+            {open ? (
+              <ChevronDown className="h-3 w-3 shrink-0" />
+            ) : (
+              <ChevronRight className="h-3 w-3 shrink-0" />
+            )}
+          </button>
+        </DisclosureTrigger>
+        <DisclosureContent>
+          <div className="ml-1.5 mt-1 space-y-0.5 border-l border-[var(--border)]/70 pl-3">
+            {tools.map((tool) => (
+              <ToolCallCard key={tool.callId} tool={tool} mode={mode} variant="inline" />
+            ))}
+          </div>
+        </DisclosureContent>
+      </div>
+    </Disclosure>
   );
 }
 

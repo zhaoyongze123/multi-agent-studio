@@ -132,6 +132,15 @@
       "forbiddenCustomCode": ["自研循环替代 Runner", "向生产 Runtime 引入测试 SDK 或业务工具"]
     },
     {
+      "id": "motion",
+      "owner": "CSS Tokens + Motion + Motion Primitives",
+      "packages": ["motion"],
+      "assetIds": ["motion-primitives"],
+      "responsibility": "页面过渡、面板切换、折叠展开、流光状态文本与微交互反馈，统一受 MotionConfig reducedMotion=\"user\" 约束。",
+      "allowedCustomCode": ["CSS Tokens (--motion-fast / --motion-normal)", "Motion Primitives 源码适配 (components/motion-primitives/*)"],
+      "forbiddenCustomCode": ["混用 Magic UI / Animate UI / Aceternity UI", "引入 Rive / Three.js / WebGL 品牌入场动画", "硬编码与语义 Token 冲突的色值"]
+    },
+    {
       "id": "domain-adapters",
       "owner": "本产品领域代码",
       "packages": [],

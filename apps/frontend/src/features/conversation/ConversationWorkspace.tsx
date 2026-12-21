@@ -45,6 +45,7 @@ import { type MessageFeedbackRating } from '@/components/blocks/ai-elements/Mess
 import { IconActionButton } from '@/components/composite/IconActionButton';
 import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
 import { StatusBadge } from '@/components/composite/StatusBadge';
+import { AnimatedGroup } from '@/components/motion-primitives/animated-group';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -1433,20 +1434,20 @@ function ConversationWorkspaceInner({
                       </p>
                     </div>
                     {!isReadOnlyApp && configuredSuggestions.length > 0 && (
-                      <div className="grid w-full grid-cols-1 gap-2 pt-2 sm:grid-cols-2">
+                      <AnimatedGroup className="grid w-full grid-cols-1 gap-2 pt-2 sm:grid-cols-2">
                         {configuredSuggestions.map((prompt) => (
                           <button
                             key={prompt}
                             type="button"
                             disabled={sending || isMainAgentStreaming}
                             onClick={() => void sendPlainMessage(prompt)}
-                            className="flex items-start gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 py-2.5 text-left text-xs leading-snug text-[var(--foreground)] transition-colors hover:border-[var(--primary)]/50 hover:bg-[var(--accent)]/40 disabled:opacity-50"
+                            className="flex w-full items-start gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 py-2.5 text-left text-xs leading-snug text-[var(--foreground)] transition-colors hover:border-[var(--primary)]/50 hover:bg-[var(--accent)]/40 disabled:opacity-50"
                           >
                             <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
                             <span className="line-clamp-2">{prompt}</span>
                           </button>
                         ))}
-                      </div>
+                      </AnimatedGroup>
                     )}
                   </div>
                 ) : (
