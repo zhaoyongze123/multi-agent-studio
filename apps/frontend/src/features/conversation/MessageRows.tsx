@@ -3,7 +3,6 @@ import { ActionBarPrimitive, MessagePrimitive, useAuiState } from '@assistant-ui
 import { Check, Copy, GitBranch, Loader2, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import {
-  sanitizeSuggestedFollowups,
   type ArtifactRefDto,
   type AttachmentRefDto,
   type ContextReferenceLocator,
@@ -42,7 +41,6 @@ import {
 } from './conversation-helpers';
 import { MessagePartRenderer } from '@/components/blocks/ai-elements/MessagePartRenderer';
 import { SentQuoteBlock } from './QuoteBlocks';
-import { SuggestedFollowups } from './SuggestedFollowups';
 
 export interface ConversationWorkspaceContextValue {
   applicationName: string;
@@ -187,14 +185,6 @@ function OrderedAssistantContent({ text }: { text: string }) {
   const isWakeup = msg.metadata?.kind === 'wakeup_summary';
   const isLastAssistant = ctx.lastAssistantMessageId === msgId;
   const feedback = readMessageFeedback(msg);
-  const suggestedFollowups = sanitizeSuggestedFollowups(msg.suggestedFollowups);
-  const canShowFollowups =
-    isLastAssistant &&
-    !isStreaming &&
-    status === 'completed' &&
-    !ctx.isBusy &&
-    !ctx.isReadOnlyApp &&
-    suggestedFollowups.length > 0;
   const hasWorkflowCallPart = normalizedParts.some((p) => p.kind === 'workflow_call');
 
   const runDurationMs =
@@ -389,14 +379,6 @@ function OrderedAssistantContent({ text }: { text: string }) {
           <span>主 Agent 正在思考...</span>
         </div>
       ) : null}
-
-      {canShowFollowups && (
-        <SuggestedFollowups
-          followups={suggestedFollowups}
-          disabled={ctx.isBusy}
-          onSelect={ctx.onSuggestedFollowup}
-        />
-      )}
 
       {needsLegacyResultFallback && msg.runId && (
         <BusinessResultCard

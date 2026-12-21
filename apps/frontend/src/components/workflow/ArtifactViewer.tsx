@@ -59,8 +59,9 @@ export function ArtifactViewer({
   artifacts,
   initialSelectedId,
   locator,
+  typographyVariant = 'side-doc',
   onSaveNewVersion,
-}: ArtifactViewerProps) {
+}: ArtifactViewerProps & { typographyVariant?: 'side-doc' | 'fullscreen-doc' }) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [selectedByName, setSelectedByName] = useState<Record<string, string>>({});
@@ -314,7 +315,7 @@ export function ArtifactViewer({
                       </div>
                       {previewingMarkdown && isMdArt ? (
                         <div className="max-h-[340px] overflow-auto rounded-md border border-[var(--border)] bg-[var(--background)] p-3">
-                          <MarkdownContent content={editDraft} />
+                          <MarkdownContent content={editDraft} variant={typographyVariant} />
                         </div>
                       ) : (
                         <CodeArtifactEditor value={editDraft} onChange={setEditDraft} />
@@ -361,6 +362,7 @@ export function ArtifactViewer({
                     binaryUrl={`/api/runs/${encodeURIComponent(art.runId)}/artifacts/${encodeURIComponent(art.artifactId)}/download`}
                     locator={art.artifactId === initialSelectedId ? locator : undefined}
                     hideHeader
+                    typographyVariant={typographyVariant}
                   />
                 </div>
               )

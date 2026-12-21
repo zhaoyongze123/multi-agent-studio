@@ -30,11 +30,33 @@ function stripMarkdown(raw: string): string {
     .trim();
 }
 
+function sanitizeTopic(raw: string): string {
+  return raw
+    .replace(/^(?:[一二三四五六七八九十百]+[、.．]|(?:\d+\.)+\d*|\d+[、.)）])\s*/, '')
+    .replace(/[（(][^）)]*$/, '')
+    .replace(/[-_/:：…]+$/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function formatQuotedLabel(prefix: string, topic: string, maxTotal = MAX_FOLLOWUP_LABEL_CHARS): string {
+  const clean = sanitizeTopic(topic);
+  if (!clean) return '';
+  // 预留 `「」` 两个字符，避免截断后出现残缺括号或半截文件名
+  const budget = Math.max(4, maxTotal - prefix.length - 2);
+  let inner = clean;
+  if (inner.length > budget) {
+    inner = inner.slice(0, budget).replace(/[（([【\-_/:：\s]+$/, '');
+  }
+  if (inner.length < 2) return '';
+  return `${prefix}「${inner}」`;
+}
+
 function extractHeadings(answerText: string): string[] {
   const headings: string[] = [];
   for (const match of answerText.matchAll(/^#{1,4}\s+(.+?)\s*$/gm)) {
-    const cleaned = stripMarkdown(match[1] ?? '');
-    if (cleaned.length >= 2 && cleaned.length <= 40 && !headings.includes(cleaned)) {
+    const cleaned = sanitizeTopic(stripMarkdown(match[1] ?? ''));
+    if (cleaned.length >= 3 && cleaned.length <= 40 && !headings.includes(cleaned)) {
       headings.push(cleaned);
     }
   }
@@ -47,13 +69,13 @@ export function extractAnswerSnippet(answerText: string, maxChars = 36): string 
   if (!plain) return '';
   const sentences = plain
     .split(/[。！？!?\n；;]/)
-    .map((s) => s.trim())
+    .map((s) => sanitizeTopic(s))
     .filter((s) => s.length >= 6);
   const candidate =
     sentences.find((s) => /(结论|差异|异常|建议|完成|结果|核验|发现|合计|总计)/.test(s)) ??
     sentences[0] ??
-    plain;
-  return candidate.length > maxChars ? `${candidate.slice(0, maxChars)}…` : candidate;
+    sanitizeTopic(plain);
+  return candidate.length > maxChars ? sanitizeTopic(candidate.slice(0, maxChars)) : candidate;
 }
 
 function clip(value: string, max: number): string {
@@ -170,13 +192,14 @@ export function buildSuggestedFollowups(input: BuildSuggestedFollowupsInput): Su
   } else {
     const primaryTopic = headings[0] ?? snippet;
     const secondaryTopic = headings[1];
+    const primaryLabel = primaryTopic ? formatQuotedLabel('深入', primaryTopic) : '';
 
     // 1. 深入解释核心发现或章节
     raw.push({
       id: `${input.messageId}_1`,
-      label: primaryTopic ? `深入「${clip(primaryTopic, 14)}」` : '了解判断依据',
+      label: primaryLabel || '了解判断依据',
       prompt: clip(
-        primaryTopic
+        primaryLabel
           ? `请针对「${primaryTopic}」进一步展开说明其中的关键数据与推导逻辑。`
           : '请补充说明本次结论背后的关键依据与细节。',
         MAX_FOLLOWUP_PROMPT_CHARS,
@@ -187,9 +210,10 @@ export function buildSuggestedFollowups(input: BuildSuggestedFollowupsInput): Su
 
     // 2. 结合真实产物 / 实体 / 章节交叉追问
     if (artifactRef && artifactCitation) {
+      const artLabel = formatQuotedLabel('核对', artifactCitation.label);
       raw.push({
         id: `${input.messageId}_2`,
-        label: `核对「${clip(artifactCitation.label, 14)}」`,
+        label: artLabel || '核对生成产物',
         prompt: clip(
           `请梳理「${artifactCitation.label}」中的核心指标与需要注意的细节。`,
           MAX_FOLLOWUP_PROMPT_CHARS,
@@ -198,9 +222,10 @@ export function buildSuggestedFollowups(input: BuildSuggestedFollowupsInput): Su
         references: [artifactRef],
       });
     } else if (entityRef && entityCitation) {
+      const entLabel = formatQuotedLabel('查看', entityCitation.label);
       raw.push({
         id: `${input.messageId}_2`,
-        label: `查看「${clip(entityCitation.label, 14)}」`,
+        label: entLabel || '查看业务对象',
         prompt: clip(
           `请进一步解释「${entityCitation.label}」的相关字段与状态说明。`,
           MAX_FOLLOWUP_PROMPT_CHARS,
@@ -209,16 +234,19 @@ export function buildSuggestedFollowups(input: BuildSuggestedFollowupsInput): Su
         references: [entityRef],
       });
     } else if (secondaryTopic) {
-      raw.push({
-        id: `${input.messageId}_2`,
-        label: `展开「${clip(secondaryTopic, 14)}」`,
-        prompt: clip(
-          `请结合上下文详细说明「${secondaryTopic}」的具体内容与建议。`,
-          MAX_FOLLOWUP_PROMPT_CHARS,
-        ),
-        intent: 'explain',
-        ...(runRef ? { references: [runRef] } : {}),
-      });
+      const secLabel = formatQuotedLabel('展开', secondaryTopic);
+      if (secLabel) {
+        raw.push({
+          id: `${input.messageId}_2`,
+          label: secLabel,
+          prompt: clip(
+            `请结合上下文详细说明「${secondaryTopic}」的具体内容与建议。`,
+            MAX_FOLLOWUP_PROMPT_CHARS,
+          ),
+          intent: 'explain',
+          ...(runRef ? { references: [runRef] } : {}),
+        });
+      }
     } else {
       raw.push({
         id: `${input.messageId}_2`,

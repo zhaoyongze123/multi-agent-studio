@@ -7,8 +7,8 @@ import type { MessageFeedbackRating } from '@/components/blocks/ai-elements/Mess
 import type { WorkspaceTab } from './TabbedSideWorkspace';
 
 export const FIXED_WORKSPACE_TABS: WorkspaceTab[] = [
-  { id: 'topology', kind: 'topology', title: '执行拓扑', closable: false },
   { id: 'files', kind: 'files', title: '产物与附件', closable: false },
+  { id: 'runs', kind: 'runs', title: '执行记录', closable: false },
 ];
 
 export const PANEL_WIDTH_STORAGE_KEY = 'studio.workspace.panelSize';

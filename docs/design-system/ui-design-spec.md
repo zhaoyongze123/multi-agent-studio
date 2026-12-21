@@ -13,3 +13,16 @@ Tailwind CSS v4 + CSS 语义变量是唯一视觉源。保持现有 --background
 | 画布 | 背景/网格低对比；节点清楚显示名称、类型、端口及状态，避免过量装饰 |
 
 暗黑主题、密集表格、画布缩放、文本溢出、窄窗口及键盘焦点须真实验收。禁止模板化卡片堆叠、无意义渐变和重复标题说明。动效见 [motion-system](motion-system.md)。具体 token 增补由实现 PR 与设计验收共同确认，而不是文档宣称已实现。
+
+## 统一内容排版体系（Content Typography System）
+
+所有 Markdown 内容统一通过唯一核心 `MarkdownContent`（`variant="chat" | "side-doc" | "fullscreen-doc"`）按阅读场景映射字号与行高，禁止页面各自重写排版规则：
+
+| 元素 | Chat 正文（`chat`） | 侧边文档（`side-doc`） | 全屏文档（`fullscreen-doc`） |
+| --- | --- | --- | --- |
+| H1 | 22px | 22px | 28px |
+| H2 | 19px | 19px | 23px |
+| H3 | 17px | 17px | 19px |
+| 正文 | 15px | 14px | 16px |
+| 表格 | 14px | 13px | 14px |
+| 正文行高 | 1.7 | 1.65 | 1.75 |

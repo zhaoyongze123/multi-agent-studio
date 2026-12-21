@@ -107,11 +107,58 @@ function CodeBlockWrapper({
   );
 }
 
+export type MarkdownTypographyVariant = 'chat' | 'side-doc' | 'fullscreen-doc';
+
+const TYPOGRAPHY_STYLES: Record<
+  MarkdownTypographyVariant,
+  {
+    container: string;
+    h1: string;
+    h2: string;
+    h3: string;
+    p: string;
+    list: string;
+    blockquote: string;
+  }
+> = {
+  chat: {
+    container: 'text-[15px] leading-[1.7]',
+    h1: 'mb-2 mt-3 text-[22px] font-semibold leading-snug tracking-tight text-[var(--foreground)] first:mt-0',
+    h2: 'mb-1.5 mt-2.5 text-[19px] font-semibold leading-snug tracking-tight text-[var(--foreground)] first:mt-0',
+    h3: 'mb-1 mt-2 text-[17px] font-semibold leading-snug tracking-tight text-[var(--foreground)] first:mt-0',
+    p: 'my-1.5 leading-[1.7] first:mt-0 last:mb-0',
+    list: 'my-1.5 space-y-1 pl-5',
+    blockquote:
+      'my-2 border-l-2 border-[var(--border)] pl-3 text-[var(--muted-foreground)]',
+  },
+  'side-doc': {
+    container: 'text-[14px] leading-[1.65]',
+    h1: 'mb-2 mt-3 text-[22px] font-semibold leading-snug tracking-tight text-[var(--foreground)] first:mt-0',
+    h2: 'mb-1.5 mt-2.5 text-[19px] font-semibold leading-snug tracking-tight text-[var(--foreground)] first:mt-0',
+    h3: 'mb-1 mt-2 text-[17px] font-semibold leading-snug tracking-tight text-[var(--foreground)] first:mt-0',
+    p: 'my-1.5 leading-[1.65] first:mt-0 last:mb-0',
+    list: 'my-1.5 space-y-1 pl-5',
+    blockquote:
+      'my-2 border-l-2 border-[var(--border)] pl-3 text-[var(--muted-foreground)]',
+  },
+  'fullscreen-doc': {
+    container: 'text-[16px] leading-[1.75]',
+    h1: 'mb-3 mt-4 text-[28px] font-semibold leading-tight tracking-tight text-[var(--foreground)] first:mt-0',
+    h2: 'mb-2 mt-3.5 text-[23px] font-semibold leading-snug tracking-tight text-[var(--foreground)] first:mt-0',
+    h3: 'mb-1.5 mt-2.5 text-[19px] font-semibold leading-snug tracking-tight text-[var(--foreground)] first:mt-0',
+    p: 'my-2 leading-[1.75] first:mt-0 last:mb-0',
+    list: 'my-2 space-y-1.5 pl-5',
+    blockquote:
+      'my-2.5 border-l-2 border-[var(--border)] pl-3.5 text-[var(--muted-foreground)]',
+  },
+};
+
 /**
  * 业务容器仅负责基础字号、行高、内联引用绑定、代码块交互增强与宽表格横向滚动。
  */
 export function MarkdownContent({
   content,
+  variant = 'chat',
   isAnimating = false,
   citations,
   hoveredCitationIndex = null,
@@ -124,6 +171,7 @@ export function MarkdownContent({
   className,
 }: {
   content: string;
+  variant?: MarkdownTypographyVariant;
   isAnimating?: boolean;
   citations?: SourceCitationItem[];
   hoveredCitationIndex?: number | null;
@@ -153,23 +201,44 @@ export function MarkdownContent({
       : normalized;
   }, [content, citations, leadConclusion]);
 
+  const typo = TYPOGRAPHY_STYLES[variant];
+
   const components = useMemo(() => {
     const baseComponents = {
+      h1: ({ children, ...rest }: ComponentPropsWithoutRef<'h1'>) => (
+        <h1 {...rest} className={typo.h1}>
+          {children}
+        </h1>
+      ),
       h2: ({ children, ...rest }: ComponentPropsWithoutRef<'h2'>) => (
-        <h2
-          {...rest}
-          className="mb-1.5 mt-1 text-[17px] font-semibold leading-snug tracking-tight text-[var(--foreground)] first:mt-0"
-        >
+        <h2 {...rest} className={typo.h2}>
           {children}
         </h2>
       ),
       h3: ({ children, ...rest }: ComponentPropsWithoutRef<'h3'>) => (
-        <h3
-          {...rest}
-          className="mb-1 mt-1.5 text-[15px] font-semibold leading-snug tracking-tight text-[var(--foreground)] first:mt-0"
-        >
+        <h3 {...rest} className={typo.h3}>
           {children}
         </h3>
+      ),
+      p: ({ children, ...rest }: ComponentPropsWithoutRef<'p'>) => (
+        <p {...rest} className={typo.p}>
+          {children}
+        </p>
+      ),
+      ul: ({ children, ...rest }: ComponentPropsWithoutRef<'ul'>) => (
+        <ul {...rest} className={cn('list-disc', typo.list)}>
+          {children}
+        </ul>
+      ),
+      ol: ({ children, ...rest }: ComponentPropsWithoutRef<'ol'>) => (
+        <ol {...rest} className={cn('list-decimal', typo.list)}>
+          {children}
+        </ol>
+      ),
+      blockquote: ({ children, ...rest }: ComponentPropsWithoutRef<'blockquote'>) => (
+        <blockquote {...rest} className={typo.blockquote}>
+          {children}
+        </blockquote>
       ),
       pre: CodeBlockWrapper,
       // 表格保留 Streamdown 原生渲染，复用其表格复制/下载/全屏操作栏，不手搓覆盖组件
@@ -203,6 +272,7 @@ export function MarkdownContent({
       },
     };
   }, [
+    typo,
     citationMap,
     hoveredCitationIndex,
     onHoverCitation,
@@ -214,8 +284,10 @@ export function MarkdownContent({
 
   return (
     <div
+      data-typography-variant={variant}
       className={cn(
-        'min-w-0 break-words text-sm leading-[1.65] text-[var(--foreground)] [overflow-wrap:anywhere]',
+        'min-w-0 break-words text-[var(--foreground)] [overflow-wrap:anywhere]',
+        typo.container,
         className,
       )}
     >

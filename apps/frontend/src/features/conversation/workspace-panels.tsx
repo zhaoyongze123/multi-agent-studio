@@ -11,7 +11,13 @@ import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
-export type CoreWorkspacePanelId = 'overview' | 'files' | 'topology' | 'runs';
+export type CoreWorkspacePanelId = 'overview' | 'files' | 'runs';
+
+export interface ConversationRunSummary {
+  runId: string;
+  workflowName: string;
+  createdAt: string;
+}
 
 export interface WorkspacePanelDescriptor {
   id: CoreWorkspacePanelId;
@@ -20,10 +26,9 @@ export interface WorkspacePanelDescriptor {
 }
 
 export const CORE_WORKSPACE_PANELS: WorkspacePanelDescriptor[] = [
-  { id: 'topology', title: '执行拓扑', description: '实时节点图与边流转状态' },
   { id: 'files', title: '产物与附件', description: '会话附件与运行生成产物预览' },
+  { id: 'runs', title: '执行记录', description: '会话执行历史、节点明细与待审批任务' },
   { id: 'overview', title: '任务概览', description: '执行进度、用量统计与关键交付物' },
-  { id: 'runs', title: '执行记录', description: '节点执行明细与待审批任务处理' },
 ];
 
 export function TaskOverviewPanel({
@@ -214,34 +219,80 @@ export function RunRecordsPanel({
   runId,
   snapshot,
   dsl,
+  conversationRuns = [],
   humanTasks,
   onResolveHumanTask,
   onInspectNode,
+  onOpenTopology,
 }: {
   runId: string | null;
   snapshot: RunSnapshot | null;
   dsl?: WorkflowDSL | null;
+  conversationRuns?: ConversationRunSummary[];
   humanTasks: HumanTaskDto[];
   onResolveHumanTask: (taskId: string, response: Record<string, unknown>) => Promise<void>;
   onInspectNode: (nodeId: string, targetRunId: string, label?: string, attempt?: number) => void;
+  onOpenTopology?: (targetRunId: string, title?: string) => void;
 }) {
-  if (!runId || !snapshot) {
+  if ((!runId || !snapshot) && conversationRuns.length === 0) {
     return (
       <div className="p-4">
         <EmptyState
           title="暂无执行记录"
-          description="启动协作流程后，这里将按节点展示各轮执行状态与人工审批操作。"
+          description="启动协作流程后，这里将按执行记录展示拓扑入口、节点明细与人工审批操作。"
         />
       </div>
     );
   }
 
   const pendingHumans =
-    snapshot.status === 'waiting_human' ? humanTasks.filter((t) => t.status === 'pending') : [];
-  const nodes = Object.values(snapshot.nodes ?? {});
+    snapshot?.status === 'waiting_human' ? humanTasks.filter((t) => t.status === 'pending') : [];
+  const nodes = Object.values(snapshot?.nodes ?? {});
 
   return (
     <div data-testid="workspace-runs-panel" className="h-full space-y-4 overflow-y-auto p-4 text-xs">
+      {conversationRuns.length > 0 && (
+        <div className="space-y-2">
+          <div className="flex items-center gap-1.5 font-medium text-[var(--muted-foreground)]">
+            <GitBranch className="h-3.5 w-3.5" />
+            <span>会话执行历史 ({conversationRuns.length})</span>
+          </div>
+          <div className="space-y-1.5">
+            {conversationRuns.map((item, idx) => (
+              <div
+                key={item.runId}
+                className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-2"
+              >
+                <div className="min-w-0">
+                  <div className="truncate font-medium text-[var(--foreground)]">
+                    {item.workflowName} #{idx + 1}
+                  </div>
+                  <div className="text-[11px] text-[var(--muted-foreground)]">
+                    {new Date(item.createdAt).toLocaleTimeString('zh-CN', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                    {item.runId === runId ? ' · 当前检视' : ''}
+                  </div>
+                </div>
+                {onOpenTopology && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    data-testid={`run-history-open-topology-${item.runId}`}
+                    onClick={() => onOpenTopology(item.runId, item.workflowName)}
+                    className="h-7 shrink-0 gap-1 px-2 text-xs"
+                  >
+                    <GitBranch className="h-3 w-3" />
+                    查看拓扑
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       {pendingHumans.length > 0 && (
         <div className="space-y-2">
           <div className="flex items-center gap-1.5 font-medium text-[var(--foreground)]">
@@ -300,7 +351,7 @@ export function RunRecordsPanel({
                   key={node.nodeId}
                   type="button"
                   onClick={() =>
-                    onInspectNode(node.nodeId, runId, nodeLabel, node.currentAttempt || 1)
+                    runId && onInspectNode(node.nodeId, runId, nodeLabel, node.currentAttempt || 1)
                   }
                   className="interactive-surface flex w-full items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-left hover:border-[var(--primary)]/40"
                 >
@@ -328,8 +379,6 @@ export function RunRecordsPanel({
 
 export function renderCorePanelIcon(kind: CoreWorkspacePanelId) {
   switch (kind) {
-    case 'topology':
-      return <GitBranch className="h-3.5 w-3.5" />;
     case 'files':
       return <FileText className="h-3.5 w-3.5" />;
     case 'overview':

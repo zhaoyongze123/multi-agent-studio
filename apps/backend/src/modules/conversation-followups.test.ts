@@ -92,4 +92,18 @@ describe('buildSuggestedFollowups', () => {
     const keys = followups.map((f) => `${f.label}::${f.prompt}`);
     expect(new Set(keys).size).toBe(keys.length);
   });
+
+  it('strips section numbering and incomplete bracket fragments from followup labels', () => {
+    const followups = buildSuggestedFollowups({
+      messageId: 'msg_clean',
+      answerText: '## 一、报告原始事实（calc-report-v1.md）\n\n本次核验发现 1 项差异。',
+      runId: 'run_clean',
+      runStatus: 'completed',
+    });
+    expect(followups.length).toBeGreaterThanOrEqual(1);
+    for (const f of followups) {
+      expect(f.label).not.toContain('一、');
+      expect(f.label).not.toMatch(/（[^）]*$/);
+    }
+  });
 });

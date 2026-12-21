@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AttachmentPrimitive,
   ComposerPrimitive,
@@ -62,6 +62,7 @@ export function ComposerDock({
   readOnlyNotice,
   showSuggestions,
   suggestions,
+  predictiveSuggestion = null,
   sending,
   isMainAgentStreaming,
   isRunActive,
@@ -78,6 +79,7 @@ export function ComposerDock({
   readOnlyNotice?: string | null;
   showSuggestions: boolean;
   suggestions: string[];
+  predictiveSuggestion?: string | null;
   sending: boolean;
   isMainAgentStreaming: boolean;
   isRunActive: boolean;
@@ -94,8 +96,30 @@ export function ComposerDock({
   const composerQuote = useAuiState((s) => s.composer.quote);
   const composerAttachments = useAuiState((s) => s.composer.attachments);
   const isReadOnly = Boolean(readOnlyNotice);
+  const [isComposing, setIsComposing] = useState(false);
+  const [dismissedSuggestion, setDismissedSuggestion] = useState<string | null>(null);
   const canSend =
     !isReadOnly && composerText.trim().length > 0 && !sending && !isMainAgentStreaming;
+  const normalizedPrediction = predictiveSuggestion?.trim() || null;
+
+  useEffect(() => {
+    setDismissedSuggestion(null);
+  }, [normalizedPrediction]);
+
+  const ghostSuffix =
+    !isReadOnly &&
+    !sending &&
+    !isMainAgentStreaming &&
+    !isComposing &&
+    normalizedPrediction &&
+    dismissedSuggestion !== normalizedPrediction
+      ? composerText.length === 0
+        ? normalizedPrediction
+        : normalizedPrediction.startsWith(composerText) &&
+            composerText.length < normalizedPrediction.length
+          ? normalizedPrediction.slice(composerText.length)
+          : null
+      : null;
   const draftScopeKey = activeConvId ? `conv:${activeConvId}` : `new:${applicationId}`;
   const draftsByConvRef = useRef<Record<string, ComposerDraft>>({});
   const prevConvKeyRef = useRef<string>(draftScopeKey);
@@ -317,30 +341,61 @@ export function ComposerDock({
               </ComposerPrimitive.Attachments>
             </div>
 
-            <ComposerPrimitive.Input
-              ref={inputRef}
-              data-testid="chat-input"
-              rows={1}
-              disabled={isReadOnly}
-              placeholder={
-                isReadOnly
-                  ? '该应用已停用或归档，仅支持查阅历史记录...'
-                  : '输入业务任务指令，可拖拽或粘贴文件...'
-              }
-              onPaste={(e) => {
-                if (isReadOnly) return;
-                const files = Array.from(e.clipboardData?.files ?? []);
-                if (files.length === 0) return;
-                e.preventDefault();
-                for (const file of files) {
-                  void aui
-                    .composer()
-                    .addAttachment(file)
-                    .catch(() => undefined);
+            <div className="relative">
+              {ghostSuffix && (
+                <div
+                  aria-hidden="true"
+                  data-testid="composer-ghost-text"
+                  className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words px-0.5 py-0.5 text-sm leading-snug"
+                >
+                  <span className="invisible">{composerText}</span>
+                  <span className="text-[var(--muted-foreground)]/65">{ghostSuffix}</span>
+                  <kbd className="ml-1.5 inline-flex items-center rounded border border-[var(--border)] bg-[var(--muted)]/80 px-1 py-0.5 align-middle font-mono text-[10px] leading-none text-[var(--muted-foreground)]">
+                    Tab
+                  </kbd>
+                </div>
+              )}
+              <ComposerPrimitive.Input
+                ref={inputRef}
+                data-testid="chat-input"
+                rows={1}
+                disabled={isReadOnly}
+                placeholder={
+                  isReadOnly
+                    ? '该应用已停用或归档，仅支持查阅历史记录...'
+                    : ghostSuffix
+                      ? ''
+                      : '输入业务任务指令，可拖拽或粘贴文件...'
                 }
-              }}
-              className="min-h-[30px] max-h-36 w-full resize-none border-0 bg-transparent px-0.5 py-0.5 text-sm leading-snug text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-[34px]"
-            />
+                onCompositionStart={() => setIsComposing(true)}
+                onCompositionEnd={() => setIsComposing(false)}
+                onKeyDown={(e) => {
+                  if (isComposing || e.nativeEvent.isComposing || !ghostSuffix || !normalizedPrediction) {
+                    return;
+                  }
+                  if (e.key === 'Tab') {
+                    e.preventDefault();
+                    aui.composer().setText(normalizedPrediction);
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setDismissedSuggestion(normalizedPrediction);
+                  }
+                }}
+                onPaste={(e) => {
+                  if (isReadOnly) return;
+                  const files = Array.from(e.clipboardData?.files ?? []);
+                  if (files.length === 0) return;
+                  e.preventDefault();
+                  for (const file of files) {
+                    void aui
+                      .composer()
+                      .addAttachment(file)
+                      .catch(() => undefined);
+                  }
+                }}
+                className="relative z-10 min-h-[30px] max-h-36 w-full resize-none border-0 bg-transparent px-0.5 py-0.5 text-sm leading-snug text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-[34px]"
+              />
+            </div>
 
             <div className="flex items-center justify-between gap-2 border-t border-[var(--border)]/50 pt-1">
               <div className="flex items-center gap-2">

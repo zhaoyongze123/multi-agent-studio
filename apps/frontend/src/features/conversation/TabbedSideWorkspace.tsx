@@ -5,6 +5,7 @@ import {
   ChevronDown,
   Download,
   FileText,
+  GitBranch,
   Maximize2,
   Minimize2,
   Paperclip,
@@ -49,6 +50,7 @@ import {
   renderCorePanelIcon,
   RunRecordsPanel,
   TaskOverviewPanel,
+  type ConversationRunSummary,
   type CoreWorkspacePanelId,
 } from './workspace-panels';
 
@@ -57,10 +59,10 @@ const WorkflowCanvas = lazy(() =>
 );
 
 export type WorkspaceTab =
-  | { id: 'topology'; kind: 'topology'; title: string; closable: false }
   | { id: 'files'; kind: 'files'; title: string; closable: false }
+  | { id: 'runs'; kind: 'runs'; title: string; closable: false }
   | { id: 'overview'; kind: 'overview'; title: string; closable: true }
-  | { id: 'runs'; kind: 'runs'; title: string; closable: true }
+  | { id: string; kind: 'topology'; runId: string; title: string; closable: true }
   | {
       id: string;
       kind: 'node';
@@ -89,8 +91,8 @@ export type WorkspaceTab =
     };
 
 export const FIXED_WORKSPACE_TABS: WorkspaceTab[] = [
-  { id: 'topology', kind: 'topology', title: '执行拓扑', closable: false },
   { id: 'files', kind: 'files', title: '产物与附件', closable: false },
+  { id: 'runs', kind: 'runs', title: '执行记录', closable: false },
 ];
 
 export interface TabbedSideWorkspaceProps {
@@ -102,6 +104,7 @@ export interface TabbedSideWorkspaceProps {
   streamError: Error | null;
   onRetryStream: () => void;
   attachments: AttachmentRefDto[];
+  conversationRuns?: ConversationRunSummary[];
   tabs: WorkspaceTab[];
   activeTabId: string;
   maximized: boolean;
@@ -110,6 +113,7 @@ export interface TabbedSideWorkspaceProps {
   onOpenNodeTab: (nodeId: string, label?: string) => void;
   onOpenArtifactTab: (artifact: ArtifactRefDto) => void;
   onOpenAttachmentTab: (attachment: AttachmentRefDto) => void;
+  onOpenTopologyTab?: (runId: string, title?: string) => void;
   onToggleMaximize: () => void;
   onClose: () => void;
 }
@@ -117,9 +121,11 @@ export interface TabbedSideWorkspaceProps {
 function AttachmentPreviewPane({
   conversationId,
   attachmentId,
+  typographyVariant = 'side-doc',
 }: {
   conversationId: string;
   attachmentId: string;
+  typographyVariant?: 'side-doc' | 'fullscreen-doc';
 }) {
   const attQuery = useQuery({
     queryKey: ['attachment', conversationId, attachmentId],
@@ -192,6 +198,7 @@ function AttachmentPreviewPane({
           contentText={att.contentText}
           binaryUrl={binaryUrl}
           hideHeader
+          typographyVariant={typographyVariant}
         />
       </div>
     </div>
@@ -211,6 +218,7 @@ export function TabbedSideWorkspace({
   streamError,
   onRetryStream,
   attachments,
+  conversationRuns = [],
   tabs,
   activeTabId,
   maximized,
@@ -219,6 +227,7 @@ export function TabbedSideWorkspace({
   onOpenNodeTab,
   onOpenArtifactTab,
   onOpenAttachmentTab,
+  onOpenTopologyTab,
   onToggleMaximize,
   onClose,
 }: TabbedSideWorkspaceProps) {
@@ -230,11 +239,6 @@ export function TabbedSideWorkspace({
 
   const baseSnapshot = topologyRun.snapshot;
   const baseDsl = topologyRun.dsl ?? (!isHistoricalTopology ? dsl : null);
-  const isTerminal =
-    baseSnapshot?.status === 'completed' ||
-    baseSnapshot?.status === 'failed' ||
-    baseSnapshot?.status === 'cancelled';
-  const canvasMode = isHistoricalTopology || isTerminal ? 'replay' : 'live';
 
   const [extraCorePanels, setExtraCorePanels] = useState<CoreWorkspacePanelId[]>([]);
   const [localActiveCoreId, setLocalActiveCoreId] = useState<CoreWorkspacePanelId | null>(null);
@@ -301,15 +305,29 @@ export function TabbedSideWorkspace({
     onCloseTab(tabId);
   }
   const tabRunId =
-    activeTab.kind === 'node' || activeTab.kind === 'artifact' ? (activeTab.runId ?? runId) : runId;
+    activeTab.kind === 'topology'
+      ? activeTab.runId
+      : activeTab.kind === 'node' || activeTab.kind === 'artifact'
+        ? (activeTab.runId ?? runId)
+        : null;
   const isHistoricalTab = Boolean(tabRunId && tabRunId !== (liveRunId ?? null));
   const tabRun = useRunData(tabRunId, { live: !isHistoricalTab });
 
   const inspectedSnapshot = tabRun.snapshot;
-  const inspectedDsl = tabRun.dsl ?? baseDsl;
+  const inspectedDsl = tabRun.dsl ?? (!isHistoricalTab ? dsl : null);
   const inspectedHumanTasks = tabRun.humanTasks;
   const runArtifacts = baseSnapshot?.artifacts ?? [];
   const inspectedArtifacts = inspectedSnapshot?.artifacts ?? [];
+  const topologySnapshot = activeTab.kind === 'topology' ? inspectedSnapshot : baseSnapshot;
+  const topologyDsl = activeTab.kind === 'topology' ? inspectedDsl : baseDsl;
+  const topologyIsTerminal =
+    topologySnapshot?.status === 'completed' ||
+    topologySnapshot?.status === 'failed' ||
+    topologySnapshot?.status === 'cancelled';
+  const topologyCanvasMode =
+    (activeTab.kind === 'topology' ? isHistoricalTab : isHistoricalTopology) || topologyIsTerminal
+      ? 'replay'
+      : 'live';
 
   async function handleResolveHumanTask(taskId: string, response: Record<string, unknown>) {
     await studioApi.resolveHumanTask(taskId, response);
@@ -356,8 +374,8 @@ export function TabbedSideWorkspace({
                   data-testid={`workspace-tab-${tab.id}`}
                   className="flex h-7 items-center gap-1.5 bg-transparent px-2 py-1 text-xs shadow-none data-[state=active]:bg-transparent data-[state=active]:shadow-none"
                 >
-                  {(tab.kind === 'topology' ||
-                    tab.kind === 'files' ||
+                  {tab.kind === 'topology' && <GitBranch className="h-3.5 w-3.5" />}
+                  {(tab.kind === 'files' ||
                     tab.kind === 'overview' ||
                     tab.kind === 'runs') &&
                     renderCorePanelIcon(tab.kind)}
@@ -437,8 +455,8 @@ export function TabbedSideWorkspace({
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
-          {baseSnapshot && <StatusBadge status={baseSnapshot.status} />}
-          {!isHistoricalTopology && connectionState === 'reconnecting' && (
+          {tabRunId && inspectedSnapshot && <StatusBadge status={inspectedSnapshot.status} />}
+          {tabRunId && !isHistoricalTab && connectionState === 'reconnecting' && (
             <span className="text-[11px] text-[var(--muted-foreground)]">重连中...</span>
           )}
           <IconActionButton
@@ -482,33 +500,35 @@ export function TabbedSideWorkspace({
             runId={runId}
             snapshot={baseSnapshot}
             dsl={baseDsl}
+            conversationRuns={conversationRuns}
             humanTasks={topologyRun.humanTasks}
             onResolveHumanTask={handleResolveHumanTask}
             onInspectNode={(nodeId, _targetRunId, label) => onOpenNodeTab(nodeId, label)}
+            onOpenTopology={onOpenTopologyTab}
           />
         )}
 
         {activeTab.kind === 'topology' &&
-          (!runId ? (
+          (!tabRunId ? (
             <div className="flex h-full items-center justify-center p-4">
               <EmptyState
                 title="暂无执行记录"
                 description="发送任务消息后，可在此查看多智能体执行拓扑并点击节点下钻详情。"
               />
             </div>
-          ) : !isHistoricalTopology && streamError ? (
+          ) : !isHistoricalTab && streamError ? (
             <div className="p-4">
               <ErrorState title="执行流加载失败" error={streamError} onRetry={onRetryStream} />
             </div>
-          ) : isHistoricalTopology && topologyRun.isError ? (
+          ) : isHistoricalTab && tabRun.isError ? (
             <div className="p-4">
               <ErrorState
                 title="历史执行拓扑加载失败"
-                error={topologyRun.error}
-                onRetry={topologyRun.retry}
+                error={tabRun.error}
+                onRetry={tabRun.retry}
               />
             </div>
-          ) : !baseDsl ? (
+          ) : !topologyDsl ? (
             <div className="flex h-full flex-col items-center justify-center gap-4 p-6" aria-label="正在加载执行拓扑">
               <Skeleton className="h-16 w-48 rounded-xl" />
               <Skeleton className="h-5 w-0.5" />
@@ -529,22 +549,22 @@ export function TabbedSideWorkspace({
               }
             >
               <WorkflowCanvas
-                dsl={baseDsl}
-                snapshot={baseSnapshot}
-                mode={canvasMode}
+                dsl={topologyDsl}
+                snapshot={topologySnapshot}
+                mode={topologyCanvasMode}
                 compact
                 onNodeSelect={(nodeId) => {
-                  if (runId) {
-                    focusExecutionTarget(runId, { kind: 'node', id: nodeId });
+                  if (tabRunId) {
+                    focusExecutionTarget(tabRunId, { kind: 'node', id: nodeId });
                   }
                 }}
                 onNodeDoubleClick={(nodeId) => {
-                  const label = baseDsl.nodes.find((n) => n.id === nodeId)?.label ?? nodeId;
+                  const label = topologyDsl.nodes.find((n) => n.id === nodeId)?.label ?? nodeId;
                   onOpenNodeTab(nodeId, label);
                 }}
                 onEdgeSelect={(edgeId) => {
-                  if (runId) {
-                    focusExecutionTarget(runId, { kind: 'edge', id: edgeId });
+                  if (tabRunId) {
+                    focusExecutionTarget(tabRunId, { kind: 'edge', id: edgeId });
                   }
                 }}
               />
@@ -721,6 +741,7 @@ export function TabbedSideWorkspace({
                     artifacts={sameNameVersions}
                     initialSelectedId={activeTab.artifactId}
                     locator={activeTab.locator}
+                    typographyVariant={maximized ? 'fullscreen-doc' : 'side-doc'}
                     onSaveNewVersion={handleSaveArtifactNewVersion}
                   />
                 );
@@ -733,6 +754,7 @@ export function TabbedSideWorkspace({
           <AttachmentPreviewPane
             conversationId={conversationId}
             attachmentId={activeTab.attachmentId}
+            typographyVariant={maximized ? 'fullscreen-doc' : 'side-doc'}
           />
         )}
       </div>

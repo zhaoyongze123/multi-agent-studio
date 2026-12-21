@@ -23,18 +23,19 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import type {
-  ApplicationDto,
-  ArtifactRefDto,
-  AttachmentRefDto,
-  ContextReference,
-  ContextReferenceLocator,
-  ConversationDto,
-  ConversationMessagePartDto,
-  ConversationStreamEvent,
-  MessageDto,
-  MessageIntent,
-  SuggestedFollowup,
+import {
+  sanitizeSuggestedFollowups,
+  type ApplicationDto,
+  type ArtifactRefDto,
+  type AttachmentRefDto,
+  type ContextReference,
+  type ContextReferenceLocator,
+  type ConversationDto,
+  type ConversationMessagePartDto,
+  type ConversationStreamEvent,
+  type MessageDto,
+  type MessageIntent,
+  type SuggestedFollowup,
 } from '@studio/contracts';
 import {
   ConnectionStatusBanner,
@@ -93,11 +94,38 @@ import {
   UserMessageRow,
 } from './MessageRows';
 import { MessageSelectionToolbar } from './SelectionToolbar';
-import type { WorkspaceTab } from './TabbedSideWorkspace';
+import { SuggestedFollowups } from './SuggestedFollowups';
+import type { ConversationRunSummary } from './workspace-panels';
 
 const TabbedSideWorkspace = lazy(() =>
   import('./TabbedSideWorkspace').then((m) => ({ default: m.TabbedSideWorkspace })),
 );
+
+import type { WorkspaceTab } from './TabbedSideWorkspace';
+
+function buildTopologyTab(
+  runId: string,
+  workflowName: string | null | undefined,
+  existingTabs: WorkspaceTab[],
+): WorkspaceTab {
+  const tabId = `topology:${runId}`;
+  const existing = existingTabs.find((t) => t.id === tabId);
+  if (existing && existing.kind === 'topology') {
+    return existing;
+  }
+  const baseTitle = workflowName?.trim() || '执行拓扑';
+  const sameNameCount = existingTabs.filter(
+    (t) => t.kind === 'topology' && (t.title === baseTitle || t.title.startsWith(`${baseTitle} #`)),
+  ).length;
+  const title = sameNameCount > 0 ? `${baseTitle} #${sameNameCount + 1}` : baseTitle;
+  return {
+    id: tabId,
+    kind: 'topology',
+    runId,
+    title,
+    closable: true,
+  };
+}
 
 export interface ConversationWorkspaceProps {
   application: ApplicationDto;
@@ -130,7 +158,13 @@ function ConversationWorkspaceInner({
   const [panelOpen, setPanelOpen] = useState(false);
   const [maximized, setMaximized] = useState(false);
   const [tabs, setTabs] = useState<WorkspaceTab[]>(FIXED_WORKSPACE_TABS);
-  const [activeTabId, setActiveTabId] = useState<string>('topology');
+  const [activeTabId, setActiveTabId] = useState<string>('files');
+  const panelOpenRef = useRef(panelOpen);
+  panelOpenRef.current = panelOpen;
+  const tabsRef = useRef(tabs);
+  tabsRef.current = tabs;
+  const activeTabIdRef = useRef(activeTabId);
+  activeTabIdRef.current = activeTabId;
   const [panelSizePercent] = useState<number>(readSavedPanelPercent);
 
   const [sending, setSending] = useState(false);
@@ -437,10 +471,26 @@ function ConversationWorkspaceInner({
               };
             }),
           );
-          setLiveRunId(event.runId);
-          setInspectedRunId(event.runId);
-          setPanelOpen(true);
-          setActiveTabId('topology');
+          const runId = event.runId;
+          setLiveRunId(runId);
+          const wfName = event.workflowName;
+          const prevTabs = tabsRef.current;
+          const topoTab = buildTopologyTab(runId, wfName, prevTabs);
+          setTabs((prev) => (prev.some((t) => t.id === topoTab.id) ? prev : [...prev, topoTab]));
+          const currId = activeTabIdRef.current;
+          const currTab = prevTabs.find((t) => t.id === currId);
+          const currRunId = currTab && 'runId' in currTab ? currTab.runId : undefined;
+          const inspectingOtherRun =
+            panelOpenRef.current &&
+            Boolean(currRunId && currRunId !== runId) &&
+            (currId.startsWith('topology:') ||
+              currId.startsWith('node:') ||
+              currId.startsWith('artifact:'));
+          if (!inspectingOtherRun) {
+            setInspectedRunId(runId);
+            setActiveTabId(topoTab.id);
+            setPanelOpen(true);
+          }
         } else if (event.type === 'message.completed') {
           updateCache((prev) =>
             prev.some((m) => m.id === event.message.id)
@@ -466,7 +516,7 @@ function ConversationWorkspaceInner({
 
   useEffect(() => {
     setTabs(FIXED_WORKSPACE_TABS);
-    setActiveTabId('topology');
+    setActiveTabId('files');
     setSelectedNodeId(null);
   }, [activeConvId, setSelectedNodeId]);
 
@@ -733,7 +783,7 @@ function ConversationWorkspaceInner({
     setTabs((prev) => {
       const next = prev.filter((t) => t.id !== tabId);
       if (activeTabId === tabId) {
-        setActiveTabId(next[next.length - 1]?.id ?? 'topology');
+        setActiveTabId(next[next.length - 1]?.id ?? 'files');
       }
       return next;
     });
@@ -779,15 +829,15 @@ function ConversationWorkspaceInner({
         ? { kind: 'activity', id: invocationId, nodeId, attempt }
         : { kind: 'node', id: nodeId, attempt },
     );
-    setActiveTabId('topology');
-    setPanelOpen(true);
+    const topoTab = buildTopologyTab(runId, undefined, tabsRef.current);
+    upsertAndFocusTab(topoTab);
   }
 
   function handleFocusEdgeFromChat(edgeId: string, runId: string) {
     setInspectedRunId(runId);
     focusExecutionTarget(runId, { kind: 'edge', id: edgeId });
-    setActiveTabId('topology');
-    setPanelOpen(true);
+    const topoTab = buildTopologyTab(runId, undefined, tabsRef.current);
+    upsertAndFocusTab(topoTab);
   }
 
   function handleOpenArtifactTab(
@@ -852,10 +902,28 @@ function ConversationWorkspaceInner({
     });
   }
 
-  function handleOpenTopology(runId: string) {
+  const conversationRuns = useMemo<ConversationRunSummary[]>(() => {
+    const seen = new Set<string>();
+    const list: ConversationRunSummary[] = [];
+    for (const msg of messages) {
+      if (!msg.runId || seen.has(msg.runId)) continue;
+      seen.add(msg.runId);
+      const parts = readMessageParts(msg);
+      const wfPart = parts.find((p) => p.kind === 'workflow_call');
+      const wfName =
+        (wfPart && wfPart.kind === 'workflow_call' && wfPart.workflowName) ||
+        application.name ||
+        '协作流程';
+      list.push({ runId: msg.runId, workflowName: wfName, createdAt: msg.createdAt });
+    }
+    return list;
+  }, [application.name, messages]);
+
+  function handleOpenTopology(runId: string, label?: string) {
     setInspectedRunId(runId);
-    setActiveTabId('topology');
-    setPanelOpen(true);
+    const summaryTitle = conversationRuns.find((r) => r.runId === runId)?.workflowName;
+    const topoTab = buildTopologyTab(runId, label ?? summaryTitle, tabsRef.current);
+    upsertAndFocusTab(topoTab);
   }
 
   const submitConversationMessage = useCallback(
@@ -880,10 +948,25 @@ function ConversationWorkspaceInner({
         clientRequestId: createClientRequestId(),
       });
       if (res.run?.runId) {
-        setLiveRunId(res.run.runId);
-        setInspectedRunId(res.run.runId);
-        setPanelOpen(true);
-        setActiveTabId('topology');
+        const newRunId = res.run.runId;
+        setLiveRunId(newRunId);
+        const prevTabs = tabsRef.current;
+        const topoTab = buildTopologyTab(newRunId, undefined, prevTabs);
+        setTabs((prev) => (prev.some((t) => t.id === topoTab.id) ? prev : [...prev, topoTab]));
+        const currId = activeTabIdRef.current;
+        const currTab = prevTabs.find((t) => t.id === currId);
+        const currRunId = currTab && 'runId' in currTab ? currTab.runId : undefined;
+        const inspectingOtherRun =
+          panelOpenRef.current &&
+          Boolean(currRunId && currRunId !== newRunId) &&
+          (currId.startsWith('topology:') ||
+            currId.startsWith('node:') ||
+            currId.startsWith('artifact:'));
+        if (!inspectingOtherRun) {
+          setInspectedRunId(newRunId);
+          setActiveTabId(topoTab.id);
+          setPanelOpen(true);
+        }
       }
       upsertSentMessagesCache(targetConvId, res);
       return res;
@@ -1131,22 +1214,12 @@ function ConversationWorkspaceInner({
         setPendingExecuteFollowup(followup);
         return;
       }
-      sendingRef.current = true;
-      setSending(true);
-      void submitConversationMessage({
-        content: followup.prompt,
-        intent: followup.intent,
-        ...(followup.references && followup.references.length > 0
-          ? { references: followup.references }
-          : {}),
-      })
-        .catch((err) => toast.error(err instanceof Error ? err.message : '推荐追问发送失败'))
-        .finally(() => {
-          sendingRef.current = false;
-          setSending(false);
-        });
+      composerRestoreRef.current?.({ text: followup.prompt, files: [] });
+      requestAnimationFrame(() => {
+        document.querySelector<HTMLTextAreaElement>('[data-testid="chat-input"]')?.focus();
+      });
     },
-    [isMainAgentStreaming, isReadOnlyApp, submitConversationMessage],
+    [isMainAgentStreaming, isReadOnlyApp],
   );
 
   const handleConfirmExecuteFollowup = useCallback(() => {
@@ -1405,23 +1478,58 @@ function ConversationWorkspaceInner({
 
           <MessageSelectionToolbar />
 
-          <ComposerDock
-            applicationId={application.id}
-            activeConvId={activeConvId}
-            readOnlyNotice={readOnlyNotice}
-            showSuggestions={false}
-            suggestions={configuredSuggestions}
-            sending={sending}
-            isMainAgentStreaming={isMainAgentStreaming}
-            isRunActive={isRunActive}
-            activeRunId={liveRunId}
-            cancelling={cancelling}
-            isCancellingState={liveSnapshot?.status === 'cancelling'}
-            onOpenTopology={handleOpenTopology}
-            onCancelWorkflowRun={() => void handleCancelRun()}
-            onRegisterRestoreDraft={registerRestoreDraft}
-            onRegisterQuoteAction={registerQuoteAction}
-          />
+          {(() => {
+            const lastMsg = messages[messages.length - 1];
+            const lastStatus =
+              lastMsg && typeof lastMsg.metadata?.status === 'string'
+                ? lastMsg.metadata.status
+                : 'completed';
+            const canShowConversationFollowups =
+              !isReadOnlyApp &&
+              !sending &&
+              !isMainAgentStreaming &&
+              Boolean(lastMsg && lastMsg.role === 'assistant' && lastStatus === 'completed');
+            const activeFollowups = canShowConversationFollowups
+              ? sanitizeSuggestedFollowups(lastMsg?.suggestedFollowups)
+              : [];
+            const predictivePrompt =
+              activeFollowups.find((f) => f.intent !== 'execute')?.prompt ?? null;
+            return (
+              <>
+                {activeFollowups.length > 0 && (
+                  <div
+                    data-testid="conversation-followups-region"
+                    className="mx-auto w-full max-w-3xl shrink-0 px-3 pb-1.5 sm:px-4"
+                  >
+                    <SuggestedFollowups
+                      followups={activeFollowups}
+                      disabled={sending || isMainAgentStreaming}
+                      onSelect={handleSuggestedFollowup}
+                    />
+                  </div>
+                )}
+
+                <ComposerDock
+                  applicationId={application.id}
+                  activeConvId={activeConvId}
+                  readOnlyNotice={readOnlyNotice}
+                  showSuggestions={false}
+                  suggestions={configuredSuggestions}
+                  predictiveSuggestion={predictivePrompt}
+                  sending={sending}
+                  isMainAgentStreaming={isMainAgentStreaming}
+                  isRunActive={isRunActive}
+                  activeRunId={liveRunId}
+                  cancelling={cancelling}
+                  isCancellingState={liveSnapshot?.status === 'cancelling'}
+                  onOpenTopology={handleOpenTopology}
+                  onCancelWorkflowRun={() => void handleCancelRun()}
+                  onRegisterRestoreDraft={registerRestoreDraft}
+                  onRegisterQuoteAction={registerQuoteAction}
+                />
+              </>
+            );
+          })()}
         </ThreadPrimitive.Root>
       </AssistantRuntimeProvider>
     </ConversationWorkspaceContext.Provider>
@@ -1452,6 +1560,7 @@ function ConversationWorkspaceInner({
         streamError={stream.error}
         onRetryStream={stream.retry}
         attachments={conversationAttachments}
+        conversationRuns={conversationRuns}
         tabs={tabs}
         activeTabId={activeTabId}
         maximized={maximized}
@@ -1462,6 +1571,7 @@ function ConversationWorkspaceInner({
         }
         onOpenArtifactTab={(art) => handleOpenArtifactTab(art)}
         onOpenAttachmentTab={handleOpenAttachmentTab}
+        onOpenTopologyTab={(targetRunId, title) => handleOpenTopology(targetRunId, title)}
         onToggleMaximize={() => setMaximized((m) => !m)}
         onClose={() => {
           setMaximized(false);

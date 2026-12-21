@@ -1,38 +1,114 @@
 import { expect, test } from '@playwright/test';
 
-test('Chat UX Audit: single workspace toggle, centered collapsed sidebar icons, restraint feedback & responsive layout', async ({
+test('Chat UX Audit: Run-scoped workspace, typography variants, conversation followups, Ghost Text Tab & responsive layout', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/apps/app_outbound_calc/chat');
   await page.getByTestId('new-conversation-btn').click();
   await expect(page).toHaveURL(/\/apps\/app_outbound_calc\/chat\/conv_/, { timeout: 15_000 });
+  const convId = page.url().split('/chat/')[1]!;
 
-  // 1. 顶部栏仅有单一「工作区」开关，不存在重复的拓扑/产物双开关
+  // 1. 顶部栏仅有单一「工作区」开关；普通闲聊不创建执行拓扑标签
   await expect(page.getByTestId('toggle-workspace-btn')).toBeVisible();
   await expect(page.getByTestId('toggle-files-btn')).toHaveCount(0);
   await expect(page.getByTestId('toggle-topology-btn')).toHaveCount(0);
 
-  // 2. 发送真实任务，触发右侧工作区展开
-  await page
-    .getByTestId('chat-input')
-    .fill('请核算出库批次 BATCH-2026-001，businessRule=差异率<=2%，并完成维护检查');
+  await page.getByTestId('chat-input').fill('你好');
   await page.getByTestId('chat-send-btn').click();
+  await expect(page.getByTestId('main-agent-msg').first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('[data-testid^="workspace-tab-topology:"]')).toHaveCount(0);
 
-  const reportCard = page.locator('[data-testid^="agent-report-"]').last();
-  await expect(reportCard).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByTestId('execution-side-panel')).toBeVisible({ timeout: 15_000 });
+  // 2. 推荐追问位于会话交互层（消息气泡外），且 Ghost Text 支持 Esc 忽略与 Tab 接受（不自动发送）
+  const followupsRegion = page.getByTestId('conversation-followups-region');
+  await expect(followupsRegion).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('[data-testid="main-agent-msg"] [data-testid="suggested-followups"]')).toHaveCount(0);
 
-  // 3. 左侧栏收起态图标几何居中校验（无右内边距挤压/裁切）+ 连续 3 次展开收起稳定性
+  const ghost = page.getByTestId('composer-ghost-text');
+  await expect(ghost).toBeVisible();
+  const chatInput = page.getByTestId('chat-input');
+  await chatInput.focus();
+  await page.keyboard.press('Escape');
+  await expect(ghost).toHaveCount(0);
+
+  // 点击会话级推荐追问仅填入输入框，不自动发送
+  const firstFollowupBtn = followupsRegion.locator('button').first();
+  const firstFollowupTitle = (await firstFollowupBtn.getAttribute('title')) ?? '';
+  await firstFollowupBtn.click();
+  await expect(chatInput).toHaveValue(firstFollowupTitle);
+  expect(await page.getByTestId('main-agent-msg').count()).toBe(1);
+
+  // 清空后刷新恢复，测试 Tab 接受 Ghost Text
+  await chatInput.fill('');
+  await page.reload();
+  await expect(followupsRegion).toBeVisible({ timeout: 15_000 });
+  await expect(ghost).toBeVisible();
+  await chatInput.focus();
+  await page.keyboard.press('Tab');
+  expect((await chatInput.inputValue()).length).toBeGreaterThan(0);
+
+  // 3. 启动第一个工作流 Run，验证 Run 级拓扑标签与 Markdown 排版模式
+  await chatInput.fill('请核算出库批次 BATCH-2026-001，businessRule=差异率<=2%，并完成维护检查');
+  await page.getByTestId('chat-send-btn').click();
+  // 发送后旧推荐追问立即隐藏
+  await expect(followupsRegion).toHaveCount(0);
+
+  const reportCard1 = page.locator('[data-testid^="agent-report-"]').first();
+  await expect(reportCard1).toBeVisible({ timeout: 20_000 });
+  const workspace = page.getByTestId('execution-side-panel');
+  await expect(workspace).toBeVisible({ timeout: 15_000 });
+  const firstTopoTab = workspace.locator('[data-testid^="workspace-tab-topology:"]').first();
+  await expect(firstTopoTab).toBeVisible();
+  const firstRunTabTestId = (await firstTopoTab.getAttribute('data-testid'))!;
+  const firstRunId = firstRunTabTestId.replace('workspace-tab-topology:', '');
+
+  // Chat 正文 Markdown 使用 chat 排版模式
+  await expect(
+    page.locator('[data-typography-variant="chat"]').first(),
+  ).toBeVisible();
+
+  // 4. 正在查看 Run 1 拓扑时启动第二个 Run：不得强行切走当前正在查看的历史 Run 拓扑
+  const secondRunId = await page.evaluate(async (id) => {
+    const res = await fetch(`/api/conversations/${id}/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        content: '请再次核算出库批次 BATCH-2026-002，businessRule=差异率<=2%',
+        input: { batchId: 'BATCH-2026-002', businessRule: '差异率 <= 2%' },
+      }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const body = (await res.json()) as { run?: { runId?: string } | null };
+    return body.run?.runId ?? '';
+  }, convId);
+  expect(secondRunId).toBeTruthy();
+  expect(secondRunId).not.toBe(firstRunId);
+
+  // Run 1 拓扑标签保持激活状态（未被新 Run 打断）
+  await expect(
+    workspace.getByTestId(`workspace-tab-topology:${firstRunId}`),
+  ).toHaveAttribute('data-state', 'active');
+
+  // 切换到「执行记录」可看到两次 Run，并可打开第二个 Run 的独立拓扑标签
+  await page.getByTestId('workspace-tab-runs').click();
+  await expect(page.getByTestId(`run-history-open-topology-${secondRunId}`)).toBeVisible({
+    timeout: 15_000,
+  });
+  await page.getByTestId(`run-history-open-topology-${secondRunId}`).click();
+  await expect(
+    workspace.getByTestId(`workspace-tab-topology:${secondRunId}`),
+  ).toHaveAttribute('data-state', 'active');
+
+  // 5. 左侧栏收起态图标几何居中校验 + 连续 3 次展开收起稳定性
   const trigger = page.getByTestId('sidebar-trigger').first();
   for (let i = 0; i < 3; i += 1) {
     await trigger.click();
-    await page.waitForTimeout(150);
+    await page.waitForTimeout(120);
     await trigger.click();
-    await page.waitForTimeout(150);
+    await page.waitForTimeout(120);
   }
   await trigger.click();
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(200);
 
   const iconMetrics = await page.evaluate(() => {
     const aside = document.querySelector('aside');
@@ -44,7 +120,6 @@ test('Chat UX Audit: single workspace toggle, centered collapsed sidebar icons, 
         const svg = el.querySelector('svg')?.getBoundingClientRect();
         if (!svg) return null;
         return {
-          btnWidth: Math.round(btn.width),
           svgWidth: Math.round(svg.width),
           centerOffset: Math.round((svg.left + svg.right) / 2 - (btn.left + btn.right) / 2),
         };
@@ -57,34 +132,27 @@ test('Chat UX Audit: single workspace toggle, centered collapsed sidebar icons, 
     expect(Math.abs(m!.centerOffset)).toBeLessThanOrEqual(3);
   }
 
-  // 恢复左侧栏展开，继续测试双栏并开与窄视口
   await trigger.click();
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(200);
 
-  // 4. 点击引用按钮：输入框上方展示引用条且不弹出冗余 Toast
+  // 6. 点击引用按钮：输入框上方展示引用条且不弹出冗余 Toast
   const quoteBtn = page.getByRole('button', { name: '引用' }).last();
   await quoteBtn.click();
   await expect(page.getByTestId('composer-quote-preview')).toBeVisible();
-  const toastCount = await page.locator('[data-sonner-toast]').count();
-  expect(toastCount).toBe(0);
+  expect(await page.locator('[data-sonner-toast]').count()).toBe(0);
 
-  // 5. 1440x900 Light/Dark 与 1024x768 双栏并开均无横向溢出
-  const overflow1440 = await page.evaluate(
-    () => document.documentElement.scrollWidth <= window.innerWidth,
-  );
-  expect(overflow1440).toBe(true);
-
+  // 7. 1440x900 Light/Dark 与 1024x768 双栏并开均无横向溢出
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+  ).toBe(true);
   await page.evaluate(() => document.documentElement.classList.add('dark'));
-  const overflowDark = await page.evaluate(
-    () => document.documentElement.scrollWidth <= window.innerWidth,
-  );
-  expect(overflowDark).toBe(true);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+  ).toBe(true);
   await page.evaluate(() => document.documentElement.classList.remove('dark'));
-
   await page.setViewportSize({ width: 1024, height: 768 });
-  await page.waitForTimeout(250);
-  const overflow1024 = await page.evaluate(
-    () => document.documentElement.scrollWidth <= window.innerWidth,
-  );
-  expect(overflow1024).toBe(true);
+  await page.waitForTimeout(200);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+  ).toBe(true);
 });

@@ -302,55 +302,48 @@ test('划选工具栏、引用草稿与引用追问：引用进入 Composer、�
   await expect(page.getByText('原消息不在当前会话或尚未加载，无法定位')).toBeVisible();
 });
 
-test('局部解释、总结、翻译、改写、扩写：同一发送链路携带引用且不触发业务流程', async ({
+test('划选工具栏收敛为单「引用追问」入口：引用并输入追问不触发业务流程', async ({
   page,
 }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(120_000);
   await openFreshConversation(page);
   await sendPlainText(page, '你好');
   await waitForAssistantReply(page, 1);
   const [snippet] = await pickSelectableSnippets(page, 1);
   const convId = page.url().split('/chat/')[1]!;
 
-  const actions = [
-    { key: 'explain', label: '解释', intent: 'explain', prompt: '请解释这段内容' },
-    { key: 'summarize', label: '总结', intent: 'summarize', prompt: '请总结这段内容' },
-    { key: 'translate', label: '翻译', intent: 'translate', prompt: '请翻译这段内容' },
-    { key: 'rewrite', label: '改写', intent: 'rewrite', prompt: '请改写这段内容' },
-    { key: 'expand', label: '扩写', intent: 'rewrite', prompt: '请扩写这段内容' },
-  ];
+  const firstAssistantInitial = page.locator('[data-testid="main-agent-msg"]').first();
+  await firstAssistantInitial.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(150);
+  await selectTextInMessage(page, 1, snippet);
+  const toolbarInitial = page.getByTestId('selection-toolbar');
+  await expect(toolbarInitial).toBeVisible();
+  await expect(page.getByTestId('selection-action-quote')).toBeVisible();
+  await expect(page.getByTestId('selection-action-explain')).toHaveCount(0);
+  await expect(page.getByTestId('selection-action-summarize')).toHaveCount(0);
+  await expect(page.getByTestId('selection-action-translate')).toHaveCount(0);
+  await expect(page.getByTestId('selection-action-rewrite')).toHaveCount(0);
+  await expect(page.getByTestId('selection-action-expand')).toHaveCount(0);
 
-  let assistantCount = 1;
-  for (const action of actions) {
-    const firstAssistant = page.locator('[data-testid="main-agent-msg"]').first();
-    await firstAssistant.scrollIntoViewIfNeeded();
-    await page.waitForTimeout(150);
-    await selectTextInMessage(page, 1, snippet);
-    const toolbar = page.getByTestId('selection-toolbar');
-    await expect(toolbar).toBeVisible();
-    await page.getByTestId(`selection-action-${action.key}`).click();
+  await page.getByTestId('selection-action-quote').click();
+  await expect(page.getByTestId('composer-quote-preview')).toBeVisible();
+  await page.getByTestId('chat-input').fill('请解释这段内容');
+  await page.getByTestId('chat-send-btn').click();
+  await waitForAssistantReply(page, 2);
+  await expect(page.locator('[data-testid^="agent-report-"]')).toHaveCount(0);
 
-    assistantCount += 1;
-    await waitForAssistantReply(page, assistantCount);
-    // 只读局部操作不产生任何工作流执行卡片或 Run 关联
-    await expect(page.locator('[data-testid^="agent-report-"]')).toHaveCount(0);
-  }
-
-  // 服务端保存了每条局部操作的引用、意图与用户输入，且未创建 Run
+  // 服务端保存了引用摘录，且未创建 Run
   const persisted = await fetchConversation(page, convId);
   const assistantGreeting = persisted.messages.find((m) => m.role === 'assistant');
   expect(assistantGreeting).toBeTruthy();
   expect(persisted.messages.some((m) => m.runId)).toBe(false);
-  for (const action of actions) {
-    const userMessage = persisted.messages.find(
-      (m) => m.role === 'user' && m.content === action.prompt,
-    );
-    expect(userMessage, `缺少用户消息: ${action.prompt}`).toBeTruthy();
-    expect(userMessage!.intent).toBe(action.intent);
-    expect(userMessage!.references?.[0]?.kind).toBe('message');
-    expect(userMessage!.references?.[0]?.sourceId).toBe(assistantGreeting!.id);
-    expect(userMessage!.references?.[0]?.excerpt).toBe(snippet);
-  }
+  const userMessage = persisted.messages.find(
+    (m) => m.role === 'user' && m.content === '请解释这段内容',
+  );
+  expect(userMessage).toBeTruthy();
+  expect(userMessage!.references?.[0]?.kind).toBe('message');
+  expect(userMessage!.references?.[0]?.sourceId).toBe(assistantGreeting!.id);
+  expect(userMessage!.references?.[0]?.excerpt).toBe(snippet);
 
   // 窄屏 + 暗黑模式下工具栏与引用预览不溢出
   await page.setViewportSize({ width: 1024, height: 768 });

@@ -329,6 +329,8 @@ export interface FilePreviewRendererProps {
   locator?: ContextReferenceLocator;
   /** 隐藏顶部格式/文件名栏（嵌入已有标题栏的预览容器时使用） */
   hideHeader?: boolean;
+  /** 排版阅读模式（侧边文档 / 全屏文档） */
+  typographyVariant?: 'side-doc' | 'fullscreen-doc';
   className?: string;
 }
 
@@ -343,6 +345,7 @@ export function FilePreviewRenderer({
   binaryUrl,
   locator,
   hideHeader = false,
+  typographyVariant = 'side-doc',
   className,
 }: FilePreviewRendererProps) {
   const format = useMemo(() => detectPreviewFormat(name, mimeType), [name, mimeType]);
@@ -523,7 +526,7 @@ export function FilePreviewRenderer({
             {contentText || '（暂无文本源码）'}
           </pre>
         ) : format === 'markdown' ? (
-          <MarkdownContent content={contentText} />
+          <MarkdownContent content={contentText} variant={typographyVariant} />
         ) : format === 'json' && parsedJson !== null ? (
           <div
             data-testid="json-tree-viewer"
