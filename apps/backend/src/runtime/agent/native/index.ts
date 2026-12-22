@@ -1,3 +1,9 @@
+export {
+  NativeArtifactAccessDeniedError,
+  NativeArtifactService,
+  type BinaryArtifactRecord,
+  type RegisterBinaryArtifactInput,
+} from './artifact-storage.service.js';
 export { NativeAgentFactory, type CreateNativeAgentSpec, type WrappedToolCallRecord } from './agent-factory.js';
 export {
   createSecretLeakOutputGuardrail,
