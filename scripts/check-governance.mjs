@@ -19,6 +19,19 @@ const required = [
   'apps/frontend/components.json',
   '.agents/skills/upstream-reuse/SKILL.md',
   '.agents/skills/documentation-maintenance/SKILL.md',
+  '.agents/skills/application-first/SKILL.md',
+  '.agents/skills/upstream-integration/SKILL.md',
+  '.agents/skills/adapter-design/SKILL.md',
+  '.agents/skills/architecture-review/SKILL.md',
+  '.agents/skills/product-acceptance/SKILL.md',
+  '.agents/skills/code-cleanup/SKILL.md',
+  '.agents/skills/assistant-ui/SOURCE.md',
+  '.agents/skills/assistant-ui/SKILL.md',
+  '.agents/skills/assistant-ui-runtime/SKILL.md',
+  '.agents/skills/assistant-ui-primitives/SKILL.md',
+  '.agents/skills/assistant-ui-elements/SKILL.md',
+  '.agents/skills/assistant-ui-setup/SKILL.md',
+  '.agents/skills/assistant-ui-markdown/SKILL.md',
   'docs/README.md',
   'docs/PRODUCT.md',
   'docs/ARCHITECTURE.md',
@@ -54,7 +67,12 @@ function walkMarkdown(dir) {
   });
 }
 const docs = walkMarkdown('docs');
-const checkedFiles = [...new Set([...required, ...docs])];
+const skillDocs = fs
+  .readdirSync(path.join(root, '.agents/skills'), { withFileTypes: true })
+  .filter((d) => d.isDirectory())
+  .map((d) => `.agents/skills/${d.name}/SKILL.md`)
+  .filter((rel) => fs.existsSync(path.join(root, rel)));
+const checkedFiles = [...new Set([...required, ...docs, ...skillDocs])];
 const links = new Map();
 
 for (const file of checkedFiles) {
@@ -66,6 +84,14 @@ for (const file of checkedFiles) {
   const content = fs.readFileSync(absolute, 'utf8');
   if (!content.trim()) errors.push('Empty governance file: ' + file);
   if (!file.endsWith('.md')) continue;
+  if (file.startsWith('.agents/skills/') && file.endsWith('/SKILL.md')) {
+    const fmMatch = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+    if (!fmMatch || !/^name:\s*\S+/m.test(fmMatch[1]) || !/^description:\s*\S+/m.test(fmMatch[1])) {
+      errors.push(file + ': SKILL.md must declare YAML frontmatter with name and description');
+    }
+    // Upstream-synced assistant-ui skills are kept verbatim and may link to optional sibling modules not installed here.
+    if (file.startsWith('.agents/skills/assistant-ui')) continue;
+  }
   const targets = [];
   links.set(file, targets);
   for (const match of content.matchAll(/\]\(([^)\s]+)\)/g)) {
