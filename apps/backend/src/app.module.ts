@@ -40,6 +40,12 @@ import { WorkbenchActionContractService } from './modules/workbench-action-contr
 import { WorkbenchActionsController } from './modules/workbench-actions.controller.js';
 import { WorkflowToolAdapter } from './modules/workflow-tool.adapter.js';
 import { WorkflowsController } from './modules/workflows.controller.js';
+import {
+  NativeAgentFactory,
+  NativeAgentProvider,
+  NativeMainAgentAdapter,
+  NativeModelAdapter,
+} from './runtime/agent/native/index.js';
 import { EventStoreService } from './runtime/event-store.service.js';
 import { SessionManagerService } from './runtime/session-manager.service.js';
 
@@ -76,6 +82,10 @@ export class AppModule {
         ApplicationsService,
         WorkflowToolAdapter,
         TestMainAgentAdapter,
+        NativeModelAdapter,
+        NativeAgentFactory,
+        NativeAgentProvider,
+        NativeMainAgentAdapter,
         WorkbenchPlatformClient,
         WorkbenchAgentAdapter,
         WorkbenchMainAgentAdapter,
@@ -119,6 +129,10 @@ export class AppModule {
         A2AAgentAdapter,
         WorkflowToolAdapter,
         TestMainAgentAdapter,
+        NativeModelAdapter,
+        NativeAgentFactory,
+        NativeAgentProvider,
+        NativeMainAgentAdapter,
         WorkbenchPlatformClient,
         WorkbenchAgentAdapter,
         WorkbenchMainAgentAdapter,

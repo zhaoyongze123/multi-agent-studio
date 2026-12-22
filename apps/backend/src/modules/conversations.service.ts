@@ -43,6 +43,7 @@ import {
 import { resolveAgentProviderMode } from '../adapters/provider-config.js';
 import { TestMainAgentAdapter } from '../adapters/test-main-agent.adapter.js';
 import { WorkbenchMainAgentAdapter } from '../adapters/workbench-main-agent.adapter.js';
+import { NativeMainAgentAdapter } from '../runtime/agent/native/index.js';
 import type { RequestActor } from '../common/actor.guard.js';
 import type { StudioDb } from '../db/client.js';
 import {
@@ -271,16 +272,25 @@ export class ConversationsService {
     @Optional() private readonly documentParser: DocumentParserService = new DocumentParserService(),
     @Optional() private readonly modelsService: ModelsService = new ModelsService(),
     @Optional() private readonly attachmentService?: AttachmentService,
+    @Optional() private readonly nativeMainAgentAdapter?: NativeMainAgentAdapter,
   ) {
     if (!this.attachmentService) {
       this.attachmentService = new AttachmentService(this.db, this.documentParser);
     }
   }
 
-  private resolveMainAgentAdapter(): MainAgentAdapter {
-    return resolveAgentProviderMode() === 'sandbox'
-      ? this.testMainAgentAdapter
-      : this.workbenchMainAgentAdapter;
+  private resolveMainAgentAdapter(hasResolvedModel = false): MainAgentAdapter {
+    if (resolveAgentProviderMode() === 'workbench') {
+      return this.workbenchMainAgentAdapter;
+    }
+    if (
+      this.nativeMainAgentAdapter &&
+      (process.env.NATIVE_AGENT_RUNTIME === 'true' ||
+        (hasResolvedModel && process.env.NATIVE_AGENT_RUNTIME !== 'false'))
+    ) {
+      return this.nativeMainAgentAdapter;
+    }
+    return this.testMainAgentAdapter;
   }
 
   private buildSystemInstruction(app: {
@@ -1459,7 +1469,7 @@ export class ConversationsService {
         : null;
 
     try {
-      const adapter = this.resolveMainAgentAdapter();
+      const adapter = this.resolveMainAgentAdapter(Boolean(resolvedModel));
       const result = await adapter.runTurn(
         {
           idempotencyKey: `turn:${conversationId}:${assistantMsgId}`,
