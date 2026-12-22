@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { AnimatedBackground } from './animated-background';
+import { GlowEffect } from './glow-effect';
+import { InView } from './in-view';
+import { Magnetic } from './magnetic';
 import {
   MorphingDialog,
   MorphingDialogClose,
@@ -331,4 +334,59 @@ export const TransitionPanelAndProgressiveBlur: Story = {
       </div>
     );
   },
+};
+
+export const GlowEffectAndMagnetic: Story = {
+  render: () => (
+    <div className="flex flex-wrap items-center gap-10 p-6">
+      <div className="relative w-64">
+        <GlowEffect
+          colors={['#FF5733', '#33FF57', '#3357FF', '#F1C40F']}
+          mode="colorShift"
+          blur="soft"
+          duration={3}
+          scale={1.02}
+        />
+        <div className="relative rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950">
+          <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+            GlowEffect (colorShift)
+          </p>
+          <p className="mt-1 text-xs text-zinc-500">
+            Soft ambient glow around featured agent/app entry.
+          </p>
+        </div>
+      </div>
+
+      <Magnetic intensity={0.2} actionArea="global" range={140}>
+        <button
+          type="button"
+          className="rounded-xl bg-zinc-900 px-5 py-2.5 text-sm font-medium text-white shadow-sm dark:bg-zinc-100 dark:text-zinc-900"
+        >
+          Magnetic Primary CTA
+        </button>
+      </Magnetic>
+    </div>
+  ),
+};
+
+export const InViewGrid: Story = {
+  render: () => (
+    <InView
+      variants={{
+        hidden: { opacity: 0 },
+        visible: { opacity: 1, transition: { staggerChildren: 0.08 } },
+      }}
+    >
+      <div className="grid gap-4 sm:grid-cols-3">
+        {['Agent Entry A', 'Agent Entry B', 'Agent Entry C'].map((label) => (
+          <div
+            key={label}
+            className="rounded-xl border border-zinc-200 bg-white p-4 text-sm font-medium text-zinc-900 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
+          >
+            {label}
+          </div>
+        ))}
+      </div>
+    </InView>
+  ),
 };

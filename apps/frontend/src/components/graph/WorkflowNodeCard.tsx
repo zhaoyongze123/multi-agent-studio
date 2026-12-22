@@ -8,7 +8,7 @@ import type { CanvasNodeRuntimeVM } from '../../features/runtime/view-models.ts'
 import { getSourcePorts } from '../../lib/dsl-utils.ts';
 import { ResourceAvatar } from '../composite/ResourceAvatar.tsx';
 import { StatusBadge } from '../composite/StatusBadge.tsx';
-import { BorderTrail } from '../motion-primitives/border-trail.tsx';
+import { BorderTrail } from '@/components/ui/upstream/motion-primitives/border-trail';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover.tsx';
 
 export type StudioFlowNodeData = {

@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { MotionConfig } from 'motion/react';
 import { useRef, useState } from 'react';
-import { BorderTrail } from '../../components/motion-primitives/border-trail.tsx';
-import { ScrollProgress } from '../../components/motion-primitives/scroll-progress.tsx';
+import { BorderTrail } from '@/components/ui/upstream/motion-primitives/border-trail';
+import { ScrollProgress } from '@/components/ui/upstream/motion-primitives/scroll-progress';
 import { AnimatedSegmentedTabs, ExpandableSection, ProcessingStatusLine } from '../../components/patterns/index.ts';
 import { Button } from '../../components/ui/button.tsx';
 

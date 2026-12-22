@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Search } from 'lucide-react';
-import { AnimatedBackgroundIndicator } from '@/components/motion-primitives/animated-background';
+import { AnimatedBackgroundIndicator } from '@/components/patterns/AnimatedBackgroundIndicator';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { MOTION_TRANSITION } from '@/lib/motion';

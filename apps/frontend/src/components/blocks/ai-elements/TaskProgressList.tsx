@@ -2,7 +2,7 @@ import type { RunSnapshot } from '@studio/contracts';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
 import { Bot, CheckCircle2, CircleDashed, GitBranch, Loader2, UserCheck, XCircle } from 'lucide-react';
 import { StatusBadge } from '@/components/composite/StatusBadge';
-import { AnimatedBackgroundIndicator } from '@/components/motion-primitives/animated-background';
+import { AnimatedBackgroundIndicator } from '@/components/patterns/AnimatedBackgroundIndicator';
 import { MOTION_TRANSITION } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 

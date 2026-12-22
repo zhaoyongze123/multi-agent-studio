@@ -4,7 +4,7 @@ import {
   Disclosure,
   DisclosureContent,
   DisclosureTrigger,
-} from '@/components/motion-primitives/disclosure';
+} from '@/components/ui/upstream/motion-primitives/disclosure';
 import { MOTION_TRANSITION } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 

@@ -1,5 +1,5 @@
 import { BarChart3 } from 'lucide-react';
-import { SlidingNumber } from '@/components/motion-primitives/sliding-number';
+import { SlidingNumber } from '@/components/ui/upstream/motion-primitives/sliding-number';
 import { cn } from '@/lib/utils';
 import type { ChartDataPoint, KpiMetricItem, SourceCitationItem } from './chat-utils';
 import { ResourceReferenceStrip } from './ResourceReferenceChip';

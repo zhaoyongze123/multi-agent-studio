@@ -19,7 +19,8 @@ import {
 } from 'lucide-react';
 import { renderAttachmentIcon } from '@/components/composite/AttachmentItem';
 import { loadComposerDraft, saveComposerDraft } from '@/components/blocks/ai-elements/chat-utils';
-import { TextShimmer } from '@/components/motion-primitives/text-shimmer';
+import { Magnetic } from '@/components/ui/upstream/motion-primitives/magnetic';
+import { TextShimmer } from '@/components/ui/upstream/motion-primitives/text-shimmer';
 import { Button } from '@/components/ui/button';
 import { useVisualViewportKeyboardOffset } from '@/hooks/useViewportMode';
 import { MOTION_TRANSITION, MOTION_VARIANTS } from '@/lib/motion';
@@ -463,26 +464,28 @@ export function ComposerDock({
                 </ThreadPrimitive.If>
 
                 <ThreadPrimitive.If running={false}>
-                  <ComposerPrimitive.Send asChild>
-                    <Button
-                      type="submit"
-                      size="icon"
-                      disabled={!canSend}
-                      data-testid="chat-send-btn"
-                      aria-label="发送"
-                      title="发送 (Enter)"
-                      className="h-9 w-9 shrink-0 rounded-full sm:h-7 sm:w-7"
-                    >
-                      <motion.span
-                        initial={{ scale: 0.78, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        transition={{ duration: 0.14 }}
-                        className="inline-flex"
+                  <Magnetic intensity={0.15} range={80}>
+                    <ComposerPrimitive.Send asChild>
+                      <Button
+                        type="submit"
+                        size="icon"
+                        disabled={!canSend}
+                        data-testid="chat-send-btn"
+                        aria-label="发送"
+                        title="发送 (Enter)"
+                        className="h-9 w-9 shrink-0 rounded-full sm:h-7 sm:w-7"
                       >
-                        <ArrowUp className="h-4 w-4" />
-                      </motion.span>
-                    </Button>
-                  </ComposerPrimitive.Send>
+                        <motion.span
+                          initial={{ scale: 0.78, opacity: 0 }}
+                          animate={{ scale: 1, opacity: 1 }}
+                          transition={{ duration: 0.14 }}
+                          className="inline-flex"
+                        >
+                          <ArrowUp className="h-4 w-4" />
+                        </motion.span>
+                      </Button>
+                    </ComposerPrimitive.Send>
+                  </Magnetic>
                 </ThreadPrimitive.If>
               </div>
             </motion.div>

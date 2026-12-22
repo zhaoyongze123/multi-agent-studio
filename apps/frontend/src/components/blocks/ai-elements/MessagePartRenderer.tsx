@@ -25,7 +25,7 @@ import {
   MorphingDialogSubtitle,
   MorphingDialogTitle,
   MorphingDialogTrigger,
-} from '@/components/motion-primitives/morphing-dialog';
+} from '@/components/ui/upstream/motion-primitives/morphing-dialog';
 import { BusinessResultCard } from '@/features/conversation/activity/BusinessResultCard';
 import { filterReferencedCitations, type SourceCitationItem } from './chat-utils';
 import { MarkdownContent } from './MarkdownContent';

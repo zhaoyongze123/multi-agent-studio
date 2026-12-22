@@ -1,6 +1,7 @@
-// Adapted from ibelick/motion-primitives (MIT License)
-import { motion, type Variants } from 'motion/react';
-import React, { type ReactNode } from 'react';
+'use client';
+import { ReactNode } from 'react';
+import { motion, Variants } from 'motion/react';
+import React from 'react';
 
 export type PresetType =
   | 'fade'
@@ -17,14 +18,21 @@ export type PresetType =
 export type AnimatedGroupProps = {
   children: ReactNode;
   className?: string;
-  staggerChildren?: number;
   variants?: {
     container?: Variants;
     item?: Variants;
   };
   preset?: PresetType;
-  as?: keyof React.JSX.IntrinsicElements;
-  asChild?: keyof React.JSX.IntrinsicElements;
+  as?: React.ElementType;
+  asChild?: React.ElementType;
+};
+
+const defaultContainerVariants: Variants = {
+  visible: {
+    transition: {
+      staggerChildren: 0.1,
+    },
+  },
 };
 
 const defaultItemVariants: Variants = {
@@ -92,40 +100,34 @@ const addDefaultVariants = (variants: Variants) => ({
   visible: { ...defaultItemVariants.visible, ...variants.visible },
 });
 
-export function AnimatedGroup({
+function AnimatedGroup({
   children,
   className,
-  staggerChildren = 0.08,
   variants,
-  preset = 'slide',
+  preset,
   as = 'div',
   asChild = 'div',
 }: AnimatedGroupProps) {
-  const containerVariants: Variants = variants?.container ?? {
-    hidden: { opacity: 0 },
-    visible: {
-      opacity: 1,
-      transition: {
-        staggerChildren,
-      },
-    },
+  const selectedVariants = {
+    item: addDefaultVariants(preset ? presetVariants[preset] : {}),
+    container: addDefaultVariants(defaultContainerVariants),
   };
-  const itemVariants =
-    variants?.item ?? addDefaultVariants(preset ? presetVariants[preset] : {});
+  const containerVariants = variants?.container || selectedVariants.container;
+  const itemVariants = variants?.item || selectedVariants.item;
 
   const MotionComponent = React.useMemo(
-    () => motion.create(as as keyof React.JSX.IntrinsicElements) as typeof motion.div,
-    [as],
+    () => motion.create(as as keyof React.JSX.IntrinsicElements) as React.ElementType,
+    [as]
   );
   const MotionChild = React.useMemo(
-    () => motion.create(asChild as keyof React.JSX.IntrinsicElements) as typeof motion.div,
-    [asChild],
+    () => motion.create(asChild as keyof React.JSX.IntrinsicElements) as React.ElementType,
+    [asChild]
   );
 
   return (
     <MotionComponent
-      initial="hidden"
-      animate="visible"
+      initial='hidden'
+      animate='visible'
       variants={containerVariants}
       className={className}
     >
@@ -137,3 +139,5 @@ export function AnimatedGroup({
     </MotionComponent>
   );
 }
+
+export { AnimatedGroup };

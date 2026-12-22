@@ -10,7 +10,7 @@ import {
   MorphingDialogSubtitle,
   MorphingDialogTitle,
   MorphingDialogTrigger,
-} from '../motion-primitives/morphing-dialog.tsx';
+} from '@/components/ui/upstream/motion-primitives/morphing-dialog';
 import { Button } from '../ui/button.tsx';
 import { AnimatedSegmentedTabs } from './AnimatedTabs.tsx';
 import { ExpandableSection } from './ExpandableSection.tsx';

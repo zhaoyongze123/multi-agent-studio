@@ -196,13 +196,13 @@
     {
       "id": "motion-primitives",
       "upstream": "ibelick/motion-primitives",
-      "sourcePath": "components/motion-primitives (text-effect, text-shimmer, text-morph, sliding-number, disclosure, animated-group, animated-background, transition-panel, border-trail, morphing-dialog, scroll-progress)",
+      "sourcePath": "components/ui/upstream/motion-primitives/* (18 SHA-256 protected upstream components)",
       "revision": "commit-120f64f6ca-mit",
       "license": "MIT",
-      "strategy": "source-adaptation",
+      "strategy": "verbatim-upstream-protected",
       "status": "active",
       "consumers": [
-        "components/motion-primitives/*",
+        "components/ui/upstream/motion-primitives/*",
         "lib/motion.ts",
         "MessageActionBar",
         "SelectionToolbar",
@@ -213,11 +213,6 @@
         "PortalShell",
         "AppsPortalPage",
         "WorkflowNodeCard"
-      ],
-      "retiredCustom": [
-        "components/motion-primitives/morphing-popover.tsx",
-        "components/motion-primitives/progressive-blur.tsx",
-        "components/motion-primitives/spotlight.tsx"
       ]
     },
     {
@@ -371,6 +366,88 @@
       "upstreamUrl": "https://github.com/ibelick/motion-primitives/blob/120f64f6ca/components/core/transition-panel.tsx",
       "license": "MIT",
       "sha256": "1b3c67058a09a560a034b7fe52ad1c205b589a63ed80055900e8a66830db0be2",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/motion-primitives/animated-group.tsx",
+      "assetId": "motion-primitives",
+      "upstreamUrl": "https://github.com/ibelick/motion-primitives/blob/120f64f6ca/components/core/animated-group.tsx",
+      "license": "MIT",
+      "sha256": "9dd3a9f744b040dce715b068cf8fa3f705c84a634594d576295d35e49614dd10",
+      "allowedDeviations": [
+        "TypeScript-only React 19 JSX/motion.create typing compatibility (no DOM/style/animation changes)"
+      ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/motion-primitives/border-trail.tsx",
+      "assetId": "motion-primitives",
+      "upstreamUrl": "https://github.com/ibelick/motion-primitives/blob/120f64f6ca/components/core/border-trail.tsx",
+      "license": "MIT",
+      "sha256": "6b6334b83c97304c68143a45971fe492aaf24676047d05e4fec13cd42cefe916",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/motion-primitives/disclosure.tsx",
+      "assetId": "motion-primitives",
+      "upstreamUrl": "https://github.com/ibelick/motion-primitives/blob/120f64f6ca/components/core/disclosure.tsx",
+      "license": "MIT",
+      "sha256": "19b7ccc7a358fd8b82338ad5a94b794fcec22e12cb3daf6322aed5327245020e",
+      "allowedDeviations": [
+        "TypeScript-only React 19 cloneElement props typing compatibility (no DOM/style/animation changes)"
+      ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/motion-primitives/scroll-progress.tsx",
+      "assetId": "motion-primitives",
+      "upstreamUrl": "https://github.com/ibelick/motion-primitives/blob/120f64f6ca/components/core/scroll-progress.tsx",
+      "license": "MIT",
+      "sha256": "16a40b77dda1ce168d390bc49221861bb5fbbfdb1bd5b88f345cdb07136b9c9e",
+      "allowedDeviations": [
+        "TypeScript-only RefObject<HTMLDivElement | null> & motion-dom@12.43.0 UseScrollOptions typing compatibility (no DOM/style/animation changes)"
+      ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/motion-primitives/sliding-number.tsx",
+      "assetId": "motion-primitives",
+      "upstreamUrl": "https://github.com/ibelick/motion-primitives/blob/120f64f6ca/components/core/sliding-number.tsx",
+      "license": "MIT",
+      "sha256": "9988f72c01296b35de16b872caf1cbbd511b479c34598719fe701aa5608fd96d",
+      "allowedDeviations": [
+        "TypeScript-only noUncheckedIndexedAccess guards on split/array index (no DOM/style/animation changes)"
+      ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/motion-primitives/text-shimmer.tsx",
+      "assetId": "motion-primitives",
+      "upstreamUrl": "https://github.com/ibelick/motion-primitives/blob/120f64f6ca/components/core/text-shimmer.tsx",
+      "license": "MIT",
+      "sha256": "a294c8a1092296a38e28128ad8f2953401fcca85b5ae29ee479bd71bfac3348e",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/motion-primitives/glow-effect.tsx",
+      "assetId": "motion-primitives",
+      "upstreamUrl": "https://github.com/ibelick/motion-primitives/blob/120f64f6ca/components/core/glow-effect.tsx",
+      "license": "MIT",
+      "sha256": "bc7c1fd9a35d7328bf23eabdc89673fb65061209e2ed9618a30df9748f246089",
+      "allowedDeviations": [
+        "TypeScript-only Transition type annotation on BASE_TRANSITION (no DOM/style/animation changes)"
+      ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/motion-primitives/magnetic.tsx",
+      "assetId": "motion-primitives",
+      "upstreamUrl": "https://github.com/ibelick/motion-primitives/blob/120f64f6ca/components/core/magnetic.tsx",
+      "license": "MIT",
+      "sha256": "3fd95392d2c7929336a25e513130c26ae4b57af695fceb01378800cd10522762",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/motion-primitives/in-view.tsx",
+      "assetId": "motion-primitives",
+      "upstreamUrl": "https://github.com/ibelick/motion-primitives/blob/120f64f6ca/components/core/in-view.tsx",
+      "license": "MIT",
+      "sha256": "8504e2e6fd2126619be6170132c8557fb2070a6a5225587cd2813f1f83b1e468",
       "allowedDeviations": []
     }
   ]

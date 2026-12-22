@@ -23,9 +23,9 @@ import type { WorkflowDSL } from '@studio/workflow-dsl';
 import { EmptyState } from '@/components/composite/EmptyState';
 import { ErrorState } from '@/components/composite/ErrorState';
 import { IconActionButton } from '@/components/composite/IconActionButton';
-import { AnimatedGroup } from '@/components/motion-primitives/animated-group';
-import { ScrollProgress } from '@/components/motion-primitives/scroll-progress';
-import { TransitionPanel } from '@/components/motion-primitives/transition-panel';
+import { AnimatedGroup } from '@/components/ui/upstream/motion-primitives/animated-group';
+import { ScrollProgress } from '@/components/ui/upstream/motion-primitives/scroll-progress';
+import { TransitionPanel } from '@/components/ui/upstream/motion-primitives/transition-panel';
 import { AnimatedTabTrigger } from '@/components/patterns';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Button } from '@/components/ui/button';
@@ -638,13 +638,19 @@ export function TabbedSideWorkspace({
 
         {/* 标签页内容区（非拓扑画布使用 TransitionPanel 平滑切换） */}
         <TransitionPanel
-          activeKey={activeTab.id}
+          activeIndex={Math.max(
+            0,
+            ['overview', 'runs', 'files', 'node', 'artifact', 'attachment'].indexOf(
+              activeTab.kind,
+            ),
+          )}
           transition={MOTION_TRANSITION.normal}
           className={cn(
             'relative z-10 h-full w-full overflow-hidden bg-[var(--card)]',
             activeTab.kind === 'topology' && 'hidden',
           )}
         >
+        <div key="overview" className="h-full">
         {activeTab.kind === 'overview' && (
           <TaskOverviewPanel
             runId={runId}
@@ -657,7 +663,9 @@ export function TabbedSideWorkspace({
             onOpenAttachment={onOpenAttachmentTab}
           />
         )}
+        </div>
 
+        <div key="runs" className="h-full">
         {activeTab.kind === 'runs' && (
           <RunRecordsPanel
             runId={runId}
@@ -670,7 +678,9 @@ export function TabbedSideWorkspace({
             onOpenTopology={onOpenTopologyTab}
           />
         )}
+        </div>
 
+        <div key="files" className="h-full">
         {activeTab.kind === 'files' && (
           <div className="h-full space-y-5 overflow-y-auto p-4">
             <section className="space-y-2">
@@ -680,7 +690,13 @@ export function TabbedSideWorkspace({
               {attachments.length === 0 ? (
                 <p className="text-xs text-[var(--muted-foreground)]">暂无上传附件</p>
               ) : (
-                <AnimatedGroup preset="slide" staggerChildren={MOTION_STAGGER.tight} className="space-y-1.5">
+                <AnimatedGroup
+                  preset="slide"
+                  variants={{
+                    container: { visible: { transition: { staggerChildren: MOTION_STAGGER.tight } } },
+                  }}
+                  className="space-y-1.5"
+                >
                   {attachments.map((att) => (
                     <button
                       key={att.id}
@@ -708,7 +724,13 @@ export function TabbedSideWorkspace({
               {runArtifacts.length === 0 ? (
                 <p className="text-xs text-[var(--muted-foreground)]">暂无生成产物</p>
               ) : (
-                <AnimatedGroup preset="slide" staggerChildren={MOTION_STAGGER.tight} className="space-y-1.5">
+                <AnimatedGroup
+                  preset="slide"
+                  variants={{
+                    container: { visible: { transition: { staggerChildren: MOTION_STAGGER.tight } } },
+                  }}
+                  className="space-y-1.5"
+                >
                   {runArtifacts.map((art) => (
                     <button
                       key={art.artifactId}
@@ -730,7 +752,9 @@ export function TabbedSideWorkspace({
             </section>
           </div>
         )}
+        </div>
 
+        <div key="node" className="h-full">
         {activeTab.kind === 'node' &&
           (() => {
             if (isHistoricalTab && tabRun.isLoading) {
@@ -800,7 +824,9 @@ export function TabbedSideWorkspace({
               </div>
             );
           })()}
+        </div>
 
+        <div key="artifact" className="h-full">
         {activeTab.kind === 'artifact' && (
           <div ref={artifactScrollRef} className="relative flex h-full min-h-0 flex-col overflow-y-auto p-4">
             <ScrollProgress containerRef={artifactScrollRef} className="sticky top-0 z-10 shrink-0" />
@@ -852,7 +878,9 @@ export function TabbedSideWorkspace({
             )}
           </div>
         )}
+        </div>
 
+        <div key="attachment" className="h-full">
         {activeTab.kind === 'attachment' && conversationId && (
           <AttachmentPreviewPane
             conversationId={conversationId}
@@ -860,6 +888,7 @@ export function TabbedSideWorkspace({
             typographyVariant={maximized || isFullscreenMobile ? 'fullscreen-doc' : 'side-doc'}
           />
         )}
+        </div>
         </TransitionPanel>
       </div>
     </aside>

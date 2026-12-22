@@ -2,7 +2,7 @@ import { FlaskConical, Play, Redo2, Save, Undo2, UploadCloud } from 'lucide-reac
 import { AnimatePresence, motion } from 'motion/react';
 import { Link } from 'react-router-dom';
 import { StatusBadge } from '../../components/composite/StatusBadge.tsx';
-import { TextMorph } from '../../components/motion-primitives/text-morph.tsx';
+import { TextMorph } from '@/components/ui/upstream/motion-primitives/text-morph';
 import { Button } from '../../components/ui/button.tsx';
 import { Hint } from '../../components/ui/tooltip.tsx';
 import { MOTION_VARIANTS } from '../../lib/motion.ts';

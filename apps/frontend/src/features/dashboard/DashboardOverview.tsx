@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import type { DashboardSnapshot } from '@studio/contracts';
 import { EmptyState } from '../../components/composite/EmptyState.tsx';
 import { StatusBadge } from '../../components/composite/StatusBadge.tsx';
-import { SlidingNumber } from '../../components/motion-primitives/sliding-number.tsx';
+import { SlidingNumber } from '@/components/ui/upstream/motion-primitives/sliding-number';
 import { Button } from '../../components/ui/button.tsx';
 import { Card, CardContent, CardHeader } from '../../components/ui/card.tsx';
 import { Skeleton } from '../../components/ui/skeleton.tsx';

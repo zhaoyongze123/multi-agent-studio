@@ -1,6 +1,6 @@
 import type * as React from 'react';
-import { AnimatedBackgroundIndicator } from '@/components/motion-primitives/animated-background';
-import { TransitionPanel } from '@/components/motion-primitives/transition-panel';
+import { AnimatedBackgroundIndicator } from '@/components/patterns/AnimatedBackgroundIndicator';
+import { TransitionPanel } from '@/components/ui/upstream/motion-primitives/transition-panel';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { MOTION_TRANSITION } from '@/lib/motion';
 import { cn } from '@/lib/utils';
@@ -107,11 +107,13 @@ export function AnimatedSegmentedTabs({
 
       {activeItem && (
         <TransitionPanel
-          activeKey={activeItem.id}
+          activeIndex={Math.max(0, items.findIndex((item) => item.id === activeItem.id))}
           transition={MOTION_TRANSITION.normal}
           className={panelClassName}
         >
-          {activeItem.content}
+          {items.map((item) => (
+            <div key={item.id}>{item.content}</div>
+          ))}
         </TransitionPanel>
       )}
     </Tabs>

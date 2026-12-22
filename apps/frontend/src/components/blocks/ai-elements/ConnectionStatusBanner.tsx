@@ -1,6 +1,6 @@
 import { AlertTriangle, RefreshCw, WifiOff } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { TextMorph } from '@/components/motion-primitives/text-morph';
+import { TextMorph } from '@/components/ui/upstream/motion-primitives/text-morph';
 import { Button } from '@/components/ui/button';
 import { MOTION_VARIANTS } from '@/lib/motion';
 import { cn } from '@/lib/utils';

@@ -7,8 +7,8 @@ import { ErrorState } from '../components/composite/ErrorState.tsx';
 import { HumanTaskForm } from '../components/composite/HumanTaskForm.tsx';
 import { StatusBadge } from '../components/composite/StatusBadge.tsx';
 import { ContentLayout } from '../components/layout/ContentLayout.tsx';
-import { AnimatedBackgroundIndicator } from '../components/motion-primitives/animated-background.tsx';
-import { TransitionPanel } from '../components/motion-primitives/transition-panel.tsx';
+import { AnimatedBackgroundIndicator } from '@/components/patterns/AnimatedBackgroundIndicator';
+import { TransitionPanel } from '@/components/ui/upstream/motion-primitives/transition-panel';
 import { MasterDetailLayout } from '../components/patterns/MasterDetailLayout.tsx';
 import { Button } from '../components/ui/button.tsx';
 import { Skeleton } from '../components/ui/skeleton.tsx';
@@ -152,9 +152,10 @@ export function InboxPage() {
           }
           detail={
             <TransitionPanel
-              activeKey={selectedTask?.taskId ?? 'empty'}
+              activeIndex={selectedTask ? 1 : 0}
               transition={MOTION_TRANSITION.normal}
             >
+              <EmptyState key="empty" title="请选择一条人工任务" />
               {selectedTask ? (
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
@@ -195,7 +196,7 @@ export function InboxPage() {
                   )}
                 </div>
               ) : (
-                <EmptyState title="请选择一条人工任务" />
+                <div key="empty-detail" />
               )}
             </TransitionPanel>
           }

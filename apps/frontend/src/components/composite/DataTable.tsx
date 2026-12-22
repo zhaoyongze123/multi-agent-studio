@@ -18,7 +18,7 @@ import {
   DataTableToolbar,
   type FacetedFilterConfig,
 } from '../blocks/data-table/DataTableToolbar.tsx';
-import { TransitionPanel } from '../motion-primitives/transition-panel.tsx';
+import { TransitionPanel } from '@/components/ui/upstream/motion-primitives/transition-panel';
 import { MOTION_TRANSITION } from '../../lib/motion.ts';
 import { Skeleton } from '../ui/skeleton.tsx';
 import {
@@ -118,22 +118,19 @@ export function DataTable<TData>({
       )}
 
       <TransitionPanel
-        activeKey={
-          isLoading ? 'loading' : table.getRowModel().rows.length === 0 ? 'empty' : 'table'
+        activeIndex={
+          isLoading ? 0 : table.getRowModel().rows.length === 0 ? 1 : 2
         }
         transition={MOTION_TRANSITION.fast}
       >
-        {isLoading ? (
-          <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
-            <Skeleton className="h-8 w-full" />
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-10 w-full" />
-          </div>
-        ) : table.getRowModel().rows.length === 0 ? (
-          <EmptyState title={emptyTitle} description={emptyDescription} />
-        ) : (
-          <div className="space-y-3">
+        <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
+          <Skeleton className="h-8 w-full" />
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+        </div>
+        <EmptyState title={emptyTitle} description={emptyDescription} />
+        <div className="space-y-3">
             {/* 移动端（< md）：优先列卡片视图，避免宽表格横向挤压与裁切 */}
             <div className="space-y-2.5 md:hidden" data-testid="data-table-mobile-cards">
               {table.getRowModel().rows.map((row) => {
@@ -224,8 +221,7 @@ export function DataTable<TData>({
             </div>
 
             <DataTablePagination table={table} />
-          </div>
-        )}
+        </div>
       </TransitionPanel>
     </div>
   );

@@ -48,8 +48,11 @@ import { IconActionButton } from '@/components/composite/IconActionButton';
 import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
-import { AnimatedGroup } from '@/components/motion-primitives/animated-group';
-import { TextEffect } from '@/components/motion-primitives/text-effect';
+import { AnimatedBackground } from '@/components/ui/upstream/motion-primitives/animated-background';
+import { ProgressiveBlur } from '@/components/ui/upstream/motion-primitives/progressive-blur';
+import { Spotlight } from '@/components/ui/upstream/motion-primitives/spotlight';
+import { TextEffect } from '@/components/ui/upstream/motion-primitives/text-effect';
+import { TextRoll } from '@/components/ui/upstream/motion-primitives/text-roll';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import {
@@ -1476,12 +1479,17 @@ function ConversationWorkspaceInner({
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -12, transition: { duration: 0.16 } }}
                         transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-                        className="mx-auto mb-5 flex w-full max-w-xl flex-col items-center justify-center gap-4 text-center"
+                        className="relative mx-auto mb-5 flex w-full max-w-xl flex-col items-center justify-center gap-4 overflow-hidden rounded-2xl px-4 py-6 text-center"
                       >
+                        <Spotlight
+                          className="from-[var(--primary)]/12 via-[var(--primary)]/4 to-transparent blur-2xl"
+                          size={280}
+                        />
                         <motion.div
                           initial={{ opacity: 0, scale: 0.92 }}
                           animate={{ opacity: 1, scale: 1 }}
                           transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                          className="relative z-10"
                         >
                           <ResourceAvatar
                             avatar={application.avatar}
@@ -1491,15 +1499,18 @@ function ConversationWorkspaceInner({
                             data-testid="chat-welcome-avatar"
                           />
                         </motion.div>
-                        <div className="space-y-1.5">
+                        <div className="relative z-10 space-y-1.5">
                           <TextEffect
-                            per={application.name.length > 10 ? 'line' : 'char'}
+                            per={application.name.length > 10 ? 'line' : 'word'}
                             preset="fade-in-blur"
                             as="h2"
                             className="text-lg font-semibold text-[var(--foreground)]"
                           >
                             {application.name}
                           </TextEffect>
+                          <TextRoll className="text-[11px] font-medium text-[var(--primary)]">
+                            多智能体协作已就绪
+                          </TextRoll>
                           <TextEffect
                             per="line"
                             preset="fade-in-blur"
@@ -1511,24 +1522,27 @@ function ConversationWorkspaceInner({
                           </TextEffect>
                         </div>
                         {!isReadOnlyApp && configuredSuggestions.length > 0 && (
-                          <AnimatedGroup
-                            preset="blur-slide"
-                            staggerChildren={0.05}
-                            className="grid w-full grid-cols-1 gap-2 pt-1 sm:grid-cols-2"
-                          >
-                            {configuredSuggestions.map((prompt) => (
-                              <button
-                                key={prompt}
-                                type="button"
-                                disabled={sending || isMainAgentStreaming}
-                                onClick={() => void sendPlainMessage(prompt)}
-                                className="flex w-full items-start gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 py-2.5 text-left text-xs leading-snug text-[var(--foreground)] transition-colors hover:border-[var(--primary)]/50 hover:bg-[var(--accent)]/40 disabled:opacity-50"
-                              >
-                                <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
-                                <span className="line-clamp-2">{prompt}</span>
-                              </button>
-                            ))}
-                          </AnimatedGroup>
+                          <div className="relative z-10 grid w-full grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
+                            <AnimatedBackground
+                              enableHover
+                              className="rounded-xl bg-[var(--accent)]/60"
+                              transition={{ type: 'spring', bounce: 0.2, duration: 0.3 }}
+                            >
+                              {configuredSuggestions.map((prompt) => (
+                                <button
+                                  key={prompt}
+                                  data-id={prompt}
+                                  type="button"
+                                  disabled={sending || isMainAgentStreaming}
+                                  onClick={() => void sendPlainMessage(prompt)}
+                                  className="flex w-full items-start gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)]/90 px-3 py-2.5 text-left text-xs leading-snug text-[var(--foreground)] transition-colors hover:border-[var(--primary)]/50 disabled:opacity-50"
+                                >
+                                  <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
+                                  <span className="line-clamp-2">{prompt}</span>
+                                </button>
+                              ))}
+                            </AnimatedBackground>
+                          </div>
                         )}
                       </motion.div>
                     ) : (
@@ -1566,6 +1580,12 @@ function ConversationWorkspaceInner({
                             )}
                           </div>
                         </ThreadPrimitive.Viewport>
+
+                        <ProgressiveBlur
+                          className="pointer-events-none absolute bottom-0 left-0 z-10 h-10 w-full"
+                          direction="bottom"
+                          blurIntensity={0.6}
+                        />
 
                         <ThreadPrimitive.ScrollToBottom asChild>
                           <Button

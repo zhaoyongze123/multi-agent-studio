@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import { AnimatedBackgroundIndicator } from '@/components/motion-primitives/animated-background';
-import { TransitionPanel } from '@/components/motion-primitives/transition-panel';
+import { AnimatedBackgroundIndicator } from '@/components/patterns/AnimatedBackgroundIndicator';
+import { TransitionPanel } from '@/components/ui/upstream/motion-primitives/transition-panel';
 import { Separator } from '@/components/ui/separator';
 import { MOTION_TRANSITION } from '@/lib/motion';
 import { cn } from '@/lib/utils';
@@ -73,11 +73,13 @@ export function SettingsLayout({
       <Separator orientation="vertical" className="hidden h-auto self-stretch lg:block" />
 
       <TransitionPanel
-        activeKey={activeSection}
+        activeIndex={Math.max(0, sections.findIndex((sec) => sec.id === activeSection))}
         transition={MOTION_TRANSITION.normal}
         className="min-w-0 flex-1 space-y-4"
       >
-        {children}
+        {sections.map((sec) => (
+          <div key={sec.id}>{sec.id === activeSection ? children : null}</div>
+        ))}
       </TransitionPanel>
     </div>
   );

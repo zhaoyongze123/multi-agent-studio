@@ -1,14 +1,13 @@
-// Adapted from ibelick/motion-primitives (MIT License)
+'use client';
 import { useEffect, useId } from 'react';
 import {
-  type MotionValue,
+  MotionValue,
   motion,
-  motionValue,
   useSpring,
   useTransform,
+  motionValue,
 } from 'motion/react';
 import useMeasure from 'react-use-measure';
-import { cn } from '@/lib/utils';
 
 const TRANSITION = {
   type: 'spring' as const,
@@ -27,16 +26,16 @@ function Digit({ value, place }: { value: number; place: number }) {
   }, [animatedValue, valueRoundedToPlace]);
 
   return (
-    <div className="relative inline-block w-[1ch] overflow-x-visible overflow-y-clip leading-none tabular-nums">
-      <div className="invisible">0</div>
+    <div className='relative inline-block w-[1ch] overflow-x-visible overflow-y-clip leading-none tabular-nums'>
+      <div className='invisible'>0</div>
       {Array.from({ length: 10 }, (_, i) => (
-        <NumberCell key={i} mv={animatedValue} number={i} />
+        <Number key={i} mv={animatedValue} number={i} />
       ))}
     </div>
   );
 }
 
-function NumberCell({ mv, number }: { mv: MotionValue<number>; number: number }) {
+function Number({ mv, number }: { mv: MotionValue<number>; number: number }) {
   const uniqueId = useId();
   const [ref, bounds] = useMeasure();
 
@@ -53,9 +52,10 @@ function NumberCell({ mv, number }: { mv: MotionValue<number>; number: number })
     return memo;
   });
 
+  // don't render the animated number until we know the height
   if (!bounds.height) {
     return (
-      <span ref={ref} className="invisible absolute">
+      <span ref={ref} className='invisible absolute'>
         {number}
       </span>
     );
@@ -65,7 +65,7 @@ function NumberCell({ mv, number }: { mv: MotionValue<number>; number: number })
     <motion.span
       style={{ y }}
       layoutId={`${uniqueId}-${number}`}
-      className="absolute inset-0 flex items-center justify-center"
+      className='absolute inset-0 flex items-center justify-center'
       transition={TRANSITION}
       ref={ref}
     >
@@ -74,18 +74,16 @@ function NumberCell({ mv, number }: { mv: MotionValue<number>; number: number })
   );
 }
 
-export type SlidingNumberProps = {
+type SlidingNumberProps = {
   value: number;
   padStart?: boolean;
   decimalSeparator?: string;
-  className?: string;
 };
 
 export function SlidingNumber({
   value,
   padStart = false,
   decimalSeparator = '.',
-  className,
 }: SlidingNumberProps) {
   const absValue = Math.abs(value);
   const [integerPart = '0', decimalPart] = absValue.toString().split('.');
@@ -94,11 +92,11 @@ export function SlidingNumber({
     padStart && integerValue < 10 ? `0${integerPart}` : integerPart;
   const integerDigits = paddedInteger.split('');
   const integerPlaces = integerDigits.map((_, i) =>
-    Math.pow(10, integerDigits.length - i - 1),
+    Math.pow(10, integerDigits.length - i - 1)
   );
 
   return (
-    <div className={cn('inline-flex items-center', className)}>
+    <div className='flex items-center'>
       {value < 0 && '-'}
       {integerDigits.map((_, index) => (
         <Digit

@@ -15,8 +15,8 @@ import {
   Workflow as WorkflowIcon,
 } from 'lucide-react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { AnimatedBackgroundIndicator } from '@/components/motion-primitives/animated-background';
-import { SlidingNumber } from '@/components/motion-primitives/sliding-number';
+import { AnimatedBackgroundIndicator } from '@/components/patterns/AnimatedBackgroundIndicator';
+import { SlidingNumber } from '@/components/ui/upstream/motion-primitives/sliding-number';
 import {
   Sidebar,
   SidebarContent,

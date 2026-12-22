@@ -1,6 +1,6 @@
-import { SlidingNumber } from '@/components/motion-primitives/sliding-number';
-import { TextMorph } from '@/components/motion-primitives/text-morph';
-import { TextShimmer } from '@/components/motion-primitives/text-shimmer';
+import { SlidingNumber } from '@/components/ui/upstream/motion-primitives/sliding-number';
+import { TextMorph } from '@/components/ui/upstream/motion-primitives/text-morph';
+import { TextShimmer } from '@/components/ui/upstream/motion-primitives/text-shimmer';
 import { cn } from '@/lib/utils';
 import { formatElapsedParts, type ElapsedTimeParts } from './elapsed';
 

@@ -1,6 +1,6 @@
 import type { Table } from '@tanstack/react-table';
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
-import { SlidingNumber } from '@/components/motion-primitives/sliding-number';
+import { SlidingNumber } from '@/components/ui/upstream/motion-primitives/sliding-number';
 import { Button } from '@/components/ui/button';
 import {
   Select,

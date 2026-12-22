@@ -13,7 +13,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { StatusBadge } from '@/components/composite/StatusBadge';
-import { AnimatedBackgroundIndicator } from '@/components/motion-primitives/animated-background';
+import { AnimatedBackgroundIndicator } from '@/components/patterns/AnimatedBackgroundIndicator';
 import { selectTraceTreeVM } from '@/features/runtime/view-models';
 import { MOTION_TRANSITION } from '@/lib/motion';
 import { cn } from '@/lib/utils';
