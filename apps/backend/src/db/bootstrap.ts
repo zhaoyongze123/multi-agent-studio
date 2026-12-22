@@ -131,8 +131,18 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       size_bytes BIGINT NOT NULL,
       version INTEGER NOT NULL DEFAULT 1,
       content_text TEXT NOT NULL,
+      sha256 TEXT,
+      storage_path TEXT,
+      source_agent_id TEXT,
+      parent_artifact_ids_json JSONB,
+      allowed_agent_ids_json JSONB,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+    ALTER TABLE artifacts ADD COLUMN IF NOT EXISTS sha256 TEXT;
+    ALTER TABLE artifacts ADD COLUMN IF NOT EXISTS storage_path TEXT;
+    ALTER TABLE artifacts ADD COLUMN IF NOT EXISTS source_agent_id TEXT;
+    ALTER TABLE artifacts ADD COLUMN IF NOT EXISTS parent_artifact_ids_json JSONB;
+    ALTER TABLE artifacts ADD COLUMN IF NOT EXISTS allowed_agent_ids_json JSONB;
 
     CREATE TABLE IF NOT EXISTS human_tasks (
       id TEXT PRIMARY KEY,
