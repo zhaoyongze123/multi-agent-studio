@@ -66,5 +66,6 @@
 - 现有路径保持兼容（含 `/sandbox` → `/sandbox/agents` 重定向）；shadcn-admin 仅移植页面组织模式与布局模式，不引入其 TanStack Router、示例用户或模拟任务数据。
 - 标准资源管理页面基准：[features/users](../apps/frontend/src/features/users)（`index.tsx` 页面组装、`api.ts`、`queries.ts`、`schema.ts`、`adapters.ts`、`components/`），采用 React Hook Form + Zod（`@hookform/resolvers`）与 TanStack Query Mutation，作为后续应用、Agent、模型等资源页面拆分的参照实现。
 - 通用数据表格：[DataTable](../apps/frontend/src/components/composite/DataTable.tsx) 统一承载 TanStack Table 状态；客户端模式默认将筛选/排序/分页同步到 URL（`dt_*` 参数，可用 `urlStateKey` / `syncUrl` 调整），并支持 `serverPagination` 服务端分页模式；移动端卡片视图支持键盘操作与最小触控尺寸的行操作按钮。
+- 巨型页面已按业务域拆分为独立 feature 模块：[features/applications](../apps/frontend/src/features/applications)（编辑器状态、表格、版本管理与 5 个 Tab 表单，保存与发布的 payload 组装统一由 adapters 收敛）、[features/models](../apps/frontend/src/features/models)、[features/agents](../apps/frontend/src/features/agents)、[features/sandbox/agents](../apps/frontend/src/features/sandbox/agents)、[features/sandbox/models](../apps/frontend/src/features/sandbox/models)、[features/sandbox/skills](../apps/frontend/src/features/sandbox/skills)；页面入口只负责组装，旧 `pages/` 单文件实现已删除。
 
 当前代码和目标边界存在差距时在 Issue 追踪；Workbench 权限/真实远端能力、跨实例恢复与生产就绪不可从测试替代推断。

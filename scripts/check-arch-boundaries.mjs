@@ -285,6 +285,50 @@ for (const file of frontendFiles) {
   }
 }
 
+// 12. 巨型页面已拆分为独立业务模块，禁止回退到 pages/ 或 features/sandbox 单文件实现
+const modularizedPages = [
+  ['apps/frontend/src/pages/ApplicationsPage.tsx', 'apps/frontend/src/features/applications', 'ApplicationsPage'],
+  ['apps/frontend/src/pages/ModelsManagementPage.tsx', 'apps/frontend/src/features/models', 'ModelsManagementPage'],
+  ['apps/frontend/src/pages/AgentsPage.tsx', 'apps/frontend/src/features/agents', 'AgentsPage'],
+  ['apps/frontend/src/features/sandbox/SandboxAgentsPage.tsx', 'apps/frontend/src/features/sandbox/agents', 'SandboxAgentsPage'],
+  ['apps/frontend/src/features/sandbox/SandboxModelsPage.tsx', 'apps/frontend/src/features/sandbox/models', 'SandboxModelsPage'],
+  ['apps/frontend/src/features/sandbox/SandboxSkillsPage.tsx', 'apps/frontend/src/features/sandbox/skills', 'SandboxSkillsPage'],
+];
+for (const [legacyRel, featureRel, name] of modularizedPages) {
+  if (fs.existsSync(path.join(ROOT, legacyRel))) {
+    report(
+      'admin-feature-modules',
+      path.join(ROOT, legacyRel),
+      `${name} 已迁移至 ${featureRel} 独立业务模块，禁止保留旧单文件实现。`,
+    );
+  }
+  for (const required of ['index.tsx', 'api.ts', 'queries.ts']) {
+    const abs = path.join(ROOT, featureRel, required);
+    if (!fs.existsSync(abs)) {
+      report('admin-feature-modules', abs, `${featureRel} 缺少 ${required}，业务模块必须保持页面/接口/查询分层。`);
+    }
+  }
+}
+if (fs.existsSync(adminRouteManifestPath)) {
+  const manifestContent = fs.readFileSync(adminRouteManifestPath, 'utf8');
+  for (const legacyRef of [
+    'pages/ApplicationsPage',
+    'pages/ModelsManagementPage',
+    'pages/AgentsPage',
+    'features/sandbox/SandboxAgentsPage',
+    'features/sandbox/SandboxModelsPage',
+    'features/sandbox/SandboxSkillsPage',
+  ]) {
+    if (manifestContent.includes(legacyRef)) {
+      report(
+        'admin-feature-modules',
+        adminRouteManifestPath,
+        `route-manifest 不得再引用旧页面路径 ${legacyRef}。`,
+      );
+    }
+  }
+}
+
 if (violations.length > 0) {
   console.error(`\n[lint:arch] 发现 ${violations.length} 项架构边界违规:\n`);
   for (const v of violations) {

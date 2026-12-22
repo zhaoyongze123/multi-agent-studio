@@ -58,14 +58,14 @@ const dashboardPage = definePage(() => import('@/pages/DashboardPage.tsx'), 'Das
 const inboxPage = definePage(() => import('@/pages/InboxPage.tsx'), 'InboxPage');
 const workspacePage = definePage(() => import('@/pages/WorkspacePage.tsx'), 'WorkspacePage');
 const applicationsPage = definePage(
-  () => import('@/pages/ApplicationsPage.tsx'),
+  () => import('@/features/applications/index.tsx'),
   'ApplicationsPage',
 );
 const workflowsPage = definePage(() => import('@/pages/WorkflowsPage.tsx'), 'WorkflowsPage');
 const studioPage = definePage(() => import('@/pages/StudioPage.tsx'), 'StudioPage');
-const agentsPage = definePage(() => import('@/pages/AgentsPage.tsx'), 'AgentsPage');
+const agentsPage = definePage(() => import('@/features/agents/index.tsx'), 'AgentsPage');
 const modelsPage = definePage(
-  () => import('@/pages/ModelsManagementPage.tsx'),
+  () => import('@/features/models/index.tsx'),
   'ModelsManagementPage',
 );
 const executionsPage = definePage(() => import('@/pages/ExecutionsPage.tsx'), 'ExecutionsPage');
@@ -77,15 +77,15 @@ const replayPage = definePage(() => import('@/pages/ReplayPage.tsx'), 'ReplayPag
 const usersPage = definePage(() => import('@/features/users/index.tsx'), 'UsersPage');
 const settingsPage = definePage(() => import('@/pages/SettingsPage.tsx'), 'SettingsPage');
 const sandboxAgentsPage = definePage(
-  () => import('@/features/sandbox/SandboxAgentsPage.tsx'),
+  () => import('@/features/sandbox/agents/index.tsx'),
   'SandboxAgentsPage',
 );
 const sandboxModelsPage = definePage(
-  () => import('@/features/sandbox/SandboxModelsPage.tsx'),
+  () => import('@/features/sandbox/models/index.tsx'),
   'SandboxModelsPage',
 );
 const sandboxSkillsPage = definePage(
-  () => import('@/features/sandbox/SandboxSkillsPage.tsx'),
+  () => import('@/features/sandbox/skills/index.tsx'),
   'SandboxSkillsPage',
 );
 const sandboxConnectorsPage = definePage(
