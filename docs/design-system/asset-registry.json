@@ -168,8 +168,8 @@
     {
       "id": "assistant-ui-react",
       "upstream": "assistant-ui/assistant-ui",
-      "sourcePath": "@assistant-ui/react@0.15.44 (ThreadPrimitive, ComposerPrimitive, ComposerPrimitive.Quote/QuoteText/QuoteDismiss, SelectionToolbarPrimitive.Root/Quote, MessagePrimitive.Parts, MessagePrimitive.Quote, ThreadPrimitive.If, AttachmentPrimitive, ActionBarPrimitive, AttachmentAdapter, useExternalStoreRuntime, composer.setQuote)",
-      "revision": "0.15.44",
+      "sourcePath": "@assistant-ui/react@0.15.45 (ThreadPrimitive, ComposerPrimitive, ComposerPrimitive.Quote/QuoteText/QuoteDismiss, SelectionToolbarPrimitive.Root/Quote, MessagePrimitive.Parts, MessagePrimitive.Quote, ThreadPrimitive.If, AttachmentPrimitive, ActionBarPrimitive, AttachmentAdapter, useExternalStoreRuntime, composer.setQuote)",
+      "revision": "0.15.45",
       "license": "MIT",
       "strategy": "npm-package",
       "status": "active",
@@ -189,7 +189,19 @@
         "components/blocks/ai-elements/PromptInput.tsx",
         "components/blocks/ai-elements/SubagentTrace.tsx",
         "features/conversation/ComposerDock.tsx"
-      ]
+      ],
+      "versionLock": {
+        "npmPackage": "@assistant-ui/react",
+        "npmVersion": "0.15.45",
+        "companionPackages": {
+          "@assistant-ui/react-markdown": "0.14.29"
+        },
+        "sourceRepo": "https://github.com/assistant-ui/assistant-ui",
+        "sourceTag": "@assistant-ui/react@0.15.45",
+        "sourceCommit": "239b840e6f2360eaec4ee46efd7c92ce5f146319",
+        "sourcePath": "packages/ui/src/components/react/assistant-ui/elements",
+        "verifiedAt": "2026-12-23"
+      }
     },
     {
       "id": "sheetjs-xlsx",
@@ -279,7 +291,7 @@
     {
       "id": "assistant-ui-elements",
       "upstream": "assistant-ui/assistant-ui",
-      "sourcePath": "https://r.assistant-ui.com/{thread,thread-list}.json",
+      "sourcePath": "https://r.assistant-ui.com/{thread,thread-list,attachment,file,image,markdown-text,reasoning,tool-fallback,tool-group,follow-up-suggestions,...}.json",
       "revision": "registry-2026-12",
       "license": "MIT",
       "strategy": "verbatim-upstream-registry",
@@ -288,7 +300,20 @@
         "applications/chat/ChatApplication.tsx",
         "components/layout/PortalShell.tsx",
         "components/ui/upstream/assistant-ui/*"
-      ]
+      ],
+      "versionLock": {
+        "npmPackage": "@assistant-ui/react",
+        "npmVersion": "0.15.45",
+        "registrySnapshot": {
+          "id": "registry-2026-12",
+          "baseUrl": "https://r.assistant-ui.com",
+          "capturedAt": "2026-12-22",
+          "style": "assistant-ui/elements",
+          "variant": "radix",
+          "alignedSourceTag": "@assistant-ui/react@0.15.45",
+          "alignedSourceCommit": "239b840e6f2360eaec4ee46efd7c92ce5f146319"
+        }
+      }
     }
   ],
   "protectedUpstreamFiles": [
@@ -565,7 +590,10 @@
       "sha256": "8175c9564b4dac6101185d77d77d0508b60dd940698e6a5d97384edcea36b6ed",
       "allowedDeviations": [
         "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
-      ]
+      ],
+      "registryStyle": "assistant-ui/elements",
+      "variant": "radix",
+      "sourceSnapshot": "registry-2026-12"
     },
     {
       "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/attachment.aui.tsx",
@@ -575,7 +603,10 @@
       "sha256": "6f4cb0420eb0a49b9a861d911b25b22af1fb9f471d3d9dec93fd21a0335bf2a1",
       "allowedDeviations": [
         "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
-      ]
+      ],
+      "registryStyle": "assistant-ui/elements",
+      "variant": "radix",
+      "sourceSnapshot": "registry-2026-12"
     },
     {
       "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/attachment.shared.tsx",
@@ -585,7 +616,10 @@
       "sha256": "41bfe22b4b31063bf635a6fc1fbb8a3105ddf3ba3ae17d642f5df48d45816502",
       "allowedDeviations": [
         "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
-      ]
+      ],
+      "registryStyle": "assistant-ui/elements",
+      "variant": "radix",
+      "sourceSnapshot": "registry-2026-12"
     },
     {
       "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/tooltip-icon-button.tsx",
@@ -595,7 +629,10 @@
       "sha256": "1ec2af97d22c34c955588c866aba5ddbfc579b1fd9218f68f75010b10e5a7868",
       "allowedDeviations": [
         "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
-      ]
+      ],
+      "registryStyle": "assistant-ui/elements",
+      "variant": "radix",
+      "sourceSnapshot": "registry-2026-12"
     },
     {
       "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/attachment-state.ts",
@@ -605,7 +642,10 @@
       "sha256": "63b67ab9230ea91141ff18505920dbfef6eb629c348b70f0bdf46c3e53a200e6",
       "allowedDeviations": [
         "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
-      ]
+      ],
+      "registryStyle": "assistant-ui/elements",
+      "variant": "radix",
+      "sourceSnapshot": "registry-2026-12"
     },
     {
       "path": "apps/frontend/src/components/ui/upstream/assistant-ui/hooks/use-attachment-src.ts",
@@ -615,7 +655,10 @@
       "sha256": "dfb621f1a18f4013994aa29815beddb436020105164526ab7c86b0b0a32040a1",
       "allowedDeviations": [
         "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
-      ]
+      ],
+      "registryStyle": "assistant-ui/elements",
+      "variant": "radix",
+      "sourceSnapshot": "registry-2026-12"
     },
     {
       "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/file.tsx",
@@ -625,7 +668,10 @@
       "sha256": "03db319989d1b9245d822cfe4cf56c2e60c98e642f633f88d5f666a8eb9b2b20",
       "allowedDeviations": [
         "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
-      ]
+      ],
+      "registryStyle": "assistant-ui/elements",
+      "variant": "radix",
+      "sourceSnapshot": "registry-2026-12"
     },
     {
       "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/media-player.tsx",
@@ -635,7 +681,10 @@
       "sha256": "fe3cff978355bef59a7ab5590d53e8aa9d2d9e363248a6cd60d8dbc8db283378",
       "allowedDeviations": [
         "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
-      ]
+      ],
+      "registryStyle": "assistant-ui/elements",
+      "variant": "radix",
+      "sourceSnapshot": "registry-2026-12"
     },
     {
       "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/surfaces.tsx",
@@ -645,7 +694,10 @@
       "sha256": "2b14eaf93589ff65b2458878c88345f1aa94b18dc826ca7b8158fcbc664234d9",
       "allowedDeviations": [
         "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
-      ]
+      ],
+      "registryStyle": "assistant-ui/elements",
+      "variant": "radix",
+      "sourceSnapshot": "registry-2026-12"
     },
     {
       "path": "apps/frontend/src/components/ui/upstream/assistant-ui/utils/useIsomorphicLayoutEffect.ts",
@@ -655,7 +707,10 @@
       "sha256": "8db117d730e640655e5099e086af4e00d545c283839d9ef5885ca93419d51893",
       "allowedDeviations": [
         "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
-      ]
+      ],
+      "registryStyle": "assistant-ui/elements",
+      "variant": "radix",
+      "sourceSnapshot": "registry-2026-12"
     },
     {
       "path": "apps/frontend/src/components/ui/upstream/assistant-ui/utils/href.ts",
@@ -665,7 +720,10 @@
       "sha256": "c550f776d23be54bd5b4989a829ee6eacb31560ad18d2db59480520c80217ca8",
       "allowedDeviations": [
         "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
-      ]
+      ],
+      "registryStyle": "assistant-ui/elements",
+      "variant": "radix",
+      "sourceSnapshot": "registry-2026-12"
     },
     {
       "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/follow-up-suggestions.aui.tsx",
@@ -675,7 +733,10 @@
       "sha256": "94a06d0f4699cd388ba1f4c738575714363f7823a9f99dc7ec05f8922fbceec2",
       "allowedDeviations": [
         "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
-      ]
+      ],
+      "registryStyle": "assistant-ui/elements",
+      "variant": "radix",
+      "sourceSnapshot": "registry-2026-12"
     },
     {
       "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/image.tsx",
@@ -685,7 +746,10 @@
       "sha256": "2e71b04a674c7464924013d2974672dd4aff89d17c9e8e0eee25651f734f017f",
       "allowedDeviations": [
         "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
-      ]
+      ],
+      "registryStyle": "assistant-ui/elements",
+      "variant": "radix",
+      "sourceSnapshot": "registry-2026-12"
     },
     {
       "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/markdown-text.tsx",
@@ -695,7 +759,10 @@
       "sha256": "36f6c583c45b8241de4c8153d62fa4673d483e05966514268dfd82584d6765a4",
       "allowedDeviations": [
         "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
-      ]
+      ],
+      "registryStyle": "assistant-ui/elements",
+      "variant": "radix",
+      "sourceSnapshot": "registry-2026-12"
     },
     {
       "path": "apps/frontend/src/components/ui/upstream/assistant-ui/hooks/use-copy-to-clipboard.ts",
@@ -705,7 +772,10 @@
       "sha256": "1f3b8a1bab79cef961f62eb25d6b58a0d16c957d63ba1faf086ad09c99712c0a",
       "allowedDeviations": [
         "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
-      ]
+      ],
+      "registryStyle": "assistant-ui/elements",
+      "variant": "radix",
+      "sourceSnapshot": "registry-2026-12"
     },
     {
       "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/reasoning.aui.tsx",
@@ -715,7 +785,10 @@
       "sha256": "d3552c73af02a5e553ec82a91fa4b05d65bf51d1a33ac7b953464cae334a2032",
       "allowedDeviations": [
         "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
-      ]
+      ],
+      "registryStyle": "assistant-ui/elements",
+      "variant": "radix",
+      "sourceSnapshot": "registry-2026-12"
     },
     {
       "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/reasoning.tsx",
@@ -725,7 +798,10 @@
       "sha256": "9bf0aec673afb1d3fec0089b84c3ea4a886521a1c417671d6c654bbf0f8a17e5",
       "allowedDeviations": [
         "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
-      ]
+      ],
+      "registryStyle": "assistant-ui/elements",
+      "variant": "radix",
+      "sourceSnapshot": "registry-2026-12"
     },
     {
       "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/collapsible-root.tsx",
@@ -735,7 +811,10 @@
       "sha256": "ebea1fff3af62e619a63680227b3c4b89cec449fac059f5fcd6695cc128f38b8",
       "allowedDeviations": [
         "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
-      ]
+      ],
+      "registryStyle": "assistant-ui/elements",
+      "variant": "radix",
+      "sourceSnapshot": "registry-2026-12"
     },
     {
       "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/tool-fallback.aui.tsx",
@@ -745,7 +824,10 @@
       "sha256": "9663c7a3a72849056bbeb50083dfb3239945303de6ca4942904b5589c194485f",
       "allowedDeviations": [
         "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
-      ]
+      ],
+      "registryStyle": "assistant-ui/elements",
+      "variant": "radix",
+      "sourceSnapshot": "registry-2026-12"
     },
     {
       "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/tool-group.aui.tsx",
@@ -755,7 +837,10 @@
       "sha256": "8901dcd9b6ed9ea71186bb05693538b5c7842483dfd96dc0365168e351942a0c",
       "allowedDeviations": [
         "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
-      ]
+      ],
+      "registryStyle": "assistant-ui/elements",
+      "variant": "radix",
+      "sourceSnapshot": "registry-2026-12"
     },
     {
       "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/thread-list.aui.tsx",
@@ -765,7 +850,10 @@
       "sha256": "779ec297ff954e3b97cecc98964badca3eb994932b4c28a261920ee0f84ef5db",
       "allowedDeviations": [
         "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
-      ]
+      ],
+      "registryStyle": "assistant-ui/elements",
+      "variant": "radix",
+      "sourceSnapshot": "registry-2026-12"
     }
   ]
 }

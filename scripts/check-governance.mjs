@@ -305,6 +305,70 @@ if (!errors.length) {
           };
           walkUpstream(upstreamDir);
         }
+
+        // 上游版本锁定：npm 实际版本、registry 快照与变体必须与资产登记一致，避免哈希只能证明“未改动”却无法证明“来自正确版本”
+        const frontendPkg = JSON.parse(read('apps/frontend/package.json'));
+        const lockfile = read('pnpm-lock.yaml');
+        const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const declaredNpmVersion = (spec) => String(spec ?? '').replace(/^[^\d]*/, '');
+        const verifyNpmPin = (pkgName, expectedVersion, context) => {
+          const spec = frontendPkg.dependencies?.[pkgName] ?? frontendPkg.devDependencies?.[pkgName];
+          if (!spec) {
+            errors.push(`${context}: ${pkgName} is not declared in apps/frontend/package.json`);
+            return;
+          }
+          if (declaredNpmVersion(spec) !== expectedVersion) {
+            errors.push(
+              `${context}: apps/frontend/package.json declares ${pkgName}@${spec}, expected locked version ${expectedVersion}`,
+            );
+          }
+          const locked = new RegExp(`^\\s+'?${escapeRegex(pkgName)}@${escapeRegex(expectedVersion)}'?:`, 'm');
+          if (!locked.test(lockfile)) {
+            errors.push(`${context}: pnpm-lock.yaml does not lock ${pkgName}@${expectedVersion}`);
+          }
+        };
+        for (const asset of registry.assets) {
+          if (!asset.versionLock) continue;
+          const { npmPackage, npmVersion, companionPackages, registrySnapshot } = asset.versionLock;
+          if (!npmPackage || !npmVersion) {
+            errors.push(`asset "${asset.id}" versionLock must define npmPackage and npmVersion`);
+            continue;
+          }
+          verifyNpmPin(npmPackage, npmVersion, `asset "${asset.id}" versionLock`);
+          for (const [pkgName, version] of Object.entries(companionPackages ?? {})) {
+            verifyNpmPin(pkgName, String(version), `asset "${asset.id}" versionLock companion`);
+          }
+          if (asset.id === 'assistant-ui-elements') {
+            for (const key of [
+              'id',
+              'baseUrl',
+              'capturedAt',
+              'style',
+              'variant',
+              'alignedSourceTag',
+              'alignedSourceCommit',
+            ]) {
+              if (!registrySnapshot?.[key]) {
+                errors.push(`asset "assistant-ui-elements" versionLock.registrySnapshot missing "${key}"`);
+              }
+            }
+          }
+        }
+        const assistantUiSnapshot = registry.assets.find((a) => a.id === 'assistant-ui-elements')?.versionLock
+          ?.registrySnapshot;
+        for (const entry of protectedEntries) {
+          if (entry.assetId !== 'assistant-ui-elements') continue;
+          for (const key of ['registryStyle', 'variant', 'sourceSnapshot']) {
+            if (!entry[key]) {
+              errors.push(`protectedUpstreamFiles "${entry.path}" missing "${key}"`);
+            }
+          }
+          if (assistantUiSnapshot?.variant && entry.variant && entry.variant !== assistantUiSnapshot.variant) {
+            errors.push(
+              `protectedUpstreamFiles "${entry.path}" variant "${entry.variant}" differs from asset snapshot variant "${assistantUiSnapshot.variant}"`,
+            );
+          }
+        }
       }
     }
   } catch (err) {

@@ -38,7 +38,7 @@
 | 能力 | 已声明依赖/工程方案 | 边界 |
 |---|---|---|
 | Web 应用 | React 19、Vite 6、React Router 7、Tailwind 4、shadcn/ui + Radix、Lucide、Sonner | 管理端使用共享 AppShell；shadcn-admin 仅作为布局参考/候选，不宣称整个项目已引入 |
-| Chat 子系统 | assistant-ui ^0.15.44、官方 Thread/ThreadList 模板、AI Elements、Streamdown | assistant-ui 独占通用聊天生命周期；AI Elements 局部 Trace/工具视觉；领域适配 |
+| Chat 子系统 | assistant-ui ^0.15.45、官方 Thread/ThreadList 模板、AI Elements、Streamdown | assistant-ui 独占通用聊天生命周期；AI Elements 局部 Trace/工具视觉；领域适配；上游锁定与插槽基准见 [assistant-ui 治理](upstream/assistant-ui/SOURCE.md) |
 | 动效 | Motion、Motion Primitives、语义 token | 局部状态反馈，不接管聊天架构 |
 | 图/编辑 | React Flow、ELK、CodeMirror 6 | DSL 图投影、自动布局、指令/变量编辑 |
 | 数据与表单 | TanStack Query/Table、Zustand、RHF、Zod | 单一数据源；客户端 UI state 与服务端缓存分离 |
