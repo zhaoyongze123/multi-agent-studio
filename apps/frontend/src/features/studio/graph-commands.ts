@@ -9,8 +9,7 @@ export interface ConnectEdgeInput {
 }
 
 export type ConnectEdgeResult =
-  | { ok: true; nextDsl: WorkflowDSL; edge: WorkflowEdge }
-  | { ok: false; reason: string };
+  { ok: true; nextDsl: WorkflowDSL; edge: WorkflowEdge } | { ok: false; reason: string };
 
 export function addNodeCommand(
   dsl: WorkflowDSL,
@@ -98,10 +97,7 @@ export function deleteNodeCommand(
   };
 }
 
-export function connectEdgeCommand(
-  dsl: WorkflowDSL,
-  input: ConnectEdgeInput,
-): ConnectEdgeResult {
+export function connectEdgeCommand(dsl: WorkflowDSL, input: ConnectEdgeInput): ConnectEdgeResult {
   if (!input.source || !input.target) {
     return { ok: false, reason: '连线必须指定源节点与目标节点' };
   }
@@ -158,7 +154,9 @@ export function connectEdgeCommand(
 export function updateEdgeCommand(
   dsl: WorkflowDSL,
   edgeId: string,
-  patch: Partial<Pick<WorkflowEdge, 'label' | 'isRework' | 'maxReworkCount' | 'sourcePort' | 'targetPort'>>,
+  patch: Partial<
+    Pick<WorkflowEdge, 'label' | 'isRework' | 'maxReworkCount' | 'sourcePort' | 'targetPort'>
+  >,
 ): WorkflowDSL {
   return {
     ...dsl,
@@ -242,10 +240,7 @@ function collectRefSourceIds(val: unknown, out: Set<string>): void {
   }
 }
 
-export function analyzeNodeDeletionImpact(
-  dsl: WorkflowDSL,
-  nodeId: string,
-): NodeDeletionImpact {
+export function analyzeNodeDeletionImpact(dsl: WorkflowDSL, nodeId: string): NodeDeletionImpact {
   const referencingNodeIds: string[] = [];
   const hasSupervisorRefs = false;
 
