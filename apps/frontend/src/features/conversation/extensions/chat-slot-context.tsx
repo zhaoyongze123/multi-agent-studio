@@ -3,6 +3,7 @@ import type {
   ApplicationDto,
   ModelDefinitionDto,
   ModelRuntimeOptionsDto,
+  SuggestedFollowup,
 } from '@studio/contracts';
 import type { ConversationQuote } from '../conversation-helpers';
 
@@ -21,6 +22,7 @@ export interface ChatSlotContextValue {
   application: ApplicationDto;
   activeConvId: string | null;
   configuredSuggestions: string[];
+  latestSuggestedFollowups?: SuggestedFollowup[];
   isReadOnlyApp: boolean;
   readOnlyNotice: string | null;
   sending: boolean;

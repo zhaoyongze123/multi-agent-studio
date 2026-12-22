@@ -515,7 +515,7 @@ test('证据溯源：来源引用真实可定位、文件定位、历史来源�
   const executionIndex = citationParts.findIndex((p) => p.id === executionCitation!.id) + 1;
   const artifactIndex = citationParts.findIndex((p) => p.id === artifactCitation!.id) + 1;
 
-  // 推荐追问最多三条（已完成运行后生成只读无副作用追问）
+  // 推荐追问最多三条，且已完成运行后不生成执行类追问
   expect((summary.suggestedFollowups ?? []).length).toBeLessThanOrEqual(3);
   await expect(firstWakeup.getByTestId('suggested-followups')).toBeVisible({ timeout: 15_000 });
   const followupButtons = firstWakeup.locator(
@@ -524,6 +524,9 @@ test('证据溯源：来源引用真实可定位、文件定位、历史来源�
   expect(await followupButtons.count()).toBeGreaterThan(0);
   expect(await followupButtons.count()).toBeLessThanOrEqual(3);
   await expect(followupButtons.first()).toBeVisible();
+  await expect(
+    firstWakeup.locator('[data-testid="suggested-followups"] [data-intent="execute"]'),
+  ).toHaveCount(0);
 
   // 展开来源汇总并验证执行/产物引用真实存在
   const sourceToggle = firstWakeup.getByTestId('source-citations-toggle');
@@ -719,4 +722,78 @@ test('推荐追问：不阻塞回答、仅最新回答展示、最多三条、�
     .find((m) => m.role === 'user' && m.content === clickedFollowup.prompt);
   expect(clickedUser).toBeTruthy();
   expect(clickedUser!.intent).toBe(clickedFollowup.intent);
+});
+
+test('执行类推荐追问必须经过确认：点击不直接发送、取消不发送、确认后携带 intent=execute 与 confirmed=true 发送', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await openFreshConversation(page);
+  await sendPlainText(page, '你好');
+  await waitForAssistantReply(page, 1);
+  const convId = page.url().split('/chat/')[1]!;
+
+  // 通过拦截 GET /api/conversations/:id 确定性注入一条 execute 类推荐追问
+  await page.route(`**/api/conversations/${convId}`, async (route) => {
+    if (route.request().method() !== 'GET') {
+      await route.continue();
+      return;
+    }
+    const response = await route.fetch();
+    const json = (await response.json()) as {
+      conversation: Record<string, unknown>;
+      messages: Array<Record<string, unknown>>;
+      attachments: unknown[];
+    };
+    const lastIdx = json.messages.findLastIndex((m) => m.role === 'assistant');
+    if (lastIdx >= 0) {
+      json.messages[lastIdx] = {
+        ...json.messages[lastIdx],
+        suggestedFollowups: [
+          {
+            id: 'exec_confirm_test',
+            label: '重试当前流程',
+            prompt: '请重新执行批次 BATCH-2026-001 核验流程。',
+            intent: 'execute',
+          },
+        ],
+      };
+    }
+    await route.fulfill({ response, json });
+  });
+
+  await page.reload();
+  const executeBtn = page
+    .locator('[data-testid="suggested-followups"] [data-intent="execute"]')
+    .first();
+  await expect(executeBtn).toBeVisible({ timeout: 15_000 });
+
+  const messagesBefore = (await fetchConversation(page, convId)).messages.length;
+  await executeBtn.click();
+  const dialog = page.getByTestId('execute-followup-dialog');
+  await expect(dialog).toBeVisible();
+  expect((await fetchConversation(page, convId)).messages.length).toBe(messagesBefore);
+
+  await page.getByTestId('cancel-execute-followup-btn').click();
+  await expect(dialog).toHaveCount(0);
+  expect((await fetchConversation(page, convId)).messages.length).toBe(messagesBefore);
+
+  let capturedBody: Record<string, unknown> | null = null;
+  await page.route(`**/api/conversations/${convId}/messages`, async (route) => {
+    if (route.request().method() === 'POST') {
+      capturedBody = route.request().postDataJSON() as Record<string, unknown>;
+      await route.abort('failed');
+      return;
+    }
+    await route.continue();
+  });
+
+  await executeBtn.click();
+  await expect(dialog).toBeVisible();
+  await page.getByTestId('confirm-execute-followup-btn').click();
+  await expect.poll(() => capturedBody !== null).toBe(true);
+  expect(capturedBody?.intent).toBe('execute');
+  expect(capturedBody?.confirmed).toBe(true);
+  await page.unroute(`**/api/conversations/${convId}/messages`);
+  await page.unroute(`**/api/conversations/${convId}`);
 });

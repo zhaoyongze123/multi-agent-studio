@@ -33,6 +33,15 @@ import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
+  MorphingDialog,
+  MorphingDialogClose,
+  MorphingDialogContainer,
+  MorphingDialogContent,
+  MorphingDialogImage,
+  MorphingDialogTitle,
+  MorphingDialogTrigger,
+} from '@/components/ui/upstream/motion-primitives/morphing-dialog';
+import {
   Trace,
   TraceDescription,
   TraceIcon,
@@ -54,6 +63,7 @@ import { StudioMessageContext, type StudioMessageContextValue } from './MessageC
 
 interface ActiveAssistantMeta {
   msg: MessageDto;
+  normalizedParts: ConversationMessagePartDto[];
   ctx: StudioMessageContextValue;
   linkedRunId: string | null;
   resolvedDsl: WorkflowDSL | null;
@@ -108,11 +118,18 @@ const StudioTextPart = memo(function StudioTextPart({ text }: TextMessagePartPro
 });
 
 const StudioToolPart = memo(function StudioToolPart(part: ToolCallMessagePartProps) {
-  const status: 'running' | 'completed' | 'failed' = part.isError
-    ? 'failed'
-    : part.result !== undefined
-      ? 'completed'
-      : 'running';
+  const meta = useContext(ActiveAssistantContext);
+  const rawTool = meta?.normalizedParts.find(
+    (p): p is Extract<ConversationMessagePartDto, { kind: 'tool_call' }> =>
+      p.kind === 'tool_call' && p.callId === part.toolCallId,
+  );
+  const status: 'running' | 'completed' | 'failed' = rawTool
+    ? rawTool.status
+    : part.isError
+      ? 'failed'
+      : part.result !== undefined
+        ? 'completed'
+        : 'running';
   return (
     <ToolActivityGroup
       tools={[
@@ -120,12 +137,59 @@ const StudioToolPart = memo(function StudioToolPart(part: ToolCallMessagePartPro
           callId: part.toolCallId,
           toolName: part.toolName,
           status,
-          args: part.args as Record<string, unknown>,
-          result: part.result,
+          summary: rawTool?.summary,
+          error: rawTool?.error,
+          durationMs: rawTool?.durationMs,
+          args: (rawTool?.args ?? part.args) as Record<string, unknown>,
+          result: rawTool?.result ?? part.result,
         },
       ]}
       mode="business"
     />
+  );
+});
+
+const StudioImagePart = memo(function StudioImagePart({
+  image,
+  alt,
+}: {
+  image: string;
+  alt?: string;
+}) {
+  const title = alt ?? '图片预览';
+  return (
+    <figure className="inline-block max-w-full space-y-1">
+      <MorphingDialog
+        transition={{
+          type: 'spring',
+          bounce: 0.05,
+          duration: 0.3,
+        }}
+      >
+        <MorphingDialogTrigger className="block overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--card)] transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
+          <MorphingDialogImage
+            src={image}
+            alt={title}
+            className="max-h-64 max-w-full object-contain"
+          />
+        </MorphingDialogTrigger>
+        <MorphingDialogContainer>
+          <MorphingDialogContent className="relative flex max-h-[90vh] max-w-3xl flex-col rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-xl">
+            <MorphingDialogTitle className="pr-8 text-sm font-semibold text-[var(--foreground)]">
+              {title}
+            </MorphingDialogTitle>
+            <div className="mt-3 min-h-0 flex-1 overflow-auto">
+              <MorphingDialogImage
+                src={image}
+                alt={title}
+                className="mx-auto max-h-[75vh] max-w-full rounded-md object-contain"
+              />
+            </div>
+            <MorphingDialogClose />
+          </MorphingDialogContent>
+        </MorphingDialogContainer>
+      </MorphingDialog>
+    </figure>
   );
 });
 
@@ -373,6 +437,7 @@ const StudioAssistantMessageInner = memo(function StudioAssistantMessageInner({
     <ActiveAssistantContext.Provider
       value={{
         msg,
+        normalizedParts,
         ctx,
         linkedRunId,
         resolvedDsl,
@@ -438,6 +503,9 @@ const StudioAssistantMessageInner = memo(function StudioAssistantMessageInner({
               if (part.type === 'tool-call') {
                 return <StudioToolPart {...part} />;
               }
+              if (part.type === 'image') {
+                return <StudioImagePart image={part.image} />;
+              }
               if (part.type === 'data') {
                 return <StudioDataPart name={part.name} data={part.data} />;
               }
@@ -502,6 +570,7 @@ const StudioAssistantMessageInner = memo(function StudioAssistantMessageInner({
         {!isStreaming && (
           <MessageActionBar
             exportText={copyExportText}
+            preferExportText={Boolean(linkedRunId && businessCopy)}
             exportFilenamePrefix={ctx.applicationName}
             createdAt={msg.createdAt}
             durationMs={durationMs}

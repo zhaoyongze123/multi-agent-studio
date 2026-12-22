@@ -10,6 +10,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { GripVertical, PanelRight, PanelRightClose } from 'lucide-react';
 import { toast } from 'sonner';
+import { sanitizeSuggestedFollowups } from '@studio/contracts';
 import type {
   ArtifactRefDto,
   AttachmentRefDto,
@@ -429,12 +430,27 @@ function ChatApplicationInner() {
   }, [application.name, messages]);
 
   const messageById = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
-  const lastAssistantMessageId = useMemo(() => {
+  const lastAssistantMsg = useMemo(() => {
     for (let i = messages.length - 1; i >= 0; i--) {
-      if (messages[i]?.role === 'assistant') return messages[i]!.id;
+      if (messages[i]?.role === 'assistant') return messages[i]!;
     }
     return null;
   }, [messages]);
+  const lastAssistantMessageId = lastAssistantMsg?.id ?? null;
+
+  const latestSuggestedFollowups = useMemo(() => {
+    if (
+      !lastAssistantMsg ||
+      lastAssistantMsg.metadata?.status === 'streaming' ||
+      chat.isBusy ||
+      chat.isReadOnlyApp
+    ) {
+      return [];
+    }
+    return sanitizeSuggestedFollowups(lastAssistantMsg.suggestedFollowups).filter(
+      (f) => f.intent !== 'execute',
+    );
+  }, [chat.isBusy, chat.isReadOnlyApp, lastAssistantMsg]);
 
   const messageContextValue = useMemo<StudioMessageContextValue>(
     () => ({
@@ -493,7 +509,7 @@ function ChatApplicationInner() {
   );
 
   const mappedRunConnectionState =
-    stream.connectionState === 'closed' ? 'error' : stream.connectionState;
+    stream.connectionState === 'closed' ? 'connected' : stream.connectionState;
   const effectiveConnectionState =
     liveRunId && stream.connectionState !== 'connected'
       ? mappedRunConnectionState
@@ -673,6 +689,7 @@ function ChatApplicationInner() {
                 application,
                 activeConvId,
                 configuredSuggestions,
+                latestSuggestedFollowups,
                 isReadOnlyApp: chat.isReadOnlyApp,
                 readOnlyNotice,
                 sending: chat.sending,

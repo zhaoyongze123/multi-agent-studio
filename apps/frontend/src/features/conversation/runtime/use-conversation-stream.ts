@@ -43,6 +43,7 @@ export function useConversationStream({
 
     let hasOpenedOnce = false;
     let autoReconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let followupSyncTimer: ReturnType<typeof setTimeout> | null = null;
     let autoReconnectAttempt = 0;
 
     es.onopen = () => {
@@ -52,14 +53,20 @@ export function useConversationStream({
       const fetchedRecently = Boolean(
         state?.dataUpdatedAt && Date.now() - state.dataUpdatedAt < 5_000,
       );
+      const msgs = state?.data?.messages ?? [];
       const hasStaleStreaming = Boolean(
-        state?.data?.messages?.some((m) => m.metadata?.status === 'streaming'),
+        msgs.some((m) => m.metadata?.status === 'streaming'),
       );
-      if (hasOpenedOnce || !fetchedRecently || hasStaleStreaming) {
+      const lastAssistant = [...msgs].reverse().find((m) => m.role === 'assistant');
+      const missingFollowups = Boolean(
+        lastAssistant &&
+          lastAssistant.metadata?.status !== 'streaming' &&
+          (!lastAssistant.suggestedFollowups || lastAssistant.suggestedFollowups.length === 0),
+      );
+      if (hasOpenedOnce || !fetchedRecently || hasStaleStreaming || missingFollowups) {
         void queryClient.invalidateQueries({ queryKey: ['conversation', convId] });
         if (hasOpenedOnce) {
           void queryClient.invalidateQueries({ queryKey: ['conversations', applicationId] });
-          void queryClient.invalidateQueries({ queryKey: ['conversation', conversationId] });
         }
       }
       hasOpenedOnce = true;
@@ -180,6 +187,14 @@ export function useConversationStream({
             return [...prev, event.message];
           });
         } else if (event.type === 'message.updated') {
+          if (
+            Array.isArray(event.message.suggestedFollowups) &&
+            event.message.suggestedFollowups.length > 0 &&
+            followupSyncTimer
+          ) {
+            clearTimeout(followupSyncTimer);
+            followupSyncTimer = null;
+          }
           updateCache((prev) =>
             prev.some((m) => m.id === event.message.id)
               ? prev.map((m) => (m.id === event.message.id ? event.message : m))
@@ -231,7 +246,17 @@ export function useConversationStream({
               : [...prev, event.message],
           );
           void queryClient.invalidateQueries({ queryKey: ['conversations', applicationId] });
-          void queryClient.invalidateQueries({ queryKey: ['conversation', conversationId] });
+          void queryClient.invalidateQueries({ queryKey: ['conversation', convId] });
+          if (
+            !event.message.suggestedFollowups ||
+            event.message.suggestedFollowups.length === 0
+          ) {
+            if (followupSyncTimer) clearTimeout(followupSyncTimer);
+            followupSyncTimer = setTimeout(() => {
+              followupSyncTimer = null;
+              void queryClient.invalidateQueries({ queryKey: ['conversation', convId] });
+            }, 800);
+          }
         }
       } catch {
         // Ignore malformed SSE frames
@@ -242,6 +267,10 @@ export function useConversationStream({
       if (autoReconnectTimer) {
         clearTimeout(autoReconnectTimer);
         autoReconnectTimer = null;
+      }
+      if (followupSyncTimer) {
+        clearTimeout(followupSyncTimer);
+        followupSyncTimer = null;
       }
       flushPendingDeltas();
       es.close();

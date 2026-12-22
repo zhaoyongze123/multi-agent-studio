@@ -1,4 +1,4 @@
-import { createContext, useContext, type ComponentType, type FC } from 'react';
+import { createContext, useContext, useEffect, useState, type ComponentType, type FC } from 'react';
 import {
   AuiIf,
   ComposerPrimitive,
@@ -15,6 +15,7 @@ import {
   ComposerAttachments,
 } from '@/components/ui/upstream/assistant-ui/elements/attachment.aui';
 import { TooltipIconButton } from '@/components/ui/upstream/assistant-ui/elements/tooltip-icon-button';
+import { ChatSlotContext } from '@/features/conversation/extensions/chat-slot-context';
 import { cn } from '@/lib/utils';
 
 export interface StudioThreadComponents {
@@ -106,11 +107,33 @@ const StudioScrollToBottom: FC = () => (
 
 const StudioComposer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
   const { ComposerExtra } = useContext(ThreadComponentsContext);
+  const slotCtx = useContext(ChatSlotContext);
+  const aui = useAui();
+  const composerText = useAuiState((s) => s.composer.text);
   const isSending = useAuiState(
     (s) =>
       s.composer.submission !== undefined &&
       !(s.thread.isRunning && s.thread.capabilities.cancel),
   );
+  const [dismissedGhostPrompt, setDismissedGhostPrompt] = useState<string | null>(null);
+
+  const suggestions = slotCtx?.latestSuggestedFollowups ?? [];
+  const primarySuggestion = suggestions[0]?.prompt ?? '';
+  const matchedSuggestion = (() => {
+    if (!primarySuggestion || slotCtx?.isReadOnlyApp) return '';
+    if (!composerText) return primarySuggestion;
+    const found = suggestions.find(
+      (s) =>
+        s.prompt.startsWith(composerText) && s.prompt.length > composerText.length,
+    );
+    return found ? found.prompt : '';
+  })();
+  const ghostSuggestion =
+    matchedSuggestion && matchedSuggestion !== dismissedGhostPrompt ? matchedSuggestion : '';
+
+  useEffect(() => {
+    setDismissedGhostPrompt(null);
+  }, [primarySuggestion]);
 
   return (
     <ComposerPrimitive.Root className="aui-composer-root relative flex w-full flex-col">
@@ -121,14 +144,44 @@ const StudioComposer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
         >
           <StudioComposerQuotePreview />
           <ComposerAttachments />
-          <ComposerPrimitive.Input
-            placeholder="Send a message..."
-            className="aui-composer-input caret-primary placeholder:text-muted-foreground/60 max-h-48 min-h-10 w-full resize-none bg-transparent px-2.5 py-1 text-base leading-6 outline-none"
-            rows={1}
-            autoFocus={autoFocus}
-            enterKeyHint="send"
-            aria-label="Message input"
-          />
+          <div className="relative w-full">
+            {ghostSuggestion && (
+              <div
+                aria-hidden="true"
+                data-testid="composer-ghost-text"
+                className="pointer-events-none absolute inset-0 overflow-hidden px-2.5 py-1 text-base leading-6 text-muted-foreground/45 whitespace-nowrap text-ellipsis"
+              >
+                {composerText ? (
+                  <>
+                    <span className="invisible">{composerText}</span>
+                    <span>{ghostSuggestion.slice(composerText.length)}</span>
+                  </>
+                ) : (
+                  <span>{ghostSuggestion}</span>
+                )}
+              </div>
+            )}
+            <ComposerPrimitive.Input
+              placeholder={ghostSuggestion ? '' : 'Send a message...'}
+              className="aui-composer-input caret-primary placeholder:text-muted-foreground/60 relative z-10 max-h-48 min-h-10 w-full resize-none bg-transparent px-2.5 py-1 text-base leading-6 outline-none"
+              rows={1}
+              autoFocus={autoFocus}
+              enterKeyHint="send"
+              aria-label="Message input"
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return;
+                if (e.key === 'Tab' && ghostSuggestion) {
+                  e.preventDefault();
+                  aui.composer().setText(ghostSuggestion);
+                  return;
+                }
+                if (e.key === 'Escape' && ghostSuggestion) {
+                  e.preventDefault();
+                  setDismissedGhostPrompt(ghostSuggestion);
+                }
+              }}
+            />
+          </div>
           <div className="aui-composer-action-wrapper relative flex items-center justify-between">
             <div className="aui-composer-action-start flex items-center gap-1.5">
               <ComposerAddAttachment />

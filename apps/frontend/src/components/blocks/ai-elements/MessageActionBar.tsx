@@ -51,6 +51,8 @@ export interface MessageActionBarProps {
   onFeedback?: (next: MessageFeedbackRating) => void;
   /** Whether rendered inside assistant-ui MessagePrimitive context */
   useAssistantPrimitive?: boolean;
+  /** Prefer copying precomputed exportText (e.g. full business result) over default primitive text */
+  preferExportText?: boolean;
   alwaysVisible?: boolean;
   className?: string;
 }
@@ -94,6 +96,7 @@ export function MessageActionBar({
   feedback = null,
   onFeedback,
   useAssistantPrimitive = true,
+  preferExportText = false,
   alwaysVisible = false,
   className,
 }: MessageActionBarProps) {
@@ -136,7 +139,7 @@ export function MessageActionBar({
 
   const content = (
     <>
-      {useAssistantPrimitive ? (
+      {useAssistantPrimitive && !preferExportText ? (
         <PrimitiveCopyAction className={btnBase} />
       ) : exportText ? (
         <button

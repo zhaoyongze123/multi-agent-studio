@@ -34,12 +34,17 @@ test('Chat UX Audit: Run-scoped workspace, typography variants, conversation fol
   await expect(page.getByText('异步结果汇报')).toHaveCount(0);
   await expect(page.getByText(/Enter 发送/)).toHaveCount(0);
 
-  // 2. 推荐追问紧跟最新有效助手消息下方（消息流内），输入框上方无固定推荐区
+  // 2. 推荐追问紧跟最新有效助手消息下方（消息流内），输入框上方无固定推荐区；Ghost Text 支持 Esc/Tab
   const followupsInMsg = page.locator('[data-testid="main-agent-msg"] [data-testid="suggested-followups"]');
   await expect(followupsInMsg).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId('conversation-followups-region')).toHaveCount(0);
 
+  const ghost = page.getByTestId('composer-ghost-text');
+  await expect(ghost).toBeVisible();
   const input = chatInput(page);
+  await input.focus();
+  await page.keyboard.press('Escape');
+  await expect(ghost).toHaveCount(0);
 
   // 点击推荐追问仅填入输入框，不自动发送
   const firstFollowupBtn = followupsInMsg.locator('button').first();
@@ -48,10 +53,14 @@ test('Chat UX Audit: Run-scoped workspace, typography variants, conversation fol
   await expect(input).toHaveValue(firstFollowupTitle);
   expect(await page.getByTestId('main-agent-msg').count()).toBe(1);
 
-  // 清空后刷新恢复
+  // 清空后刷新恢复，测试 Tab 接受 Ghost Text
   await input.fill('');
   await page.reload();
   await expect(followupsInMsg).toBeVisible({ timeout: 15_000 });
+  await expect(ghost).toBeVisible();
+  await input.focus();
+  await page.keyboard.press('Tab');
+  expect((await input.inputValue()).length).toBeGreaterThan(0);
 
   // 3. 启动第一个工作流 Run，验证 Run 级拓扑标签与 Markdown 排版模式
   await input.fill('请核算出库批次 BATCH-2026-001，businessRule=差异率<=2%，并完成维护检查');
