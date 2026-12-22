@@ -540,7 +540,7 @@ export function TabbedSideWorkspace({
               <DropdownMenuContent align="end" className="w-44">
                 <DropdownMenuLabel>已打开视图 ({mergedTabs.length})</DropdownMenuLabel>
                 {mergedTabs.map((t) => (
-                  <DropdownMenuItem key={t.id} onClick={() => handleSelectTab(t.id)}>
+                  <DropdownMenuItem key={t.id} onSelect={() => handleSelectTab(t.id)}>
                     <span className="truncate">{t.title}</span>
                   </DropdownMenuItem>
                 ))}
@@ -564,7 +564,7 @@ export function TabbedSideWorkspace({
               {CORE_WORKSPACE_PANELS.map((panel) => (
                 <DropdownMenuItem
                   key={panel.id}
-                  onClick={() => handleOpenCorePanel(panel.id)}
+                  onSelect={() => handleOpenCorePanel(panel.id)}
                   className="items-start py-2"
                 >
                   <span className="mt-0.5 shrink-0 text-[var(--muted-foreground)]">

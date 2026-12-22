@@ -66,11 +66,29 @@ export function readPersistedMessageQuote(msg?: MessageDto): ConversationQuote |
   return { text: ref.excerpt, messageId: ref.sourceId };
 }
 
+export const MIN_PANEL_PERCENT = 28;
+export const MAX_PANEL_PERCENT = 68;
+export const DEFAULT_PANEL_PERCENT = 42;
+
+/** 工作区宽度百分比统一钳制在可读范围内（28%–68%） */
+export function clampPanelPercent(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_PANEL_PERCENT;
+  return Math.min(MAX_PANEL_PERCENT, Math.max(MIN_PANEL_PERCENT, value));
+}
+
 export function readSavedPanelPercent(): number {
-  if (typeof window === 'undefined') return 42;
+  if (typeof window === 'undefined') return DEFAULT_PANEL_PERCENT;
   const raw = Number(window.localStorage.getItem(PANEL_WIDTH_STORAGE_KEY));
-  if (Number.isFinite(raw) && raw >= 28 && raw <= 68) return raw;
-  return 42;
+  if (Number.isFinite(raw) && raw >= MIN_PANEL_PERCENT && raw <= MAX_PANEL_PERCENT) return raw;
+  return DEFAULT_PANEL_PERCENT;
+}
+
+export function savePanelPercent(value: number): number {
+  const clamped = clampPanelPercent(value);
+  if (typeof window !== 'undefined') {
+    window.localStorage.setItem(PANEL_WIDTH_STORAGE_KEY, String(Math.round(clamped)));
+  }
+  return clamped;
 }
 
 export function readMessageParts(msg?: MessageDto): ConversationMessagePartDto[] {

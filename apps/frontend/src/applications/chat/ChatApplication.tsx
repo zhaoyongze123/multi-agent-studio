@@ -7,7 +7,8 @@ import {
   useRef,
 } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { GripVertical, PanelRight, PanelRightClose } from 'lucide-react';
+import { PanelRight, PanelRightClose } from 'lucide-react';
+import { usePanelRef } from 'react-resizable-panels';
 import { toast } from 'sonner';
 import { sanitizeSuggestedFollowups } from '@studio/contracts';
 import { ConnectionStatusBanner } from '@/components/blocks/ai-elements/ConnectionStatusBanner';
@@ -22,8 +23,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { Skeleton } from '@/components/ui/skeleton';
+import {
+  readSavedPanelPercent,
+  savePanelPercent,
+} from '@/features/conversation/conversation-helpers';
 import { ApplicationWelcome } from '@/features/conversation/extensions/ApplicationWelcome';
 import { ChatSlotContext } from '@/features/conversation/extensions/chat-slot-context';
 import { ComposerModelExtra } from '@/features/conversation/extensions/ComposerModelExtra';
@@ -76,10 +83,7 @@ function ChatApplicationInner() {
     tabs,
     activeTabId,
     setActiveTabId,
-    panelWidthPct,
-    isDraggingPanel,
     hasOpenedPanel,
-    workspaceRowRef,
     sideOverlayVisible,
     conversationRuns,
     handleCloseTab,
@@ -92,7 +96,6 @@ function ChatApplicationInner() {
     handleOpenAttachmentTab,
     handleResolveHumanTask,
     handleCancelRun,
-    startPanelResize,
   } = useRunWorkspace({
     activeConvId,
     applicationName: application.name,
@@ -285,8 +288,34 @@ function ChatApplicationInner() {
 
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const overlayReturnFocusRef = useRef<HTMLElement | null>(null);
+  const chatPanelRef = usePanelRef();
+  const workspacePanelRef = usePanelRef();
+  const savedPanelPercentRef = useRef<number | null>(null);
+  if (savedPanelPercentRef.current === null) {
+    savedPanelPercentRef.current = readSavedPanelPercent();
+  }
+
+  // 桌面端工作区分栏由 react-resizable-panels 统一管理；关闭/最大化/还原通过官方 Panel collapse/expand 切换，
+  // 保留面板内部状态与用户上次拖拽宽度，同时由聊天面板 minSize=32% 约束手动拖拽范围。
+  useEffect(() => {
+    if (isNarrowViewport) return;
+    const chatPanel = chatPanelRef.current;
+    const workspacePanel = workspacePanelRef.current;
+    if (!chatPanel || !workspacePanel) return;
+    if (!panelOpen) {
+      chatPanel.expand();
+      workspacePanel.collapse();
+    } else if (maximized) {
+      workspacePanel.expand();
+      chatPanel.collapse();
+    } else {
+      chatPanel.expand();
+      workspacePanel.expand();
+    }
+  }, [chatPanelRef, workspacePanelRef, isNarrowViewport, maximized, panelOpen]);
 
   useEffect(() => {
+    if (isNarrowViewport) return; // 移动端 Sheet 由 Radix Dialog 负责焦点陷阱与归还
     if (sideOverlayVisible) {
       overlayReturnFocusRef.current =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -295,11 +324,12 @@ function ChatApplicationInner() {
       if (overlayReturnFocusRef.current.isConnected) overlayReturnFocusRef.current.focus();
       overlayReturnFocusRef.current = null;
     }
-  }, [sideOverlayVisible]);
+  }, [sideOverlayVisible, isNarrowViewport]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (isNarrowViewport && panelOpen) return; // 移动端 Sheet 自行处理 Escape 关闭
       if (maximized) {
         e.preventDefault();
         setMaximized(false);
@@ -310,149 +340,194 @@ function ChatApplicationInner() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [maximized, setMaximized, chat]);
+  }, [maximized, setMaximized, chat, isNarrowViewport, panelOpen]);
+
+  const chatPane = (
+    <div
+      className={cn(
+        'flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
+        sideOverlayVisible && 'pointer-events-none invisible opacity-0',
+      )}
+      inert={sideOverlayVisible || undefined}
+      aria-hidden={sideOverlayVisible || undefined}
+    >
+      <StudioMessageContext.Provider value={messageContextValue}>
+        <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
+          <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] px-2.5 sm:px-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <SidebarTrigger />
+              <ResourceAvatar
+                avatar={application.avatar}
+                name={application.name}
+                fallbackIcon="layers"
+                size="xs"
+                data-testid="chat-header-app-avatar"
+              />
+              <h1 className="truncate text-sm font-semibold text-[var(--foreground)]">
+                {application.name}
+              </h1>
+              {application.status !== 'published' && (
+                <StatusBadge status={application.status} className="shrink-0" />
+              )}
+            </div>
+            <div className="flex shrink-0 items-center">
+              <IconActionButton
+                variant="ghost"
+                aria-pressed={panelOpen}
+                tooltip={panelOpen ? '收起工作区' : '打开工作区'}
+                data-testid="toggle-workspace-btn"
+                className={panelOpen ? 'bg-[var(--accent)] text-[var(--foreground)]' : undefined}
+                onClick={() => setPanelOpen((prev) => !prev)}
+                icon={
+                  panelOpen ? (
+                    <PanelRightClose className="h-4 w-4" />
+                  ) : (
+                    <PanelRight className="h-4 w-4" />
+                  )
+                }
+              />
+            </div>
+          </div>
+
+          <ConnectionStatusBanner
+            state={effectiveConnectionState}
+            detail={stream.error?.message}
+            onReconnect={handleReconnectAll}
+          />
+
+          <ChatSlotContext.Provider
+            value={{
+              application,
+              activeConvId,
+              configuredSuggestions,
+              latestSuggestedFollowups,
+              isReadOnlyApp: chat.isReadOnlyApp,
+              readOnlyNotice,
+              sending: chat.sending,
+              isMainAgentStreaming: chat.isMainAgentStreaming,
+              isRunActive,
+              cancelling,
+              isCancellingState: liveSnapshot?.status === 'cancelling',
+              models: chat.availableModels,
+              modelOptions: chat.modelOptions,
+              onModelOptionsChange: chat.onModelOptionsChange,
+              onSendPlainMessage: (prompt) => void chat.sendPlainMessage(prompt),
+              onCancelWorkflowRun: () => void handleCancelRun(),
+              onRegisterRestoreDraft: chat.registerRestoreDraft,
+              onRegisterQuoteAction: chat.registerQuoteAction,
+            }}
+          >
+            <div className="relative flex min-h-0 flex-1 flex-col">
+              <MessageSelectionToolbar />
+              <StudioThread
+                components={{
+                  Welcome: ApplicationWelcome,
+                  UserMessage: StudioUserMessage,
+                  AssistantMessage: StudioAssistantMessage,
+                  ComposerExtra: ComposerModelExtra,
+                }}
+              />
+            </div>
+          </ChatSlotContext.Provider>
+        </div>
+      </StudioMessageContext.Provider>
+    </div>
+  );
+
+  const workspacePane = (
+    <div
+      ref={overlayRef}
+      role={sideOverlayVisible && !isNarrowViewport ? 'region' : undefined}
+      aria-label={sideOverlayVisible && !isNarrowViewport ? '侧边工作区' : undefined}
+      tabIndex={sideOverlayVisible && !isNarrowViewport ? -1 : undefined}
+      inert={!panelOpen || undefined}
+      aria-hidden={!panelOpen || undefined}
+      className={cn(
+        'flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden outline-none',
+        !panelOpen && 'pointer-events-none invisible opacity-0',
+      )}
+    >
+      {hasOpenedPanel ? sideWorkspace : null}
+    </div>
+  );
 
   return (
-    <div
-      ref={workspaceRowRef}
-      className="relative flex min-h-0 flex-1 overflow-hidden bg-[var(--background)]"
-    >
-      <div
-        className={cn(
-          'flex h-full min-h-0 min-w-0 flex-col overflow-hidden',
-          sideOverlayVisible
-            ? 'pointer-events-none w-0 flex-none opacity-0'
-            : 'flex-1',
-          !isDraggingPanel &&
-            'transition-[flex-grow,width,opacity] duration-250 ease-[cubic-bezier(0.16,1,0.3,1)]',
-        )}
-        inert={sideOverlayVisible || undefined}
-        aria-hidden={sideOverlayVisible || undefined}
-      >
-        <StudioMessageContext.Provider value={messageContextValue}>
-          <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
-            <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] px-2.5 sm:px-3">
-              <div className="flex min-w-0 items-center gap-2">
-                <SidebarTrigger />
-                <ResourceAvatar
-                  avatar={application.avatar}
-                  name={application.name}
-                  fallbackIcon="layers"
-                  size="xs"
-                  data-testid="chat-header-app-avatar"
-                />
-                <h1 className="truncate text-sm font-semibold text-[var(--foreground)]">
-                  {application.name}
-                </h1>
-                {application.status !== 'published' && (
-                  <StatusBadge status={application.status} className="shrink-0" />
-                )}
-              </div>
-              <div className="flex shrink-0 items-center">
-                <IconActionButton
-                  variant="ghost"
-                  aria-pressed={panelOpen}
-                  tooltip={panelOpen ? '收起工作区' : '打开工作区'}
-                  data-testid="toggle-workspace-btn"
-                  className={panelOpen ? 'bg-[var(--accent)] text-[var(--foreground)]' : undefined}
-                  onClick={() => setPanelOpen((prev) => !prev)}
-                  icon={
-                    panelOpen ? (
-                      <PanelRightClose className="h-4 w-4" />
-                    ) : (
-                      <PanelRight className="h-4 w-4" />
-                    )
-                  }
-                />
-              </div>
-            </div>
-
-            <ConnectionStatusBanner
-              state={effectiveConnectionState}
-              detail={stream.error?.message}
-              onReconnect={handleReconnectAll}
-            />
-
-            <ChatSlotContext.Provider
-              value={{
-                application,
-                activeConvId,
-                configuredSuggestions,
-                latestSuggestedFollowups,
-                isReadOnlyApp: chat.isReadOnlyApp,
-                readOnlyNotice,
-                sending: chat.sending,
-                isMainAgentStreaming: chat.isMainAgentStreaming,
-                isRunActive,
-                cancelling,
-                isCancellingState: liveSnapshot?.status === 'cancelling',
-                models: chat.availableModels,
-                modelOptions: chat.modelOptions,
-                onModelOptionsChange: chat.onModelOptionsChange,
-                onSendPlainMessage: (prompt) => void chat.sendPlainMessage(prompt),
-                onCancelWorkflowRun: () => void handleCancelRun(),
-                onRegisterRestoreDraft: chat.registerRestoreDraft,
-                onRegisterQuoteAction: chat.registerQuoteAction,
-              }}
-            >
-              <div className="relative flex min-h-0 flex-1 flex-col">
-                <MessageSelectionToolbar />
-                <StudioThread
-                  components={{
-                    Welcome: ApplicationWelcome,
-                    UserMessage: StudioUserMessage,
-                    AssistantMessage: StudioAssistantMessage,
-                    ComposerExtra: ComposerModelExtra,
-                  }}
-                />
-              </div>
-            </ChatSlotContext.Provider>
-          </div>
-        </StudioMessageContext.Provider>
-      </div>
-
-      {panelOpen && !maximized && !isNarrowViewport && (
-        <div
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="调整工作区宽度"
-          onPointerDown={startPanelResize}
-          className="relative z-10 flex w-px shrink-0 cursor-col-resize items-center justify-center bg-[var(--border)] transition-colors hover:bg-[var(--primary)]/50"
-        >
-          <div className="z-10 flex h-6 w-3 items-center justify-center rounded-sm border border-[var(--border)] bg-[var(--card)]">
-            <GripVertical className="h-3 w-3 text-[var(--muted-foreground)]" />
-          </div>
-        </div>
-      )}
-
-      <div
-        ref={overlayRef}
-        role={sideOverlayVisible ? 'region' : undefined}
-        aria-label={sideOverlayVisible ? '侧边工作区' : undefined}
-        tabIndex={sideOverlayVisible ? -1 : undefined}
-        style={
-          isNarrowViewport
-            ? undefined
-            : {
-                width: !panelOpen ? '0%' : sideOverlayVisible ? '100%' : `${panelWidthPct}%`,
+    <div className="relative flex min-h-0 flex-1 overflow-hidden bg-[var(--background)]">
+      {isNarrowViewport ? (
+        <>
+          {chatPane}
+          <Sheet
+            open={panelOpen}
+            onOpenChange={(open) => {
+              if (!open) {
+                setMaximized(false);
+                setPanelOpen(false);
               }
-        }
-        inert={!panelOpen || undefined}
-        aria-hidden={!panelOpen || undefined}
-        className={cn(
-          'flex min-h-0 shrink-0 flex-col overflow-hidden outline-none',
-          isNarrowViewport
-            ? panelOpen
-              ? 'fixed inset-0 z-40 h-dvh w-full bg-[var(--card)] pt-safe pb-safe'
-              : 'pointer-events-none invisible fixed inset-0 z-40 h-dvh w-full opacity-0'
-            : 'relative h-full',
-          !panelOpen && !isNarrowViewport && 'pointer-events-none invisible opacity-0',
-          !isDraggingPanel &&
-            'transition-[width,opacity,visibility] duration-250 ease-[cubic-bezier(0.16,1,0.3,1)]',
-        )}
-      >
-        {hasOpenedPanel ? sideWorkspace : null}
-      </div>
+            }}
+          >
+            <SheetContent
+              showCloseButton={false}
+              aria-label="侧边工作区"
+              className="w-full max-w-none border-l-0 p-0"
+            >
+              <SheetTitle className="sr-only">侧边工作区</SheetTitle>
+              <SheetDescription className="sr-only">
+                查看执行拓扑、产物与人工任务
+              </SheetDescription>
+              {workspacePane}
+            </SheetContent>
+          </Sheet>
+        </>
+      ) : (
+        <ResizablePanelGroup
+          orientation="horizontal"
+          defaultLayout={{
+            chat: 100 - (savedPanelPercentRef.current ?? 42),
+            workspace: savedPanelPercentRef.current ?? 42,
+          }}
+          onLayoutChanged={(layout, meta) => {
+            if (!meta.isUserInteraction || !panelOpen || maximized) return;
+            const requested = meta.requestedLayout ?? layout;
+            const workspacePct = requested.workspace;
+            if (typeof workspacePct !== 'number') return;
+            savedPanelPercentRef.current = savePanelPercent(workspacePct);
+          }}
+          className="min-h-0 flex-1"
+        >
+          <ResizablePanel
+            key="chat-panel"
+            id="chat"
+            panelRef={chatPanelRef}
+            defaultSize={`${100 - (savedPanelPercentRef.current ?? 42)}%`}
+            collapsible
+            collapsedSize="0%"
+            minSize="32%"
+            maxSize="100%"
+            className={cn(sideOverlayVisible && 'pointer-events-none invisible opacity-0')}
+          >
+            {chatPane}
+          </ResizablePanel>
+          {panelOpen && !maximized && (
+            <ResizableHandle key="workspace-handle" withHandle aria-label="调整工作区宽度" />
+          )}
+          <ResizablePanel
+            key="workspace-panel"
+            id="workspace"
+            panelRef={workspacePanelRef}
+            defaultSize={`${savedPanelPercentRef.current ?? 42}%`}
+            collapsible
+            collapsedSize="0%"
+            minSize="28%"
+            maxSize="100%"
+            className={cn(
+              'flex min-h-0 flex-col overflow-hidden',
+              !panelOpen && 'pointer-events-none invisible opacity-0',
+            )}
+          >
+            {workspacePane}
+          </ResizablePanel>
+        </ResizablePanelGroup>
+      )}
 
       <Dialog
         open={Boolean(chat.pendingExecuteFollowup)}
