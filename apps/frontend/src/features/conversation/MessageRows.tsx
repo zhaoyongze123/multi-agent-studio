@@ -597,6 +597,7 @@ export function AssistantMessageRow() {
       <MessagePrimitive.Parts
         components={{
           Text: OrderedAssistantContent,
+          tools: { Fallback: () => null },
         }}
       />
     </MessagePrimitive.Root>

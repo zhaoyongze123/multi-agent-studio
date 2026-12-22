@@ -10,7 +10,11 @@
       "license": "MIT",
       "strategy": "registry-cli",
       "status": "active",
-      "consumers": ["components/ui/*", "components/composite/*", "pages/*"]
+      "consumers": [
+        "components/ui/*",
+        "components/composite/*",
+        "pages/*"
+      ]
     },
     {
       "id": "shadcn-tailwind-v4-neutral-theme",
@@ -20,7 +24,9 @@
       "license": "MIT",
       "strategy": "theme-preset",
       "status": "active",
-      "consumers": ["apps/frontend/src/index.css"]
+      "consumers": [
+        "apps/frontend/src/index.css"
+      ]
     },
     {
       "id": "shadcn-admin-layout",
@@ -30,7 +36,12 @@
       "license": "MIT",
       "strategy": "source-adaptation",
       "status": "active",
-      "consumers": ["AppShell", "AppSidebar", "Header", "ContentLayout"]
+      "consumers": [
+        "AppShell",
+        "AppSidebar",
+        "Header",
+        "ContentLayout"
+      ]
     },
     {
       "id": "shadcn-sidebar-07",
@@ -40,7 +51,10 @@
       "license": "MIT",
       "strategy": "registry-cli",
       "status": "active",
-      "consumers": ["components/ui/sidebar.tsx", "AppSidebar"]
+      "consumers": [
+        "components/ui/sidebar.tsx",
+        "AppSidebar"
+      ]
     },
     {
       "id": "shadcn-admin-data-table",
@@ -50,7 +64,12 @@
       "license": "MIT",
       "strategy": "source-adaptation",
       "status": "active",
-      "consumers": ["components/blocks/data-table/*", "DataTable", "WorkflowsPage", "ExecutionsPage"]
+      "consumers": [
+        "components/blocks/data-table/*",
+        "DataTable",
+        "WorkflowsPage",
+        "ExecutionsPage"
+      ]
     },
     {
       "id": "shadcn-ai-elements",
@@ -86,7 +105,13 @@
       "license": "MIT",
       "strategy": "registry-cli",
       "status": "active",
-      "consumers": ["components/ui/resizable.tsx", "ConversationWorkspace", "StudioPage", "LiveExecutionPage", "ReplayPage"]
+      "consumers": [
+        "components/ui/resizable.tsx",
+        "ConversationWorkspace",
+        "StudioPage",
+        "LiveExecutionPage",
+        "ReplayPage"
+      ]
     },
     {
       "id": "shadcn-drawer-vaul",
@@ -112,7 +137,10 @@
       "license": "MIT",
       "strategy": "source-adaptation",
       "status": "active",
-      "consumers": ["SettingsLayout", "SettingsPage"]
+      "consumers": [
+        "SettingsLayout",
+        "SettingsPage"
+      ]
     },
     {
       "id": "vercel-streamdown",
@@ -122,7 +150,9 @@
       "license": "Apache-2.0",
       "strategy": "npm-package",
       "status": "active",
-      "consumers": ["components/blocks/ai-elements/MarkdownContent.tsx"],
+      "consumers": [
+        "components/blocks/ai-elements/MarkdownContent.tsx"
+      ],
       "tailwindIntegration": {
         "sourceGlob": "../node_modules/streamdown/dist/*.js",
         "requiredUtilityClasses": [
@@ -163,7 +193,9 @@
       "license": "Apache-2.0",
       "strategy": "npm-package",
       "status": "active",
-      "consumers": ["components/workflow/FilePreviewRenderer.tsx"]
+      "consumers": [
+        "components/workflow/FilePreviewRenderer.tsx"
+      ]
     },
     {
       "id": "openai-node-sdk",
@@ -173,7 +205,9 @@
       "license": "Apache-2.0",
       "strategy": "npm-package",
       "status": "active",
-      "consumers": ["apps/agent-test-service/src/deepseek-agent.ts"]
+      "consumers": [
+        "apps/agent-test-service/src/deepseek-agent.ts"
+      ]
     },
     {
       "id": "openai-agents-sdk",
@@ -183,7 +217,9 @@
       "license": "MIT",
       "strategy": "npm-package",
       "status": "active",
-      "consumers": ["apps/agent-test-service/src/runtime/agent-sdk-runtime.ts"]
+      "consumers": [
+        "apps/agent-test-service/src/runtime/agent-sdk-runtime.ts"
+      ]
     },
     {
       "id": "mozilla-pdfjs",
@@ -193,7 +229,9 @@
       "license": "Apache-2.0",
       "strategy": "npm-package",
       "status": "active",
-      "consumers": ["components/workflow/FilePreviewRenderer.tsx"]
+      "consumers": [
+        "components/workflow/FilePreviewRenderer.tsx"
+      ]
     },
     {
       "id": "motion-primitives",
@@ -230,6 +268,19 @@
         ".agents/skills/motion-docs/*",
         ".agents/skills/motion-css-spring/*",
         "mcp://mcp.motion.dev"
+      ]
+    },
+    {
+      "id": "assistant-ui-elements",
+      "upstream": "assistant-ui/assistant-ui",
+      "sourcePath": "https://r.assistant-ui.com/{thread,thread-list}.json",
+      "revision": "registry-2026-12",
+      "license": "MIT",
+      "strategy": "verbatim-upstream-registry",
+      "status": "active",
+      "consumers": [
+        "components/ui/upstream/assistant-ui/*",
+        "features/conversation/*"
       ]
     }
   ],
@@ -498,6 +549,216 @@
       "upstreamUrl": "https://registry.ai-sdk.dev/model-selector.json",
       "license": "MIT",
       "sha256": "228f326d2e6667a880ec9220524ff704024e39b843e1dd8637b4bb720b2b3bdd"
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/thread.aui.tsx",
+      "assetId": "assistant-ui-elements",
+      "upstreamUrl": "https://r.assistant-ui.com/thread.json",
+      "license": "MIT",
+      "sha256": "8175c9564b4dac6101185d77d77d0508b60dd940698e6a5d97384edcea36b6ed",
+      "allowedDeviations": [
+        "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
+      ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/attachment.aui.tsx",
+      "assetId": "assistant-ui-elements",
+      "upstreamUrl": "https://r.assistant-ui.com/attachment.json",
+      "license": "MIT",
+      "sha256": "6f4cb0420eb0a49b9a861d911b25b22af1fb9f471d3d9dec93fd21a0335bf2a1",
+      "allowedDeviations": [
+        "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
+      ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/attachment.shared.tsx",
+      "assetId": "assistant-ui-elements",
+      "upstreamUrl": "https://r.assistant-ui.com/attachment.json",
+      "license": "MIT",
+      "sha256": "41bfe22b4b31063bf635a6fc1fbb8a3105ddf3ba3ae17d642f5df48d45816502",
+      "allowedDeviations": [
+        "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
+      ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/tooltip-icon-button.tsx",
+      "assetId": "assistant-ui-elements",
+      "upstreamUrl": "https://r.assistant-ui.com/tooltip-icon-button.json",
+      "license": "MIT",
+      "sha256": "1ec2af97d22c34c955588c866aba5ddbfc579b1fd9218f68f75010b10e5a7868",
+      "allowedDeviations": [
+        "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
+      ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/attachment-state.ts",
+      "assetId": "assistant-ui-elements",
+      "upstreamUrl": "https://r.assistant-ui.com/elements-attachment-state.json",
+      "license": "MIT",
+      "sha256": "63b67ab9230ea91141ff18505920dbfef6eb629c348b70f0bdf46c3e53a200e6",
+      "allowedDeviations": [
+        "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
+      ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/assistant-ui/hooks/use-attachment-src.ts",
+      "assetId": "assistant-ui-elements",
+      "upstreamUrl": "https://r.assistant-ui.com/use-attachment-src.json",
+      "license": "MIT",
+      "sha256": "dfb621f1a18f4013994aa29815beddb436020105164526ab7c86b0b0a32040a1",
+      "allowedDeviations": [
+        "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
+      ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/file.tsx",
+      "assetId": "assistant-ui-elements",
+      "upstreamUrl": "https://r.assistant-ui.com/file.json",
+      "license": "MIT",
+      "sha256": "03db319989d1b9245d822cfe4cf56c2e60c98e642f633f88d5f666a8eb9b2b20",
+      "allowedDeviations": [
+        "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
+      ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/media-player.tsx",
+      "assetId": "assistant-ui-elements",
+      "upstreamUrl": "https://r.assistant-ui.com/elements-media-player.json",
+      "license": "MIT",
+      "sha256": "fe3cff978355bef59a7ab5590d53e8aa9d2d9e363248a6cd60d8dbc8db283378",
+      "allowedDeviations": [
+        "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
+      ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/surfaces.tsx",
+      "assetId": "assistant-ui-elements",
+      "upstreamUrl": "https://r.assistant-ui.com/elements-surfaces.json",
+      "license": "MIT",
+      "sha256": "2b14eaf93589ff65b2458878c88345f1aa94b18dc826ca7b8158fcbc664234d9",
+      "allowedDeviations": [
+        "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
+      ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/assistant-ui/utils/useIsomorphicLayoutEffect.ts",
+      "assetId": "assistant-ui-elements",
+      "upstreamUrl": "https://r.assistant-ui.com/elements-surfaces.json",
+      "license": "MIT",
+      "sha256": "8db117d730e640655e5099e086af4e00d545c283839d9ef5885ca93419d51893",
+      "allowedDeviations": [
+        "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
+      ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/assistant-ui/utils/href.ts",
+      "assetId": "assistant-ui-elements",
+      "upstreamUrl": "https://r.assistant-ui.com/elements-href.json",
+      "license": "MIT",
+      "sha256": "c550f776d23be54bd5b4989a829ee6eacb31560ad18d2db59480520c80217ca8",
+      "allowedDeviations": [
+        "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
+      ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/follow-up-suggestions.aui.tsx",
+      "assetId": "assistant-ui-elements",
+      "upstreamUrl": "https://r.assistant-ui.com/follow-up-suggestions.json",
+      "license": "MIT",
+      "sha256": "94a06d0f4699cd388ba1f4c738575714363f7823a9f99dc7ec05f8922fbceec2",
+      "allowedDeviations": [
+        "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
+      ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/image.tsx",
+      "assetId": "assistant-ui-elements",
+      "upstreamUrl": "https://r.assistant-ui.com/image.json",
+      "license": "MIT",
+      "sha256": "2e71b04a674c7464924013d2974672dd4aff89d17c9e8e0eee25651f734f017f",
+      "allowedDeviations": [
+        "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
+      ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/markdown-text.tsx",
+      "assetId": "assistant-ui-elements",
+      "upstreamUrl": "https://r.assistant-ui.com/markdown-text.json",
+      "license": "MIT",
+      "sha256": "36f6c583c45b8241de4c8153d62fa4673d483e05966514268dfd82584d6765a4",
+      "allowedDeviations": [
+        "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
+      ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/assistant-ui/hooks/use-copy-to-clipboard.ts",
+      "assetId": "assistant-ui-elements",
+      "upstreamUrl": "https://r.assistant-ui.com/use-copy-to-clipboard.json",
+      "license": "MIT",
+      "sha256": "1f3b8a1bab79cef961f62eb25d6b58a0d16c957d63ba1faf086ad09c99712c0a",
+      "allowedDeviations": [
+        "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
+      ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/reasoning.aui.tsx",
+      "assetId": "assistant-ui-elements",
+      "upstreamUrl": "https://r.assistant-ui.com/reasoning.json",
+      "license": "MIT",
+      "sha256": "d3552c73af02a5e553ec82a91fa4b05d65bf51d1a33ac7b953464cae334a2032",
+      "allowedDeviations": [
+        "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
+      ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/reasoning.tsx",
+      "assetId": "assistant-ui-elements",
+      "upstreamUrl": "https://r.assistant-ui.com/elements-reasoning.json",
+      "license": "MIT",
+      "sha256": "9bf0aec673afb1d3fec0089b84c3ea4a886521a1c417671d6c654bbf0f8a17e5",
+      "allowedDeviations": [
+        "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
+      ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/collapsible-root.tsx",
+      "assetId": "assistant-ui-elements",
+      "upstreamUrl": "https://r.assistant-ui.com/elements-collapsible-root.json",
+      "license": "MIT",
+      "sha256": "ebea1fff3af62e619a63680227b3c4b89cec449fac059f5fcd6695cc128f38b8",
+      "allowedDeviations": [
+        "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
+      ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/tool-fallback.aui.tsx",
+      "assetId": "assistant-ui-elements",
+      "upstreamUrl": "https://r.assistant-ui.com/tool-fallback.json",
+      "license": "MIT",
+      "sha256": "9663c7a3a72849056bbeb50083dfb3239945303de6ca4942904b5589c194485f",
+      "allowedDeviations": [
+        "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
+      ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/tool-group.aui.tsx",
+      "assetId": "assistant-ui-elements",
+      "upstreamUrl": "https://r.assistant-ui.com/tool-group.json",
+      "license": "MIT",
+      "sha256": "8901dcd9b6ed9ea71186bb05693538b5c7842483dfd96dc0365168e351942a0c",
+      "allowedDeviations": [
+        "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
+      ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/assistant-ui/elements/thread-list.aui.tsx",
+      "assetId": "assistant-ui-elements",
+      "upstreamUrl": "https://r.assistant-ui.com/thread-list.json",
+      "license": "MIT",
+      "sha256": "779ec297ff954e3b97cecc98964badca3eb994932b4c28a261920ee0f84ef5db",
+      "allowedDeviations": [
+        "Upstream registry path import rewrite to @/components/ui/upstream/assistant-ui/*"
+      ]
     }
   ]
 }

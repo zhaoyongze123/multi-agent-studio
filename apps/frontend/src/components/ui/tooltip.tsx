@@ -4,9 +4,15 @@ import { motion } from 'motion/react';
 import { MOTION_TRANSITION } from '../../lib/motion.ts';
 import { cn } from '../../lib/utils.ts';
 
-export function TooltipProvider({ children }: { children: ReactNode }) {
+export function TooltipProvider({
+  children,
+  delayDuration = 400,
+}: {
+  children: ReactNode;
+  delayDuration?: number;
+}) {
   return (
-    <TooltipPrimitive.Provider delayDuration={400} skipDelayDuration={200}>
+    <TooltipPrimitive.Provider delayDuration={delayDuration} skipDelayDuration={200}>
       {children}
     </TooltipPrimitive.Provider>
   );

@@ -4,7 +4,14 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['**/dist/**', '**/node_modules/**', '**/build/**', '**/storybook-static/**', '**/*.d.ts'],
+    ignores: [
+      '**/dist/**',
+      '**/node_modules/**',
+      '**/build/**',
+      '**/storybook-static/**',
+      '**/*.d.ts',
+      'apps/frontend/src/components/ui/upstream/assistant-ui/**',
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

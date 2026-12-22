@@ -1035,8 +1035,7 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
       expect(followups.length).toBeGreaterThan(0);
       expect(followups.length).toBeLessThanOrEqual(3);
       expect(followups.every((f) => f.label.trim() && f.prompt.trim())).toBe(true);
-      expect(followups.some((f) => f.intent === 'execute')).toBe(true);
-      expect(followups.some((f) => f.intent !== 'execute')).toBe(true);
+      expect(followups.every((f) => f.intent !== 'execute')).toBe(true);
       const runCountBeforeFollowup = await pool.query(
         'SELECT COUNT(*)::int AS count FROM workflow_runs WHERE conversation_id = $1',
         [conv.id],
@@ -1108,15 +1107,16 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
       expect(forgedRunRes.status).toBe(400);
 
       // 6. 执行类追问未确认必须拒绝且不落库；确认后才接受
-      const executeFollowup = followups.find((f) => f.intent === 'execute')!;
+      const executePrompt = '请基于本次执行结果重新发起核验流程。';
+      const executeReferences = [{ kind: 'run', sourceId: runId }];
       const messagesBeforeExecute = (await fetchDetail()).messages.length;
       const unconfirmedRes = await fetch(`${baseUrl}/api/conversations/${conv.id}/messages`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          content: executeFollowup.prompt,
+          content: executePrompt,
           intent: 'execute',
-          references: executeFollowup.references,
+          references: executeReferences,
         }),
       });
       expect(unconfirmedRes.status).toBe(400);
@@ -1126,10 +1126,10 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          content: executeFollowup.prompt,
+          content: executePrompt,
           intent: 'execute',
           confirmed: true,
-          references: executeFollowup.references,
+          references: executeReferences,
         }),
       });
       expect(confirmedRes.status).toBe(201);

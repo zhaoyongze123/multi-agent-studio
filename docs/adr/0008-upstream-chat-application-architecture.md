@@ -1,0 +1,23 @@
+# ADR 0008: Adopt Upstream Chat Application Architecture
+
+## Status
+Accepted (2026-12-22)
+
+## Context
+Multi-Agent Studio already integrates `@assistant-ui/react` (`useExternalStoreRuntime`) alongside `shadcn/ui`, AI Elements, Streamdown, and Motion Primitives. However, the chat presentation and state-orchestration layer (`ConversationWorkspace.tsx`, `ComposerDock.tsx`, `MessageRows.tsx`, `PortalShell.tsx`) still maintained custom message projections, SSE lifecycle logic inside UI components, and hand-assembled thread chrome.
+
+## Decision
+1. **Application-first reuse via `assistant-ui` official templates**:
+   - Generic chat UI (Thread layout, Composer, UserMessage, ThreadList, generic Attachments) adopts official `@assistant-ui/thread` and `@assistant-ui/thread-list` registry templates stored under `apps/frontend/src/components/ui/upstream/assistant-ui/`.
+   - Do not reimplement generic chat scrolling, message rows, or composer layout when an upstream `assistant-ui` template or slot exists.
+2. **Adapter boundary for enterprise domain data**:
+   - Business messages, tool calls, workflow calls, artifacts, citations, quotes, and SSE streams map into `assistant-ui` runtime structures through dedicated adapters (`features/conversation/adapters/message-adapter.ts`, `thread-list-adapter.ts`, `attachment-adapter.ts`) and runtime hooks (`features/conversation/runtime/use-conversation-stream.ts`).
+3. **Extension slots for Multi-Agent Studio capabilities**:
+   - Domain-specific UI (Application Welcome, StudioAssistantMessage, ModelSelector + reasoning/vision controls, RunActivityTimeline / Trace, HumanTaskForm, on-demand Topology/Artifact side workspace) plugs into `assistant-ui` extension slots rather than rewriting the shell.
+4. **Clear library boundaries**:
+   - `assistant-ui`: Complete chat application shell, thread, composer, and thread-list interactions.
+   - `shadcn/ui` + AI Elements: Base primitives, `ModelSelector`, Agent trace/tool visualization.
+   - `Motion Primitives`: Targeted local transitions only (never owning chat layout architecture).
+   - `Streamdown`: Unified streaming Markdown rendering.
+5. **Upstream Governance**:
+   - All verbatim upstream files in `apps/frontend/src/components/ui/upstream/` must be registered in `docs/design-system/asset-registry.json` (`assets` and `protectedUpstreamFiles`) with source URL, license, and SHA-256 checksum enforced by `pnpm lint:governance`.

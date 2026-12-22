@@ -33,8 +33,6 @@ import {
   type ContextReference,
   type ContextReferenceLocator,
   type ConversationDto,
-  type ConversationMessagePartDto,
-  type ConversationStreamEvent,
   type MessageDto,
   type MessageIntent,
   type SuggestedFollowup,
@@ -94,10 +92,11 @@ import {
   PANEL_WIDTH_STORAGE_KEY,
   readAppendQuote,
   readMessageParts,
-  readPersistedMessageQuote,
   readSavedPanelPercent,
   SUPPORTED_EXTENSIONS,
 } from './conversation-helpers';
+import { convertStudioMessageToThreadMessage } from './adapters/message-adapter';
+import { useConversationStream } from './runtime/use-conversation-stream';
 import {
   AssistantMessageRow,
   ConversationWorkspaceContext,
@@ -258,8 +257,6 @@ function ConversationWorkspaceInner({
     null,
   );
   const [cancelling, setCancelling] = useState(false);
-  const [convConnectionState, setConvConnectionState] = useState<ChatConnectionState>('idle');
-  const [convReconnectSeq, setConvReconnectSeq] = useState(0);
   const viewportMode = useViewportMode();
   const isNarrowViewport = viewportMode !== 'desktop';
   const isNarrowViewportRef = useRef(isNarrowViewport);
@@ -351,240 +348,36 @@ function ConversationWorkspaceInner({
     }
   }, [activeConvId, messages, liveRunId]);
 
-  useEffect(() => {
-    if (!activeConvId || typeof EventSource === 'undefined') {
-      setConvConnectionState('idle');
-      return;
-    }
-    const convId = activeConvId;
-    setConvConnectionState('connecting');
-    const es = new EventSource(`/api/conversations/${encodeURIComponent(convId)}/stream`);
-
-    const updateCache = (updater: (prev: MessageDto[]) => MessageDto[]) => {
-      queryClient.setQueryData<{
-        conversation: NonNullable<typeof detailQuery.data>['conversation'];
-        messages: MessageDto[];
-        attachments: AttachmentRefDto[];
-      }>(['conversation', convId], (old) => {
-        if (!old) return old;
-        return { ...old, messages: updater(old.messages) };
-      });
-    };
-
-    let hasOpenedOnce = false;
-    let autoReconnectTimer: ReturnType<typeof setTimeout> | null = null;
-    let autoReconnectAttempt = 0;
-
-    es.onopen = () => {
-      autoReconnectAttempt = 0;
-      setConvConnectionState('connected');
-      const state = queryClient.getQueryState(['conversation', convId]);
-      const fetchedRecently = Boolean(
-        state?.dataUpdatedAt && Date.now() - state.dataUpdatedAt < 5_000,
-      );
-      if (hasOpenedOnce || !fetchedRecently) {
-        void queryClient.invalidateQueries({ queryKey: ['conversation', convId] });
-        if (hasOpenedOnce) {
-          void queryClient.invalidateQueries({ queryKey: ['conversations', application.id] });
-        }
+  const registerWorkflowTopology = useCallback(
+    (runId: string, wfName?: string) => {
+      setLiveRunId(runId);
+      const prevTabs = tabsRef.current;
+      const topoTab = buildTopologyTab(runId, wfName, prevTabs);
+      setTabs((prev) => (prev.some((t) => t.id === topoTab.id) ? prev : [...prev, topoTab]));
+      const currId = activeTabIdRef.current;
+      const currTab = prevTabs.find((t) => t.id === currId);
+      const currRunId = currTab && 'runId' in currTab ? currTab.runId : undefined;
+      const inspectingOtherRun =
+        panelOpenRef.current &&
+        Boolean(currRunId && currRunId !== runId) &&
+        (currId.startsWith('topology:') ||
+          currId.startsWith('node:') ||
+          currId.startsWith('artifact:'));
+      if (!inspectingOtherRun) {
+        setInspectedRunId(runId);
+        setActiveTabId(topoTab.id);
       }
-      hasOpenedOnce = true;
-    };
+    },
+    [],
+  );
 
-    es.onerror = () => {
-      if (es.readyState === EventSource.CLOSED) {
-        if (autoReconnectAttempt < 5 && !autoReconnectTimer) {
-          const delayMs = Math.min(1000 * 2 ** autoReconnectAttempt, 8000);
-          autoReconnectAttempt += 1;
-          setConvConnectionState('reconnecting');
-          autoReconnectTimer = setTimeout(() => {
-            autoReconnectTimer = null;
-            setConvReconnectSeq((s) => s + 1);
-          }, delayMs);
-        } else {
-          setConvConnectionState('error');
-        }
-        return;
-      }
-      setConvConnectionState('reconnecting');
-    };
-
-    // Coalesce high-frequency message.delta frames to at most 1 cache update per animation frame (~60fps)
-    const pendingDeltas = new Map<string, { messageId: string; partId?: string; delta: string }>();
-    let rafId: number | null = null;
-
-    const flushPendingDeltas = () => {
-      if (rafId !== null) {
-        cancelAnimationFrame(rafId);
-        rafId = null;
-      }
-      if (pendingDeltas.size === 0) return;
-      const batch = Array.from(pendingDeltas.values());
-      pendingDeltas.clear();
-
-      updateCache((prev) =>
-        prev.map((m) => {
-          const matching = batch.filter((b) => b.messageId === m.id);
-          if (matching.length === 0) return m;
-          let nextParts = readMessageParts(m);
-          let appendedContent = '';
-          for (const item of matching) {
-            appendedContent += item.delta;
-            if (item.partId) {
-              const idx = nextParts.findIndex(
-                (p) => p.kind === 'text' && p.id === item.partId,
-              );
-              if (idx >= 0) {
-                nextParts = nextParts.map((p, i) =>
-                  i === idx && p.kind === 'text' ? { ...p, text: `${p.text}${item.delta}` } : p,
-                );
-              } else {
-                nextParts = [...nextParts, { kind: 'text', id: item.partId, text: item.delta }];
-              }
-            } else if (nextParts.length > 0) {
-              const lastTextIdx = [...nextParts].reverse().findIndex((p) => p.kind === 'text');
-              if (lastTextIdx >= 0) {
-                const actualIdx = nextParts.length - 1 - lastTextIdx;
-                nextParts = nextParts.map((p, i) =>
-                  i === actualIdx && p.kind === 'text'
-                    ? { ...p, text: `${p.text}${item.delta}` }
-                    : p,
-                );
-              }
-            }
-          }
-          return {
-            ...m,
-            content: `${m.content}${appendedContent}`,
-            metadata: { ...(m.metadata ?? {}), parts: nextParts },
-          };
-        }),
-      );
-    };
-
-    const scheduleDeltaFlush = () => {
-      if (rafId !== null) return;
-      if (typeof requestAnimationFrame === 'function') {
-        rafId = requestAnimationFrame(() => {
-          rafId = null;
-          flushPendingDeltas();
-        });
-      } else {
-        flushPendingDeltas();
-      }
-    };
-
-    es.onmessage = (ev) => {
-      try {
-        const event = JSON.parse(ev.data) as ConversationStreamEvent;
-        if (event.type === 'message.delta') {
-          const key = `${event.messageId}::${event.partId ?? ''}`;
-          const prev = pendingDeltas.get(key);
-          if (prev) {
-            prev.delta += event.delta;
-          } else {
-            pendingDeltas.set(key, {
-              messageId: event.messageId,
-              partId: event.partId,
-              delta: event.delta,
-            });
-          }
-          scheduleDeltaFlush();
-          return;
-        }
-
-        flushPendingDeltas();
-
-        if (event.type === 'message.created') {
-          updateCache((prev) => {
-            if (prev.some((m) => m.id === event.message.id)) return prev;
-            return [...prev, event.message];
-          });
-        } else if (event.type === 'message.updated') {
-          updateCache((prev) =>
-            prev.some((m) => m.id === event.message.id)
-              ? prev.map((m) => (m.id === event.message.id ? event.message : m))
-              : [...prev, event.message],
-          );
-        } else if (event.type === 'message.tool_call') {
-          updateCache((prev) =>
-            prev.map((m) => {
-              if (m.id !== event.messageId) return m;
-              const prevParts = readMessageParts(m);
-              const idx = prevParts.findIndex(
-                (p) => p.kind === 'tool_call' && p.callId === event.part.callId,
-              );
-              const nextParts =
-                idx >= 0
-                  ? prevParts.map((p, i) => (i === idx ? event.part : p))
-                  : [...prevParts, event.part];
-              return {
-                ...m,
-                metadata: { ...(m.metadata ?? {}), parts: nextParts },
-              };
-            }),
-          );
-        } else if (event.type === 'message.workflow_started') {
-          updateCache((prev) =>
-            prev.map((m) => {
-              if (m.id !== event.messageId) return m;
-              const prevParts = readMessageParts(m);
-              const nextParts = prevParts.some(
-                (p) => p.kind === 'workflow_call' && p.runId === event.runId,
-              )
-                ? prevParts
-                : [...prevParts, event.part];
-              return {
-                ...m,
-                runId: event.runId,
-                metadata: { ...(m.metadata ?? {}), parts: nextParts },
-              };
-            }),
-          );
-          const runId = event.runId;
-          setLiveRunId(runId);
-          const wfName = event.workflowName;
-          const prevTabs = tabsRef.current;
-          const topoTab = buildTopologyTab(runId, wfName, prevTabs);
-          setTabs((prev) => (prev.some((t) => t.id === topoTab.id) ? prev : [...prev, topoTab]));
-          const currId = activeTabIdRef.current;
-          const currTab = prevTabs.find((t) => t.id === currId);
-          const currRunId = currTab && 'runId' in currTab ? currTab.runId : undefined;
-          const inspectingOtherRun =
-            panelOpenRef.current &&
-            Boolean(currRunId && currRunId !== runId) &&
-            (currId.startsWith('topology:') ||
-              currId.startsWith('node:') ||
-              currId.startsWith('artifact:'));
-          if (!inspectingOtherRun) {
-            setInspectedRunId(runId);
-            setActiveTabId(topoTab.id);
-            if (!isNarrowViewportRef.current) {
-              setPanelOpen(true);
-            }
-          }
-        } else if (event.type === 'message.completed') {
-          updateCache((prev) =>
-            prev.some((m) => m.id === event.message.id)
-              ? prev.map((m) => (m.id === event.message.id ? event.message : m))
-              : [...prev, event.message],
-          );
-          void queryClient.invalidateQueries({ queryKey: ['conversations', application.id] });
-        }
-      } catch {
-        // Ignore malformed SSE frames
-      }
-    };
-
-    return () => {
-      if (autoReconnectTimer) {
-        clearTimeout(autoReconnectTimer);
-        autoReconnectTimer = null;
-      }
-      flushPendingDeltas();
-      es.close();
-    };
-  }, [activeConvId, application.id, convReconnectSeq, queryClient]);
+  const convStream = useConversationStream({
+    conversationId: activeConvId,
+    applicationId: application.id,
+    onWorkflowStarted: ({ runId, workflowName }) => {
+      registerWorkflowTopology(runId, workflowName);
+    },
+  });
 
   useEffect(() => {
     setTabs(FIXED_WORKSPACE_TABS);
@@ -760,51 +553,26 @@ function ConversationWorkspaceInner({
     adapters: {
       attachments: attachmentAdapter,
     },
-    convertMessage: (m) => {
-      if (m.role === 'user') {
-        const quote = readPersistedMessageQuote(m);
-        return {
-          id: m.id,
-          role: 'user',
-          content: [{ type: 'text', text: m.content || ' ' }],
-          // 将已持久化的消息引用映射为 assistant-ui 原生 quote 元数据，供 MessagePrimitive.Quote 展示
-          ...(quote ? { metadata: { custom: { quote } } } : {}),
-          createdAt: new Date(m.createdAt),
-        };
-      }
-      const parts = readMessageParts(m);
-      const textFromParts = parts
-        .filter((p): p is Extract<ConversationMessagePartDto, { kind: 'text' }> => p.kind === 'text')
-        .map((p) => p.text.trim())
-        .filter(Boolean)
-        .join('\n\n');
-      const sourceRunId =
-        m.runId ?? (typeof m.metadata?.sourceRunId === 'string' ? m.metadata.sourceRunId : null);
-      let copyableText = textFromParts || m.content;
-      if (sourceRunId) {
-        const cached = queryClient.getQueryData<RunSnapshotQueryData>(
-          runSnapshotQueryKey(sourceRunId),
-        );
-        const snap = liveSnapshot?.runId === sourceRunId ? liveSnapshot : (cached?.snapshot ?? null);
-        const businessCopy = extractBusinessCopyText(
-          cached?.run?.outputJson,
-          snap,
-          m.content,
-          cached?.dsl ?? stream.dsl,
-        );
-        // 工作流消息复制需要包含完整业务结果，而不是只复制主 Agent 的确认语
-        copyableText =
-          businessCopy && businessCopy !== textFromParts && businessCopy !== m.content
+    convertMessage: (m) =>
+      convertStudioMessageToThreadMessage(m, {
+        resolveRunCopyText: (sourceRunId, textFromParts, fallbackContent) => {
+          const cached = queryClient.getQueryData<RunSnapshotQueryData>(
+            runSnapshotQueryKey(sourceRunId),
+          );
+          const snap =
+            liveSnapshot?.runId === sourceRunId ? liveSnapshot : (cached?.snapshot ?? null);
+          const businessCopy = extractBusinessCopyText(
+            cached?.run?.outputJson,
+            snap,
+            fallbackContent,
+            cached?.dsl ?? stream.dsl,
+          );
+          // 工作流消息复制需要包含完整业务结果，而不是只复制主 Agent 的确认语
+          return businessCopy && businessCopy !== textFromParts && businessCopy !== fallbackContent
             ? [textFromParts, businessCopy].filter(Boolean).join('\n\n')
-            : businessCopy || textFromParts || m.content;
-      }
-      return {
-        id: m.id,
-        role: 'assistant',
-        content: [{ type: 'text', text: copyableText || ' ' }],
-        createdAt: new Date(m.createdAt),
-      };
-    },
+            : businessCopy || textFromParts || fallbackContent;
+        },
+      }),
     onNew: async (append) => {
       const text = append.content
         .filter((p) => p.type === 'text')
@@ -1037,32 +805,12 @@ function ConversationWorkspaceInner({
         clientRequestId: createClientRequestId(),
       });
       if (res.run?.runId) {
-        const newRunId = res.run.runId;
-        setLiveRunId(newRunId);
-        const prevTabs = tabsRef.current;
-        const topoTab = buildTopologyTab(newRunId, undefined, prevTabs);
-        setTabs((prev) => (prev.some((t) => t.id === topoTab.id) ? prev : [...prev, topoTab]));
-        const currId = activeTabIdRef.current;
-        const currTab = prevTabs.find((t) => t.id === currId);
-        const currRunId = currTab && 'runId' in currTab ? currTab.runId : undefined;
-        const inspectingOtherRun =
-          panelOpenRef.current &&
-          Boolean(currRunId && currRunId !== newRunId) &&
-          (currId.startsWith('topology:') ||
-            currId.startsWith('node:') ||
-            currId.startsWith('artifact:'));
-        if (!inspectingOtherRun) {
-          setInspectedRunId(newRunId);
-          setActiveTabId(topoTab.id);
-          if (!isNarrowViewportRef.current) {
-            setPanelOpen(true);
-          }
-        }
+        registerWorkflowTopology(res.run.runId);
       }
       upsertSentMessagesCache(targetConvId, res);
       return res;
     },
-    [ensureConversationId, upsertSentMessagesCache],
+    [ensureConversationId, registerWorkflowTopology, upsertSentMessagesCache],
   );
 
   const sendPlainMessage = useCallback(
@@ -1347,17 +1095,20 @@ function ConversationWorkspaceInner({
   }, [messages]);
 
   const effectiveConnectionState: ChatConnectionState = useMemo(() => {
-    if (convConnectionState === 'error' || stream.connectionState === 'error') return 'error';
-    if (convConnectionState === 'reconnecting' || stream.connectionState === 'reconnecting') {
+    if (convStream.connectionState === 'error' || stream.connectionState === 'error') return 'error';
+    if (
+      convStream.connectionState === 'reconnecting' ||
+      stream.connectionState === 'reconnecting'
+    ) {
       return 'reconnecting';
     }
-    return convConnectionState;
-  }, [convConnectionState, stream.connectionState]);
+    return convStream.connectionState;
+  }, [convStream.connectionState, stream.connectionState]);
 
   const handleReconnectAll = useCallback(() => {
-    setConvReconnectSeq((s) => s + 1);
+    convStream.reconnect();
     stream.retry();
-  }, [stream]);
+  }, [convStream, stream]);
 
   const dateDividerByMessageId = useMemo(() => {
     const map = new Map<string, string>();
