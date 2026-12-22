@@ -132,7 +132,7 @@ export interface MainAgentTurnResult {
 }
 
 export interface MainAgentAdapter {
-  readonly source: 'workbench' | 'test-sdk';
+  readonly source: 'native' | 'workbench' | 'test-sdk';
   runTurn(
     request: MainAgentTurnRequest,
     toolExecutor: MainAgentToolExecutor,

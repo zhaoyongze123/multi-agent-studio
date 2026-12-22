@@ -16,7 +16,7 @@ export interface AgentDescriptor {
   status?: 'draft' | 'published' | 'disabled' | 'archived';
   version?: number | null;
   updatedAt?: string;
-  source: 'a2a-test' | 'workbench';
+  source: 'native' | 'a2a-test' | 'workbench';
   capabilities: string[];
   streaming: boolean;
   endpointUrl?: string;
@@ -73,7 +73,7 @@ export interface AgentInvocationResult {
 }
 
 export interface AgentAdapter {
-  readonly source: 'a2a-test' | 'workbench';
+  readonly source: 'native' | 'a2a-test' | 'workbench';
   listAgents(): Promise<AgentDescriptor[]>;
   invoke(
     request: AgentInvocationRequest,
