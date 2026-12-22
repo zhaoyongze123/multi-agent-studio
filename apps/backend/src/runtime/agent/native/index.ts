@@ -15,3 +15,17 @@ export {
   NativeMainAgentAdapter,
   type NativeMainAgentRunOptions,
 } from './native-main-agent.adapter.js';
+export {
+  NativeSandboxManager,
+  SandboxCapacityExceededError,
+  type CreateSandboxSessionOptions,
+  type ExportedSandboxFile,
+  type ManagedSandboxHandle,
+} from './sandbox-manager.js';
+export {
+  assertSafeWorkspaceRelativePath,
+  resolveSandboxPolicy,
+  scrubSensitiveEnv,
+  type NativeSandboxMode,
+  type NativeSandboxPolicyConfig,
+} from './sandbox-policy.js';
