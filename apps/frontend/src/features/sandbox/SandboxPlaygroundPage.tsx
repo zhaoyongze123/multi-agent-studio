@@ -7,13 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import {
-  AssistantRuntimeProvider,
-  MessagePrimitive,
-  useAui,
-  useAuiState,
-  useExternalStoreRuntime,
-} from '@assistant-ui/react';
+import { MessagePrimitive, useAui, useAuiState } from '@assistant-ui/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BookOpen,
@@ -28,6 +22,11 @@ import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import type { ConversationMessagePartDto, ResourceAvatarDto } from '@studio/contracts';
 import { StudioThread } from '@/applications/chat/StudioThread';
+import { extractAppendText } from '@/applications/chat/runtime/append-text';
+import {
+  StudioRuntimeProvider,
+  useStudioExternalStoreRuntime,
+} from '@/applications/chat/runtime/StudioRuntimeAssembly';
 import { loadDraftText, saveDraftText } from '@/components/blocks/ai-elements/chat-utils';
 import { ConnectionStatusBanner } from '@/components/blocks/ai-elements/ConnectionStatusBanner';
 import { MarkdownContent } from '@/components/blocks/ai-elements/MarkdownContent';
@@ -520,7 +519,7 @@ export function SandboxPlaygroundPage() {
     [messages, sendMessageText],
   );
 
-  const runtime = useExternalStoreRuntime<PlaygroundMessageDto>({
+  const runtime = useStudioExternalStoreRuntime<PlaygroundMessageDto>({
     isRunning: sending || isStreaming,
     messages,
     convertMessage: (m) => ({
@@ -530,12 +529,7 @@ export function SandboxPlaygroundPage() {
       createdAt: new Date(m.createdAt),
     }),
     onNew: async (append) => {
-      const text = append.content
-        .filter((p) => p.type === 'text')
-        .map((p) => p.text)
-        .join('\n')
-        .trim();
-      await sendMessageText(text);
+      await sendMessageText(extractAppendText(append.content));
     },
     onCancel: handleCancel,
   });
@@ -690,7 +684,7 @@ export function SandboxPlaygroundPage() {
         {/* Left: Unified StudioThread & Playground Runtime */}
         <div className="flex min-h-0 flex-col overflow-hidden border-r border-[var(--border)] lg:col-span-8">
           <PlaygroundChatContext.Provider value={chatContextValue}>
-            <AssistantRuntimeProvider runtime={runtime}>
+            <StudioRuntimeProvider runtime={runtime}>
               <PlaygroundDraftSync
                 agentId={selectedAgentId || 'default'}
                 onRegisterRestoreDraft={registerRestoreDraft}
@@ -715,7 +709,7 @@ export function SandboxPlaygroundPage() {
                   }}
                 />
               </div>
-            </AssistantRuntimeProvider>
+            </StudioRuntimeProvider>
           </PlaygroundChatContext.Provider>
         </div>
 
