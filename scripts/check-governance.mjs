@@ -6,42 +6,58 @@ import process from 'node:process';
 
 const root = path.resolve(import.meta.dirname, '..');
 const required = [
-  'AGENTS.md', 'apps/frontend/AGENTS.md', 'apps/backend/AGENTS.md',
-  'packages/AGENTS.md', 'apps/agent-test-service/AGENTS.md', '.github/CODEOWNERS',
-  '.github/PULL_REQUEST_TEMPLATE.md', '.github/workflows/ci.yml',
+  'AGENTS.md',
+  'README.md',
+  'apps/frontend/AGENTS.md',
+  'apps/backend/AGENTS.md',
+  'packages/AGENTS.md',
+  'apps/agent-test-service/AGENTS.md',
+  '.github/CODEOWNERS',
+  '.github/PULL_REQUEST_TEMPLATE.md',
+  '.github/workflows/ci.yml',
   'scripts/check-pr-governance.mjs',
-  'docs/design-system/README.md', 'docs/design-system/product-design-contract.md',
-  'docs/design-system/interaction-design.md', 'docs/design-system/page-patterns.md',
-  'docs/design-system/component-contracts.md', 'docs/design-system/ui-design-spec.md',
-  'docs/design-system/motion-system.md', 'docs/design-system/motion-primitives-capability-audit.md', 'docs/design-system/acceptance-matrix.md',
-  'docs/design-system/reuse-policy.md', 'docs/design-system/capability-ownership.json',
-  'docs/design-system/theme-spec.md', 'docs/design-system/asset-registry.json',
-  'docs/design-system/frontend-consolidation-audit.md',
-  'docs/design-system/responsive-design-spec.md',
   'apps/frontend/components.json',
-  'docs/design-system/domain-patterns/README.md',
-  'docs/design-system/domain-patterns/graph-editor.md',
-  'docs/design-system/domain-patterns/variable-and-instruction.md',
-  'docs/design-system/domain-patterns/runtime-visualization.md',
-  'docs/design-system/domain-patterns/artifact-and-human.md',
-  'docs/architecture/backend-architecture.md',
+  '.agents/skills/upstream-reuse/SKILL.md',
+  '.agents/skills/documentation-maintenance/SKILL.md',
+  'docs/README.md',
+  'docs/PRODUCT.md',
+  'docs/ARCHITECTURE.md',
+  'docs/DEVELOPMENT.md',
+  'docs/DESIGN.md',
+  'docs/CONTRACTS.md',
+  'docs/QUALITY.md',
+  'docs/OPERATIONS.md',
+  'docs/contracts/core-contracts.md',
   'docs/contracts/execution-reliability.md',
-  'docs/standards/testing-standards.md', 'docs/standards/security-standards.md',
-  'docs/standards/governance-matrix.md', 'docs/standards/requirements-traceability.md',
-  'docs/adr/0003-layered-governance.md', 'docs/adr/0004-dual-portal-and-conversation-domain.md',
+  'docs/contracts/workbench-platform-gaps.md',
+  'docs/design-system/asset-registry.json',
+  'docs/design-system/capability-ownership.json',
+  'docs/adr/0001-tech-stack.md',
+  'docs/adr/0002-reuse-and-governance.md',
+  'docs/adr/0003-layered-governance.md',
+  'docs/adr/0004-dual-portal-and-conversation-domain.md',
   'docs/adr/0005-assistant-ui-and-message-parts.md',
-  'docs/product/user-roles.md', 'docs/product/entity-lifecycle.md',
-  'docs/design-system/page-specs/dashboard.md',
-  'docs/design-system/page-specs/app-shell.md',
-  'docs/design-system/page-specs/workflows.md',
-  'docs/design-system/page-specs/applications.md',
-  'docs/design-system/page-specs/portal-chat.md',
-  'docs/design-system/page-specs/users.md',
+  'docs/adr/0006-isolated-agent-sdk-runtime.md',
+  'docs/adr/0007-main-agent-conversation-orchestration.md',
+  'docs/adr/0008-upstream-chat-application-architecture.md',
+  'docs/adr/0009-agent-first-engineering-knowledge.md'
 ];
 const errors = [];
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 
-for (const file of required) {
+// Discover all maintained docs, including newly added files. ADRs are historical and
+// need not be direct map entries, but still must have valid relative links.
+function walkMarkdown(dir) {
+  return fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((entry) => {
+    const rel = dir + '/' + entry.name;
+    return entry.isDirectory() ? walkMarkdown(rel) : entry.name.endsWith('.md') ? [rel] : [];
+  });
+}
+const docs = walkMarkdown('docs');
+const checkedFiles = [...new Set([...required, ...docs])];
+const links = new Map();
+
+for (const file of checkedFiles) {
   const absolute = path.join(root, file);
   if (!fs.existsSync(absolute) || !fs.statSync(absolute).isFile()) {
     errors.push('Missing governance file: ' + file);
@@ -50,6 +66,8 @@ for (const file of required) {
   const content = fs.readFileSync(absolute, 'utf8');
   if (!content.trim()) errors.push('Empty governance file: ' + file);
   if (!file.endsWith('.md')) continue;
+  const targets = [];
+  links.set(file, targets);
   for (const match of content.matchAll(/\]\(([^)\s]+)\)/g)) {
     const href = match[1];
     if (/^(https?:|mailto:|#)/.test(href)) continue;
@@ -58,6 +76,7 @@ for (const file of required) {
       continue;
     }
     const target = path.resolve(path.dirname(absolute), href.split('#')[0]);
+    if (target.startsWith(root + path.sep)) targets.push(path.relative(root, target).split(path.sep).join('/'));
     if (!target.startsWith(root + path.sep) || !fs.existsSync(target)) {
       errors.push(file + ': invalid link ' + href);
     }
@@ -65,17 +84,27 @@ for (const file of required) {
 }
 
 const rootRules = read('AGENTS.md');
-for (const ref of [
-  'docs/design-system/README.md',
-  'docs/design-system/reuse-policy.md',
-  'docs/design-system/capability-ownership.json',
-  'docs/architecture/backend-architecture.md',
-  'docs/contracts/execution-reliability.md',
-  'docs/standards/governance-matrix.md',
-]) {
+for (const ref of ['docs/PRODUCT.md', 'docs/ARCHITECTURE.md', 'docs/DEVELOPMENT.md',
+  'docs/DESIGN.md', 'docs/CONTRACTS.md', 'docs/QUALITY.md', 'docs/OPERATIONS.md', 'docs/README.md']) {
   if (!rootRules.includes(ref)) errors.push('Root rules must index ' + ref);
 }
-
+if (rootRules.split('\n').length > 100) errors.push('Root AGENTS.md exceeds 100 lines; route detailed knowledge to docs');
+for (const file of required.filter((p) => p.endsWith('/AGENTS.md'))) {
+  if (read(file).split('\n').length > 60) errors.push(file + ': local AGENTS exceeds 60 lines');
+  if (Buffer.byteLength(rootRules + read(file), 'utf8') > 32 * 1024) errors.push(file + ': instruction chain exceeds 32 KiB');
+}
+const visited = new Set();
+function visit(file) {
+  if (visited.has(file)) return;
+  visited.add(file);
+  for (const target of links.get(file) ?? []) {
+    if (target.startsWith('docs/') && target.endsWith('.md')) visit(target);
+  }
+}
+visit('docs/README.md');
+for (const file of docs) {
+  if (!file.startsWith('docs/adr/') && !visited.has(file)) errors.push('Unindexed document: ' + file);
+}
 const frontendRules = read('apps/frontend/AGENTS.md');
 for (const term of [
   'TanStack Query', 'Zustand', 'assistant-ui', 'AI Elements',
@@ -86,12 +115,12 @@ for (const term of [
   }
 }
 
-const reusePolicy = read('docs/design-system/reuse-policy.md');
+const reusePolicy = read('docs/DEVELOPMENT.md');
 for (const heading of [
-  '开发前复用审查', '自研例外', '复用后的淘汰要求', '验收标准', '上游样式与主题集成要求',
+  '开发前复用审查', '自研例外', '复用后的淘汰要求', '验收标准', '上游样式与主题集成要求', 'L5 系统/应用', 'L4 子系统',
 ]) {
   if (!reusePolicy.includes(heading)) {
-    errors.push('reuse-policy.md missing mandatory section: ' + heading);
+    errors.push('DEVELOPMENT.md missing mandatory section: ' + heading);
   }
 }
 
@@ -101,7 +130,7 @@ for (const heading of ['复用审查', '自研例外', '实际验收证据']) {
     errors.push('PR template missing mandatory section: ' + heading);
   }
 }
-for (const field of ['上游方案', '锁定版本', '旧实现', '独立架构']) {
+for (const field of ['上游方案', '锁定版本', '旧实现', '独立架构', '复用层级']) {
   if (!pullRequestTemplate.includes(field)) {
     errors.push('PR template missing reuse evidence field: ' + field);
   }
@@ -247,6 +276,6 @@ if (errors.length) {
 }
 console.log(
   '[lint:governance] ' + required.length +
-  ' required files, reuse policy, PR evidence template and capability ownership verified. ' +
+  ' required files, indexed docs, instruction budgets, reuse policy, PR evidence and upstream integrity verified. ' +
   'Semantic code reuse still requires independent review.',
 );

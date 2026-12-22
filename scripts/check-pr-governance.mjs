@@ -56,10 +56,10 @@ if (!reuseRows.length) {
 } else {
   const hasEvidence = reuseRows.some((line) => {
     const cells = line.split('|').slice(1, -1).map((cell) => cell.trim());
-    return cells.length >= 4 && cells.filter(Boolean).length >= 4;
+    return cells.length >= 6 && cells.slice(0, 6).every(Boolean) && /^(L[1-5]\b|N\/A\s+\S)/i.test(cells[1]);
   });
   if (!hasEvidence) {
-    errors.push('复用审查 must identify the capability, existing code, upstream/version/API, chosen approach and evidence.');
+    errors.push('复用审查 must identify the capability, reuse level (L1–L5 or N/A plus reason), existing code, upstream/version/API, chosen approach and evidence.');
   }
 }
 

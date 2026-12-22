@@ -168,21 +168,25 @@
     {
       "id": "assistant-ui-react",
       "upstream": "assistant-ui/assistant-ui",
-      "sourcePath": "@assistant-ui/react@0.15.40 (ThreadPrimitive, ComposerPrimitive, ComposerPrimitive.Quote/QuoteText/QuoteDismiss, SelectionToolbarPrimitive.Root/Quote, MessagePrimitive.Parts, MessagePrimitive.Quote, ThreadPrimitive.If, AttachmentPrimitive, ActionBarPrimitive, AttachmentAdapter, useExternalStoreRuntime, composer.setQuote)",
-      "revision": "0.15.40",
+      "sourcePath": "@assistant-ui/react@0.15.44 (ThreadPrimitive, ComposerPrimitive, ComposerPrimitive.Quote/QuoteText/QuoteDismiss, SelectionToolbarPrimitive.Root/Quote, MessagePrimitive.Parts, MessagePrimitive.Quote, ThreadPrimitive.If, AttachmentPrimitive, ActionBarPrimitive, AttachmentAdapter, useExternalStoreRuntime, composer.setQuote)",
+      "revision": "0.15.44",
       "license": "MIT",
       "strategy": "npm-package",
       "status": "active",
       "consumers": [
         "features/conversation/ConversationWorkspace.tsx",
         "features/conversation/SelectionToolbar.tsx",
-        "features/conversation/ComposerDock.tsx",
+        "components/ui/upstream/assistant-ui/elements/thread.aui.tsx",
+        "components/layout/PortalShell.tsx",
+        "features/conversation/adapters/message-adapter.ts",
+        "features/conversation/adapters/thread-list-adapter.ts",
         "features/conversation/MessageRows.tsx"
       ],
       "retiredCustom": [
         "components/blocks/ai-elements/MessageScroller.tsx",
         "components/blocks/ai-elements/PromptInput.tsx",
-        "components/blocks/ai-elements/SubagentTrace.tsx"
+        "components/blocks/ai-elements/SubagentTrace.tsx",
+        "features/conversation/ComposerDock.tsx"
       ]
     },
     {
@@ -246,7 +250,7 @@
         "lib/motion.ts",
         "MessageActionBar",
         "SelectionToolbar",
-        "ComposerDock",
+        "ConversationWorkspace extensions",
         "TabbedSideWorkspace",
         "ConversationWorkspace",
         "SuggestedFollowups",
@@ -279,8 +283,9 @@
       "strategy": "verbatim-upstream-registry",
       "status": "active",
       "consumers": [
-        "components/ui/upstream/assistant-ui/*",
-        "features/conversation/*"
+        "features/conversation/ConversationWorkspace.tsx",
+        "components/layout/PortalShell.tsx",
+        "components/ui/upstream/assistant-ui/*"
       ]
     }
   ],

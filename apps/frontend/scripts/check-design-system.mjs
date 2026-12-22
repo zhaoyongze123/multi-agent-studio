@@ -124,8 +124,20 @@ for (const file of files) {
   }
 }
 
-// Chat Workspace 严格表面归属与 Minimal Chrome 静态门禁（docs/design-system/chat-ux-contract.md）
+// Chat Workspace 严格表面归属与 Minimal Chrome 静态门禁（docs/DESIGN.md）
 const CHAT_UX_CHECKS = [
+  {
+    file: 'src/components/ui/upstream/assistant-ui/elements/thread.aui.tsx',
+    rule: 'chat-no-duplicate-topology',
+    test: (src) => /执行拓扑|查看拓扑|查看执行拓扑/.test(src),
+    hint: '官方 Thread 不应包含业务拓扑入口；通过领域插槽与 Run 级工作区联动。',
+  },
+  {
+    file: 'src/components/ui/upstream/assistant-ui/elements/thread.aui.tsx',
+    rule: 'chat-no-chrome-noise',
+    test: (src) => /Enter\s*发送|Shift\+Enter/.test(src),
+    hint: '禁止在通用输入区常驻教程式快捷键文案。',
+  },
   {
     file: 'src/features/conversation/MessageRows.tsx',
     rule: 'chat-no-duplicate-topology',
@@ -133,10 +145,10 @@ const CHAT_UX_CHECKS = [
     hint: '执行拓扑入口仅归属 AgentReportCard 与 RunRecordsPanel，禁止在 MessageRows 重复挂载。',
   },
   {
-    file: 'src/features/conversation/ComposerDock.tsx',
+    file: 'src/features/conversation/extensions/ComposerModelExtra.tsx',
     rule: 'chat-no-duplicate-topology',
     test: (src) => /执行拓扑|查看拓扑|查看执行拓扑/.test(src),
-    hint: '执行拓扑入口仅归属 AgentReportCard 与 RunRecordsPanel，禁止在 ComposerDock 重复挂载。',
+    hint: '执行拓扑入口仅归属 AgentReportCard 与 RunRecordsPanel，禁止在 ComposerExtra 重复挂载。',
   },
   {
     file: 'src/features/conversation/activity/BusinessResultCard.tsx',
@@ -148,10 +160,10 @@ const CHAT_UX_CHECKS = [
     file: 'src/features/conversation/ConversationWorkspace.tsx',
     rule: 'chat-no-fixed-followups-above-composer',
     test: (src) => /<SuggestedFollowups\b/.test(src),
-    hint: '推荐追问必须紧跟最新一条有效助手消息（MessageRows），禁止固定贴在 ComposerDock 上方。',
+    hint: '推荐追问必须紧跟最新一条有效助手消息（MessageRows），禁止固定贴在输入框上方。',
   },
   {
-    file: 'src/features/conversation/ComposerDock.tsx',
+    file: 'src/features/conversation/extensions/ComposerModelExtra.tsx',
     rule: 'chat-no-chrome-noise',
     test: (src) => /Enter\s*发送|Shift\+Enter/.test(src),
     hint: '遵循 Minimal Chrome 铁律：禁止在输入框常驻教程式快捷键文案（Enter 发送 / Shift+Enter）。',

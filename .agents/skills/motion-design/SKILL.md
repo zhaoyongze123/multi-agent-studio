@@ -34,7 +34,7 @@ description: "Motion Design & Interaction Design Patterns skill for Multi-Agent 
 - **33 个完整交互设计模式卡片**：[references/pattern-catalog.md](references/pattern-catalog.md)
 - **交互意图 → 模式映射与禁用场景**：[references/selection-guide.md](references/selection-guide.md)
 - **动效设计与实现审查清单**：[references/review-checklist.md](references/review-checklist.md)
-- **项目正式动效规范与 Token 表**：[../../../docs/design-system/motion-system.md](../../../docs/design-system/motion-system.md)
+- **项目正式动效规范与 Token 表**：[../../../docs/DESIGN.md](../../../docs/DESIGN.md)
 
 ## 明确红线
 

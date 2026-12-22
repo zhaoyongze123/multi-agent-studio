@@ -31,3 +31,7 @@
 - Multi-Agent Studio 通过 `packages/agent-protocol` 定义的 `AgentAdapter`（工作流专业节点）与 `MainAgentAdapter`（对话主 Agent，见 [ADR 0007](../adr/0007-main-agent-conversation-orchestration.md)）屏蔽底层差异。
 - `AGENT_PROVIDER=workbench` 时，[provider-config.ts](../../apps/backend/src/adapters/provider-config.ts) 禁止任何自动回退到 Sandbox；工作流节点由 `WorkbenchAgentAdapter` 执行，对话主 Agent 由 `WorkbenchMainAgentAdapter` 执行。
 - `AGENT_PROVIDER=sandbox` 时，继续通过独立 Sandbox 服务进行端到端验证；禁止将 `@openai/agents-*` 或 Sandbox 测试服务依赖引入 `apps/backend` 生产链路。
+
+## 模型管理边界
+
+模型管理建议不是平台已开放接口：models.list/get/getCapabilities/test 与 agents.run 的 modelOptions 均须平台 SDK/真实接口确认后才可接入。供应商凭证仅存服务端；vision/reasoning 参数受真实模型能力约束，不凭 UI 开关推断支持。参见本仓库 [model-registry.ts](../../packages/contracts/src/model-registry.ts) 与 [models.service.ts](../../apps/backend/src/modules/models.service.ts)。以上外部平台实证为 2026-12-21 静态记录，不代表本 PR 完成远端联调。

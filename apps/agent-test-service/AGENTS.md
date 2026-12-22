@@ -1,2 +1,5 @@
-# Test Agent 局部规则
-继承 [根规则](../../AGENTS.md) 与 [测试规范](../../docs/standards/testing-standards.md)。仅用于隔离演示/自动化，使用官方 A2A SDK；无真实客户系统副作用。模拟数据变化、幂等及失败必须可复现，明确标记测试来源。生产 app 不直接 import；不得将测试行为或固定 Agent ID 写入通用 Runtime。测试通过不等于 Workbench 联调。
+# Isolated Agent test service
+
+继承 [根规则](../../AGENTS.md)，读 [架构](../../docs/ARCHITECTURE.md)、[质量](../../docs/QUALITY.md)、[运行](../../docs/OPERATIONS.md) 对应章节。
+- 仅隔离演示与自动化，官方 A2A SDK 与可选 OpenAI Agents SDK；隔离模型/工具循环，实际 Studio 业务副作用归 backend，禁止生产 app 直接 import。
+- 合成数据、可复现幂等及失败、明确测试来源；无真实客户系统副作用，真实模型与确定性测试分开报告。
