@@ -7,7 +7,7 @@ test('Chat UX Audit: Run-scoped workspace, typography variants, conversation fol
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/apps/app_outbound_calc/chat');
   await page.getByTestId('new-conversation-btn').click();
-  await expect(page).toHaveURL(/\/apps\/app_outbound_calc\/chat$/, { timeout: 10_000 });
+  await expect(page).toHaveURL(/\/apps\/app_outbound_calc\/chat\/conv_/, { timeout: 10_000 });
 
   // 1. 顶部栏仅有单一纯图标「工作区」开关；普通闲聊不创建执行拓扑标签
   const toggleWorkspaceBtn = page.getByTestId('toggle-workspace-btn');

@@ -33,6 +33,11 @@ import {
   createClientRequestId,
   readAppendQuote,
 } from '@/features/conversation/conversation-helpers';
+import {
+  clearDraftConversationId,
+  readDraftConversationId,
+  saveDraftConversationId,
+} from '@/features/conversation/draft-conversation';
 import type {
   ComposerDraft,
   ComposerQuoteAction,
@@ -40,6 +45,9 @@ import type {
 import { studioApi } from '@/lib/api';
 import { createStudioAttachmentAdapter } from './adapters/attachment-adapter';
 import {
+  buildOptimisticMessages,
+  insertOptimisticMessages,
+  removeOptimisticMessages,
   upsertSentMessagesCache,
   type ConversationDetailCache,
   type SubmitConversationMessageInput,
@@ -95,6 +103,8 @@ export interface StudioChatRuntimeContextValue {
     payload: { text: string; messageId: string; prompt: string },
   ) => Promise<void>;
   refreshConversation: () => void;
+  /** 预热创建或复用当前应用唯一的空会话并进入，用于「新建对话」入口 */
+  startNewConversation: (options?: { replace?: boolean }) => Promise<void>;
 }
 
 const StudioChatRuntimeContext = createContext<StudioChatRuntimeContextValue | null>(null);
@@ -130,7 +140,11 @@ export function ChatRuntimeProvider({
   const activeConvIdRef = useRef<string | null>(activeConvId);
   activeConvIdRef.current = activeConvId;
   const pendingCreateConvRef = useRef<Promise<string> | null>(null);
+  const pendingDraftConvRef = useRef<Promise<string> | null>(null);
   const pendingCreatedConvRef = useRef<ConversationDto | null>(null);
+  const prewarmAttemptedAppRef = useRef<string | null>(null);
+  const onAfterNavigateRef = useRef(onAfterNavigate);
+  onAfterNavigateRef.current = onAfterNavigate;
   const sendingRef = useRef(false);
   const { availableModels, modelOptions, modelOptionsRef, onModelOptionsChange } =
     useChatModelOptions();
@@ -276,6 +290,126 @@ export function ChatRuntimeProvider({
     [appId, navigate, queryClient],
   );
 
+  /**
+   * 获取当前应用唯一的空会话（预热会话）：
+   * 优先复用当前空会话 → 再复用已记录的空会话 → 都没有才新建，保证同一应用最多一个无消息会话。
+   */
+  const ensureDraftConversation = useCallback(async (): Promise<string> => {
+    if (pendingDraftConvRef.current) return pendingDraftConvRef.current;
+    const promise = (async () => {
+      const currentId = activeConvIdRef.current;
+      const draftId = readDraftConversationId(appId);
+
+      // 当前会话就是已记录的预热草稿会话：仍为空且未在发送时直接复用
+      if (draftId && draftId === currentId && !sendingRef.current) {
+        let detail = queryClient.getQueryData<ConversationDetailCache>([
+          'conversation',
+          currentId,
+        ]);
+        if (!detail) {
+          try {
+            detail = await studioApi.getConversation(currentId);
+            queryClient.setQueryData<ConversationDetailCache>(
+              ['conversation', currentId],
+              detail,
+            );
+          } catch {
+            detail = undefined;
+          }
+        }
+        if (detail && detail.messages.length === 0) {
+          activeConvIdRef.current = currentId;
+          return currentId;
+        }
+        // 当前草稿会话已写入消息或正在发送：清理标记后新建
+        clearDraftConversationId(appId, draftId);
+      } else if (draftId && draftId !== currentId) {
+        const cachedDraft = queryClient.getQueryData<ConversationDetailCache>([
+          'conversation',
+          draftId,
+        ]);
+        if (cachedDraft && cachedDraft.messages.length === 0) {
+          activeConvIdRef.current = draftId;
+          return draftId;
+        }
+        if (!cachedDraft) {
+          try {
+            const detail = await studioApi.getConversation(draftId);
+            if (detail.conversation.applicationId === appId && detail.messages.length === 0) {
+              queryClient.setQueryData<ConversationDetailCache>(['conversation', draftId], detail);
+              activeConvIdRef.current = draftId;
+              return draftId;
+            }
+          } catch {
+            // 草稿会话已被删除或无权访问，下面重新创建
+          }
+        }
+        clearDraftConversationId(appId, draftId);
+      } else if (draftId && draftId === currentId) {
+        // 发送中的草稿会话不再复用，清理标记后新建
+        clearDraftConversationId(appId, draftId);
+      }
+
+      const created = await studioApi.createConversation(appId, { title: '新对话' });
+      queryClient.setQueryData<ConversationDetailCache>(
+        ['conversation', created.id],
+        (old) => old ?? { conversation: created, messages: [], attachments: [] },
+      );
+      queryClient.setQueryData<{ conversations: ConversationDto[] }>(
+        ['conversations', appId],
+        (old) => ({
+          conversations: [created, ...(old?.conversations ?? []).filter((c) => c.id !== created.id)],
+        }),
+      );
+      saveDraftConversationId(appId, created.id);
+      activeConvIdRef.current = created.id;
+      return created.id;
+    })();
+    pendingDraftConvRef.current = promise;
+    try {
+      return await promise;
+    } finally {
+      pendingDraftConvRef.current = null;
+    }
+  }, [appId, queryClient]);
+
+  const startNewConversation = useCallback(
+    async (options?: { replace?: boolean }) => {
+      try {
+        const previousId = activeConvIdRef.current;
+        const convId = await ensureDraftConversation();
+        const shouldNavigate = convId !== previousId;
+        setActiveConvId(convId);
+        if (shouldNavigate) {
+          navigate(`/apps/${appId}/chat/${convId}`, { replace: options?.replace });
+        }
+        onAfterNavigateRef.current?.();
+      } catch {
+        toast.error('新建对话失败，请稍后重试');
+      }
+    },
+    [appId, ensureDraftConversation, navigate],
+  );
+
+  // 进入新会话态（/apps/:appId/chat）时预热唯一空会话，让 SSE 在首次发送前建立连接，
+  // 避免后端 message.created 落在连接建立前丢失导致发送后空白。
+  useEffect(() => {
+    if (initialConvId) {
+      prewarmAttemptedAppRef.current = null;
+      return;
+    }
+    if (!appId || !application || isReadOnlyApp) return;
+    if (prewarmAttemptedAppRef.current === appId) return;
+    prewarmAttemptedAppRef.current = appId;
+    void startNewConversation({ replace: true });
+  }, [initialConvId, appId, application, isReadOnlyApp, startNewConversation]);
+
+  // 空会话一旦写入消息（SSE message.created 或接口返回），立即清除草稿标记，允许后续再新建
+  useEffect(() => {
+    if (!activeConvId || messages.length === 0) return;
+    clearDraftConversationId(appId, activeConvId);
+  }, [activeConvId, messages.length, appId]);
+
   const submitConversationMessage = useCallback(
     async (payload: SubmitConversationMessageInput) => {
       const targetConvId = await ensureConversationId(payload.content);
@@ -283,28 +417,46 @@ export function ChatRuntimeProvider({
         setActiveConvId(targetConvId);
         navigate(`/apps/${appId}/chat/${targetConvId}`, { replace: true });
       }
-      const res = await studioApi.sendMessage(targetConvId, {
-        content: payload.content,
-        ...(payload.attachmentIds?.length ? { attachmentIds: payload.attachmentIds } : {}),
-        ...(payload.references?.length ? { references: payload.references } : {}),
-        ...(payload.intent ? { intent: payload.intent } : {}),
-        ...(payload.confirmed ? { confirmed: true } : {}),
-        ...(modelOptionsRef.current.modelId ? { modelOptions: modelOptionsRef.current } : {}),
-        clientRequestId: createClientRequestId(),
-      });
-      if (res.run?.runId) {
-        notifyWorkflowStarted({ runId: res.run.runId });
-      }
-      upsertSentMessagesCache({
-        queryClient,
-        appId,
+      const clientRequestId = createClientRequestId();
+      const optimistic = buildOptimisticMessages({
         targetConvId,
-        userMessage: res.userMessage,
-        assistantMessage: res.assistantMessage,
-        pendingCreatedConversation: pendingCreatedConvRef.current,
+        content: payload.content,
+        attachments: payload.attachments,
+        references: payload.references,
+        intent: payload.intent,
+        clientRequestId,
       });
-      if (pendingCreatedConvRef.current?.id === targetConvId) {
-        pendingCreatedConvRef.current = null;
+      insertOptimisticMessages({ queryClient, targetConvId, ...optimistic });
+      try {
+        const res = await studioApi.sendMessage(targetConvId, {
+          content: payload.content,
+          ...(payload.attachmentIds?.length ? { attachmentIds: payload.attachmentIds } : {}),
+          ...(payload.references?.length ? { references: payload.references } : {}),
+          ...(payload.intent ? { intent: payload.intent } : {}),
+          ...(payload.confirmed ? { confirmed: true } : {}),
+          ...(modelOptionsRef.current.modelId ? { modelOptions: modelOptionsRef.current } : {}),
+          clientRequestId,
+        });
+        if (res.run?.runId) {
+          notifyWorkflowStarted({ runId: res.run.runId });
+        }
+        upsertSentMessagesCache({
+          queryClient,
+          appId,
+          targetConvId,
+          userMessage: res.userMessage,
+          assistantMessage: res.assistantMessage,
+          pendingCreatedConversation: pendingCreatedConvRef.current,
+        });
+        // SSE 未及时替换的乐观消息在真实消息落库后清理，避免重复
+        removeOptimisticMessages({ queryClient, targetConvId, clientRequestId });
+        clearDraftConversationId(appId, targetConvId);
+        if (pendingCreatedConvRef.current?.id === targetConvId) {
+          pendingCreatedConvRef.current = null;
+        }
+      } catch (err) {
+        removeOptimisticMessages({ queryClient, targetConvId, clientRequestId });
+        throw err;
       }
     },
     [activeConvId, appId, ensureConversationId, navigate, notifyWorkflowStarted, queryClient],
@@ -350,6 +502,9 @@ export function ChatRuntimeProvider({
         queryClient,
         navigate,
         onAfterNavigate,
+        onNewThread: () => {
+          void startNewConversation();
+        },
       }),
     [
       appId,
@@ -359,15 +514,19 @@ export function ChatRuntimeProvider({
       queryClient,
       navigate,
       onAfterNavigate,
+      startNewConversation,
     ],
   );
 
   const attachmentAdapter = useMemo(
     () =>
-      createStudioAttachmentAdapter((titleHint) =>
-        ensureConversationId(titleHint, { deferNavigation: true }),
-      ),
-    [ensureConversationId],
+      createStudioAttachmentAdapter(async (titleHint) => {
+        if (activeConvIdRef.current) return activeConvIdRef.current;
+        // 无活动会话时等待/复用预热空会话，避免与「新建对话」并发创建出多个空会话
+        if (!titleHint) return ensureDraftConversation();
+        return ensureConversationId(titleHint, { deferNavigation: true });
+      }),
+    [ensureConversationId, ensureDraftConversation],
   );
 
   const runtime = useExternalStoreRuntime<MessageDto>({
@@ -389,6 +548,14 @@ export function ChatRuntimeProvider({
         .trim();
       const attachmentIds = (append.attachments ?? []).map((att) => att.id).filter(Boolean);
       if ((!text && attachmentIds.length === 0) || sendingRef.current || isMainAgentStreaming) return;
+      const optimisticAttachments = (append.attachments ?? [])
+        .filter((att) => Boolean(att.id))
+        .map((att) => ({
+          id: att.id,
+          name: att.name,
+          mimeType: att.contentType ?? 'application/octet-stream',
+          sizeBytes: att.file?.size ?? 0,
+        }));
       const quote = readAppendQuote(append);
       const pendingFollowup = pendingFollowupRef.current;
       const followupIntent =
@@ -402,6 +569,7 @@ export function ChatRuntimeProvider({
         await submitConversationMessage({
           content: text,
           attachmentIds,
+          attachments: optimisticAttachments,
           ...(quote
             ? { references: [buildQuoteReference(quote)], intent: 'ask' as MessageIntent }
             : followupIntent
@@ -484,6 +652,7 @@ export function ChatRuntimeProvider({
       handleConfirmExecuteFollowup,
       handleSelectionAction,
       refreshConversation,
+      startNewConversation,
     }),
     [
       appId,
@@ -521,6 +690,7 @@ export function ChatRuntimeProvider({
       handleConfirmExecuteFollowup,
       handleSelectionAction,
       refreshConversation,
+      startNewConversation,
     ],
   );
 

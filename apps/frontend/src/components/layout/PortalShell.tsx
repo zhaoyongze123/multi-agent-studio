@@ -8,7 +8,7 @@ import {
   Pin,
 } from 'lucide-react';
 import { Link, Outlet, useMatch, useNavigate } from 'react-router-dom';
-import { ChatRuntimeProvider } from '@/applications/chat/runtime/ChatRuntimeProvider';
+import { ChatRuntimeProvider, useOptionalStudioChatRuntime } from '@/applications/chat/runtime/ChatRuntimeProvider';
 import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
 import { CommandDialog, type CommandItem } from '@/components/ui/command-dialog';
 import { ThreadList } from '@/components/ui/upstream/assistant-ui/elements/thread-list.aui';
@@ -46,6 +46,7 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
     if (isMobile) setOpenMobile(false);
   };
   const navigate = useNavigate();
+  const chatRuntime = useOptionalStudioChatRuntime();
 
   const chatMatch = useMatch('/apps/:appId/chat/:conversationId?');
   const activeAppId = chatMatch?.params.appId;
@@ -78,9 +79,13 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
 
   function handleNewChat() {
     if (!activeAppId) return;
-    // 延迟创建会话：点击「新建对话」仅切回空白待发送状态，不调用后端接口、不生成 ID、不写入历史列表
-    navigate(`/apps/${activeAppId}/chat`);
     closeMobileSheet();
+    // 预热创建（或复用当前应用唯一的空会话）：提前建立 SSE 连接，避免首次发送时消息事件丢失导致空白
+    if (chatRuntime) {
+      void chatRuntime.startNewConversation();
+      return;
+    }
+    navigate(`/apps/${activeAppId}/chat`);
   }
 
   return (

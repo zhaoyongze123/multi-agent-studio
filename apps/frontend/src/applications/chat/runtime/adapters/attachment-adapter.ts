@@ -8,7 +8,15 @@ import { studioApi } from '@/lib/api';
 
 const SUPPORTED_EXTENSIONS = /\.(md|txt|json|csv|tsv|xml|yaml|yml|log|pdf|xlsx|xls|png|jpg|jpeg|webp|svg)$/i;
 const BINARY_ATTACHMENT_EXTENSIONS = /\.(pdf|xlsx|xls|png|jpg|jpeg|webp)$/i;
+const IMAGE_EXTENSIONS = /\.(png|jpe?g|webp|gif|svg)$/i;
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+
+/** 官方 useAttachmentSrc 仅在 attachment.type === 'image' 时渲染预览，图片必须按契约标记为 image */
+function resolveAttachmentType(file: File): 'image' | 'document' {
+  return file.type.toLowerCase().startsWith('image/') || IMAGE_EXTENSIONS.test(file.name)
+    ? 'image'
+    : 'document';
+}
 
 function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -42,7 +50,7 @@ export function createStudioAttachmentAdapter(
       }
       return {
         id: `pending_${crypto.randomUUID().slice(0, 8)}`,
-        type: 'document',
+        type: resolveAttachmentType(file),
         name: file.name,
         contentType: file.type || 'application/octet-stream',
         file,
