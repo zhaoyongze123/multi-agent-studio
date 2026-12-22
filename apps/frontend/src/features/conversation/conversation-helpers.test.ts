@@ -2,6 +2,7 @@ import type { MessageDto } from '@studio/contracts';
 import { describe, expect, it } from 'vitest';
 import {
   buildQuoteReference,
+  clampPanelPercent,
   readAppendQuote,
   readPersistedMessageQuote,
 } from './conversation-helpers';
@@ -54,5 +55,14 @@ describe('conversation quote helpers', () => {
         makeUserMessage([{ id: 'ref_2', kind: 'artifact', sourceId: 'art_1', excerpt: '产物' }]),
       ),
     ).toBeNull();
+  });
+});
+
+describe('workspace panel percent helper', () => {
+  it('clamps workspace width into readable range and falls back on invalid input', () => {
+    expect(clampPanelPercent(42)).toBe(42);
+    expect(clampPanelPercent(10)).toBe(28);
+    expect(clampPanelPercent(90)).toBe(68);
+    expect(clampPanelPercent(Number.NaN)).toBe(42);
   });
 });

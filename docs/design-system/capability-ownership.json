@@ -94,9 +94,9 @@
       "id": "base-ui",
       "owner": "shadcn/ui + Radix UI",
       "packages": ["shadcn/ui registry source", "radix-ui primitives"],
-      "responsibility": "基础交互控件、Tabs、Dialog、Popover、Dropdown、Tooltip、Resizable 等。",
-      "allowedCustomCode": ["主题与样式", "业务复合组件", "受控属性 adapter"],
-      "forbiddenCustomCode": ["页面内重复实现通用控件", "引入重叠组件库"]
+      "responsibility": "基础交互控件、Tabs、Dialog、Popover、DropdownMenu、Tooltip、Resizable 等。",
+      "allowedCustomCode": ["主题与样式", "业务复合组件", "受控属性 adapter", "components/ui/dropdown-menu.tsx 官方 Radix DropdownMenu 薄封装", "components/ui/resizable.tsx 官方 ResizablePanelGroup 工作区分栏"],
+      "forbiddenCustomCode": ["页面内重复实现通用控件", "引入重叠组件库", "用 Popover + 普通 button 模拟 DropdownMenu 或手写 pointer 拖拽分栏"]
     },
     {
       "id": "tables",
@@ -158,7 +158,7 @@
       "responsibility": "桌面/平板/移动端统一响应式断点、移动侧边抽屉（Sheet）、底部操作/详情抽屉（Drawer）、安全区与软键盘偏移适配。",
       "allowedCustomCode": [
         "hooks/useViewportMode.ts 断点分类与 visualViewport 键盘偏移计算",
-        "各业务页面在移动端与桌面端之间的视图容器编排（如全屏拓扑视图、DataTable 优先列卡片）"
+        "各业务页面在移动端与桌面端之间的视图容器编排（如全屏拓扑视图、DataTable 优先列卡片、Chat 移动端工作区 Sheet 与桌面 ResizablePanel 分栏）"
       ],
       "forbiddenCustomCode": [
         "维护独立移动端副本页面或复制业务状态",

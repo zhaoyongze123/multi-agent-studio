@@ -9,9 +9,7 @@ import type {
 } from '@studio/contracts';
 import {
   FIXED_WORKSPACE_TABS,
-  PANEL_WIDTH_STORAGE_KEY,
   readMessageParts,
-  readSavedPanelPercent,
 } from '@/features/conversation/conversation-helpers';
 import type { WorkspaceTab } from '@/features/conversation/TabbedSideWorkspace';
 import type { ConversationRunSummary } from '@/features/conversation/workspace-panels';
@@ -60,8 +58,6 @@ export function useRunWorkspace(params: {
   const [maximized, setMaximized] = useState(false);
   const [tabs, setTabs] = useState<WorkspaceTab[]>(FIXED_WORKSPACE_TABS);
   const [activeTabId, setActiveTabId] = useState<string>('files');
-  const [panelWidthPct, setPanelWidthPct] = useState<number>(readSavedPanelPercent);
-  const [isDraggingPanel, setIsDraggingPanel] = useState(false);
   const [hasOpenedPanel, setHasOpenedPanel] = useState(false);
   const [cancelling, setCancelling] = useState(false);
 
@@ -71,9 +67,6 @@ export function useRunWorkspace(params: {
   tabsRef.current = tabs;
   const activeTabIdRef = useRef(activeTabId);
   activeTabIdRef.current = activeTabId;
-  const workspaceRowRef = useRef<HTMLDivElement | null>(null);
-  const panelWidthPctRef = useRef(panelWidthPct);
-  panelWidthPctRef.current = panelWidthPct;
 
   const setSelectedNodeId = useCanvasWorkspace((s) => s.setSelectedNodeId);
   const focusExecutionTarget = useCanvasWorkspace((s) => s.focusExecutionTarget);
@@ -334,33 +327,6 @@ export function useRunWorkspace(params: {
     return list;
   }, [applicationName, messages]);
 
-  const startPanelResize = useCallback((startEvent: React.PointerEvent<HTMLDivElement>) => {
-    if (!workspaceRowRef.current) return;
-    startEvent.preventDefault();
-    setIsDraggingPanel(true);
-
-    const onPointerMove = (moveEvent: PointerEvent) => {
-      const rect = workspaceRowRef.current?.getBoundingClientRect();
-      if (!rect || rect.width <= 0) return;
-      const rawPct = ((rect.right - moveEvent.clientX) / rect.width) * 100;
-      const clamped = Math.min(68, Math.max(28, rawPct));
-      setPanelWidthPct(clamped);
-    };
-
-    const onPointerUp = () => {
-      setIsDraggingPanel(false);
-      window.localStorage.setItem(
-        PANEL_WIDTH_STORAGE_KEY,
-        String(Math.round(panelWidthPctRef.current)),
-      );
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerup', onPointerUp);
-    };
-
-    window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerUp);
-  }, []);
-
   const sideOverlayVisible = panelOpen && (maximized || isNarrowViewport);
 
   return {
@@ -377,10 +343,7 @@ export function useRunWorkspace(params: {
     tabs,
     activeTabId,
     setActiveTabId,
-    panelWidthPct,
-    isDraggingPanel,
     hasOpenedPanel,
-    workspaceRowRef,
     sideOverlayVisible,
     conversationRuns,
     handleCloseTab,
@@ -393,6 +356,5 @@ export function useRunWorkspace(params: {
     handleOpenAttachmentTab,
     handleResolveHumanTask,
     handleCancelRun,
-    startPanelResize,
   };
 }
