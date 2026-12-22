@@ -27,7 +27,7 @@ import { SidebarTrigger } from '@/components/ui/sidebar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { studioApi } from '@/lib/api';
 import { MOTION_STAGGER } from '@/lib/motion';
-import { prefetchPortalRoutePath } from '@/lib/route-loaders';
+import { prefetchPortalRoutePath } from '@/applications/chat/route-loaders';
 
 export function AppsPortalPage() {
   const queryClient = useQueryClient();
@@ -67,10 +67,7 @@ export function AppsPortalPage() {
             onRetry={() => void appsQuery.refetch()}
           />
         ) : apps.length === 0 ? (
-          <EmptyState
-            title="暂无已发布应用"
-            description="请先在管理端发布流程并创建应用。"
-          />
+          <EmptyState title="暂无已发布应用" description="请先在管理端发布流程并创建应用。" />
         ) : (
           <InView
             variants={{
@@ -188,7 +185,9 @@ export function AppsPortalPage() {
                                 }}
                                 className="mt-4 space-y-3 text-sm leading-relaxed text-[var(--muted-foreground)]"
                               >
-                                <p>{app.description || app.summary || '点击进入多轮协作对话工作台。'}</p>
+                                <p>
+                                  {app.description || app.summary || '点击进入多轮协作对话工作台。'}
+                                </p>
                                 {app.tags && app.tags.length > 0 && (
                                   <div className="flex flex-wrap gap-1.5">
                                     {app.tags.map((tag) => (

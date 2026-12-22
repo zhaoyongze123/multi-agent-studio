@@ -119,9 +119,17 @@
       "id": "tables",
       "owner": "TanStack Table + shadcn Table",
       "packages": ["@tanstack/react-table"],
-      "responsibility": "表格状态、排序、筛选、分页及表格基础呈现。",
-      "allowedCustomCode": ["列定义", "业务筛选器", "数据 adapter"],
-      "forbiddenCustomCode": ["第二套通用表格状态引擎", "重复实现排序/筛选/分页核心逻辑"]
+      "responsibility": "表格状态、排序、筛选、分页及表格基础呈现；DataTable 统一承载 URL 驱动筛选/排序/分页与 serverPagination 服务端分页模式。",
+      "allowedCustomCode": ["列定义", "业务筛选器", "数据 adapter", "DataTable URL 状态序列化薄适配 (data-table-url-state.ts)"],
+      "forbiddenCustomCode": ["第二套通用表格状态引擎", "重复实现排序/筛选/分页核心逻辑", "页面直接调用 useReactTable 自建表格状态"]
+    },
+    {
+      "id": "workspace-layout",
+      "owner": "仓库 WorkspaceLayout 布局资产",
+      "packages": [],
+      "responsibility": "专业工作区统一容器（可选 toolbar + min-h-0 flex 多栏独立滚动），供 Studio、流程测试台、执行监控/回放与 Agent Playground 复用。",
+      "allowedCustomCode": ["WorkspaceLayout (components/layout/WorkspaceLayout.tsx)", "各工作区业务面板与 ResizablePanelGroup 分栏"],
+      "forbiddenCustomCode": ["工作区页面自建顶层壳层或重复滚动容器", "引入第二套工作区布局框架"]
     },
     {
       "id": "forms",

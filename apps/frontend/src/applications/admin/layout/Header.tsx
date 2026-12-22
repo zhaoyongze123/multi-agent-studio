@@ -13,7 +13,10 @@ export function Header() {
   const crumb = resolveAdminCrumb(pathname);
 
   return (
-    <header className="flex h-11 shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--background)] px-2.5 sm:px-4">
+    <header
+      data-testid="admin-header"
+      className="flex h-11 shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--background)] px-2.5 sm:px-4"
+    >
       <SidebarTrigger />
       <Separator orientation="vertical" className="mr-0.5 h-4 sm:mr-1" />
       <div className="flex min-w-0 items-center gap-1.5 text-xs">

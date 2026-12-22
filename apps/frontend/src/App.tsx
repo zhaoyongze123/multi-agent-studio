@@ -7,7 +7,7 @@ import { renderAdminRouteElements } from './applications/admin/routes/admin-rout
 import { PortalShell } from './components/layout/PortalShell.tsx';
 import { Skeleton } from './components/ui/skeleton.tsx';
 import { TooltipProvider } from './components/ui/tooltip.tsx';
-import { portalRouteLoaders } from './lib/route-loaders.ts';
+import { portalRouteLoaders } from './applications/chat/route-loaders.ts';
 
 const AppsPortalPage = lazy(() =>
   portalRouteLoaders.appsPortal().then((m) => ({ default: m.AppsPortalPage })),
