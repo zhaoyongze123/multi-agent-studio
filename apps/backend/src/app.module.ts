@@ -2,7 +2,6 @@ import { Module, type DynamicModule } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import type pg from 'pg';
 import { A2AAgentAdapter } from './adapters/a2a-agent.adapter.js';
-import { TestMainAgentAdapter } from './adapters/test-main-agent.adapter.js';
 import {
   WorkbenchExternalActionPublisher,
   WorkbenchInboundActionVerifier,
@@ -89,7 +88,6 @@ export class AppModule {
         RunsService,
         ApplicationsService,
         WorkflowToolAdapter,
-        TestMainAgentAdapter,
         NativeModelAdapter,
         NativeMultiAgentOrchestrator,
         NativeAgentFactory,
@@ -142,7 +140,6 @@ export class AppModule {
         SessionManagerService,
         A2AAgentAdapter,
         WorkflowToolAdapter,
-        TestMainAgentAdapter,
         NativeModelAdapter,
         NativeMultiAgentOrchestrator,
         NativeAgentFactory,

@@ -13,7 +13,6 @@ import {
 } from './agents.js';
 import { DeepSeekLlmAgentExecutor, type LlmAgentConfig } from './deepseek-agent.js';
 import { AgentSdkRuntime } from './runtime/agent-sdk-runtime.js';
-import { createMainAgentRouter } from './main-agent-router.js';
 import { createSandboxRouter } from './sandbox-router.js';
 import { SandboxConfigStore } from './sandbox-store.js';
 import {
@@ -330,8 +329,6 @@ export function createTestAgentApp(
       },
     }),
   );
-
-  app.use('/main-agent', createMainAgentRouter());
 
   app.post('/llm-agents', async (req, res) => {
     if (!verifyInternalServiceToken(req, res)) return;
