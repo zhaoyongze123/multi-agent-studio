@@ -13,7 +13,12 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   Drawer,
   DrawerContent,
@@ -286,8 +291,8 @@ export function MessageActionBar({
               </DrawerContent>
             </Drawer>
           ) : (
-            <Popover open={menuOpen} onOpenChange={setMenuOpen}>
-              <PopoverTrigger asChild>
+            <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+              <DropdownMenuTrigger asChild>
                 <button
                   type="button"
                   aria-label="更多消息操作"
@@ -297,66 +302,52 @@ export function MessageActionBar({
                 >
                   <MoreHorizontal className="h-3.5 w-3.5" />
                 </button>
-              </PopoverTrigger>
-              <PopoverContent align="start" className="w-40 p-1" role="menu">
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-40">
                 {onRegenerate ? (
-                  <button
-                    type="button"
-                    role="menuitem"
+                  <DropdownMenuItem
                     disabled={regenerating}
-                    onClick={() => {
+                    onSelect={() => {
                       setMenuOpen(false);
                       onRegenerate();
                     }}
-                    className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-[var(--foreground)] hover:bg-[var(--accent)] disabled:opacity-40"
                   >
                     <RotateCcw className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
                     重新生成
-                  </button>
+                  </DropdownMenuItem>
                 ) : null}
                 {onResummarize ? (
-                  <button
-                    type="button"
-                    role="menuitem"
+                  <DropdownMenuItem
                     disabled={regenerating}
-                    onClick={() => {
+                    onSelect={() => {
                       setMenuOpen(false);
                       onResummarize();
                     }}
-                    className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-[var(--foreground)] hover:bg-[var(--accent)] disabled:opacity-40"
                   >
                     <RefreshCw className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
                     重新汇总
-                  </button>
+                  </DropdownMenuItem>
                 ) : null}
                 {onRerun ? (
-                  <button
-                    type="button"
-                    role="menuitem"
+                  <DropdownMenuItem
                     disabled={regenerating}
-                    onClick={() => {
+                    onSelect={() => {
                       setMenuOpen(false);
                       onRerun();
                     }}
-                    className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-[var(--foreground)] hover:bg-[var(--accent)] disabled:opacity-40"
                   >
                     <Play className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
                     重新执行任务
-                  </button>
+                  </DropdownMenuItem>
                 ) : null}
                 {exportText ? (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={handleExport}
-                    className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-[var(--foreground)] hover:bg-[var(--accent)]"
-                  >
+                  <DropdownMenuItem onSelect={handleExport}>
                     <Download className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
                     导出 Markdown
-                  </button>
+                  </DropdownMenuItem>
                 ) : null}
-              </PopoverContent>
-            </Popover>
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
         </div>
       ) : null}

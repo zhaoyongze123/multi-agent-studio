@@ -129,6 +129,51 @@ for (const file of frontendFiles) {
   }
 }
 
+// 8. 旧重复实现不得回归：统一消息投影/分片、Resizable 分栏与官方 Radix DropdownMenu
+for (const file of frontendFiles) {
+  const rel = path.relative(ROOT, file).split(path.sep).join('/');
+  if (/\.(test|stories)\.(ts|tsx)$/.test(rel)) continue;
+  const content = fs.readFileSync(file, 'utf8');
+  if (/MessagePartRenderer/.test(content)) {
+    report(
+      'no-legacy-message-part-renderer',
+      file,
+      '已淘汰的 MessagePartRenderer 不得回归，统一使用 message-parts-projection + MessagePartBlocks + MessagePrimitive.Parts。',
+    );
+  }
+}
+const workspaceHookFile = path.join(
+  ROOT,
+  'apps/frontend/src/applications/chat/extensions/workspace/useRunWorkspace.ts',
+);
+if (/pointermove|startPanelResize/.test(fs.readFileSync(workspaceHookFile, 'utf8'))) {
+  report(
+    'no-manual-workspace-split-drag',
+    workspaceHookFile,
+    '工作区分栏必须复用 components/ui/resizable.tsx，禁止手写 pointermove/pointerup 拖拽。',
+  );
+}
+const chatApplicationFile = path.join(ROOT, 'apps/frontend/src/applications/chat/ChatApplication.tsx');
+if (!fs.readFileSync(chatApplicationFile, 'utf8').includes('ResizablePanelGroup')) {
+  report(
+    'workspace-split-uses-resizable',
+    chatApplicationFile,
+    'Chat 桌面工作区分栏必须使用 ResizablePanelGroup。',
+  );
+}
+const dropdownMenuFile = path.join(ROOT, 'apps/frontend/src/components/ui/dropdown-menu.tsx');
+const dropdownMenuContent = fs.readFileSync(dropdownMenuFile, 'utf8');
+if (
+  /PopoverPrimitive|@radix-ui\/react-popover/.test(dropdownMenuContent) ||
+  !/DropdownMenuPrimitive/.test(dropdownMenuContent)
+) {
+  report(
+    'official-dropdown-menu',
+    dropdownMenuFile,
+    'components/ui/dropdown-menu.tsx 必须基于官方 Radix DropdownMenu Primitive，不得用 Popover/普通 button 模拟。',
+  );
+}
+
 if (violations.length > 0) {
   console.error(`\n[lint:arch] 发现 ${violations.length} 项架构边界违规:\n`);
   for (const v of violations) {

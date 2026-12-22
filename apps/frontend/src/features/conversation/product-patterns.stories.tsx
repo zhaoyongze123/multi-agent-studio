@@ -3,7 +3,7 @@ import { MotionConfig } from 'motion/react';
 import { useRef, useState } from 'react';
 import { BorderTrail } from '@/components/ui/upstream/motion-primitives/border-trail';
 import { ScrollProgress } from '@/components/ui/upstream/motion-primitives/scroll-progress';
-import { AnimatedSegmentedTabs, ExpandableSection, ProcessingStatusLine } from '../../components/patterns/index.ts';
+import { AnimatedSegmentedTabs, ExpandableSection } from '../../components/patterns/index.ts';
 import { Button } from '../../components/ui/button.tsx';
 
 function AgentWorkbenchProductPatterns() {
@@ -48,12 +48,6 @@ function AgentWorkbenchProductPatterns() {
           <div className="font-semibold text-[var(--foreground)]">
             场景 1：Streaming Agent Collaboration（对话流实时状态 + 活跃子 Agent + 工具折叠）
           </div>
-          <ProcessingStatusLine
-            label={running ? '正在调用工具' : '已完成'}
-            detail="财务对账 Agent · 核算差异率"
-            active={running}
-            durationMs={running ? 14_000 : 19_200}
-          />
           <div className="relative overflow-hidden rounded-lg border border-[var(--border)] p-3">
             {running && <BorderTrail size={80} />}
             <div className="flex items-center justify-between">
