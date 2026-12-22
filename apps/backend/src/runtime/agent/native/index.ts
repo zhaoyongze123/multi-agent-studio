@@ -29,3 +29,10 @@ export {
   type NativeSandboxMode,
   type NativeSandboxPolicyConfig,
 } from './sandbox-policy.js';
+export {
+  classifyRecoveryPolicy,
+  NativeSessionStateStore,
+  PostgresSdkSession,
+  type PersistedSandboxStateRecord,
+  type RecoveryPolicyDecision,
+} from './session-store.js';
