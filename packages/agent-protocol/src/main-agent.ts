@@ -65,6 +65,19 @@ export interface MainAgentTurnRequest {
   intent?: MessageIntent;
   /** 运行时模型选择与能力参数 */
   modelOptions?: ModelRuntimeOptionsDto;
+  /** 服务端解析后的完整模型连接与能力配置（Sandbox 路由直接消费） */
+  resolvedModel?: {
+    modelId: string;
+    baseUrl: string;
+    apiKey: string;
+    reasoningEffort?: 'low' | 'medium' | 'high';
+    enableVision?: boolean;
+    capabilities?: {
+      vision?: boolean;
+      reasoning?: boolean;
+      tools?: boolean;
+    };
+  };
   trigger: 'user_message' | 'workflow_wakeup';
   wakeupContext?: {
     runId: string;

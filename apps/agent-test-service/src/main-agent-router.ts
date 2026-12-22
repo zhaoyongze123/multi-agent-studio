@@ -11,7 +11,7 @@ import {
   type MainAgentTurnRequest,
   type ProtocolLeakDiagnostics,
 } from '@studio/agent-protocol';
-import { validateSafeModelBaseUrl } from './url-security.js';
+import { createSafeModelFetch, validateSafeModelBaseUrl } from './url-security.js';
 
 export interface MainAgentPriorToolCall {
   callId: string;
@@ -185,18 +185,25 @@ async function runOpenAiStep(
   writeFrame: (frame: Record<string, unknown>) => void,
   signal: AbortSignal,
 ): Promise<boolean> {
-  const apiKey = process.env.DEEPSEEK_API_KEY?.trim();
+  const req = body.request;
+  const apiKey = req.resolvedModel?.apiKey?.trim() || process.env.DEEPSEEK_API_KEY?.trim();
   if (!apiKey) return false;
 
   const baseURL = await validateSafeModelBaseUrl(
-    process.env.DEEPSEEK_BASE_URL?.trim() || 'https://api.deepseek.com',
+    req.resolvedModel?.baseUrl?.trim() ||
+      process.env.DEEPSEEK_BASE_URL?.trim() ||
+      'https://api.deepseek.com',
   );
-  const req = body.request;
-  const primaryModel =
-    req.modelOptions?.modelId?.trim() ||
-    process.env.DEEPSEEK_MODEL?.trim() ||
-    'deepseek-chat';
-  const client = new OpenAI({ apiKey, baseURL, timeout: 45_000, maxRetries: 0 });
+  const explicitModel =
+    req.resolvedModel?.modelId?.trim() || req.modelOptions?.modelId?.trim() || '';
+  const primaryModel = explicitModel || process.env.DEEPSEEK_MODEL?.trim() || 'deepseek-chat';
+  const client = new OpenAI({
+    apiKey,
+    baseURL,
+    fetch: createSafeModelFetch(),
+    timeout: 45_000,
+    maxRetries: 0,
+  });
 
   const messages: ChatCompletionMessageParam[] = [
     { role: 'system', content: buildSystemPrompt(req) },
@@ -212,7 +219,9 @@ async function runOpenAiStep(
 
   // 若启用了视觉能力且本轮携带图片 Data URL，将最后一条 user 消息升级为多模态内容数组
   const visionImages = (req.attachments ?? []).filter((a) => Boolean(a.imageDataUrl));
-  if (visionImages.length > 0 && req.modelOptions?.enableVision !== false) {
+  const visionAllowed =
+    req.resolvedModel?.enableVision !== false && req.modelOptions?.enableVision !== false;
+  if (visionImages.length > 0 && visionAllowed) {
     for (let i = messages.length - 1; i >= 0; i--) {
       const m = messages[i];
       if (m && m.role === 'user' && typeof m.content === 'string') {
@@ -261,11 +270,16 @@ async function runOpenAiStep(
 
   const round = body.round ?? 0;
   const openAiTools = round < 3 ? toOpenAiTools(req) : [];
+  const reasoningEffort =
+    req.resolvedModel?.reasoningEffort ?? req.modelOptions?.reasoningEffort;
+  const supportsReasoning =
+    req.resolvedModel?.capabilities?.reasoning ?? /reasoner|r1|o1|o3|o4|thinking/i.test(primaryModel);
   const reqBase = {
     messages,
     temperature: 0.25,
     stream: true as const,
     ...(openAiTools.length > 0 ? { tools: openAiTools, tool_choice: 'auto' as const } : {}),
+    ...(reasoningEffort && supportsReasoning ? { reasoning_effort: reasoningEffort } : {}),
   };
 
   let stream;
@@ -275,7 +289,7 @@ async function runOpenAiStep(
       { signal },
     );
   } catch (err) {
-    if (primaryModel !== 'deepseek-chat' && isModelNotFoundError(err)) {
+    if (!explicitModel && primaryModel !== 'deepseek-chat' && isModelNotFoundError(err)) {
       stream = await client.chat.completions.create(
         { ...reqBase, model: 'deepseek-chat' },
         { signal },

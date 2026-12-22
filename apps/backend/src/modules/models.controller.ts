@@ -18,6 +18,8 @@ import {
   UpdateModelProviderRequestSchema,
 } from '@studio/contracts';
 import { z } from 'zod';
+import { CurrentActor, type RequestActor } from '../common/actor.guard.js';
+import { RequireRoles } from '../common/roles.decorator.js';
 import { ModelsService } from './models.service.js';
 
 const TestModelSchema = z.object({
@@ -29,11 +31,13 @@ export class ModelsController {
   constructor(private readonly modelsService: ModelsService) {}
 
   @Get('providers')
+  @RequireRoles('admin')
   async listProviders() {
     return this.modelsService.listProviders();
   }
 
   @Post('providers')
+  @RequireRoles('admin')
   async createProvider(@Body() body: unknown) {
     const parsed = CreateModelProviderRequestSchema.safeParse(body);
     if (!parsed.success) {
@@ -44,6 +48,7 @@ export class ModelsController {
   }
 
   @Patch('providers/:id')
+  @RequireRoles('admin')
   async updateProvider(@Param('id') id: string, @Body() body: unknown) {
     const parsed = UpdateModelProviderRequestSchema.safeParse(body);
     if (!parsed.success) {
@@ -54,26 +59,34 @@ export class ModelsController {
   }
 
   @Delete('providers/:id')
+  @RequireRoles('admin')
   async deleteProvider(@Param('id') id: string) {
     return this.modelsService.deleteProvider(id);
   }
 
   @Post('providers/:id/test')
+  @RequireRoles('admin')
   async testProvider(@Param('id') id: string) {
     return this.modelsService.testProviderConnectivity(id);
   }
 
   @Post('providers/:id/sync')
+  @RequireRoles('admin')
   async syncProvider(@Param('id') id: string) {
     return this.modelsService.syncProviderModels(id);
   }
 
   @Get()
-  async listModels(@Query('includeDisabled') includeDisabled?: string) {
-    return this.modelsService.listModels(includeDisabled === 'true');
+  async listModels(
+    @Query('includeDisabled') includeDisabled?: string,
+    @CurrentActor() actor?: RequestActor,
+  ) {
+    const allowDisabled = actor?.role === 'admin' && includeDisabled === 'true';
+    return this.modelsService.listModels(allowDisabled);
   }
 
   @Post()
+  @RequireRoles('admin')
   async createModel(@Body() body: unknown) {
     const parsed = CreateModelDefinitionRequestSchema.safeParse(body);
     if (!parsed.success) {
@@ -84,6 +97,7 @@ export class ModelsController {
   }
 
   @Patch(':id')
+  @RequireRoles('admin')
   async updateModel(@Param('id') id: string, @Body() body: unknown) {
     const parsed = UpdateModelDefinitionRequestSchema.safeParse(body);
     if (!parsed.success) {
@@ -94,17 +108,19 @@ export class ModelsController {
   }
 
   @Delete(':id')
+  @RequireRoles('admin')
   async deleteModel(@Param('id') id: string) {
     return this.modelsService.deleteModel(id);
   }
 
   @Post('playground')
-  async runPlayground(@Body() body: unknown) {
+  @RequireRoles('admin')
+  async runPlayground(@Body() body: unknown, @CurrentActor() actor: RequestActor) {
     const parsed = ModelPlaygroundRequestSchema.safeParse(body);
     if (!parsed.success) {
       throw new BadRequestException(parsed.error.flatten());
     }
-    return this.modelsService.runPlayground(parsed.data);
+    return this.modelsService.runPlayground(parsed.data, actor);
   }
 
   @Get(':id')
@@ -117,6 +133,7 @@ export class ModelsController {
   }
 
   @Post('test')
+  @RequireRoles('admin')
   async testModel(@Body() body: unknown) {
     const parsed = TestModelSchema.safeParse(body);
     if (!parsed.success) {

@@ -19,6 +19,8 @@ export interface ParsedAttachmentResult {
   parseStatus: 'completed' | 'unsupported' | 'failed';
   modality: 'document' | 'image';
   pageCount?: number;
+  parsedPageRange?: { start: number; end: number };
+  truncated?: boolean;
   content: string;
   tables: ParsedTableSheet[];
   warnings: string[];
@@ -210,10 +212,17 @@ export class DocumentParserService {
           .trim();
         pagesText.push(`[第 ${p} 页]\n${line}`);
       }
-      const combined = pagesText.join('\n\n').slice(0, MAX_RETURNED_CHARS);
+      const rawCombined = pagesText.join('\n\n');
+      const isTruncated = endPage < totalPages || rawCombined.length > MAX_RETURNED_CHARS;
+      const combined = rawCombined.slice(0, MAX_RETURNED_CHARS);
       const warnings: string[] = [];
       if (combined.replace(/\[第 \d+ 页\]\s*/g, '').trim().length === 0) {
         warnings.push('PDF 页面未提取到可选中文本，可能是扫描件或纯图片 PDF。');
+      }
+      if (isTruncated) {
+        warnings.push(
+          `当前仅解析第 ${startPage}-${endPage} 页（共 ${totalPages} 页，正文上限 ${MAX_RETURNED_CHARS} 字符），如需其余页面请通过 pageRange 分页读取。`,
+        );
       }
       return {
         filename,
@@ -221,6 +230,8 @@ export class DocumentParserService {
         parseStatus: 'completed',
         modality: 'document',
         pageCount: totalPages,
+        parsedPageRange: { start: startPage, end: endPage },
+        truncated: isTruncated,
         content: combined,
         tables: [],
         warnings,

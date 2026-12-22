@@ -38,6 +38,18 @@ import {
   MorphingDialogImage,
   MorphingDialogTrigger,
 } from '@/components/ui/upstream/motion-primitives/morphing-dialog';
+import {
+  ModelSelector,
+  ModelSelectorContent,
+  ModelSelectorEmpty,
+  ModelSelectorGroup,
+  ModelSelectorInput,
+  ModelSelectorItem,
+  ModelSelectorList,
+  ModelSelectorLogo,
+  ModelSelectorName,
+  ModelSelectorTrigger,
+} from '@/components/ui/upstream/ai-elements/model-selector';
 import { TextShimmer } from '@/components/ui/upstream/motion-primitives/text-shimmer';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -551,109 +563,131 @@ export function ComposerDock({
                 </ComposerPrimitive.AddAttachment>
 
                 {selectedModel && (
-                  <Popover open={modelPickerOpen} onOpenChange={setModelPickerOpen}>
-                    <PopoverTrigger asChild>
-                      <button
-                        type="button"
-                        data-testid="composer-model-selector"
-                        disabled={isReadOnly}
-                        className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-transparent px-2 text-xs text-[var(--muted-foreground)] transition-colors hover:border-[var(--border)] hover:bg-[var(--accent)]/60 hover:text-[var(--foreground)] disabled:opacity-50"
+                  <div className="flex items-center gap-1">
+                    <ModelSelector open={modelPickerOpen} onOpenChange={setModelPickerOpen}>
+                      <ModelSelectorTrigger asChild>
+                        <button
+                          type="button"
+                          data-testid="composer-model-selector"
+                          disabled={isReadOnly}
+                          className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-transparent px-2 text-xs text-[var(--muted-foreground)] transition-colors hover:border-[var(--border)] hover:bg-[var(--accent)]/60 hover:text-[var(--foreground)] disabled:opacity-50"
+                        >
+                          {selectedModel.brand !== 'custom' && (
+                            <ModelSelectorLogo
+                              provider={
+                                selectedModel.brand === 'qwen'
+                                  ? 'alibaba'
+                                  : selectedModel.brand
+                              }
+                            />
+                          )}
+                          <span className="max-w-[120px] truncate font-medium text-[var(--foreground)]">
+                            {selectedModel.name}
+                          </span>
+                          {selectedModel.capabilities.reasoning && (
+                            <span className="hidden items-center gap-0.5 text-[10px] text-[var(--primary)] sm:inline-flex">
+                              <Brain className="h-3 w-3" />
+                              {activeReasoning === 'low' ? '轻度' : activeReasoning === 'high' ? '深度' : '中度'}
+                            </span>
+                          )}
+                          {visionEnabled && (
+                            <span className="hidden items-center gap-0.5 text-[10px] text-[var(--primary)] sm:inline-flex">
+                              <Eye className="h-3 w-3" />
+                            </span>
+                          )}
+                          <ChevronDown className="h-3 w-3 opacity-60" />
+                        </button>
+                      </ModelSelectorTrigger>
+                      <ModelSelectorContent
+                        title={`模型选择（${selectedModel.source === 'workbench' ? 'Workbench' : 'Sandbox'}）`}
                       >
-                        <span className="max-w-[120px] truncate font-medium text-[var(--foreground)]">
-                          {selectedModel.name}
-                        </span>
-                        {selectedModel.capabilities.reasoning && (
-                          <span className="hidden items-center gap-0.5 text-[10px] text-[var(--primary)] sm:inline-flex">
-                            <Brain className="h-3 w-3" />
-                            {activeReasoning === 'low' ? '轻度' : activeReasoning === 'high' ? '深度' : '中度'}
-                          </span>
-                        )}
-                        {visionEnabled && (
-                          <span className="hidden items-center gap-0.5 text-[10px] text-[var(--primary)] sm:inline-flex">
-                            <Eye className="h-3 w-3" />
-                          </span>
-                        )}
-                        <ChevronDown className="h-3 w-3 opacity-60" />
-                      </button>
-                    </PopoverTrigger>
-                    <PopoverContent align="start" className="w-72 p-2">
-                      <div className="space-y-2">
-                        <div className="px-2 py-1 text-[11px] font-medium text-[var(--muted-foreground)]">
-                          模型选择（{selectedModel.source === 'workbench' ? 'Workbench' : 'Sandbox'}）
-                        </div>
-                        <div className="space-y-1">
-                          {models.map((m) => {
-                            const active = m.id === selectedModel.id;
-                            return (
-                              <button
-                                key={m.id}
-                                type="button"
-                                data-testid={`model-option-${m.id}`}
-                                onClick={() => {
-                                  onModelOptionsChange?.({
-                                    ...modelOptions,
-                                    modelId: m.id,
-                                    reasoningEffort: m.defaultParams?.reasoningEffort ?? 'medium',
-                                    enableVision: m.capabilities.vision,
-                                  });
-                                }}
-                                className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors hover:bg-[var(--accent)]"
-                              >
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-1.5 font-medium text-[var(--foreground)]">
-                                    <span className="truncate">{m.name}</span>
-                                    {!m.configured && (
-                                      <span className="rounded bg-[var(--muted)] px-1 py-0.5 text-[9px] text-[var(--muted-foreground)]">
-                                        未配置密钥
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-[var(--muted-foreground)]">
-                                    <span>{m.providerName}</span>
-                                    <span>·</span>
-                                    <span>{m.capabilities.vision ? '支持视觉' : '仅文本'}</span>
-                                    {m.capabilities.reasoning && <span>· 支持思考</span>}
-                                  </div>
-                                </div>
-                                {active && <Check className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />}
-                              </button>
-                            );
-                          })}
-                        </div>
-
-                        {selectedModel.capabilities.reasoning && (
-                          <div className="border-t border-[var(--border)] pt-2">
-                            <div className="mb-1 px-2 text-[11px] text-[var(--muted-foreground)]">
-                              思考程度
-                            </div>
-                            <div className="grid grid-cols-3 gap-1 px-1">
-                              {(['low', 'medium', 'high'] as const).map((level) => (
-                                <button
-                                  key={level}
-                                  type="button"
-                                  onClick={() =>
+                        <ModelSelectorInput placeholder="搜索模型名称或供应商..." />
+                        <ModelSelectorList>
+                          <ModelSelectorEmpty>未找到匹配的可用模型</ModelSelectorEmpty>
+                          <ModelSelectorGroup
+                            heading={`模型选择（${selectedModel.source === 'workbench' ? 'Workbench' : 'Sandbox'}）`}
+                          >
+                            {models.map((m) => {
+                              const active = m.id === selectedModel.id;
+                              return (
+                                <ModelSelectorItem
+                                  key={m.id}
+                                  value={`${m.name} ${m.providerName} ${m.id}`}
+                                  data-testid={`model-option-${m.id}`}
+                                  onSelect={() => {
                                     onModelOptionsChange?.({
                                       ...modelOptions,
-                                      modelId: selectedModel.id,
-                                      reasoningEffort: level,
-                                    })
-                                  }
-                                  className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
-                                    activeReasoning === level
-                                      ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
-                                      : 'bg-[var(--muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
-                                  }`}
+                                      modelId: m.id,
+                                      reasoningEffort: m.defaultParams?.reasoningEffort ?? 'medium',
+                                      enableVision: m.capabilities.vision,
+                                    });
+                                    setModelPickerOpen(false);
+                                  }}
                                 >
-                                  {level === 'low' ? '轻度' : level === 'high' ? '深度' : '中度'}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        )}
+                                  {m.brand !== 'custom' && (
+                                    <ModelSelectorLogo
+                                      provider={m.brand === 'qwen' ? 'alibaba' : m.brand}
+                                    />
+                                  )}
+                                  <ModelSelectorName>{m.name}</ModelSelectorName>
+                                  <span className="text-[10px] text-[var(--muted-foreground)]">
+                                    {m.providerName} · {m.capabilities.vision ? '视觉' : '文本'}
+                                    {m.capabilities.reasoning ? ' · 思考' : ''}
+                                  </span>
+                                  {active && <Check className="ml-auto h-3.5 w-3.5 text-[var(--primary)]" />}
+                                </ModelSelectorItem>
+                              );
+                            })}
+                          </ModelSelectorGroup>
+                        </ModelSelectorList>
+                      </ModelSelectorContent>
+                    </ModelSelector>
 
-                        <div className="border-t border-[var(--border)] px-2 pt-2 text-[11px] text-[var(--muted-foreground)]">
-                          {selectedModel.capabilities.vision ? (
-                            <label className="flex cursor-pointer items-center justify-between">
+                    {(selectedModel.capabilities.reasoning || selectedModel.capabilities.vision) && (
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <button
+                            type="button"
+                            disabled={isReadOnly}
+                            aria-label="模型能力参数"
+                            title="模型能力参数"
+                            className="inline-flex h-7 items-center gap-1 rounded-lg border border-transparent px-1.5 text-[11px] text-[var(--muted-foreground)] transition-colors hover:border-[var(--border)] hover:bg-[var(--accent)]/60 hover:text-[var(--foreground)] disabled:opacity-50"
+                          >
+                            <Sparkles className="h-3 w-3" />
+                          </button>
+                        </PopoverTrigger>
+                        <PopoverContent align="start" className="w-60 space-y-2 p-2.5">
+                          {selectedModel.capabilities.reasoning && (
+                            <div>
+                              <div className="mb-1 text-[11px] text-[var(--muted-foreground)]">
+                                思考程度
+                              </div>
+                              <div className="grid grid-cols-3 gap-1">
+                                {(['low', 'medium', 'high'] as const).map((level) => (
+                                  <button
+                                    key={level}
+                                    type="button"
+                                    onClick={() =>
+                                      onModelOptionsChange?.({
+                                        ...modelOptions,
+                                        modelId: selectedModel.id,
+                                        reasoningEffort: level,
+                                      })
+                                    }
+                                    className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+                                      activeReasoning === level
+                                        ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                                        : 'bg-[var(--muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+                                    }`}
+                                  >
+                                    {level === 'low' ? '轻度' : level === 'high' ? '深度' : '中度'}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                          {selectedModel.capabilities.vision && (
+                            <label className="flex cursor-pointer items-center justify-between text-[11px] text-[var(--muted-foreground)]">
                               <span>多模态视觉识别</span>
                               <Checkbox
                                 checked={visionEnabled}
@@ -666,13 +700,11 @@ export function ComposerDock({
                                 }
                               />
                             </label>
-                          ) : (
-                            <span>当前模型仅支持文本与文档工具，不支持图片视觉识别</span>
                           )}
-                        </div>
-                      </div>
-                    </PopoverContent>
-                  </Popover>
+                        </PopoverContent>
+                      </Popover>
+                    )}
+                  </div>
                 )}
               </div>
 

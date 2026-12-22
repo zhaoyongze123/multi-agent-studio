@@ -55,7 +55,7 @@
     {
       "id": "shadcn-ai-elements",
       "upstream": "shadcn-ui/ui",
-      "sourcePath": "r/styles/radix-nova/{trace,collapsible,code-block,message,bubble}.json + docs/ai-elements/radix/subagent.md",
+      "sourcePath": "r/styles/radix-nova/{trace,collapsible,code-block,message,bubble}.json + docs/ai-elements/radix/subagent.md + https://registry.ai-sdk.dev/model-selector.json",
       "revision": "radix-nova-2026-verbatim",
       "license": "MIT",
       "strategy": "verbatim-upstream-registry",
@@ -66,11 +66,13 @@
         "components/ui/upstream/code-block.tsx",
         "components/ui/upstream/message.tsx",
         "components/ui/upstream/bubble.tsx",
+        "components/ui/upstream/ai-elements/model-selector.tsx",
         "components/ui/upstream/SubagentTrace.stories.tsx",
         "features/conversation/adapters/agent-trace-adapter.ts",
         "features/conversation/activity/RunActivityTimeline.tsx",
         "components/blocks/ai-elements/ToolCallCard.tsx",
         "features/conversation/MessageRows.tsx",
+        "features/conversation/ComposerDock.tsx",
         "TaskProgressList",
         "AttachmentChips",
         "MarkdownContent"
@@ -489,6 +491,13 @@
       "allowedDeviations": [
         "TypeScript-only spring literal narrowing (no DOM/style/animation changes)"
       ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/ai-elements/model-selector.tsx",
+      "assetId": "shadcn-ai-elements",
+      "upstreamUrl": "https://registry.ai-sdk.dev/model-selector.json",
+      "license": "MIT",
+      "sha256": "228f326d2e6667a880ec9220524ff704024e39b843e1dd8637b4bb720b2b3bdd"
     }
   ]
 }

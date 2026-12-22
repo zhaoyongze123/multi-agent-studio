@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
-import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
-import { asc, eq } from 'drizzle-orm';
+import { BadRequestException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { and, asc, eq } from 'drizzle-orm';
 import type {
   CreateModelDefinitionRequest,
   CreateModelProviderRequest,
@@ -10,13 +10,20 @@ import type {
   ModelPlaygroundResponse,
   ModelProviderDto,
   ModelProviderProtocol,
+  ModelRuntimeOptionsDto,
   UpdateModelDefinitionRequest,
   UpdateModelProviderRequest,
 } from '@studio/contracts';
 import { resolveAgentProviderMode, resolveSandboxServiceBaseUrl } from '../adapters/provider-config.js';
+import { decryptSecret, encryptSecret } from '../common/secret-cipher.js';
+import {
+  createSafeModelFetch,
+  ModelUrlSecurityError,
+  validateSafeModelBaseUrl,
+} from '../common/url-security.js';
 import type { StudioDb } from '../db/client.js';
 import { modelDefinitions, modelProviders } from '../db/schema.js';
-import { AttachmentService } from './attachment.service.js';
+import { AttachmentService, toOpenAiChatContentParts } from './attachment.service.js';
 import { STUDIO_DB } from './studio.tokens.js';
 
 const DEFAULT_PROVIDERS = [
@@ -297,17 +304,27 @@ export class ModelsService {
   async createProvider(input: CreateModelProviderRequest): Promise<ModelProviderDto> {
     if (!this.db) throw new Error('Database not available');
     await this.ensureSeeded();
+    let safeBaseUrl: string;
+    try {
+      safeBaseUrl = await validateSafeModelBaseUrl(input.baseUrl);
+    } catch (err) {
+      if (err instanceof ModelUrlSecurityError) {
+        throw new BadRequestException(err.message);
+      }
+      throw err;
+    }
     const id = `prov_${crypto.randomBytes(5).toString('hex')}`;
-    const hasKey = Boolean(input.apiKey?.trim() || resolveEnvApiKey(input.apiKeyEnvRef));
+    const encryptedKey = input.apiKey?.trim() ? encryptSecret(input.apiKey.trim()) : null;
+    const hasKey = Boolean(encryptedKey || resolveEnvApiKey(input.apiKeyEnvRef));
     const [row] = await this.db
       .insert(modelProviders)
       .values({
         id,
         name: input.name.trim(),
         protocol: input.protocol,
-        baseUrl: input.baseUrl.trim(),
+        baseUrl: safeBaseUrl,
         apiKeyEnvRef: input.apiKeyEnvRef.trim(),
-        apiKeyEncrypted: input.apiKey?.trim() || null,
+        apiKeyEncrypted: encryptedKey,
         enabled: input.enabled ?? true,
         status: hasKey ? 'untested' : 'untested',
       })
@@ -324,14 +341,27 @@ export class ModelsService {
       .where(eq(modelProviders.id, id))
       .limit(1);
     if (!existing) throw new NotFoundException(`Provider ${id} not found`);
+    let safeBaseUrl: string | undefined;
+    if (input.baseUrl !== undefined) {
+      try {
+        safeBaseUrl = await validateSafeModelBaseUrl(input.baseUrl);
+      } catch (err) {
+        if (err instanceof ModelUrlSecurityError) {
+          throw new BadRequestException(err.message);
+        }
+        throw err;
+      }
+    }
     const [row] = await this.db
       .update(modelProviders)
       .set({
         ...(input.name !== undefined ? { name: input.name.trim() } : {}),
         ...(input.protocol !== undefined ? { protocol: input.protocol } : {}),
-        ...(input.baseUrl !== undefined ? { baseUrl: input.baseUrl.trim() } : {}),
+        ...(safeBaseUrl !== undefined ? { baseUrl: safeBaseUrl } : {}),
         ...(input.apiKeyEnvRef !== undefined ? { apiKeyEnvRef: input.apiKeyEnvRef.trim() } : {}),
-        ...(input.apiKey !== undefined ? { apiKeyEncrypted: input.apiKey.trim() || null } : {}),
+        ...(input.apiKey !== undefined
+          ? { apiKeyEncrypted: input.apiKey.trim() ? encryptSecret(input.apiKey.trim()) : null }
+          : {}),
         ...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
         updatedAt: new Date(),
       })
@@ -352,7 +382,8 @@ export class ModelsService {
   }
 
   private resolveSecretForProviderRow(row: typeof modelProviders.$inferSelect): string | null {
-    return row.apiKeyEncrypted?.trim() || resolveEnvApiKey(row.apiKeyEnvRef);
+    const decrypted = decryptSecret(row.apiKeyEncrypted);
+    return decrypted || resolveEnvApiKey(row.apiKeyEnvRef);
   }
 
   async testProviderConnectivity(id: string): Promise<{
@@ -390,9 +421,11 @@ export class ModelsService {
       };
     }
 
-    const endpoint = normalizeModelsEndpoint(row.baseUrl);
     try {
-      const res = await fetch(endpoint, {
+      const safeBaseUrl = await validateSafeModelBaseUrl(row.baseUrl);
+      const endpoint = normalizeModelsEndpoint(safeBaseUrl);
+      const safeFetch = createSafeModelFetch();
+      const res = await safeFetch(endpoint, {
         headers: { Authorization: `Bearer ${secret}` },
         signal: AbortSignal.timeout(6000),
       });
@@ -454,9 +487,11 @@ export class ModelsService {
       };
     }
 
-    const endpoint = normalizeModelsEndpoint(row.baseUrl);
     try {
-      const res = await fetch(endpoint, {
+      const safeBaseUrl = await validateSafeModelBaseUrl(row.baseUrl);
+      const endpoint = normalizeModelsEndpoint(safeBaseUrl);
+      const safeFetch = createSafeModelFetch();
+      const res = await safeFetch(endpoint, {
         headers: { Authorization: `Bearer ${secret}` },
         signal: AbortSignal.timeout(8000),
       });
@@ -474,11 +509,26 @@ export class ModelsService {
       for (const item of items) {
         const modelId = item.id?.trim();
         if (!modelId) continue;
+        const [ownedBySame] = await this.db
+          .select({ id: modelDefinitions.id })
+          .from(modelDefinitions)
+          .where(and(eq(modelDefinitions.providerId, row.id), eq(modelDefinitions.modelId, modelId)))
+          .limit(1);
+        if (ownedBySame) {
+          syncedCount++;
+          continue;
+        }
+        const [existingId] = await this.db
+          .select({ id: modelDefinitions.id })
+          .from(modelDefinitions)
+          .where(eq(modelDefinitions.id, modelId))
+          .limit(1);
+        const pkId = existingId ? `${row.id}:${modelId}` : modelId;
         const inferred = inferCapabilitiesFromModelId(modelId);
         await this.db
           .insert(modelDefinitions)
           .values({
-            id: modelId,
+            id: pkId,
             providerId: row.id,
             modelId,
             name: modelId,
@@ -619,12 +669,19 @@ export class ModelsService {
     if (input.isDefault) {
       await this.db.update(modelDefinitions).set({ isDefault: false });
     }
+    const cleanModelId = input.modelId.trim();
+    const [existingId] = await this.db
+      .select({ id: modelDefinitions.id })
+      .from(modelDefinitions)
+      .where(eq(modelDefinitions.id, cleanModelId))
+      .limit(1);
+    const pkId = existingId ? `${input.providerId}:${cleanModelId}` : cleanModelId;
     const [row] = await this.db
       .insert(modelDefinitions)
       .values({
-        id: input.modelId.trim(),
+        id: pkId,
         providerId: input.providerId,
-        modelId: input.modelId.trim(),
+        modelId: cleanModelId,
         name: input.name.trim(),
         brand: input.brand,
         contextWindow: input.contextWindow,
@@ -733,7 +790,63 @@ export class ModelsService {
     };
   }
 
-  async runPlayground(input: ModelPlaygroundRequest): Promise<ModelPlaygroundResponse> {
+  async resolveRuntimeModel(modelOptions?: ModelRuntimeOptionsDto): Promise<{
+    modelId: string;
+    providerId: string;
+    providerName: string;
+    baseUrl: string;
+    apiKey: string;
+    capabilities: ModelDefinitionDto['capabilities'];
+    reasoningEffort?: 'low' | 'medium' | 'high';
+    enableVision: boolean;
+  } | null> {
+    if (!this.db) return null;
+    const { models } = await this.listModels(false);
+    const requestedId = modelOptions?.modelId?.trim();
+    const target =
+      (requestedId ? models.find((m) => m.id === requestedId) : undefined) ??
+      models.find((m) => m.isDefault) ??
+      models[0];
+    if (!target) return null;
+
+    const [prov] = await this.db
+      .select()
+      .from(modelProviders)
+      .where(eq(modelProviders.id, target.providerId))
+      .limit(1);
+    if (!prov || !prov.enabled) return null;
+
+    const apiKey = this.resolveSecretForProviderRow(prov);
+    if (!apiKey) return null;
+
+    const safeBaseUrl = await validateSafeModelBaseUrl(prov.baseUrl);
+    const [defRow] = await this.db
+      .select({ modelId: modelDefinitions.modelId })
+      .from(modelDefinitions)
+      .where(eq(modelDefinitions.id, target.id))
+      .limit(1);
+
+    return {
+      modelId: defRow?.modelId ?? target.id,
+      providerId: prov.id,
+      providerName: prov.name,
+      baseUrl: safeBaseUrl,
+      apiKey,
+      capabilities: target.capabilities,
+      ...(target.capabilities.reasoning
+        ? {
+            reasoningEffort:
+              modelOptions?.reasoningEffort ?? target.defaultParams?.reasoningEffort ?? 'medium',
+          }
+        : {}),
+      enableVision: Boolean(target.capabilities.vision) && modelOptions?.enableVision !== false,
+    };
+  }
+
+  async runPlayground(
+    input: ModelPlaygroundRequest,
+    actor?: { userId: string; role: string },
+  ): Promise<ModelPlaygroundResponse> {
     const startedAt = Date.now();
     const model = await this.getModel(input.modelId);
     if (!model) {
@@ -776,19 +889,39 @@ export class ModelsService {
       };
     }
 
-    const endpoint = normalizeChatEndpoint(baseUrl);
+    let safeBaseUrl: string;
+    try {
+      safeBaseUrl = await validateSafeModelBaseUrl(baseUrl);
+    } catch (err) {
+      return {
+        ok: false,
+        modelId: model.id,
+        providerName: model.providerName,
+        content: '',
+        ttftMs: null,
+        durationMs: Date.now() - startedAt,
+        usage: null,
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+
+    const endpoint = normalizeChatEndpoint(safeBaseUrl);
     let userContent: string | Array<Record<string, unknown>> = input.prompt;
     if (input.attachmentIds?.length && this.attachmentService) {
       const ctx = await this.attachmentService.buildModelContextForAttachments({
         attachmentIds: input.attachmentIds,
+        actor,
         capabilities: model.capabilities,
         enableVision: model.capabilities.vision,
       });
-      if (ctx.contentParts.some((p) => p.type === 'image_url')) {
-        userContent = [{ type: 'text', text: input.prompt }, ...ctx.contentParts];
+      if (ctx.contentParts.some((p) => p.type === 'input_image')) {
+        userContent = [
+          { type: 'text', text: input.prompt },
+          ...toOpenAiChatContentParts(ctx.contentParts),
+        ];
       } else if (ctx.contentParts.length > 0) {
         const textContext = ctx.contentParts
-          .filter((p): p is { type: 'text'; text: string } => p.type === 'text')
+          .filter((p): p is { type: 'input_text'; text: string } => p.type === 'input_text')
           .map((p) => p.text)
           .join('\n\n');
         userContent = `${input.prompt}\n\n${textContext}`;
@@ -803,7 +936,8 @@ export class ModelsService {
     ];
 
     try {
-      const res = await fetch(endpoint, {
+      const safeFetch = createSafeModelFetch();
+      const res = await safeFetch(endpoint, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

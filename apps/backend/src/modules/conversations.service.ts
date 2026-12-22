@@ -1453,6 +1453,11 @@ export class ConversationsService {
     let interactionRequired = false;
     let modelGeneratedFollowups: string[] | undefined;
 
+    const resolvedModel =
+      resolveAgentProviderMode() === 'sandbox'
+        ? await this.modelsService.resolveRuntimeModel(parsed.data.modelOptions).catch(() => null)
+        : null;
+
     try {
       const adapter = this.resolveMainAgentAdapter();
       const result = await adapter.runTurn(
@@ -1477,6 +1482,24 @@ export class ConversationsService {
           references: resolvedReferences,
           intent,
           ...(parsed.data.modelOptions ? { modelOptions: parsed.data.modelOptions } : {}),
+          ...(resolvedModel
+            ? {
+                resolvedModel: {
+                  modelId: resolvedModel.modelId,
+                  baseUrl: resolvedModel.baseUrl,
+                  apiKey: resolvedModel.apiKey,
+                  ...(resolvedModel.reasoningEffort
+                    ? { reasoningEffort: resolvedModel.reasoningEffort }
+                    : {}),
+                  enableVision: resolvedModel.enableVision,
+                  capabilities: {
+                    vision: resolvedModel.capabilities.vision,
+                    reasoning: resolvedModel.capabilities.reasoning,
+                    tools: resolvedModel.capabilities.tools,
+                  },
+                },
+              }
+            : {}),
           trigger: 'user_message',
         },
         executor,
@@ -1629,14 +1652,6 @@ export class ConversationsService {
       conversationId,
       message: assistantMsgDto,
     });
-
-    if (!startedRun && persistedFollowups === undefined) {
-      this.scheduleSuggestedFollowups({
-        conversationId,
-        messageId: assistantMsgId,
-        answerText: finalText,
-      });
-    }
 
     return {
       userMessage: userMsgDto,
