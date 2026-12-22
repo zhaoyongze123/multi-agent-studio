@@ -22,7 +22,7 @@ import {
   type WorkflowTemplateId,
 } from '../lib/dsl-utils.ts';
 import { formatFullTimestamp } from '../lib/format-time.ts';
-import { prefetchRoutePath } from '../lib/route-loaders.ts';
+import { prefetchAdminRoute } from '@/applications/admin/navigation';
 
 const columnHelper = createColumnHelper<WorkflowRecord>();
 
@@ -117,7 +117,7 @@ export function WorkflowsPage() {
               <Button asChild variant="outline" size="sm">
                 <Link
                   to={`/studio/${wf.id}`}
-                  onMouseEnter={() => prefetchRoutePath(`/studio/${wf.id}`)}
+                  onMouseEnter={() => prefetchAdminRoute(`/studio/${wf.id}`)}
                 >
                   设计器
                 </Link>

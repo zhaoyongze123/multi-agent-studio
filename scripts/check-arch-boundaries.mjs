@@ -174,6 +174,65 @@ if (
   );
 }
 
+// 9. 管理端应用壳与路由清单唯一归属 applications/admin，禁止回到 App.tsx / Header / AppSidebar 多处维护
+const adminAppOwnerFiles = [
+  'apps/frontend/src/applications/admin/AdminApplication.tsx',
+  'apps/frontend/src/applications/admin/route-manifest.ts',
+  'apps/frontend/src/applications/admin/navigation.ts',
+];
+for (const rel of adminAppOwnerFiles) {
+  if (!fs.existsSync(path.join(ROOT, rel))) {
+    report('admin-application-shell-owner', path.join(ROOT, rel), `管理端应用壳与路由清单必须由 ${rel} 提供。`);
+  }
+}
+for (const legacy of [
+  'apps/frontend/src/components/layout/AppShell.tsx',
+  'apps/frontend/src/components/layout/AppSidebar.tsx',
+  'apps/frontend/src/components/layout/Header.tsx',
+]) {
+  if (fs.existsSync(path.join(ROOT, legacy))) {
+    report(
+      'admin-application-shell-owner',
+      path.join(ROOT, legacy),
+      '管理端应用壳、侧栏与顶栏唯一归属 applications/admin/layout，禁止在 components/layout 保留第二套实现。',
+    );
+  }
+}
+const adminHeaderFile = path.join(ROOT, 'apps/frontend/src/applications/admin/layout/Header.tsx');
+if (
+  fs.existsSync(adminHeaderFile) &&
+  !/from\s+['"]\.\.\/navigation['"]/.test(fs.readFileSync(adminHeaderFile, 'utf8'))
+) {
+  report(
+    'admin-route-manifest-derived',
+    adminHeaderFile,
+    '顶栏面包屑必须从 applications/admin/navigation 派生，禁止硬编码路由标题映射。',
+  );
+}
+const adminSidebarFile = path.join(ROOT, 'apps/frontend/src/applications/admin/layout/AppSidebar.tsx');
+if (
+  fs.existsSync(adminSidebarFile) &&
+  !/from\s+['"]\.\.\/navigation['"]/.test(fs.readFileSync(adminSidebarFile, 'utf8'))
+) {
+  report(
+    'admin-route-manifest-derived',
+    adminSidebarFile,
+    '侧栏菜单必须从 applications/admin/navigation 派生，禁止硬编码导航分组。',
+  );
+}
+const appEntryFile = path.join(ROOT, 'apps/frontend/src/App.tsx');
+const appEntryContent = fs.readFileSync(appEntryFile, 'utf8');
+if (
+  /pages\/(ApplicationsPage|ModelsManagementPage|UsersPage|SettingsPage|AgentsPage)/.test(appEntryContent) ||
+  /path="\/(applications|workflows|models|users|settings|sandbox)/.test(appEntryContent)
+) {
+  report(
+    'admin-route-manifest-derived',
+    appEntryFile,
+    '管理端页面路由必须由 applications/admin/route-manifest 派生，禁止在 App.tsx 直接注册。',
+  );
+}
+
 if (violations.length > 0) {
   console.error(`\n[lint:arch] 发现 ${violations.length} 项架构边界违规:\n`);
   for (const v of violations) {

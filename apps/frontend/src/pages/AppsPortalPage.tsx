@@ -27,7 +27,7 @@ import { SidebarTrigger } from '@/components/ui/sidebar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { studioApi } from '@/lib/api';
 import { MOTION_STAGGER } from '@/lib/motion';
-import { prefetchRoutePath } from '@/lib/route-loaders';
+import { prefetchPortalRoutePath } from '@/lib/route-loaders';
 
 export function AppsPortalPage() {
   const queryClient = useQueryClient();
@@ -40,7 +40,7 @@ export function AppsPortalPage() {
   const apps = appsQuery.data?.applications ?? [];
 
   const prefetchAppChat = (appId: string) => {
-    prefetchRoutePath(`/apps/${appId}/chat`);
+    prefetchPortalRoutePath(`/apps/${appId}/chat`);
     void queryClient.prefetchQuery({
       queryKey: ['conversations', appId],
       queryFn: () => studioApi.listConversations(appId),
