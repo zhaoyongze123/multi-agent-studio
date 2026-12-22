@@ -36,7 +36,7 @@ export function createStudioAttachmentAdapter(
         throw new Error(msg);
       }
       if (file.size > MAX_ATTACHMENT_BYTES) {
-        const msg = `文件「${file.name}」超过 10MB 限制`;
+        const msg = `文件「${file.name}」超过 ${MAX_ATTACHMENT_BYTES / (1024 * 1024)}MB 限制，请压缩后重试`;
         toast.error(msg);
         throw new Error(msg);
       }

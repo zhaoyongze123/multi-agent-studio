@@ -1,5 +1,5 @@
 import { Module, type DynamicModule } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import type pg from 'pg';
 import { A2AAgentAdapter } from './adapters/a2a-agent.adapter.js';
 import {
@@ -10,6 +10,7 @@ import { WorkbenchAgentAdapter } from './adapters/workbench-agent.adapter.js';
 import { WorkbenchMainAgentAdapter } from './adapters/workbench-main-agent.adapter.js';
 import { WorkbenchPlatformClient } from './adapters/workbench-platform.client.js';
 import { ActorGuard } from './common/actor.guard.js';
+import { FriendlyExceptionFilter } from './common/friendly-exception.filter.js';
 import type { StudioDb } from './db/client.js';
 import { AgentsController } from './modules/agents.controller.js';
 import { ApplicationsController } from './modules/applications.controller.js';
@@ -131,6 +132,10 @@ export class AppModule {
         {
           provide: APP_GUARD,
           useClass: ActorGuard,
+        },
+        {
+          provide: APP_FILTER,
+          useClass: FriendlyExceptionFilter,
         },
         {
           provide: A2AAgentAdapter,

@@ -47,6 +47,7 @@ import {
 import { useConversationEventProjector } from './adapters/event-projector';
 import { convertStudioMessageToThreadMessage } from './adapters/message-adapter';
 import { createStudioThreadListAdapter } from './adapters/thread-adapter';
+import { toFriendlySendError } from './send-error';
 import { useChatCommands } from './useChatCommands';
 import { useChatModelOptions, type ConfiguredModelItem } from './useChatModelOptions';
 
@@ -420,7 +421,7 @@ export function ChatRuntimeProvider({
           files: failedFiles,
           ...(quote ? { quote } : {}),
         });
-        toast.error(err instanceof Error ? err.message : '发送消息失败，已恢复输入内容');
+        toast.error(toFriendlySendError(err));
       } finally {
         sendingRef.current = false;
         setSending(false);

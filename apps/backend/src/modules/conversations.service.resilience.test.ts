@@ -166,11 +166,12 @@ describe('ConversationsService sendMessage/cancelTurn resilience', () => {
     const { service, testAdapter, emitted, updatedMessages } = createResilienceHarness();
     testAdapter.runTurn.mockRejectedValue(new Error('Sandbox service /main-agent/step returned HTTP 413'));
 
-    await expect(service.sendMessage('conv_1', { content: '识别图片' })).rejects.toThrow(
-      InternalServerErrorException,
-    );
+    const pending = service.sendMessage('conv_1', { content: '识别图片' });
+    await expect(pending).rejects.toThrow(InternalServerErrorException);
+    await expect(pending).rejects.toThrow('消息处理失败，请稍后重试');
 
     const lastUpdated = updatedMessages.at(-1);
+    expect(lastUpdated?.content).toBe('生成失败，请稍后重试');
     expect(lastUpdated?.metadata).toEqual(
       expect.objectContaining({
         status: 'failed',

@@ -117,6 +117,8 @@ const READ_ATTACHMENT_TOOL: ConversationToolDefinition = {
 };
 
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const MAX_ATTACHMENT_MB = MAX_ATTACHMENT_BYTES / (1024 * 1024);
+const MAIN_AGENT_FAILURE_MESSAGE = '消息处理失败，请稍后重试';
 // SVG / HTML / JS 等主动内容可在浏览器内执行脚本，禁止上传
 const BLOCKED_ACTIVE_CONTENT_MIME_TYPES = new Set([
   'image/svg+xml',
@@ -732,7 +734,7 @@ export class ConversationsService {
       ? Buffer.from(contentBase64, 'base64').byteLength
       : Buffer.byteLength(parsed.data.contentText, 'utf8');
     if (sizeBytes > MAX_ATTACHMENT_BYTES) {
-      throw new BadRequestException(`附件大小超过上限（${MAX_ATTACHMENT_BYTES} 字节）`);
+      throw new BadRequestException(`附件超过 ${MAX_ATTACHMENT_MB}MB 上限，请压缩后重试`);
     }
     const [inserted] = await this.db
       .insert(attachments)
@@ -1639,11 +1641,12 @@ export class ConversationsService {
       const isCancelled =
         error instanceof AgentInvocationCancelledError || controller.signal.aborted;
       const errMsg = error instanceof Error ? error.message : String(error);
+      // 对外展示友好中文，原始错误保留在 metadata.error 与日志中供排查
       const nextText = isCancelled
         ? finalText.trim() || '已停止生成。'
         : finalText.trim()
-          ? `${finalText}\n\n[生成中断：${errMsg}]`
-          : `生成失败：${errMsg}`;
+          ? `${finalText}\n\n[生成中断，请稍后重试]`
+          : '生成失败，请稍后重试';
       const textPart = parts[0];
       if (textPart && textPart.kind === 'text') {
         textPart.text = nextText;
@@ -1682,7 +1685,7 @@ export class ConversationsService {
 
       throw error instanceof HttpException
         ? error
-        : new InternalServerErrorException(errMsg);
+        : new InternalServerErrorException(MAIN_AGENT_FAILURE_MESSAGE);
     } finally {
       this.activeTurns.delete(conversationId);
     }
