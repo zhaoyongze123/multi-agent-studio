@@ -77,6 +77,13 @@ export interface NativeWorkspaceOutputFile {
   bytes: Uint8Array;
 }
 
+export interface NativeToolStartTrace {
+  callId: string;
+  toolName: string;
+  connectorId: string;
+  args: Record<string, unknown>;
+}
+
 /** Runner 流式运行结果的最小结构契约，供各入口消费而不绑定具体泛型 */
 export interface NativeAgentRunStream extends AsyncIterable<RunStreamEvent> {
   readonly finalOutput: unknown;
@@ -100,6 +107,8 @@ export interface RunNativeAgentParams<T> {
   session?: Session;
   sandbox?: { client: ManagedSandboxHandle['client']; session: ManagedSandboxHandle['session'] };
   context?: Record<string, string>;
+  /** 工具调用开始时的轨迹回调（用于按真实时序写入 running 状态） */
+  onToolStart?: (trace: NativeToolStartTrace) => void;
   onToolTrace?: (trace: PlaygroundToolTraceDto) => void;
   consume: (stream: NativeAgentRunStream) => Promise<T>;
 }
@@ -351,6 +360,7 @@ export class NativeAgentRuntimeService {
           allowedToolNames: agent.allowedToolNames,
           workspaceDir,
           ...(params.context ? { context: params.context } : {}),
+          ...(params.onToolStart ? { onToolStart: params.onToolStart } : {}),
           ...(params.onToolTrace ? { onToolTrace: params.onToolTrace } : {}),
         })
       : [];

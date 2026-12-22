@@ -258,6 +258,30 @@ function toMessageDto(
   };
 }
 
+/**
+ * 按真实事件顺序追加文本增量：仅在末尾 part 仍是文本时合并；
+ * 一旦发生工具调用（末尾变为 tool_call），后续文本会新起一个 text part，
+ * 保证「工具调用前文本 → 工具调用 → 工具调用后正文」的展示顺序与真实执行顺序一致。
+ */
+export function appendTextDeltaToParts(
+  parts: ConversationMessagePartDto[],
+  assistantMsgId: string,
+  delta: string,
+): Extract<ConversationMessagePartDto, { kind: 'text' }> {
+  const last = parts[parts.length - 1];
+  if (last && last.kind === 'text') {
+    last.text += delta;
+    return last;
+  }
+  const next: Extract<ConversationMessagePartDto, { kind: 'text' }> = {
+    kind: 'text',
+    id: `part_text_${assistantMsgId}_${parts.length}`,
+    text: delta,
+  };
+  parts.push(next);
+  return next;
+}
+
 @Injectable()
 export class ConversationsService {
   private readonly streamListeners = new Map<
@@ -1630,15 +1654,12 @@ export class ConversationsService {
             resolvedSessionCode = ev.sessionCode;
           } else if (ev.type === 'text_delta') {
             finalText += ev.text;
-            const textPart = parts[0];
-            if (textPart && textPart.kind === 'text') {
-              textPart.text += ev.text;
-            }
+            const textPart = appendTextDeltaToParts(parts, assistantMsgId, ev.text);
             this.emitConversationEvent(conversationId, {
               type: 'message.delta',
               conversationId,
               messageId: assistantMsgId,
-              partId,
+              partId: textPart.id,
               delta: ev.text,
             });
           } else if (ev.type === 'tool_call_requested') {
@@ -1649,7 +1670,11 @@ export class ConversationsService {
               status: 'running',
               args: ev.args,
             };
-            parts.push(tcPart);
+            const existingIdx = parts.findIndex(
+              (p) => p.kind === 'tool_call' && p.callId === ev.callId,
+            );
+            if (existingIdx >= 0) parts[existingIdx] = tcPart;
+            else parts.push(tcPart);
             this.emitConversationEvent(conversationId, {
               type: 'message.tool_call',
               conversationId,
@@ -1660,11 +1685,15 @@ export class ConversationsService {
             const idx = parts.findIndex(
               (p) => p.kind === 'tool_call' && p.callId === ev.callId,
             );
+            const existing = idx >= 0 ? parts[idx] : undefined;
             const tcPart: ConversationMessagePartDto = {
               kind: 'tool_call',
               callId: ev.callId,
               toolName: ev.toolName,
               status: 'completed',
+              ...(existing?.kind === 'tool_call' && existing.args !== undefined
+                ? { args: existing.args }
+                : {}),
               result: ev.result,
               ...(ev.runId ? { runId: ev.runId } : {}),
             };

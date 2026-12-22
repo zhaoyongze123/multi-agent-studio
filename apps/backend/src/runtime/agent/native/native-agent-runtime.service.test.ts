@@ -187,6 +187,7 @@ describe('NativeAgentRuntimeService', () => {
         input: '请执行任务',
         maxTurns: 2,
         context: { STUDIO_AGENT_ID: agent.agentId },
+        onToolStart: () => undefined,
         consume: async (stream) => {
           for await (const _event of stream) {
             // 消费全部流事件
@@ -203,6 +204,7 @@ describe('NativeAgentRuntimeService', () => {
           allowedToolNames: ['create_chart'],
           workspaceDir,
           context: { STUDIO_AGENT_ID: 'agent_demo' },
+          onToolStart: expect.any(Function),
         }),
       );
       expect(connect).toHaveBeenCalledTimes(1);

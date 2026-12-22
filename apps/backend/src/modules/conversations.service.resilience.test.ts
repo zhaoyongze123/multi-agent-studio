@@ -235,4 +235,53 @@ describe('ConversationsService sendMessage/cancelTurn resilience', () => {
       ),
     ).toBe(true);
   });
+
+  it('keeps parts in true chronological order across text and tool calls', async () => {
+    const { service, testAdapter, emitted, updatedMessages } = createResilienceHarness();
+    testAdapter.runTurn.mockImplementation(
+      async (
+        _req: unknown,
+        _exec: unknown,
+        onEvent?: (ev: Record<string, unknown>) => Promise<void>,
+      ) => {
+        await onEvent?.({ type: 'text_delta', text: '先检索资料。' });
+        await onEvent?.({
+          type: 'tool_call_requested',
+          callId: 'call_web_1',
+          toolName: 'search_web',
+          args: { query: 'openai' },
+        });
+        await onEvent?.({
+          type: 'tool_call_resolved',
+          callId: 'call_web_1',
+          toolName: 'search_web',
+          result: { content: 'ok' },
+        });
+        await onEvent?.({ type: 'text_delta', text: '最终答案。' });
+        return { finalText: '先检索资料。最终答案。', triggeredRunIds: [], toolCalls: [] };
+      },
+    );
+
+    const res = await service.sendMessage('conv_1', { content: '帮我检索' });
+    const parts = (res.assistantMessage.metadata?.parts ?? []) as Array<{
+      kind: string;
+      text?: string;
+      callId?: string;
+      args?: Record<string, unknown>;
+    }>;
+    expect(parts.map((p) => p.kind)).toEqual(['text', 'tool_call', 'text']);
+    expect(parts[0]?.text).toBe('先检索资料。');
+    expect(parts[1]?.args).toEqual({ query: 'openai' });
+    expect(parts[2]?.text).toBe('最终答案。');
+
+    const deltaPartIds = emitted
+      .filter((ev) => ev.type === 'message.delta')
+      .map((ev) => ev.partId);
+    expect(deltaPartIds).toHaveLength(2);
+    expect(deltaPartIds[0]).not.toBe(deltaPartIds[1]);
+
+    const lastUpdated = updatedMessages.at(-1);
+    const persistedParts = (lastUpdated?.metadata as { parts?: Array<{ kind: string }> })?.parts;
+    expect(persistedParts?.map((p) => p.kind)).toEqual(['text', 'tool_call', 'text']);
+  });
 });
