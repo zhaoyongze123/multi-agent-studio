@@ -19,7 +19,6 @@ import { toast } from 'sonner';
 import type {
   ApplicationDto,
   AttachmentRefDto,
-  ContextReference,
   ConversationDto,
   MessageDto,
   MessageIntent,
@@ -28,15 +27,10 @@ import type {
 } from '@studio/contracts';
 import type { ChatConnectionState } from '@/components/blocks/ai-elements/ConnectionStatusBanner';
 import type { MessageFeedbackRating } from '@/components/blocks/ai-elements/MessageActionBar';
-import {
-  citationToContextReference,
-  saveComposerDraft,
-  type SourceCitationItem,
-} from '@/components/blocks/ai-elements/chat-utils';
+import { saveComposerDraft, type SourceCitationItem } from '@/components/blocks/ai-elements/chat-utils';
 import {
   buildQuoteReference,
   createClientRequestId,
-  MAX_QUOTE_EXCERPT_CHARS,
   readAppendQuote,
 } from '@/features/conversation/conversation-helpers';
 import type {
@@ -44,11 +38,8 @@ import type {
   ComposerQuoteAction,
 } from '@/features/conversation/extensions/chat-slot-context';
 import { studioApi } from '@/lib/api';
-
-export type ConfiguredModelItem = Awaited<ReturnType<typeof studioApi.listModels>>['models'][number];
 import { createStudioAttachmentAdapter } from './adapters/attachment-adapter';
 import {
-  cancelConversationTurn,
   upsertSentMessagesCache,
   type ConversationDetailCache,
   type SubmitConversationMessageInput,
@@ -56,41 +47,10 @@ import {
 import { useConversationEventProjector } from './adapters/event-projector';
 import { convertStudioMessageToThreadMessage } from './adapters/message-adapter';
 import { createStudioThreadListAdapter } from './adapters/thread-adapter';
+import { useChatCommands } from './useChatCommands';
+import { useChatModelOptions, type ConfiguredModelItem } from './useChatModelOptions';
 
-const MODEL_OPTIONS_STORAGE_KEY = 'studio.chat.modelOptions.v1';
-
-function loadSavedModelOptions(): ModelRuntimeOptionsDto {
-  try {
-    const raw = localStorage.getItem(MODEL_OPTIONS_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
-    const next: ModelRuntimeOptionsDto = {};
-    if (typeof parsed.modelId === 'string' && parsed.modelId.trim()) {
-      next.modelId = parsed.modelId.trim();
-    }
-    if (
-      parsed.reasoningEffort === 'low' ||
-      parsed.reasoningEffort === 'medium' ||
-      parsed.reasoningEffort === 'high'
-    ) {
-      next.reasoningEffort = parsed.reasoningEffort;
-    }
-    if (typeof parsed.enableVision === 'boolean') {
-      next.enableVision = parsed.enableVision;
-    }
-    return next;
-  } catch {
-    return {};
-  }
-}
-
-function saveModelOptions(next: ModelRuntimeOptionsDto): void {
-  try {
-    localStorage.setItem(MODEL_OPTIONS_STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    // 忽略隐私模式或存储配额异常
-  }
-}
+export type { ConfiguredModelItem };
 
 export interface StudioChatRuntimeContextValue {
   appId: string;
@@ -165,20 +125,14 @@ export function ChatRuntimeProvider({
   const navigate = useNavigate();
   const [activeConvId, setActiveConvId] = useState<string | null>(initialConvId ?? null);
   const [sending, setSending] = useState(false);
-  const [pendingExecuteFollowup, setPendingExecuteFollowup] = useState<SuggestedFollowup | null>(
-    null,
-  );
-  const [modelOptions, setModelOptionsState] = useState<ModelRuntimeOptionsDto>(
-    loadSavedModelOptions,
-  );
 
   const activeConvIdRef = useRef<string | null>(activeConvId);
   activeConvIdRef.current = activeConvId;
   const pendingCreateConvRef = useRef<Promise<string> | null>(null);
   const pendingCreatedConvRef = useRef<ConversationDto | null>(null);
   const sendingRef = useRef(false);
-  const modelOptionsRef = useRef<ModelRuntimeOptionsDto>(modelOptions);
-  modelOptionsRef.current = modelOptions;
+  const { availableModels, modelOptions, modelOptionsRef, onModelOptionsChange } =
+    useChatModelOptions();
   const pendingFollowupRef = useRef<{ prompt: string; intent: MessageIntent } | null>(null);
   const composerRestoreRef = useRef<((draft: ComposerDraft) => void) | null>(null);
   const composerQuoteActionRef = useRef<ComposerQuoteAction | null>(null);
@@ -236,38 +190,6 @@ export function ChatRuntimeProvider({
   const isMainAgentStreaming = messages.some(
     (m) => m.role === 'assistant' && m.metadata?.status === 'streaming',
   );
-
-  const modelsQuery = useQuery({
-    queryKey: ['models'],
-    queryFn: () => studioApi.listModels(),
-    staleTime: 60_000,
-  });
-  const availableModels = useMemo(
-    () => modelsQuery.data?.models ?? [],
-    [modelsQuery.data?.models],
-  );
-
-  useEffect(() => {
-    if (!modelsQuery.isFetched || availableModels.length === 0) return;
-    const currentId = modelOptionsRef.current.modelId;
-    if (currentId && !availableModels.some((m) => m.id === currentId)) {
-      const fallback = availableModels.find((m) => m.isDefault) ?? availableModels[0];
-      if (fallback) {
-        const next: ModelRuntimeOptionsDto = {
-          modelId: fallback.id,
-          reasoningEffort: fallback.defaultParams?.reasoningEffort ?? 'medium',
-          enableVision: fallback.capabilities.vision,
-        };
-        setModelOptionsState(next);
-        saveModelOptions(next);
-      }
-    }
-  }, [modelsQuery.isFetched, availableModels]);
-
-  const handleModelOptionsChange = useCallback((next: ModelRuntimeOptionsDto) => {
-    setModelOptionsState(next);
-    saveModelOptions(next);
-  }, []);
 
   const notifyWorkflowStarted = useCallback(
     (info: { runId: string; workflowName?: string }) => {
@@ -361,259 +283,35 @@ export function ChatRuntimeProvider({
     [activeConvId, appId, ensureConversationId, navigate, notifyWorkflowStarted, queryClient],
   );
 
-  const sendPlainMessage = useCallback(
-    async (text: string) => {
-      const trimmed = text.trim();
-      if (!trimmed || sendingRef.current || isMainAgentStreaming) return;
-      sendingRef.current = true;
-      setSending(true);
-      try {
-        await submitConversationMessage({ content: trimmed });
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : '发送消息失败');
-      } finally {
-        sendingRef.current = false;
-        setSending(false);
-      }
-    },
-    [isMainAgentStreaming, submitConversationMessage],
-  );
-
-  const handleCancelTurn = useCallback(async () => {
-    const convId = activeConvIdRef.current;
-    if (!convId) return;
-    try {
-      await cancelConversationTurn(convId, queryClient);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : '停止生成失败');
-    }
-  }, [queryClient]);
-
-  const handleRegenerateMessage = useCallback(
-    (assistantMessageId: string) => {
-      const target = messages.find((m) => m.id === assistantMessageId);
-      if (target?.runId || target?.metadata?.kind === 'wakeup_summary') {
-        toast.error('已触发工作流的消息请使用「重新汇总」，避免重复触发审批或业务副作用');
-        return;
-      }
-      const idx = messages.findIndex((m) => m.id === assistantMessageId);
-      let prompt = '';
-      for (let i = idx - 1; i >= 0; i--) {
-        if (messages[i]?.role === 'user' && messages[i]?.content.trim()) {
-          prompt = messages[i]!.content;
-          break;
-        }
-      }
-      if (!prompt) {
-        toast.error('未找到可重新生成的上一条用户消息');
-        return;
-      }
-      void sendPlainMessage(prompt);
-    },
-    [messages, sendPlainMessage],
-  );
-
-  const handleResummarizeRun = useCallback(
-    async (runId: string) => {
-      if (!activeConvId || sendingRef.current || isMainAgentStreaming) return;
-      sendingRef.current = true;
-      setSending(true);
-      try {
-        await studioApi.resummarizeRun(activeConvId, runId);
-        toast.success('正在基于已有执行结果重新汇总（不会重复触发流程）');
-        await queryClient.invalidateQueries({ queryKey: ['conversation', activeConvId] });
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : '重新汇总失败');
-      } finally {
-        sendingRef.current = false;
-        setSending(false);
-      }
-    },
-    [activeConvId, isMainAgentStreaming, queryClient],
-  );
-
-  const handleRerunFromMessage = useCallback(
-    (assistantMessageId: string) => {
-      const idx = messages.findIndex((m) => m.id === assistantMessageId);
-      let prompt = '';
-      for (let i = idx - 1; i >= 0; i--) {
-        if (messages[i]?.role === 'user' && messages[i]?.content.trim()) {
-          prompt = messages[i]!.content;
-          break;
-        }
-      }
-      if (!prompt) {
-        toast.error('未找到可重新执行的原始任务指令');
-        return;
-      }
-      void sendPlainMessage(prompt);
-    },
-    [messages, sendPlainMessage],
-  );
-
-  const handleFeedbackMessage = useCallback(
-    async (messageId: string, rating: MessageFeedbackRating) => {
-      if (!activeConvId) return;
-      try {
-        const updated = await studioApi.submitMessageFeedback(activeConvId, messageId, { rating });
-        queryClient.setQueryData<ConversationDetailCache>(['conversation', activeConvId], (old) => {
-          if (!old) return old;
-          return {
-            ...old,
-            messages: old.messages.map((m) => (m.id === updated.id ? updated : m)),
-          };
-        });
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : '反馈保存失败');
-      }
-    },
-    [activeConvId, queryClient],
-  );
-
-  const handleSubmitClarification = useCallback(
-    (values: Record<string, string>) => {
-      if (isReadOnlyApp) {
-        toast.info('当前应用为只读状态，无法发起新的提问');
-        return;
-      }
-      const prompt = Object.entries(values)
-        .filter(([, v]) => v.trim().length > 0)
-        .map(([k, v]) => `${k}=${v.trim()}`)
-        .join(', ');
-      if (prompt) {
-        void sendPlainMessage(prompt);
-      }
-    },
-    [isReadOnlyApp, sendPlainMessage],
-  );
-
-  const applyQuoteToComposer = useCallback((quote: { text: string; messageId: string }) => {
-    const excerpt = quote.text.trim().slice(0, MAX_QUOTE_EXCERPT_CHARS);
-    if (!excerpt || !quote.messageId) return;
-    composerQuoteActionRef.current?.setQuote({ text: excerpt, messageId: quote.messageId });
-    requestAnimationFrame(() => {
-      document
-        .querySelector<HTMLTextAreaElement>(
-          '[aria-label="Message input"], .aui-composer-input, [data-testid="chat-input"]',
-        )
-        ?.focus();
-    });
-  }, []);
-
-  const handleSelectionAction = useCallback(
-    async (
-      intent: MessageIntent,
-      payload: { text: string; messageId: string; prompt: string },
-    ): Promise<void> => {
-      if (isReadOnlyApp) {
-        toast.info('当前应用为只读状态，无法发起新的提问');
-        return;
-      }
-      if (sendingRef.current || isMainAgentStreaming) {
-        toast.info('正在生成回复，请稍后再试');
-        return;
-      }
-      const excerpt = payload.text.trim().slice(0, MAX_QUOTE_EXCERPT_CHARS);
-      if (!excerpt || !payload.messageId) return;
-      sendingRef.current = true;
-      setSending(true);
-      try {
-        await submitConversationMessage({
-          content: payload.prompt,
-          intent,
-          references: [buildQuoteReference({ text: excerpt, messageId: payload.messageId })],
-        });
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : '局部操作发送失败');
-      } finally {
-        sendingRef.current = false;
-        setSending(false);
-      }
-    },
-    [isMainAgentStreaming, isReadOnlyApp, submitConversationMessage],
-  );
-
-  const handleAskCitation = useCallback(
-    (citation: SourceCitationItem) => {
-      if (isReadOnlyApp) {
-        toast.info('当前应用为只读状态，无法发起新的提问');
-        return;
-      }
-      if (sendingRef.current || isMainAgentStreaming) {
-        toast.info('正在生成回复，请稍后再试');
-        return;
-      }
-      const reference: ContextReference | null = citationToContextReference(citation);
-      if (!reference) {
-        toast.error('来源缺少可校验的资源标识，无法追问');
-        return;
-      }
-      const sourceLabel = citation.nodeLabel ?? citation.label;
-      sendingRef.current = true;
-      setSending(true);
-      void submitConversationMessage({
-        content: `请基于来源「${sourceLabel}」说明判断依据。`,
-        intent: 'explain',
-        references: [reference],
-      })
-        .catch((err) => toast.error(err instanceof Error ? err.message : '来源追问发送失败'))
-        .finally(() => {
-          sendingRef.current = false;
-          setSending(false);
-        });
-    },
-    [isMainAgentStreaming, isReadOnlyApp, submitConversationMessage],
-  );
-
-  const handleSuggestedFollowup = useCallback(
-    (followup: SuggestedFollowup) => {
-      if (isReadOnlyApp) {
-        toast.info('当前应用为只读状态，无法发起新的提问');
-        return;
-      }
-      if (sendingRef.current || isMainAgentStreaming) {
-        toast.info('正在生成回复，请稍后再试');
-        return;
-      }
-      if (followup.intent === 'execute') {
-        setPendingExecuteFollowup(followup);
-        return;
-      }
-      pendingFollowupRef.current = { prompt: followup.prompt, intent: followup.intent };
-      composerRestoreRef.current?.({ text: followup.prompt, files: [] });
-      requestAnimationFrame(() => {
-        document
-          .querySelector<HTMLTextAreaElement>(
-            '[aria-label="Message input"], .aui-composer-input, [data-testid="chat-input"]',
-          )
-          ?.focus();
-      });
-    },
-    [isMainAgentStreaming, isReadOnlyApp],
-  );
-
-  const handleConfirmExecuteFollowup = useCallback(() => {
-    const followup = pendingExecuteFollowup;
-    if (!followup) return;
-    if (sendingRef.current || isMainAgentStreaming) {
-      toast.info('正在生成回复，请稍后再试');
-      return;
-    }
-    setPendingExecuteFollowup(null);
-    sendingRef.current = true;
-    setSending(true);
-    void submitConversationMessage({
-      content: followup.prompt,
-      intent: 'execute',
-      confirmed: true,
-      ...(followup.references?.length ? { references: followup.references } : {}),
-    })
-      .catch((err) => toast.error(err instanceof Error ? err.message : '执行推荐追问失败'))
-      .finally(() => {
-        sendingRef.current = false;
-        setSending(false);
-      });
-  }, [isMainAgentStreaming, pendingExecuteFollowup, submitConversationMessage]);
+  const {
+    pendingExecuteFollowup,
+    setPendingExecuteFollowup,
+    sendPlainMessage,
+    handleCancelTurn,
+    handleRegenerateMessage,
+    handleResummarizeRun,
+    handleRerunFromMessage,
+    handleFeedbackMessage,
+    handleSubmitClarification,
+    applyQuoteToComposer,
+    handleSelectionAction,
+    handleAskCitation,
+    handleSuggestedFollowup,
+    handleConfirmExecuteFollowup,
+  } = useChatCommands({
+    activeConvId,
+    activeConvIdRef,
+    messages,
+    isMainAgentStreaming,
+    isReadOnlyApp,
+    queryClient,
+    submitConversationMessage,
+    composerRestoreRef,
+    composerQuoteActionRef,
+    pendingFollowupRef,
+    sendingRef,
+    setSending,
+  });
 
   const threadListAdapter = useMemo(
     () =>
@@ -738,7 +436,7 @@ export function ChatRuntimeProvider({
       reconnectStream: convStream.reconnect,
       availableModels,
       modelOptions,
-      onModelOptionsChange: handleModelOptionsChange,
+      onModelOptionsChange,
       pendingExecuteFollowup,
       setPendingExecuteFollowup,
       runtime,
@@ -775,8 +473,9 @@ export function ChatRuntimeProvider({
       convStream.reconnect,
       availableModels,
       modelOptions,
-      handleModelOptionsChange,
+      onModelOptionsChange,
       pendingExecuteFollowup,
+      setPendingExecuteFollowup,
       runtime,
       registerWorkflowListener,
       registerRestoreDraft,

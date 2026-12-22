@@ -162,7 +162,7 @@ const StudioComposer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
               </div>
             )}
             <ComposerPrimitive.Input
-              placeholder={ghostSuggestion ? '' : 'Send a message...'}
+              placeholder={ghostSuggestion ? '' : '发送消息...'}
               className="aui-composer-input caret-primary placeholder:text-muted-foreground/60 relative z-10 max-h-48 min-h-10 w-full resize-none bg-transparent px-2.5 py-1 text-base leading-6 outline-none"
               rows={1}
               autoFocus={autoFocus}

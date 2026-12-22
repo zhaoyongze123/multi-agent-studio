@@ -12,10 +12,6 @@ export const FIXED_WORKSPACE_TABS: WorkspaceTab[] = [
 ];
 
 export const PANEL_WIDTH_STORAGE_KEY = 'studio.workspace.panelSize';
-export const SUPPORTED_EXTENSIONS =
-  /\.(md|txt|json|csv|tsv|xml|yaml|yml|log|pdf|xlsx|xls|png|jpe?g|webp|svg)$/i;
-export const BINARY_ATTACHMENT_EXTENSIONS = /\.(pdf|xlsx|xls|png|jpe?g|webp)$/i;
-export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
 /** 每次逻辑发送生成一个幂等键，重复提交同一请求时服务端复用已有消息与任务 */
 export function createClientRequestId(): string {
@@ -75,18 +71,6 @@ export function readSavedPanelPercent(): number {
   const raw = Number(window.localStorage.getItem(PANEL_WIDTH_STORAGE_KEY));
   if (Number.isFinite(raw) && raw >= 28 && raw <= 68) return raw;
   return 42;
-}
-
-export async function fileToBase64(file: File): Promise<string> {
-  const buffer = await file.arrayBuffer();
-  const bytes = new Uint8Array(buffer);
-  let binary = '';
-  const chunkSize = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    const chunk = bytes.subarray(i, i + chunkSize);
-    binary += String.fromCharCode(...chunk);
-  }
-  return btoa(binary);
 }
 
 export function readMessageParts(msg?: MessageDto): ConversationMessagePartDto[] {
