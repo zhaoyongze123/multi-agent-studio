@@ -1,4 +1,5 @@
 import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
+import { chatInput, chatSendBtn } from './helpers/chat';
 
 /**
  * P2 三领域零到一独立验收：
@@ -345,9 +346,9 @@ async function triggerAppViaPortalAndWaitRun(
   await card.waitFor();
   await card.getByRole('link', { name: /进入对话/ }).click();
   await page.waitForURL(/\/chat/);
-  await page.getByTestId('chat-input').waitFor();
-  await page.getByTestId('chat-input').fill(message);
-  await page.getByTestId('chat-send-btn').click();
+  await chatInput(page).waitFor();
+  await chatInput(page).fill(message);
+  await chatSendBtn(page).click();
 
   let run: Record<string, unknown> | undefined;
   await expect

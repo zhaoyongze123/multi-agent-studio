@@ -59,6 +59,7 @@ export function useConversationStream({
         void queryClient.invalidateQueries({ queryKey: ['conversation', convId] });
         if (hasOpenedOnce) {
           void queryClient.invalidateQueries({ queryKey: ['conversations', applicationId] });
+          void queryClient.invalidateQueries({ queryKey: ['conversation', conversationId] });
         }
       }
       hasOpenedOnce = true;
@@ -230,6 +231,7 @@ export function useConversationStream({
               : [...prev, event.message],
           );
           void queryClient.invalidateQueries({ queryKey: ['conversations', applicationId] });
+          void queryClient.invalidateQueries({ queryKey: ['conversation', conversationId] });
         }
       } catch {
         // Ignore malformed SSE frames

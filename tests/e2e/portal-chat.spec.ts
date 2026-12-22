@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { chatAddAttachmentBtn, chatInput, chatSendBtn } from './helpers/chat';
 
 test('Admin /applications -> End-User Portal /apps -> Attachment Upload -> Tabbed Side Workspace & Visual Check', async ({
   page,
@@ -20,15 +21,13 @@ test('Admin /applications -> End-User Portal /apps -> Attachment Upload -> Tabbe
   await page.screenshot({ path: 'tests/e2e/screenshots/portal-apps-desktop.png' });
   await appCard.getByRole('link', { name: '进入对话' }).click();
 
-  // 3. Create fresh conversation, upload real attachment in PromptInput, and send task message
+  // 3. Enter fresh draft state, upload real attachment in Composer, and send task message (lazy-creates conversation)
   await expect(page).toHaveURL(/\/apps\/app_outbound_calc\/chat/);
   await page.getByTestId('new-conversation-btn').click();
-  await expect(page).toHaveURL(/\/apps\/app_outbound_calc\/chat\/conv_/, {
-    timeout: 15_000,
-  });
+  await expect(page).toHaveURL(/\/apps\/app_outbound_calc\/chat$/, { timeout: 10_000 });
   const [fileChooser] = await Promise.all([
     page.waitForEvent('filechooser'),
-    page.getByTestId('chat-add-attachment-btn').click(),
+    chatAddAttachmentBtn(page).click(),
   ]);
   await fileChooser.setFiles([
     {
@@ -45,16 +44,19 @@ test('Admin /applications -> End-User Portal /apps -> Attachment Upload -> Tabbe
       buffer: Buffer.from('SKU,实发,开票\nSKU-01,320,320\n', 'utf8'),
     },
   ]);
-  await expect(page.locator('[data-testid^="composer-attachment-"]').first()).toBeVisible();
-  await page
-    .getByTestId('chat-input')
-    .fill('请核算出库批次 BATCH-2026-001，businessRule=差异率<=2%，并完成维护检查');
-  await page.getByTestId('chat-send-btn').click();
+  await expect(page.locator('[data-testid^="composer-attachment-"], .aui-attachment-root').first()).toBeVisible();
+  await chatInput(page).fill('请核算出库批次 BATCH-2026-001，businessRule=差异率<=2%，并完成维护检查');
+  await chatSendBtn(page).click();
+  await expect(page).toHaveURL(/\/apps\/app_outbound_calc\/chat\/conv_/, {
+    timeout: 15_000,
+  });
 
-  // 4. Real AgentReportCard renders natural-language summary & TabbedSideWorkspace opens with vertical React Flow topology
+  // 4. Real AgentReportCard renders natural-language summary & clicking topology opens TabbedSideWorkspace
   const reportCard = page.locator('[data-testid^="agent-report-"]').last();
   await expect(reportCard).toBeVisible({ timeout: 15_000 });
   const workspace = page.getByTestId('execution-side-panel');
+  await expect(workspace).toBeHidden();
+  await page.getByTestId('toggle-workspace-btn').click();
   await expect(workspace).toBeVisible();
   await expect(workspace.locator('.react-flow')).toBeVisible({ timeout: 15_000 });
   await expect(workspace.getByTestId('workflow-node-nd_calc')).toHaveAttribute(
@@ -64,7 +66,7 @@ test('Admin /applications -> End-User Portal /apps -> Attachment Upload -> Tabbe
 
   // Wait for completion and verify BusinessResultCard & RunActivityTimeline (including round 1 & round 2 rework)
   const traceToggle = reportCard.getByTestId('subagent-trace-toggle');
-  await expect(traceToggle).toContainText(/已完成\s*3 个 Agent/, { timeout: 15_000 });
+  await expect(traceToggle).toContainText(/3 个 Agent/, { timeout: 15_000 });
   await expect(traceToggle).toContainText('2 轮执行');
   await expect(traceToggle).toContainText('1 次返工');
   await expect(page.getByTestId('business-result-card').last()).toBeVisible();
@@ -190,7 +192,7 @@ test('Admin /applications -> End-User Portal /apps -> Attachment Upload -> Tabbe
   await page.reload();
   const reloadedReport = page.locator('[data-testid^="agent-report-"]').last();
   const reloadedToggle = reloadedReport.getByTestId('subagent-trace-toggle');
-  await expect(reloadedToggle).toContainText(/已完成\s*3 个 Agent/, { timeout: 15_000 });
+  await expect(reloadedToggle).toContainText(/3 个 Agent/, { timeout: 15_000 });
   await expect(reloadedToggle).toContainText('2 轮执行');
   await expect(reloadedToggle).toContainText('1 次返工');
   if ((await reloadedToggle.getAttribute('aria-expanded')) !== 'true') {

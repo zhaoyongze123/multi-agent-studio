@@ -42,7 +42,7 @@ import { type MessageFeedbackRating } from '@/components/blocks/ai-elements/Mess
 import { IconActionButton } from '@/components/composite/IconActionButton';
 import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
 import { StatusBadge } from '@/components/composite/StatusBadge';
-import { Thread } from '@/components/ui/upstream/assistant-ui/elements/thread.aui';
+import { StudioThread } from '@/applications/chat/StudioThread';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import {
@@ -93,6 +93,7 @@ import { useConversationStream } from './runtime/use-conversation-stream';
 import {
   AssistantMessageRow,
   ConversationWorkspaceContext,
+  StudioUserMessage,
   type ConversationWorkspaceContextValue,
 } from './MessageRows';
 import { MessageSelectionToolbar } from './SelectionToolbar';
@@ -396,6 +397,14 @@ function ConversationWorkspaceInner({
           const idx = nextMessages.findIndex((m) => m.id === msg.id);
           if (idx >= 0) {
             nextMessages[idx] = { ...msg, ...nextMessages[idx] };
+          } else if (msg.id === res.userMessage.id) {
+            // 若 SSE 先到达并写入了 assistantMessage，确保 userMessage 插入在其之前
+            const assistantIdx = nextMessages.findIndex((m) => m.id === res.assistantMessage.id);
+            if (assistantIdx >= 0) {
+              nextMessages.splice(assistantIdx, 0, msg);
+            } else {
+              nextMessages.push(msg);
+            }
           } else {
             nextMessages.push(msg);
           }
@@ -578,6 +587,12 @@ function ConversationWorkspaceInner({
       if ((!text && attachmentIds.length === 0) || sendingRef.current || isMainAgentStreaming) return;
       // 引用由 assistant-ui Composer 原生 quote 状态带入 AppendMessage.metadata.custom.quote
       const quote = readAppendQuote(append);
+      const pendingFollowup = pendingFollowupRef.current;
+      const followupIntent =
+        !quote && pendingFollowup && pendingFollowup.prompt.trim() === text
+          ? pendingFollowup.intent
+          : undefined;
+      pendingFollowupRef.current = null;
       sendingRef.current = true;
       setSending(true);
       try {
@@ -586,7 +601,9 @@ function ConversationWorkspaceInner({
           attachmentIds,
           ...(quote
             ? { references: [buildQuoteReference(quote)], intent: 'ask' as MessageIntent }
-            : {}),
+            : followupIntent
+              ? { intent: followupIntent }
+              : {}),
         });
         // 消息正式提交成功后清理对应草稿（含新建对话临时草稿与当前会话草稿）
         saveComposerDraft(`new:${application.id}`, { text: '' });
@@ -961,7 +978,11 @@ function ConversationWorkspaceInner({
         messageId: quote.messageId,
       });
       requestAnimationFrame(() => {
-        document.querySelector<HTMLTextAreaElement>('[data-testid="chat-input"]')?.focus();
+        document
+          .querySelector<HTMLTextAreaElement>(
+            '[aria-label="Message input"], .aui-composer-input, [data-testid="chat-input"]',
+          )
+          ?.focus();
       });
     },
     [isMainAgentStreaming, isReadOnlyApp],
@@ -1033,6 +1054,8 @@ function ConversationWorkspaceInner({
     [isMainAgentStreaming, isReadOnlyApp, submitConversationMessage],
   );
 
+  const pendingFollowupRef = useRef<{ prompt: string; intent: MessageIntent } | null>(null);
+
   const handleSuggestedFollowup = useCallback(
     (followup: SuggestedFollowup) => {
       if (isReadOnlyApp) {
@@ -1048,9 +1071,14 @@ function ConversationWorkspaceInner({
         setPendingExecuteFollowup(followup);
         return;
       }
+      pendingFollowupRef.current = { prompt: followup.prompt, intent: followup.intent };
       composerRestoreRef.current?.({ text: followup.prompt, files: [] });
       requestAnimationFrame(() => {
-        document.querySelector<HTMLTextAreaElement>('[data-testid="chat-input"]')?.focus();
+        document
+          .querySelector<HTMLTextAreaElement>(
+            '[aria-label="Message input"], .aui-composer-input, [data-testid="chat-input"]',
+          )
+          ?.focus();
       });
     },
     [isMainAgentStreaming, isReadOnlyApp],
@@ -1272,9 +1300,10 @@ function ConversationWorkspaceInner({
           >
             <div className="relative flex min-h-0 flex-1 flex-col">
               <MessageSelectionToolbar />
-              <Thread
+              <StudioThread
                 components={{
                   Welcome: ApplicationWelcome,
+                  UserMessage: StudioUserMessage,
                   AssistantMessage: AssistantMessageRow,
                   ComposerExtra: ComposerModelExtra,
                 }}

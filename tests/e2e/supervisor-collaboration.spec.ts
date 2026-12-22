@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { chatInput, chatSendBtn } from './helpers/chat';
 
 let createdWorkflowId: string | null = null;
 
@@ -71,10 +72,13 @@ test('Portal supervisor group keeps planned member order and exact invocation in
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/apps/${app}/chat`);
   await page.getByTestId('new-conversation-btn').click();
+  await expect(page).toHaveURL(new RegExp('/apps/' + app + '/chat$'), { timeout: 10_000 });
+  await chatInput(page).fill(
+    '请对订单核验模块执行两个专业成员的并行核验：核验订单创建接口的幂等性以及异常退款状态流转是否合规，信息已完整无需再确认请直接启动协作流程。',
+  );
+  await expect(chatSendBtn(page)).toBeEnabled();
+  await chatSendBtn(page).click();
   await expect(page).toHaveURL(new RegExp('/apps/' + app + '/chat/conv_'), { timeout: 15_000 });
-  await page.getByTestId('chat-input').fill('执行两个专业成员的并行核验');
-  await expect(page.getByTestId('chat-send-btn')).toBeEnabled();
-  await page.getByTestId('chat-send-btn').click();
   const report = page.locator('[data-testid^="agent-report-"]').last();
   const liveMembers = report.getByTestId('collaboration-group').getByTestId('report-node-sup');
   await expect(liveMembers).toHaveCount(2, { timeout: 15_000 });

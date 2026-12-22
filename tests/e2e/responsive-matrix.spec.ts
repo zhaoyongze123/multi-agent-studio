@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { chatInput, chatSendBtn } from './helpers/chat';
 
 const VIEWPORT_MATRIX = [
   { name: 'small-android', width: 360, height: 800, category: 'mobile' },
@@ -21,7 +22,7 @@ test.describe('Responsive 6-Viewport Acceptance Matrix', () => {
 
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await page.goto('/apps/app_outbound_calc/chat');
-      await expect(page.getByTestId('chat-input')).toBeVisible({ timeout: 15_000 });
+      await expect(chatInput(page)).toBeVisible({ timeout: 15_000 });
 
       const hasOverflowLight = await page.evaluate(
         () => document.documentElement.scrollWidth > window.innerWidth,
@@ -45,24 +46,27 @@ test.describe('Responsive 6-Viewport Acceptance Matrix', () => {
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/apps/app_outbound_calc/chat');
-    await expect(page.getByTestId('chat-input')).toBeVisible({ timeout: 15_000 });
+    await expect(chatInput(page)).toBeVisible({ timeout: 15_000 });
 
     // 1. Sidebar opens as Sheet drawer on mobile
     await page.getByTestId('sidebar-trigger').first().click();
     await expect(page.getByTestId('new-conversation-btn')).toBeVisible({ timeout: 10_000 });
     await page.getByTestId('new-conversation-btn').click();
-    await expect(page).toHaveURL(/\/apps\/app_outbound_calc\/chat\/conv_/, { timeout: 15_000 });
+    await expect(page).toHaveURL(/\/apps\/app_outbound_calc\/chat$/, { timeout: 10_000 });
 
     // 2. Composer font size >= 16px on mobile to prevent iOS auto-zoom
-    const inputFontSize = await page.getByTestId('chat-input').evaluate((el) => {
+    const inputFontSize = await chatInput(page).evaluate((el) => {
       return Number.parseFloat(window.getComputedStyle(el).fontSize);
     });
     expect(inputFontSize).toBeGreaterThanOrEqual(16);
 
-    // 3. Send a message and verify message action Drawer opens on tap
-    await page.getByTestId('chat-input').fill('请核算出库批次 BATCH-2026-001，businessRule=差异率<=2%');
-    await page.getByTestId('chat-send-btn').click();
-    await expect(page.getByTestId('main-agent-msg').first()).toBeVisible({ timeout: 20_000 });
+    // 3. Send a message (lazy-creates conversation) and verify message action Drawer opens on tap
+    await chatInput(page).fill('请核算出库批次 BATCH-2026-001，businessRule=差异率<=2%');
+    await chatSendBtn(page).click();
+    await expect(page).toHaveURL(/\/apps\/app_outbound_calc\/chat\/conv_/, { timeout: 15_000 });
+    await expect(
+      page.locator('[data-testid="main-agent-msg"], [data-testid^="assistant-workflow-msg-"]').first(),
+    ).toBeVisible({ timeout: 20_000 });
 
     // Mobile should NOT auto-hijack the conversation with fullscreen workspace
     await expect(page.getByTestId('execution-side-panel')).toBeHidden();

@@ -19,6 +19,7 @@ import {
   type FacetedFilterConfig,
 } from '../blocks/data-table/DataTableToolbar.tsx';
 import { TransitionPanel } from '@/components/ui/upstream/motion-primitives/transition-panel';
+import { useViewportMode } from '../../hooks/useViewportMode.ts';
 import { MOTION_TRANSITION } from '../../lib/motion.ts';
 import { Skeleton } from '../ui/skeleton.tsx';
 import {
@@ -71,6 +72,8 @@ export function DataTable<TData>({
   onRowClick,
   'data-testid': testId,
 }: DataTableProps<TData>) {
+  const viewportMode = useViewportMode();
+  const isMobile = viewportMode === 'mobile';
   const [globalFilter, setGlobalFilter] = useState('');
   const [sorting, setSorting] = useState<SortingState>([]);
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
@@ -131,94 +134,96 @@ export function DataTable<TData>({
         </div>
         <EmptyState title={emptyTitle} description={emptyDescription} />
         <div className="space-y-3">
-            {/* 移动端（< md）：优先列卡片视图，避免宽表格横向挤压与裁切 */}
-            <div className="space-y-2.5 md:hidden" data-testid="data-table-mobile-cards">
-              {table.getRowModel().rows.map((row) => {
-                const cells = row.getVisibleCells();
-                const primaryCell = cells[0];
-                const actionCell = cells.find((c) => c.column.id === 'actions');
-                const detailCells = cells.filter(
-                  (c, idx) => idx > 0 && c.column.id !== 'actions',
-                );
-                return (
-                  <div
-                    key={row.id}
-                    onClick={onRowClick ? () => onRowClick(row.original) : undefined}
-                    className={`rounded-xl border border-[var(--border)] bg-[var(--card)] p-3.5 text-xs ${
-                      onRowClick ? 'cursor-pointer active:bg-[var(--accent)]/40' : ''
-                    }`}
-                  >
-                    {primaryCell && (
-                      <div className="min-w-0 font-medium text-[var(--foreground)]">
-                        {flexRender(primaryCell.column.columnDef.cell, primaryCell.getContext())}
-                      </div>
-                    )}
-                    {detailCells.length > 0 && (
-                      <dl className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-[var(--border)]/60 pt-2.5">
-                        {detailCells.map((cell) => {
-                          const headerLabel =
-                            typeof cell.column.columnDef.header === 'string'
-                              ? cell.column.columnDef.header
-                              : cell.column.id;
-                          return (
-                            <div key={cell.id} className="min-w-0 space-y-0.5">
-                              <dt className="truncate text-[10px] font-medium text-[var(--muted-foreground)]">
-                                {headerLabel}
-                              </dt>
-                              <dd className="min-w-0 break-words text-[var(--foreground)]">
-                                {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                              </dd>
-                            </div>
-                          );
-                        })}
-                      </dl>
-                    )}
-                    {actionCell && (
-                      <div
-                        className="mt-2.5 flex flex-wrap items-center justify-end gap-1.5 border-t border-[var(--border)]/60 pt-2"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        {flexRender(actionCell.column.columnDef.cell, actionCell.getContext())}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* 平板与桌面端（>= md）：完整表格视图 */}
-            <div className="hidden md:block">
-              <Table>
-                <TableHeader>
-                  {table.getHeaderGroups().map((hg) => (
-                    <TableRow key={hg.id}>
-                      {hg.headers.map((header) => (
-                        <TableHead key={header.id}>
-                          {header.isPlaceholder
-                            ? null
-                            : flexRender(header.column.columnDef.header, header.getContext())}
-                        </TableHead>
-                      ))}
-                    </TableRow>
-                  ))}
-                </TableHeader>
-                <TableBody>
-                  {table.getRowModel().rows.map((row) => (
-                    <TableRow
+            {isMobile ? (
+              /* 移动端（< 768px）：优先列卡片视图，避免宽表格横向挤压与裁切 */
+              <div className="space-y-2.5" data-testid="data-table-mobile-cards">
+                {table.getRowModel().rows.map((row) => {
+                  const cells = row.getVisibleCells();
+                  const primaryCell = cells[0];
+                  const actionCell = cells.find((c) => c.column.id === 'actions');
+                  const detailCells = cells.filter(
+                    (c, idx) => idx > 0 && c.column.id !== 'actions',
+                  );
+                  return (
+                    <div
                       key={row.id}
                       onClick={onRowClick ? () => onRowClick(row.original) : undefined}
-                      className={onRowClick ? 'cursor-pointer' : undefined}
+                      className={`rounded-xl border border-[var(--border)] bg-[var(--card)] p-3.5 text-xs ${
+                        onRowClick ? 'cursor-pointer active:bg-[var(--accent)]/40' : ''
+                      }`}
                     >
-                      {row.getVisibleCells().map((cell) => (
-                        <TableCell key={cell.id}>
-                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                      {primaryCell && (
+                        <div className="min-w-0 font-medium text-[var(--foreground)]">
+                          {flexRender(primaryCell.column.columnDef.cell, primaryCell.getContext())}
+                        </div>
+                      )}
+                      {detailCells.length > 0 && (
+                        <dl className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-[var(--border)]/60 pt-2.5">
+                          {detailCells.map((cell) => {
+                            const headerLabel =
+                              typeof cell.column.columnDef.header === 'string'
+                                ? cell.column.columnDef.header
+                                : cell.column.id;
+                            return (
+                              <div key={cell.id} className="min-w-0 space-y-0.5">
+                                <dt className="truncate text-[10px] font-medium text-[var(--muted-foreground)]">
+                                  {headerLabel}
+                                </dt>
+                                <dd className="min-w-0 break-words text-[var(--foreground)]">
+                                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                                </dd>
+                              </div>
+                            );
+                          })}
+                        </dl>
+                      )}
+                      {actionCell && (
+                        <div
+                          className="mt-2.5 flex flex-wrap items-center justify-end gap-1.5 border-t border-[var(--border)]/60 pt-2"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {flexRender(actionCell.column.columnDef.cell, actionCell.getContext())}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              /* 平板与桌面端（>= 768px）：完整表格视图 */
+              <div>
+                <Table>
+                  <TableHeader>
+                    {table.getHeaderGroups().map((hg) => (
+                      <TableRow key={hg.id}>
+                        {hg.headers.map((header) => (
+                          <TableHead key={header.id}>
+                            {header.isPlaceholder
+                              ? null
+                              : flexRender(header.column.columnDef.header, header.getContext())}
+                          </TableHead>
+                        ))}
+                      </TableRow>
+                    ))}
+                  </TableHeader>
+                  <TableBody>
+                    {table.getRowModel().rows.map((row) => (
+                      <TableRow
+                        key={row.id}
+                        onClick={onRowClick ? () => onRowClick(row.original) : undefined}
+                        className={onRowClick ? 'cursor-pointer' : undefined}
+                      >
+                        {row.getVisibleCells().map((cell) => (
+                          <TableCell key={cell.id}>
+                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                          </TableCell>
+                        ))}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
 
             <DataTablePagination table={table} />
         </div>

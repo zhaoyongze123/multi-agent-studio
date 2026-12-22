@@ -368,9 +368,7 @@ function SubAgentStepRow({
         onOpenChange={(next) => {
           onUserInteract();
           setManualOpen(next);
-          if (next) {
-            onSelectAgentActivity(act);
-          }
+          onSelectAgentActivity(act);
         }}
       >
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 sm:flex-nowrap">

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { chatInput, chatSendBtn } from './helpers/chat';
 
 async function assertNoOverlappingNodes(container: ReturnType<import('@playwright/test').Page['locator']>) {
   const boxes = await container.locator('[data-testid^="workflow-node-"]:not([data-testid^="workflow-node-avatar-"])').evaluateAll((els) =>
@@ -79,44 +80,46 @@ test('Productization UX: Draft round-trip, Historical vs Live isolation, Full Co
   await page.setViewportSize({ width: 1440, height: 900 });
 
   // 1. Portal Chat: Draft isolation & round-trip restore across conversations + Shift+Enter multi-line
-  await page.goto('/apps/app_outbound_calc/chat');
-  await page.getByTestId('new-conversation-btn').click();
-  await expect(page).toHaveURL(/\/apps\/app_outbound_calc\/chat\/conv_/, { timeout: 15_000 });
-  const conv1Url = page.url();
-  const conv1Id = conv1Url.split('/').pop()!;
+  const conv1Res = await page.request.post('/api/applications/app_outbound_calc/conversations', {
+    data: { title: '草稿隔离会话一' },
+  });
+  expect(conv1Res.ok()).toBe(true);
+  const conv1Json = (await conv1Res.json()) as { id?: string; conversation?: { id: string } };
+  const conv1Id = conv1Json.conversation?.id ?? conv1Json.id!;
+  const conv1Url = `/apps/app_outbound_calc/chat/${conv1Id}`;
+  await page.goto(conv1Url);
 
-  const chatInput = page.getByTestId('chat-input');
-  await expect(chatInput).toBeVisible({ timeout: 15_000 });
+  const input = chatInput(page);
+  await expect(input).toBeVisible({ timeout: 15_000 });
   await expect(async () => {
-    await chatInput.click();
-    await chatInput.fill('草稿 A 第一行');
-    await expect(chatInput).toHaveValue('草稿 A 第一行');
+    await input.click();
+    await input.fill('草稿 A 第一行');
+    await expect(input).toHaveValue('草稿 A 第一行');
   }).toPass({ timeout: 10_000 });
-  await chatInput.press('Shift+Enter');
-  await chatInput.pressSequentially('草稿 A 第二行');
-  await expect(chatInput).toHaveValue('草稿 A 第一行\n草稿 A 第二行');
+  await input.press('Shift+Enter');
+  await input.pressSequentially('草稿 A 第二行');
+  await expect(input).toHaveValue('草稿 A 第一行\n草稿 A 第二行');
 
-  // Create second conversation and verify draft is isolated (empty)
+  // Switch to fresh draft state via new-conversation-btn and verify draft is isolated (empty)
   await page.getByTestId('new-conversation-btn').click();
-  await expect(page).not.toHaveURL(conv1Url, { timeout: 15_000 });
-  const conv2Url = page.url();
-  const conv2Id = conv2Url.split('/').pop()!;
-  await expect(chatInput).toHaveValue('');
+  await expect(page).toHaveURL(/\/apps\/app_outbound_calc\/chat$/, { timeout: 10_000 });
+  await expect(input).toHaveValue('');
 
   // Switch back to conv 1 and verify multiline draft is restored
-  await page.locator(`a[href$="/chat/${conv1Id}"]`).click();
-  await expect(page).toHaveURL(conv1Url, { timeout: 10_000 });
-  await expect(chatInput).toHaveValue('草稿 A 第一行\n草稿 A 第二行');
+  await page.goto(conv1Url);
+  await expect(page).toHaveURL(new RegExp(`${conv1Id}$`), { timeout: 10_000 });
+  await expect(input).toHaveValue('草稿 A 第一行\n草稿 A 第二行');
 
-  // Switch back to conv 2 and run Task A (Run A)
-  await page.locator(`a[href$="/chat/${conv2Id}"]`).click();
-  await expect(page).toHaveURL(conv2Url, { timeout: 10_000 });
-  await expect(chatInput).toHaveValue('', { timeout: 5_000 });
+  // Create second conversation via new-conversation-btn + first message send (lazy creation)
+  await page.getByTestId('new-conversation-btn').click();
+  await expect(page).toHaveURL(/\/apps\/app_outbound_calc\/chat$/, { timeout: 10_000 });
+  await expect(input).toHaveValue('', { timeout: 5_000 });
   await expect(async () => {
-    await chatInput.fill('请核算出库批次 BATCH-2026-001，businessRule=差异率<=2%');
-    await expect(chatInput).toHaveValue('请核算出库批次 BATCH-2026-001，businessRule=差异率<=2%');
+    await input.fill('请核算出库批次 BATCH-2026-001，businessRule=差异率<=2%');
+    await expect(input).toHaveValue('请核算出库批次 BATCH-2026-001，businessRule=差异率<=2%');
   }).toPass({ timeout: 5_000 });
-  await page.getByTestId('chat-send-btn').click();
+  await chatSendBtn(page).click();
+  await expect(page).toHaveURL(/\/apps\/app_outbound_calc\/chat\/conv_/, { timeout: 15_000 });
 
   const reportA = page.locator('[data-testid^="agent-report-"]').first();
   await expect(reportA).toBeVisible({ timeout: 15_000 });
@@ -124,6 +127,9 @@ test('Productization UX: Draft round-trip, Historical vs Live isolation, Full Co
 
   // Verify Chat side workspace ELK layout has no overlapping nodes
   const sidePanel = page.getByTestId('execution-side-panel');
+  if (await sidePanel.isHidden()) {
+    await page.getByTestId('toggle-workspace-btn').click();
+  }
   await expect(sidePanel.locator('.react-flow')).toBeVisible({ timeout: 10_000 });
   await waitForNoOverlappingNodes(sidePanel);
 
@@ -142,8 +148,8 @@ test('Productization UX: Draft round-trip, Historical vs Live isolation, Full Co
 
   // 2. Historical Run vs Active Live Run isolation:
   // Start Run B, immediately inspect Run A's topology while Run B is active, and verify Run B still completes
-  await chatInput.fill('请再次核算出库批次 BATCH-2026-001，businessRule=差异率<=2%');
-  await page.getByTestId('chat-send-btn').click();
+  await input.fill('请再次核算出库批次 BATCH-2026-001，businessRule=差异率<=2%');
+  await chatSendBtn(page).click();
   const reportB = page.locator('[data-testid^="agent-report-"]').nth(1);
   await expect(reportB).toBeVisible({ timeout: 15_000 });
   await reportMessageA.getByRole('button', { name: '执行拓扑' }).click();

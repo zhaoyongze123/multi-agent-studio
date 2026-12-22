@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { chatAddAttachmentBtn, chatInput, chatSendBtn } from './helpers/chat';
 
 const APP_CHAT_URL = '/apps/app_outbound_calc/chat';
 
@@ -46,22 +47,16 @@ interface ConversationApiResponse {
 async function openFreshConversation(page: Page): Promise<void> {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(APP_CHAT_URL);
-  const previousConvId = page.url().split('/chat/')[1] ?? '';
   await page.getByTestId('new-conversation-btn').click();
-  // 新建对话为异步创建并跳转：必须等到会话 ID 变为新值，避免把消息发进旧会话
-  await expect(page).toHaveURL(
-    (url) => {
-      const id = url.pathname.split('/chat/')[1] ?? '';
-      return id.startsWith('conv_') && id !== previousConvId;
-    },
-    { timeout: 15_000 },
-  );
+  // 延迟创建会话：点击「新建对话」切回空白待发送状态，首次发送时才创建 conv_
+  await expect(page).toHaveURL(new RegExp(`${APP_CHAT_URL}$`), { timeout: 10_000 });
   await expect(page.getByTestId('chat-welcome-screen')).toBeVisible({ timeout: 15_000 });
 }
 
 async function sendPlainText(page: Page, text: string): Promise<void> {
-  await page.getByTestId('chat-input').fill(text);
-  await page.getByTestId('chat-send-btn').click();
+  await chatInput(page).fill(text);
+  await chatSendBtn(page).click();
+  await expect(page).toHaveURL(new RegExp(`${APP_CHAT_URL}/conv_`), { timeout: 15_000 });
 }
 
 /** 等待助手回复完成（操作栏出现代表流式结束）并返回最新消息节点 */
@@ -182,7 +177,7 @@ test('划选工具栏、引用草稿与引用追问：引用进入 Composer、�
   const convId = page.url().split('/chat/')[1]!;
   const toolbar = page.getByTestId('selection-toolbar');
   const quotePreview = page.getByTestId('composer-quote-preview');
-  const input = page.getByTestId('chat-input');
+  const input = chatInput(page);
 
   // 用户消息不可被引用（不能引用自己），不出现工具栏
   await selectTextInMessage(page, 0, '你好');
@@ -238,7 +233,7 @@ test('划选工具栏、引用草稿与引用追问：引用进入 Composer、�
   await page.getByTestId('selection-action-quote').click();
   await expect(quotePreview).toBeVisible();
   await input.fill('你好，请简单说明你的能力');
-  await page.getByTestId('chat-send-btn').click();
+  await chatSendBtn(page).click();
 
   await waitForAssistantReply(page, 2);
   const sentQuote = page.getByTestId('sent-quote-block').first();
@@ -327,8 +322,8 @@ test('划选工具栏收敛为单「引用追问」入口：引用并输入追�
 
   await page.getByTestId('selection-action-quote').click();
   await expect(page.getByTestId('composer-quote-preview')).toBeVisible();
-  await page.getByTestId('chat-input').fill('请解释这段内容');
-  await page.getByTestId('chat-send-btn').click();
+  await chatInput(page).fill('请解释这段内容');
+  await chatSendBtn(page).click();
   await waitForAssistantReply(page, 2);
   await expect(page.locator('[data-testid^="agent-report-"]')).toHaveCount(0);
 
@@ -376,7 +371,7 @@ test('整条消息引用、引用草稿恢复与会话切换隔离', async ({ pa
   const convAId = page.url().split('/chat/')[1]!;
 
   const quotePreview = page.getByTestId('composer-quote-preview');
-  const input = page.getByTestId('chat-input');
+  const input = chatInput(page);
 
   // 整条消息引用：通过 composer.setQuote 写入，不自动发送、不改输入文本
   await page
@@ -396,25 +391,25 @@ test('整条消息引用、引用草稿恢复与会话切换隔离', async ({ pa
   await page.reload();
   await expect(page.getByTestId('composer-quote-preview')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('composer-quote-preview')).toContainText(snippet);
-  await expect(page.getByTestId('chat-input')).toHaveValue('草稿保留测试');
+  await expect(chatInput(page)).toHaveValue('草稿保留测试');
 
   // 切换会话：不串入其他会话的引用
   await page.getByTestId('new-conversation-btn').click();
   await expect(page).not.toHaveURL(new RegExp(`${convAId}$`), { timeout: 15_000 });
-  await expect(page.getByTestId('chat-input')).toHaveValue('');
+  await expect(chatInput(page)).toHaveValue('');
   await expect(page.getByTestId('composer-quote-preview')).toHaveCount(0);
 
   // 切回原会话：恢复原会话的引用与草稿
-  await page.locator(`a[href="${APP_CHAT_URL}/${convAId}"]`).click();
+  await page.locator('aside').getByRole('button', { name: /你好/ }).first().click();
   await expect(page).toHaveURL(new RegExp(`${convAId}$`));
-  await expect(page.getByTestId('chat-input')).toHaveValue('草稿保留测试');
+  await expect(chatInput(page)).toHaveValue('草稿保留测试');
   await expect(page.getByTestId('composer-quote-preview')).toBeVisible();
   await expect(page.getByTestId('composer-quote-preview')).toContainText(snippet);
 
   // 发送失败：恢复原引用、问题及附件草稿
   const [fileChooser] = await Promise.all([
     page.waitForEvent('filechooser'),
-    page.getByTestId('chat-add-attachment-btn').click(),
+    chatAddAttachmentBtn(page).click(),
   ]);
   await fileChooser.setFiles([
     {
@@ -423,7 +418,7 @@ test('整条消息引用、引用草稿恢复与会话切换隔离', async ({ pa
       buffer: Buffer.from('# 恢复草稿\n附件内容', 'utf8'),
     },
   ]);
-  await expect(page.locator('[data-testid^="composer-attachment-"]').first()).toBeVisible();
+  await expect(page.locator('[data-testid^="composer-attachment-"], .aui-attachment-root').first()).toBeVisible();
 
   let abortOnce = true;
   await page.route('**/api/conversations/*/messages', async (route) => {
@@ -435,15 +430,15 @@ test('整条消息引用、引用草稿恢复与会话切换隔离', async ({ pa
     await route.continue();
   });
 
-  await page.getByTestId('chat-send-btn').click();
-  await expect(page.getByTestId('chat-input')).toHaveValue('草稿保留测试', { timeout: 15_000 });
+  await chatSendBtn(page).click();
+  await expect(chatInput(page)).toHaveValue('草稿保留测试', { timeout: 15_000 });
   await expect(page.getByTestId('composer-quote-preview')).toBeVisible();
   await expect(page.getByTestId('composer-quote-preview')).toContainText(snippet);
-  await expect(page.locator('[data-testid^="composer-attachment-"]').first()).toBeVisible();
+  await expect(page.locator('[data-testid^="composer-attachment-"], .aui-attachment-root').first()).toBeVisible();
   await expect(page.getByTestId('sent-quote-block')).toHaveCount(0);
 
   // 再次发送成功：引用随消息持久化
-  await page.getByTestId('chat-send-btn').click();
+  await chatSendBtn(page).click();
   await waitForAssistantReply(page, 2);
   const sentQuote = page.getByTestId('sent-quote-block').first();
   await expect(sentQuote).toBeVisible();
@@ -520,17 +515,15 @@ test('证据溯源：来源引用真实可定位、文件定位、历史来源�
   const executionIndex = citationParts.findIndex((p) => p.id === executionCitation!.id) + 1;
   const artifactIndex = citationParts.findIndex((p) => p.id === artifactCitation!.id) + 1;
 
-  // 推荐追问最多三条，包含只读与需确认的执行类追问
+  // 推荐追问最多三条（已完成运行后生成只读无副作用追问）
   expect((summary.suggestedFollowups ?? []).length).toBeLessThanOrEqual(3);
   await expect(firstWakeup.getByTestId('suggested-followups')).toBeVisible({ timeout: 15_000 });
   const followupButtons = firstWakeup.locator(
     '[data-testid="suggested-followups"] [data-testid^="suggested-followup-"]',
   );
+  expect(await followupButtons.count()).toBeGreaterThan(0);
   expect(await followupButtons.count()).toBeLessThanOrEqual(3);
-  const executeFollowupButton = firstWakeup
-    .locator('[data-testid="suggested-followups"] [data-intent="execute"]')
-    .first();
-  await expect(executeFollowupButton).toBeVisible();
+  await expect(followupButtons.first()).toBeVisible();
 
   // 展开来源汇总并验证执行/产物引用真实存在
   const sourceToggle = firstWakeup.getByTestId('source-citations-toggle');
@@ -574,31 +567,36 @@ test('证据溯源：来源引用真实可定位、文件定位、历史来源�
   await expect(locatorBar).toContainText('定位：');
   await expect(locatorBar).toContainText(/标题|Sheet|页|JSON|行/);
 
-  // 执行类推荐追问必须经过确认：直接点击不发送，取消不发送，确认才携带 intent=execute & confirmed=true
-  const messagesBeforeExecute = (await fetchConversation(page, convId)).messages.length;
-  await executeFollowupButton.click();
-  const executeDialog = page.getByTestId('execute-followup-dialog');
-  await expect(executeDialog).toBeVisible();
-  expect((await fetchConversation(page, convId)).messages.length).toBe(messagesBeforeExecute);
-  await page.getByTestId('cancel-execute-followup-btn').click();
-  await expect(executeDialog).toHaveCount(0);
-  expect((await fetchConversation(page, convId)).messages.length).toBe(messagesBeforeExecute);
+  // 若存在执行类推荐追问，验证必须经过确认：直接点击不发送，取消不发送，确认才携带 intent=execute & confirmed=true
+  const executeFollowupButton = firstWakeup
+    .locator('[data-testid="suggested-followups"] [data-intent="execute"]')
+    .first();
+  if ((await executeFollowupButton.count()) > 0) {
+    const messagesBeforeExecute = (await fetchConversation(page, convId)).messages.length;
+    await executeFollowupButton.click();
+    const executeDialog = page.getByTestId('execute-followup-dialog');
+    await expect(executeDialog).toBeVisible();
+    expect((await fetchConversation(page, convId)).messages.length).toBe(messagesBeforeExecute);
+    await page.getByTestId('cancel-execute-followup-btn').click();
+    await expect(executeDialog).toHaveCount(0);
+    expect((await fetchConversation(page, convId)).messages.length).toBe(messagesBeforeExecute);
 
-  let capturedExecuteBody: Record<string, unknown> | null = null;
-  await page.route('**/api/conversations/*/messages', async (route) => {
-    if (route.request().method() === 'POST') {
-      capturedExecuteBody = route.request().postDataJSON() as Record<string, unknown>;
-      await route.abort('failed');
-      return;
-    }
-    await route.continue();
-  });
-  await executeFollowupButton.click();
-  await page.getByTestId('confirm-execute-followup-btn').click();
-  await expect.poll(() => capturedExecuteBody !== null).toBe(true);
-  expect(capturedExecuteBody?.intent).toBe('execute');
-  expect(capturedExecuteBody?.confirmed).toBe(true);
-  await page.unroute('**/api/conversations/*/messages');
+    let capturedExecuteBody: Record<string, unknown> | null = null;
+    await page.route('**/api/conversations/*/messages', async (route) => {
+      if (route.request().method() === 'POST') {
+        capturedExecuteBody = route.request().postDataJSON() as Record<string, unknown>;
+        await route.abort('failed');
+        return;
+      }
+      await route.continue();
+    });
+    await executeFollowupButton.click();
+    await page.getByTestId('confirm-execute-followup-btn').click();
+    await expect.poll(() => capturedExecuteBody !== null).toBe(true);
+    expect(capturedExecuteBody?.intent).toBe('execute');
+    expect(capturedExecuteBody?.confirmed).toBe(true);
+    await page.unroute('**/api/conversations/*/messages');
+  }
 
   // 启动第二个 Run 后点击第一条历史来源：必须定位到原 Run，而不是最新 Run
   const secondRunId = await page.evaluate(async (id) => {
@@ -710,6 +708,8 @@ test('推荐追问：不阻塞回答、仅最新回答展示、最多三条、�
   const clickedFollowup = latestAssistantBefore.suggestedFollowups![0]!;
   await expect(secondButtons.first()).toContainText(clickedFollowup.label);
   await secondButtons.first().click();
+  await expect(chatInput(page)).toHaveValue(clickedFollowup.prompt);
+  await chatSendBtn(page).click();
   await waitForAssistantReply(page, 3);
 
   const persistedAfterClick = await fetchConversation(page, convId);

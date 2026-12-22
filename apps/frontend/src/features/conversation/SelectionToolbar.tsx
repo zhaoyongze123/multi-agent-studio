@@ -28,7 +28,11 @@ export function MessageSelectionToolbar() {
     // SelectionToolbarPrimitive.Quote 内部会在同一次点击中写入 quote 并清空选区；
     // 输入框内直接出现引用卡片本身就是成功反馈，同时将焦点移入输入框以便继续输入。
     requestAnimationFrame(() => {
-      document.querySelector<HTMLTextAreaElement>('[data-testid="chat-input"]')?.focus();
+      document
+        .querySelector<HTMLTextAreaElement>(
+          '[aria-label="Message input"], .aui-composer-input, [data-testid="chat-input"]',
+        )
+        ?.focus();
     });
   };
 
