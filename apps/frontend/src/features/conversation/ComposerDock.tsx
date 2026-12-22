@@ -17,9 +17,21 @@ import {
   Square,
   X,
 } from 'lucide-react';
-import { renderAttachmentIcon } from '@/components/composite/AttachmentItem';
+import {
+  inferFileFormatLabel,
+  renderAttachmentIcon,
+} from '@/components/composite/AttachmentItem';
+import { formatFileSize } from '@/lib/format-time';
 import { loadComposerDraft, saveComposerDraft } from '@/components/blocks/ai-elements/chat-utils';
 import { Magnetic } from '@/components/ui/upstream/motion-primitives/magnetic';
+import {
+  MorphingDialog,
+  MorphingDialogClose,
+  MorphingDialogContainer,
+  MorphingDialogContent,
+  MorphingDialogImage,
+  MorphingDialogTrigger,
+} from '@/components/ui/upstream/motion-primitives/morphing-dialog';
 import { TextShimmer } from '@/components/ui/upstream/motion-primitives/text-shimmer';
 import { Button } from '@/components/ui/button';
 import { useVisualViewportKeyboardOffset } from '@/hooks/useViewportMode';
@@ -37,8 +49,35 @@ export interface ComposerQuoteAction {
   clearQuote: () => void;
 }
 
+function isImageFile(name: string, mimeType?: string): boolean {
+  const mime = (mimeType ?? '').toLowerCase();
+  if (mime.startsWith('image/')) return true;
+  return /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name);
+}
+
 function ComposerAttachmentItem({ attachmentId }: { attachmentId: string }) {
-  const attName = useAuiState((s) => s.attachment?.name ?? '附件');
+  const att = useAuiState((s) => s.attachment);
+  const attName = att?.name ?? '附件';
+  const attMime = att?.contentType ?? att?.file?.type;
+  const attFile = att?.file;
+  const isImage = isImageFile(attName, attMime);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isImage || !attFile) {
+      setPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(attFile);
+    setPreviewUrl(url);
+    return () => {
+      URL.revokeObjectURL(url);
+    };
+  }, [isImage, attFile]);
+
+  const formatLabel = inferFileFormatLabel(attName, attMime) ?? '文件';
+  const sizeLabel = attFile?.size ? formatFileSize(attFile.size) : null;
+
   return (
     <AttachmentPrimitive.Root asChild>
       <motion.div
@@ -48,18 +87,61 @@ function ComposerAttachmentItem({ attachmentId }: { attachmentId: string }) {
         exit={{ opacity: 0, scale: 0.92 }}
         transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
         data-testid={`composer-attachment-${attachmentId}`}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--muted)]/50 px-2.5 py-1 text-xs text-[var(--foreground)]"
+        className="group relative inline-flex items-center"
       >
-        {renderAttachmentIcon(attName, undefined, 'h-3 w-3')}
-        <span className="max-w-[160px] truncate font-medium" title={attName}>
-          <AttachmentPrimitive.Name />
-        </span>
-        <AttachmentPrimitive.Remove
-          aria-label="移除附件"
-          className="rounded p-0.5 text-[var(--muted-foreground)] hover:bg-[var(--background)] hover:text-[var(--foreground)]"
-        >
-          <X className="h-3 w-3" />
-        </AttachmentPrimitive.Remove>
+        {isImage && previewUrl ? (
+          <div className="relative" onClick={(e) => e.preventDefault()}>
+            <MorphingDialog transition={{ type: 'spring', bounce: 0.05, duration: 0.25 }}>
+              <MorphingDialogTrigger
+                style={{ borderRadius: '10px' }}
+                className="block overflow-hidden border border-[var(--border)] bg-[var(--muted)]/40 transition-colors hover:border-[var(--primary)]/50"
+              >
+                <MorphingDialogImage
+                  src={previewUrl}
+                  alt={attName}
+                  className="h-14 w-14 object-cover"
+                />
+              </MorphingDialogTrigger>
+              <MorphingDialogContainer>
+                <MorphingDialogContent className="relative overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card)] p-2 shadow-xl">
+                  <MorphingDialogImage
+                    src={previewUrl}
+                    alt={attName}
+                    className="max-h-[75vh] max-w-[85vw] rounded-xl object-contain"
+                  />
+                  <div className="px-2 pt-2 pb-1 text-xs text-[var(--muted-foreground)]">
+                    {attName}
+                  </div>
+                  <MorphingDialogClose className="top-3 right-3 rounded-full bg-[var(--background)]/90 p-1 text-[var(--foreground)] shadow-sm" />
+                </MorphingDialogContent>
+              </MorphingDialogContainer>
+            </MorphingDialog>
+            <AttachmentPrimitive.Remove
+              aria-label="移除附件"
+              className="absolute -top-1.5 -right-1.5 inline-flex h-4 w-4 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] shadow-xs transition-colors hover:text-[var(--foreground)]"
+            >
+              <X className="h-2.5 w-2.5" />
+            </AttachmentPrimitive.Remove>
+          </div>
+        ) : (
+          <div className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--muted)]/40 px-2.5 py-1.5 text-xs text-[var(--foreground)]">
+            {renderAttachmentIcon(attName, attMime, 'h-4 w-4')}
+            <div className="min-w-0">
+              <div className="max-w-[160px] truncate font-medium leading-tight" title={attName}>
+                <AttachmentPrimitive.Name />
+              </div>
+              <div className="text-[10px] leading-tight text-[var(--muted-foreground)]">
+                {[formatLabel, sizeLabel].filter(Boolean).join(' · ')}
+              </div>
+            </div>
+            <AttachmentPrimitive.Remove
+              aria-label="移除附件"
+              className="rounded p-0.5 text-[var(--muted-foreground)] hover:bg-[var(--background)] hover:text-[var(--foreground)]"
+            >
+              <X className="h-3 w-3" />
+            </AttachmentPrimitive.Remove>
+          </div>
+        )}
       </motion.div>
     </AttachmentPrimitive.Root>
   );
@@ -106,7 +188,10 @@ export function ComposerDock({
   const [isComposing, setIsComposing] = useState(false);
   const [dismissedSuggestion, setDismissedSuggestion] = useState<string | null>(null);
   const canSend =
-    !isReadOnly && composerText.trim().length > 0 && !sending && !isMainAgentStreaming;
+    !isReadOnly &&
+    (composerText.trim().length > 0 || composerAttachments.length > 0) &&
+    !sending &&
+    !isMainAgentStreaming;
   const normalizedPrediction = predictiveSuggestion?.trim() || null;
 
   useEffect(() => {
@@ -118,6 +203,7 @@ export function ComposerDock({
     !sending &&
     !isMainAgentStreaming &&
     !isComposing &&
+    composerAttachments.length === 0 &&
     normalizedPrediction &&
     dismissedSuggestion !== normalizedPrediction
       ? composerText.length === 0
@@ -251,7 +337,7 @@ export function ComposerDock({
     <div
       data-testid="composer-dock"
       style={keyboardOffset > 0 ? { paddingBottom: `${keyboardOffset + 8}px` } : undefined}
-      className="border-t border-[var(--border)] bg-[var(--background)] px-2.5 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))] transition-[padding] duration-150 sm:px-4 sm:py-2"
+      className="bg-[var(--background)] px-2.5 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))] transition-[padding] duration-150 sm:px-4 sm:py-2"
     >
       <div className="mx-auto w-full max-w-3xl space-y-1.5">
         <AnimatePresence initial={false}>
@@ -361,11 +447,12 @@ export function ComposerDock({
             </motion.div>
 
             <motion.div layout="position" className="relative">
-              {ghostSuffix && (
+              {ghostSuffix && normalizedPrediction && (
                 <div
                   aria-hidden="true"
                   data-testid="composer-ghost-text"
-                  className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-1.5 overflow-hidden px-0.5 py-0.5 text-sm leading-snug"
+                  onClick={() => aui.composer().setText(normalizedPrediction)}
+                  className="pointer-events-auto absolute inset-x-0 top-0 z-20 flex cursor-pointer items-center gap-1.5 overflow-hidden px-0.5 py-0.5 text-sm leading-snug"
                 >
                   <span className="min-w-0 truncate">
                     <span className="invisible whitespace-pre">{composerText}</span>
@@ -420,7 +507,7 @@ export function ComposerDock({
 
             <motion.div
               layout="position"
-              className="flex items-center justify-between gap-2 border-t border-[var(--border)]/50 pt-1"
+              className="flex items-center justify-between gap-2 pt-1"
             >
               <div className="flex items-center">
                 <ComposerPrimitive.AddAttachment asChild>

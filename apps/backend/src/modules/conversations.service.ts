@@ -393,6 +393,7 @@ export class ConversationsService {
             return { result: { error: `Attachment ${attachmentId} not found in this conversation` } };
           }
           const contentText = row.contentText ?? '';
+          const isImage = (row.mimeType ?? '').toLowerCase().startsWith('image/');
           const truncated = contentText.length > 8000;
           return {
             result: {
@@ -400,11 +401,20 @@ export class ConversationsService {
               name: row.name,
               mimeType: row.mimeType,
               sizeBytes: row.sizeBytes,
-              contentText: truncated ? contentText.slice(0, 8000) : contentText,
-              truncated,
-              ...(contentText.length === 0
-                ? { error: '该附件为二进制文件，无法直接以文本读取' }
-                : {}),
+              modality: isImage ? 'image' : 'document',
+              ...(isImage
+                ? {
+                    visionSupported: false,
+                    error:
+                      '当前对话模型不支持视觉图像理解，无法直接识别图片画面内容。请改用支持视觉的多模态模型，或直接粘贴图片中的文字/描述。',
+                  }
+                : {
+                    contentText: truncated ? contentText.slice(0, 8000) : contentText,
+                    truncated,
+                    ...(contentText.length === 0
+                      ? { error: '该附件为二进制文件，无法直接以文本读取' }
+                      : {}),
+                  }),
             },
           };
         }
@@ -1321,7 +1331,13 @@ export class ConversationsService {
         .set({
           updatedAt: new Date(),
           ...(conv.title === '新对话'
-            ? { title: parsed.data.content.slice(0, 40) }
+            ? {
+                title:
+                  parsed.data.content.trim().slice(0, 40) ||
+                  (attachmentContexts?.some((a) => a.mimeType.startsWith('image/'))
+                    ? '图片内容识别'
+                    : '附件分析'),
+              }
             : {}),
         })
         .where(eq(conversations.id, conversationId));
@@ -1529,7 +1545,15 @@ export class ConversationsService {
       .update(conversations)
       .set({
         updatedAt: new Date(),
-        ...(conv.title === '新对话' ? { title: parsed.data.content.slice(0, 40) } : {}),
+        ...(conv.title === '新对话'
+          ? {
+              title:
+                parsed.data.content.trim().slice(0, 40) ||
+                (attachmentContexts?.some((a) => a.mimeType.startsWith('image/'))
+                  ? '图片内容识别'
+                  : '附件分析'),
+            }
+          : {}),
         ...(resolvedSessionCode && resolvedSessionCode !== conv.mainAgentSessionCode
           ? { mainAgentSessionCode: resolvedSessionCode }
           : {}),

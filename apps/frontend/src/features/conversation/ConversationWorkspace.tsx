@@ -640,7 +640,7 @@ function ConversationWorkspaceInner({
         };
       },
       async send(attachment): Promise<CompleteAttachment> {
-        const convId = await ensureConversationId(attachment.name);
+        const convId = await ensureConversationId('新对话');
         const isBinary = BINARY_ATTACHMENT_EXTENSIONS.test(attachment.name);
         const contentBase64 = isBinary ? await fileToBase64(attachment.file) : undefined;
         const contentText = isBinary

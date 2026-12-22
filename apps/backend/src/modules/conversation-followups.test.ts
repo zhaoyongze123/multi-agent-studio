@@ -114,4 +114,13 @@ describe('buildSuggestedFollowups', () => {
     expect(snippet).not.toContain('--');
     expect(snippet).not.toContain('run_12345');
   });
+
+  it('returns empty followups for apology, refusal, or capability-unsupported answers', () => {
+    const followups = buildSuggestedFollowups({
+      messageId: 'msg_refusal',
+      answerText:
+        '抱歉，这张附件 iShot_2026-11-19_16.19.09.png（PNG 图片，约 532 KB）我这边读取到的只是二进制文件信息，里面没有可提取的文字内容，因此看不到图里的具体画面。',
+    });
+    expect(followups).toEqual([]);
+  });
 });

@@ -15,6 +15,7 @@ import {
   type SuggestedFollowup,
 } from '@studio/contracts';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
+import { studioApi } from '@/lib/api';
 import { AttachmentChips } from '@/components/blocks/ai-elements/AttachmentChips';
 import {
   MessageActionBar,
@@ -186,6 +187,7 @@ const UserMessageBody = memo(function UserMessageBody({
           <AttachmentChips
             items={msg.attachments}
             testIdPrefix="msg-attachment"
+            getPreviewUrl={(item) => studioApi.getAttachmentDownloadUrl(msg.conversationId, item.id)}
             onSelect={(item) => {
               const found = msg.attachments.find((a) => a.id === item.id);
               if (found) onOpenAttachmentTab(found);

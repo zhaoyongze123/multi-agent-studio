@@ -181,6 +181,7 @@ const TOOL_LABELS: Record<string, string> = {
   submit_approval: '提交审批申请',
   generate_report: '生成业务核验报告',
   dispatch_workflow: '调度后台业务流程',
+  read_attachment: '读取附件',
 };
 
 export function formatToolDisplayName(toolName: string): string {

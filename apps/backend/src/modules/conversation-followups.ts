@@ -86,9 +86,20 @@ function clip(value: string, max: number): string {
   return trimmed.length > max ? trimmed.slice(0, max) : trimmed;
 }
 
+/** 判断回答是否属于拒绝/能力不足/错误提示，避免据此生成机械式推荐追问。 */
+export function isRefusalOrErrorAnswer(answerText: string): boolean {
+  const plain = stripMarkdown(answerText);
+  if (!plain || plain.length < 4) return true;
+  if (/^(?:抱歉|对不起|很抱歉)/.test(plain)) return true;
+  return /(看不到.*(?:图片|画面|内容)|无法直接(?:读取|识别|查看|解析)|不支持视觉|没有可提取的文字|二进制文件信息|读取失败|请求失败|暂不支持)/.test(
+    plain,
+  );
+}
+
 /**
  * 基于最终回答语义结构、真实执行状态与服务端引用生成推荐追问（最多 3 条）：
  * - 不硬编码特定业务字段；
+ * - 错误/拒绝/能力不足类回答不生成机械式追问；
  * - 正常完成的任务不默认推荐「重新执行任务」（仅失败或取消状态才提供经确认的重试推荐）；
  * - 不调用模型、不启动工作流；引用全部来自服务端真实来源。
  */
@@ -99,6 +110,14 @@ export function buildSuggestedFollowups(input: BuildSuggestedFollowupsInput): Su
   const runId = input.runId?.trim() || null;
   const workflowTitle = input.workflowName?.trim() || '当前协作流程';
   const runStatus = input.runStatus?.trim().toLowerCase() ?? null;
+
+  if (
+    !runId &&
+    citations.length === 0 &&
+    isRefusalOrErrorAnswer(input.answerText)
+  ) {
+    return [];
+  }
 
   const runRef: ContextReference | null = runId
     ? {

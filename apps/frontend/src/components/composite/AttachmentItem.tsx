@@ -47,7 +47,7 @@ export function renderAttachmentIcon(name: string, mimeType?: string, className 
   return <Paperclip className={cn(className, 'shrink-0 text-[var(--muted-foreground)]')} />;
 }
 
-function inferFileFormatLabel(name: string, mimeType?: string): string | null {
+export function inferFileFormatLabel(name: string, mimeType?: string): string | null {
   const lower = name.toLowerCase();
   const mime = (mimeType ?? '').toLowerCase();
   if (lower.endsWith('.md') || mime === 'text/markdown') return 'Markdown';
