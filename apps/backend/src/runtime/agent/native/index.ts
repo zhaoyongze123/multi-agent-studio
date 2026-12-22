@@ -22,6 +22,11 @@ export {
   type NativeModelConfig,
   type ResolvedNativeModel,
 } from './model-adapter.js';
+export {
+  NativeMultiAgentOrchestrator,
+  type OrchestrateAutonomousParams,
+  type SubAgentToolBinding,
+} from './multi-agent-orchestrator.js';
 export { NativeAgentProvider, type NativeInvokeOptions } from './native-agent.provider.js';
 export {
   NativeMainAgentAdapter,

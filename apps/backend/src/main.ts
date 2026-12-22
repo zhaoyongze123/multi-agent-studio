@@ -13,7 +13,11 @@ import { createBackendCompressionMiddleware } from './common/compression.middlew
 import { ensureSchema } from './db/bootstrap.js';
 import { createDbPool, createDrizzle } from './db/client.js';
 import { ConversationsService } from './modules/conversations.service.js';
-import { NativeAgentProvider } from './runtime/agent/native/index.js';
+import {
+  NativeAgentProvider,
+  NativeArtifactService,
+  NativeSandboxManager,
+} from './runtime/agent/native/index.js';
 import { EventStoreService } from './runtime/event-store.service.js';
 import { registerRuntimeBridge } from './runtime/runtime-bridge.js';
 import { SessionManagerService } from './runtime/session-manager.service.js';
@@ -73,6 +77,8 @@ export async function startBackend(options?: {
         : process.env.NATIVE_AGENT_RUNTIME === 'true'
           ? app.get(NativeAgentProvider)
           : app.get(A2AAgentAdapter),
+    nativeArtifactService: app.get(NativeArtifactService),
+    nativeSandboxManager: app.get(NativeSandboxManager),
     onConversationWakeup: (payload) =>
       app.get(ConversationsService).handleWorkflowWakeup(payload),
   });

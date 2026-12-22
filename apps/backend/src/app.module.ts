@@ -48,6 +48,7 @@ import {
   NativeCapabilityAssembler,
   NativeMainAgentAdapter,
   NativeModelAdapter,
+  NativeMultiAgentOrchestrator,
   NativeSandboxManager,
   NativeSessionStateStore,
 } from './runtime/agent/native/index.js';
@@ -89,6 +90,7 @@ export class AppModule {
         WorkflowToolAdapter,
         TestMainAgentAdapter,
         NativeModelAdapter,
+        NativeMultiAgentOrchestrator,
         NativeAgentFactory,
         NativeArtifactService,
         NativeCapabilityAssembler,
@@ -140,6 +142,7 @@ export class AppModule {
         WorkflowToolAdapter,
         TestMainAgentAdapter,
         NativeModelAdapter,
+        NativeMultiAgentOrchestrator,
         NativeAgentFactory,
         NativeArtifactService,
         NativeCapabilityAssembler,
