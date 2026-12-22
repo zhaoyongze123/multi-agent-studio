@@ -74,7 +74,7 @@ const liveExecutionPage = definePage(
   'LiveExecutionPage',
 );
 const replayPage = definePage(() => import('@/pages/ReplayPage.tsx'), 'ReplayPage');
-const usersPage = definePage(() => import('@/pages/UsersPage.tsx'), 'UsersPage');
+const usersPage = definePage(() => import('@/features/users/index.tsx'), 'UsersPage');
 const settingsPage = definePage(() => import('@/pages/SettingsPage.tsx'), 'SettingsPage');
 const sandboxAgentsPage = definePage(
   () => import('@/features/sandbox/SandboxAgentsPage.tsx'),

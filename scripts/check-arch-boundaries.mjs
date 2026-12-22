@@ -233,6 +233,33 @@ if (
   );
 }
 
+// 10. 标准资源管理页面模块化：UsersPage 归属 features/users，禁止回退为 pages/ 单文件实现
+const legacyUsersPage = path.join(ROOT, 'apps/frontend/src/pages/UsersPage.tsx');
+if (fs.existsSync(legacyUsersPage)) {
+  report(
+    'users-feature-module',
+    legacyUsersPage,
+    'UsersPage 已迁移至 features/users 标准资源管理模块，禁止在 pages/ 保留旧实现。',
+  );
+}
+for (const rel of ['index.tsx', 'api.ts', 'queries.ts', 'schema.ts', 'adapters.ts']) {
+  const abs = path.join(ROOT, 'apps/frontend/src/features/users', rel);
+  if (!fs.existsSync(abs)) {
+    report('users-feature-module', abs, `标准资源管理模块 features/users 缺少 ${rel}。`);
+  }
+}
+const adminRouteManifestPath = path.join(ROOT, 'apps/frontend/src/applications/admin/route-manifest.ts');
+if (
+  fs.existsSync(adminRouteManifestPath) &&
+  /@\/pages\/UsersPage/.test(fs.readFileSync(adminRouteManifestPath, 'utf8'))
+) {
+  report(
+    'users-feature-module',
+    adminRouteManifestPath,
+    '用户管理路由必须指向 features/users 标准模块，禁止引用旧 pages/UsersPage。',
+  );
+}
+
 if (violations.length > 0) {
   console.error(`\n[lint:arch] 发现 ${violations.length} 项架构边界违规:\n`);
   for (const v of violations) {

@@ -126,7 +126,7 @@
     {
       "id": "forms",
       "owner": "React Hook Form + Zod",
-      "packages": ["react-hook-form", "zod"],
+      "packages": ["react-hook-form", "zod", "@hookform/resolvers"],
       "responsibility": "表单状态、校验和字段错误处理。",
       "allowedCustomCode": ["动态 Schema adapter", "业务字段组件", "FEEL/DSL 联动"],
       "forbiddenCustomCode": ["自研通用表单状态引擎", "重复实现通用字段校验框架"]
