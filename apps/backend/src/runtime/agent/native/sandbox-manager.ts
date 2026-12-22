@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
-import { Injectable, type OnModuleDestroy } from '@nestjs/common';
+import { Injectable, Optional, type OnModuleDestroy } from '@nestjs/common';
 import {
   Manifest,
   dir,
@@ -56,7 +56,7 @@ export class NativeSandboxManager implements OnModuleDestroy {
   private readonly policy: NativeSandboxPolicyConfig;
   private readonly activeHandles = new Map<string, ManagedSandboxHandle>();
 
-  constructor(policyOverride?: Partial<NativeSandboxPolicyConfig>) {
+  constructor(@Optional() policyOverride?: Partial<NativeSandboxPolicyConfig>) {
     this.policy = {
       ...resolveSandboxPolicy(),
       ...policyOverride,

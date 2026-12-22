@@ -54,7 +54,7 @@ export class NativeArtifactService {
 
   constructor(
     @Optional() @Inject(STUDIO_DB) private readonly db?: StudioDb,
-    storageRootOverride?: string,
+    @Optional() storageRootOverride?: string,
   ) {
     this.storageRoot =
       storageRootOverride?.trim() ||

@@ -27,3 +27,18 @@
 ```bash
 pnpm --filter @studio/native-agent-poc poc:all
 ```
+
+## 后端 Native Runtime 工程验收（PR 2–PR 9）
+
+- **全仓门禁**：`pnpm check:all` 通过（`build`、`typecheck`、`lint`、`lint:arch`、`lint:design`、`lint:governance`、`test` 57 个测试文件 / 202 个测试全部通过）。
+- **新增 L2 单元测试覆盖**：
+  - `event-adapter.test.ts`（流式 DSML 协议拦截、`usage` 聚合、取消/超时错误分类）
+  - `native-agent.provider.test.ts`（SDK `Runner` 执行、`outputSchema` 校验、`cancelRunTasks`）
+  - `native-main-agent.adapter.test.ts`（主 Agent 工具循环、`<!--FOLLOWUPS:[...]-->` 提取）
+  - `sandbox-manager.test.ts`（路径穿越拦截、敏感环境清洗、并发槽位上限、`UnixLocalSandboxClient` 资源回收）
+  - `session-store.test.ts`（`PostgresSdkSession` 契约、`NativeSessionStateStore`、副作用恢复分类）
+  - `capability-assembler.test.ts`（`filesystem`/`shell`/`skills` 装配、防密钥泄漏 `OutputGuardrail`、`MCPServer` 生命周期）
+  - `artifact-storage.service.test.ts`（二进制原件 SHA-256、ACL 拒绝、血缘、`Manifest` 注入与清理）
+  - `native-artifacts.controller.test.ts`（下载/元数据权限校验）
+  - `multi-agent-orchestrator.test.ts`（`asTool()` 自主多 Agent 协作）
+- **真实模型冒烟**：`NativeMainAgentAdapter.runTurn` 在 `deepseek-flash` 上触发 `start_workflow_demo` 工具并返回真实 Token 统计（`totalTokens: 1061`）。

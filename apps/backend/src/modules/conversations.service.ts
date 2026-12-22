@@ -285,8 +285,10 @@ export class ConversationsService {
     }
     if (
       this.nativeMainAgentAdapter &&
-      (process.env.NATIVE_AGENT_RUNTIME === 'true' ||
-        (hasResolvedModel && process.env.NATIVE_AGENT_RUNTIME !== 'false'))
+      process.env.DISABLE_LLM_BUSINESS_AGENTS !== 'true' &&
+      (process.env.NATIVE_AGENT_RUNTIME === 'true'
+        ? Boolean(process.env.DEEPSEEK_API_KEY?.trim() || hasResolvedModel)
+        : hasResolvedModel && process.env.NATIVE_AGENT_RUNTIME !== 'false')
     ) {
       return this.nativeMainAgentAdapter;
     }
