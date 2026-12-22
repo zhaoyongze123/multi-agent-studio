@@ -68,10 +68,11 @@
 凡属 `shadcn/ui`、`shadcn/ui AI Elements`、`assistant-ui`、`Streamdown`、`Motion` 等成熟开源体系已提供的组件或交互 Pattern，必须按源码级上游优先流程执行：
 
 1. **获取官方完整源码与依赖**：直接从官方 registry/源码获取组件、Demo 组合、样式与状态处理，禁止仅凭文档摘要或截图重新实现。
-2. **保护上游原始文件**：上游原始组件存放于 `apps/frontend/src/components/ui/upstream/`，并在 `docs/design-system/asset-registry.json` 的 `protectedUpstreamFiles` 中登记上游 URL、许可证、允许偏差与 SHA-256 校验和；`pnpm lint:governance` 强制校验哈希一致性，默认禁止修改上游 DOM 结构、样式、间距与动效。
+2. **保护上游原始文件**：上游原始组件存放于 `apps/frontend/src/components/ui/upstream/`（含 `motion-primitives/` 子目录），并在 `docs/design-system/asset-registry.json` 的 `protectedUpstreamFiles` 中登记上游 URL、许可证、允许偏差与 SHA-256 校验和；`pnpm lint:governance` 递归校验哈希一致性，默认禁止修改上游 DOM 结构、样式、间距与动效。
 3. **Storybook 原样复现**：接入真实业务数据前，必须在 Storybook 中使用官方示例数据原样复现官方 Demo 并核对视觉与交互一致性。
 4. **轻量业务适配层（L4 Adapters）**：仅在 `adapters/`（如 `features/conversation/adapters/agent-trace-adapter.ts`）编写可单测的纯数据/事件映射，禁止在业务侧为上游 Trace/Subagent 额外套壳 Card、重复 Border/Shadow、手写折叠容器或装饰性动效。
 5. **三层视觉对照验收**：涉及官方 Pattern 复用时，必须通过真实浏览器完成**官方 Demo / 本地 Storybook 原样复现 / 实际业务接入**三层视觉与交互对照，覆盖浅色/深色主题、键盘导航、Reduced Motion 与无横向溢出。全量迁移审计台账见 [frontend-consolidation-audit.md](docs/design-system/frontend-consolidation-audit.md)。
+6. **官方组件能力驱动流程（Component Capability-Driven Design，强制）**：交互与动效建设遵循「**需求 → 官方组件能力调研 → 官方演示选型 → 组件组合 → 业务适配 → 视觉验收**」闭环；优先从 Motion Primitives 官方 33 组件与 92 个演示变体正向映射到产品场景，原样复用官方源码（零修改），禁止自行设计或仿制已有官方动效。全量能力审计与产品映射台账见 [motion-primitives-capability-audit.md](docs/design-system/motion-primitives-capability-audit.md)。
 
 ## 5. 模块边界与项目红线
 

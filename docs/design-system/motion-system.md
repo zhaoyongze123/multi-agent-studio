@@ -8,7 +8,7 @@
 |---|---|---|---|
 | **L1 设计原则** | 为什么需要动效、何时克制不用 | Apple HIG · Motion、Material Design 3 | [design-principles.md](../../.agents/skills/motion-design/references/design-principles.md) |
 | **L2 动效设计语言** | 时长、缓动、弹簧、空间连续性、编排 | IBM Carbon · Motion、Fluent 2 | 本文档 Token 表 & [motion.ts](../../apps/frontend/src/lib/motion.ts) |
-| **L3 交互设计模式** | 业务无关的高级交互模式卡片（33 个） | Motion Primitives（唯一正式源码来源）、Animate UI / Motion Examples（仅设计参考） | [interaction-patterns.md](interaction-patterns.md) & [pattern-catalog.md](../../.agents/skills/motion-design/references/pattern-catalog.md) |
+| **L3 交互设计模式** | 业务无关的高级交互模式卡片（33 个）与全量能力正向映射 | Motion Primitives（唯一正式源码来源，`components/ui/upstream/motion-primitives/`）、Animate UI / Motion Examples（仅设计参考） | [motion-primitives-capability-audit.md](motion-primitives-capability-audit.md)、[interaction-patterns.md](interaction-patterns.md) & [pattern-catalog.md](../../.agents/skills/motion-design/references/pattern-catalog.md) |
 | **L4 底层工程能力** | `motion/react` API、合成器性能、`MotionValue` | Motion 官方文档 & Motion AI Kit（免费 Skill + 文档 MCP） | [motion-animate](../../.agents/skills/motion-animate/SKILL.md) & `https://mcp.motion.dev` |
 | **L5 工程资产管理** | 资产登记、Storybook 演练场、门禁审查 | Storybook、`asset-registry.json`、`review-checklist.md` | [asset-registry.json](asset-registry.json) & `motion-primitives.stories.tsx` |
 

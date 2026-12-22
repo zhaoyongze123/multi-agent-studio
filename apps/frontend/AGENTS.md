@@ -54,10 +54,11 @@
 
 ## 动效与交互设计触发规则（渐进式加载）
 
-涉及页面过渡、面板切换、折叠展开、流光状态或微交互设计/实现/审查时，按需读取：
-1. 项目决策与 33 个模式目录：[motion-design Skill](../../.agents/skills/motion-design/SKILL.md)（含 `selection-guide.md`、`pattern-catalog.md`、`review-checklist.md`）。
-2. 官方工程实现与性能规范：[motion-animate Skill](../../.agents/skills/motion-animate/SKILL.md) 与 [motion-docs Skill](../../.agents/skills/motion-docs/SKILL.md)（可调用 `motion` MCP 检索最新 `motion/react` 文档）。
-3. 统一可执行参数：`src/lib/motion.ts` 与 `src/index.css`（`--motion-*`）。禁止引入 `Magic UI` / `Animate UI` / `Aceternity UI` / `framer-motion`。
+涉及页面过渡、面板切换、折叠展开、流光状态或微交互设计/实现/审查时，遵循**官方组件能力驱动（Component Capability-Driven）**闭环（`需求 → 官方组件能力调研 → 官方演示选型 → 组件组合 → 业务适配 → 视觉验收`），按需读取：
+1. 官方全量能力审计与产品映射：[motion-primitives-capability-audit.md](../../docs/design-system/motion-primitives-capability-audit.md)（33 个官方组件 × 92 个官方 Demo 变体与 11 个产品区域正向映射；原样复用位于 `src/components/ui/upstream/motion-primitives/`）。
+2. 项目决策与 33 个模式目录：[motion-design Skill](../../.agents/skills/motion-design/SKILL.md)（含 `selection-guide.md`、`pattern-catalog.md`、`review-checklist.md`）。
+3. 官方工程实现与性能规范：[motion-animate Skill](../../.agents/skills/motion-animate/SKILL.md) 与 [motion-docs Skill](../../.agents/skills/motion-docs/SKILL.md)（可调用 `motion` MCP 检索最新 `motion/react` 文档）。
+4. 统一可执行参数：`src/lib/motion.ts` 与 `src/index.css`（`--motion-*`）。禁止引入 `Magic UI` / `Animate UI` / `Aceternity UI` / `framer-motion`。
 
 ## 前端分层职责与单向依赖边界（FSD 思想）
 

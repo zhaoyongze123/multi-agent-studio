@@ -300,6 +300,78 @@
       "allowedDeviations": [
         "Standard shadcn CLI import path resolution (@/lib/utils)"
       ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/motion-primitives/animated-background.tsx",
+      "assetId": "motion-primitives",
+      "upstreamUrl": "https://github.com/ibelick/motion-primitives/blob/120f64f6ca/components/core/animated-background.tsx",
+      "license": "MIT",
+      "sha256": "fa592713c408eaf58b21976c20737d84239c42a0b7e47cf9e7843121b1c0852c",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/motion-primitives/morphing-dialog.tsx",
+      "assetId": "motion-primitives",
+      "upstreamUrl": "https://github.com/ibelick/motion-primitives/blob/120f64f6ca/components/core/morphing-dialog.tsx",
+      "license": "MIT",
+      "sha256": "3783289015c56be36cd74701468a4d2aa345b48676b7fa12964ace9558e4e33e",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/motion-primitives/progressive-blur.tsx",
+      "assetId": "motion-primitives",
+      "upstreamUrl": "https://github.com/ibelick/motion-primitives/blob/120f64f6ca/components/core/progressive-blur.tsx",
+      "license": "MIT",
+      "sha256": "28271af357f7f52bf69e6f13f3b0ac33042204e8338427881c28456419b936cd",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/motion-primitives/spotlight.tsx",
+      "assetId": "motion-primitives",
+      "upstreamUrl": "https://github.com/ibelick/motion-primitives/blob/120f64f6ca/components/core/spotlight.tsx",
+      "license": "MIT",
+      "sha256": "04419912db5ebe72a03199a39265a3db33398b3c48c0e854e9fb5be604700041",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/motion-primitives/text-effect.tsx",
+      "assetId": "motion-primitives",
+      "upstreamUrl": "https://github.com/ibelick/motion-primitives/blob/120f64f6ca/components/core/text-effect.tsx",
+      "license": "MIT",
+      "sha256": "4b93c0ea6b9d747d69b7a244d5279f790a11a784e73713f3fe17a636abf53484",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/motion-primitives/text-morph.tsx",
+      "assetId": "motion-primitives",
+      "upstreamUrl": "https://github.com/ibelick/motion-primitives/blob/120f64f6ca/components/core/text-morph.tsx",
+      "license": "MIT",
+      "sha256": "e3839272d22e1b041378263019d0716a29a8b99656b64eb385b66402698c9294",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/motion-primitives/text-roll.tsx",
+      "assetId": "motion-primitives",
+      "upstreamUrl": "https://github.com/ibelick/motion-primitives/blob/120f64f6ca/components/core/text-roll.tsx",
+      "license": "MIT",
+      "sha256": "3b5ff3fea2734bedfe03cfe03561c3e04e5e4f97152ed3e748fb45093b716ca6",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/motion-primitives/tilt.tsx",
+      "assetId": "motion-primitives",
+      "upstreamUrl": "https://github.com/ibelick/motion-primitives/blob/120f64f6ca/components/core/tilt.tsx",
+      "license": "MIT",
+      "sha256": "a572d002cf82f396eea5ea4e04665114bee7ed075ad0123f32bc0dfa5867abf4",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/motion-primitives/transition-panel.tsx",
+      "assetId": "motion-primitives",
+      "upstreamUrl": "https://github.com/ibelick/motion-primitives/blob/120f64f6ca/components/core/transition-panel.tsx",
+      "license": "MIT",
+      "sha256": "1b3c67058a09a560a034b7fe52ad1c205b589a63ed80055900e8a66830db0be2",
+      "allowedDeviations": []
     }
   ]
 }

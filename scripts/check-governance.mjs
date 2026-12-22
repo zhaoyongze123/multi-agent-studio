@@ -13,7 +13,7 @@ const required = [
   'docs/design-system/README.md', 'docs/design-system/product-design-contract.md',
   'docs/design-system/interaction-design.md', 'docs/design-system/page-patterns.md',
   'docs/design-system/component-contracts.md', 'docs/design-system/ui-design-spec.md',
-  'docs/design-system/motion-system.md', 'docs/design-system/acceptance-matrix.md',
+  'docs/design-system/motion-system.md', 'docs/design-system/motion-primitives-capability-audit.md', 'docs/design-system/acceptance-matrix.md',
   'docs/design-system/reuse-policy.md', 'docs/design-system/capability-ownership.json',
   'docs/design-system/theme-spec.md', 'docs/design-system/asset-registry.json',
   'docs/design-system/frontend-consolidation-audit.md',
@@ -218,13 +218,21 @@ if (!errors.length) {
 
         const upstreamDir = path.join(root, 'apps/frontend/src/components/ui/upstream');
         if (fs.existsSync(upstreamDir)) {
-          for (const file of fs.readdirSync(upstreamDir)) {
-            if (!/\.(ts|tsx)$/.test(file) || /\.stories\.|\.test\./.test(file)) continue;
-            const rel = `apps/frontend/src/components/ui/upstream/${file}`;
-            if (!registeredPaths.has(rel)) {
-              errors.push(`Unregistered upstream file in protected directory: ${rel}`);
+          const walkUpstream = (dir) => {
+            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+              const abs = path.join(dir, entry.name);
+              if (entry.isDirectory()) {
+                walkUpstream(abs);
+                continue;
+              }
+              if (!/\.(ts|tsx)$/.test(entry.name) || /\.stories\.|\.test\./.test(entry.name)) continue;
+              const rel = path.relative(root, abs).split(path.sep).join('/');
+              if (!registeredPaths.has(rel)) {
+                errors.push(`Unregistered upstream file in protected directory: ${rel}`);
+              }
             }
-          }
+          };
+          walkUpstream(upstreamDir);
         }
       }
     }

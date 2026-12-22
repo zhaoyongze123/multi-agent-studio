@@ -21,6 +21,7 @@
 - [复用优先级规范](reuse-policy.md)：明确上游页面模式 → 官方 Blocks/UI → L3 复合组件 → 领域自研的四级优先级。
 - [主题预设规范](theme-spec.md)：锁定 Tailwind CSS v4 `@theme inline` Neutral 预设、字体栈与业务语义 Token。
 - [外部资产登记表](asset-registry.json)：登记全部迁移与规划中的上游源码来源、版本与许可证。
+- [Motion Primitives 全量能力审计与产品映射](motion-primitives-capability-audit.md)：33 个官方组件 × 92 个演示变体正向映射到 11 个产品区域的权威台账（Component Capability-Driven）。
 - [Motion Design Skill](../../.agents/skills/motion-design/SKILL.md)：沉淀 33 个交互设计模式卡片、场景选择指南与审查清单，配合官方 [Motion Animate Skill](../../.agents/skills/motion-animate/SKILL.md) 按需加载。
 
 ## 页面级 UX 契约

@@ -23,4 +23,11 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    files: ['apps/frontend/src/components/ui/upstream/motion-primitives/*.{ts,tsx}'],
+    ignores: ['**/*.stories.*', '**/*.test.*'],
+    rules: {
+      '@typescript-eslint/no-explicit-any': 'off',
+    },
+  },
 );
