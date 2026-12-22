@@ -710,6 +710,42 @@ export function extractCitedIndices(texts: Array<string | null | undefined>): Se
 /**
  * 仅保留在可见正文中被实际引用到的来源条目；若正文未引用任何来源则返回空数组，避免底部出现无依据的「来源与依据」。
  */
+export function citationPartToSourceItem(
+  part: Extract<import('@studio/contracts').ConversationMessagePartDto, { kind: 'citation' }>,
+  index: number,
+): SourceCitationItem {
+  return {
+    id: part.id,
+    index,
+    kind: part.refType,
+    label: part.label,
+    detail: part.detail,
+    targetId:
+      part.refType === 'artifact'
+        ? (part.artifactId ?? part.id)
+        : part.refType === 'execution'
+          ? (part.nodeId ?? part.id)
+          : (part.entityId ?? part.id),
+    runId: part.runId,
+    attempt: part.attempt,
+    invocationId: part.invocationId,
+    nodeLabel: part.nodeLabel,
+    round: part.round,
+    dataRevision: part.dataRevision,
+    excerpt: part.excerpt,
+    metrics: part.metrics
+      ? Object.entries(part.metrics).map(([label, value]) => ({ label, value }))
+      : undefined,
+    entityType: part.entityType,
+    nodeId: part.nodeId,
+    mimeType: part.mimeType,
+    sizeBytes: part.sizeBytes,
+    version: part.version,
+    locator: part.locator,
+    payload: part.payload,
+  };
+}
+
 export function filterReferencedCitations(
   texts: Array<string | null | undefined>,
   citations: SourceCitationItem[] = [],

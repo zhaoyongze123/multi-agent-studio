@@ -139,10 +139,10 @@ const CHAT_UX_CHECKS = [
     hint: '禁止在通用输入区常驻教程式快捷键文案。',
   },
   {
-    file: 'src/features/conversation/MessageRows.tsx',
+    file: 'src/applications/chat/extensions/message/StudioAssistantMessage.tsx',
     rule: 'chat-no-duplicate-topology',
     test: (src) => /执行拓扑|查看拓扑|查看执行拓扑/.test(src),
-    hint: '执行拓扑入口仅归属 AgentReportCard 与 RunRecordsPanel，禁止在 MessageRows 重复挂载。',
+    hint: '执行拓扑入口仅归属 AgentReportCard 与 RunRecordsPanel，禁止在 StudioAssistantMessage 重复挂载。',
   },
   {
     file: 'src/features/conversation/extensions/ComposerModelExtra.tsx',
@@ -157,10 +157,10 @@ const CHAT_UX_CHECKS = [
     hint: '执行拓扑入口仅归属 AgentReportCard 与 RunRecordsPanel，禁止在 BusinessResultCard 重复挂载。',
   },
   {
-    file: 'src/features/conversation/ConversationWorkspace.tsx',
+    file: 'src/applications/chat/ChatApplication.tsx',
     rule: 'chat-no-fixed-followups-above-composer',
     test: (src) => /<SuggestedFollowups\b/.test(src),
-    hint: '推荐追问必须紧跟最新一条有效助手消息（MessageRows），禁止固定贴在输入框上方。',
+    hint: '推荐追问必须紧跟最新一条有效助手消息（StudioAssistantMessage），禁止固定贴在输入框上方。',
   },
   {
     file: 'src/features/conversation/extensions/ComposerModelExtra.tsx',
@@ -169,7 +169,7 @@ const CHAT_UX_CHECKS = [
     hint: '遵循 Minimal Chrome 铁律：禁止在输入框常驻教程式快捷键文案（Enter 发送 / Shift+Enter）。',
   },
   {
-    file: 'src/features/conversation/MessageRows.tsx',
+    file: 'src/applications/chat/extensions/message/StudioAssistantMessage.tsx',
     rule: 'chat-no-chrome-noise',
     test: (src) => /异步结果汇报/.test(src),
     hint: '遵循 Business-First Presentation：禁止向终端用户渲染内部技术徽标「异步结果汇报」。',

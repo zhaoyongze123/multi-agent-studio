@@ -27,7 +27,11 @@ import {
   MorphingDialogTrigger,
 } from '@/components/ui/upstream/motion-primitives/morphing-dialog';
 import { BusinessResultCard } from '@/features/conversation/activity/BusinessResultCard';
-import { filterReferencedCitations, type SourceCitationItem } from './chat-utils';
+import {
+  citationPartToSourceItem,
+  filterReferencedCitations,
+  type SourceCitationItem,
+} from './chat-utils';
 import { MarkdownContent } from './MarkdownContent';
 import { ResourceReferenceStrip } from './ResourceReferenceChip';
 import { ToolActivityGroup, type UnifiedToolCallItem } from './ToolCallCard';
@@ -242,36 +246,7 @@ export function MessagePartRenderer({
 
   parts.forEach((part, idx) => {
     if (part.kind === 'citation') {
-      citationParts.push({
-        id: part.id,
-        index: citationParts.length + 1,
-        kind: part.refType,
-        label: part.label,
-        detail: part.detail,
-        targetId:
-          part.refType === 'artifact'
-            ? (part.artifactId ?? part.id)
-            : part.refType === 'execution'
-              ? (part.nodeId ?? part.id)
-              : (part.entityId ?? part.id),
-        runId: part.runId,
-        attempt: part.attempt,
-        invocationId: part.invocationId,
-        nodeLabel: part.nodeLabel,
-        round: part.round,
-        dataRevision: part.dataRevision,
-        excerpt: part.excerpt,
-        metrics: part.metrics
-          ? Object.entries(part.metrics).map(([label, value]) => ({ label, value }))
-          : undefined,
-        entityType: part.entityType,
-        nodeId: part.nodeId,
-        mimeType: part.mimeType,
-        sizeBytes: part.sizeBytes,
-        version: part.version,
-        locator: part.locator,
-        payload: part.payload,
-      });
+      citationParts.push(citationPartToSourceItem(part, citationParts.length + 1));
     } else if (part.kind === 'artifact') {
       artifactParts.push(part);
       if (!firstArtifactAnchorAdded) {

@@ -1,10 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import {
-  AssistantRuntimeProvider,
-  useExternalStoreRuntime,
-  type ThreadMessageLike,
-} from '@assistant-ui/react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   Layers,
   LayoutGrid,
@@ -13,10 +8,10 @@ import {
   Pin,
 } from 'lucide-react';
 import { Link, Outlet, useMatch, useNavigate } from 'react-router-dom';
+import { ChatRuntimeProvider } from '@/applications/chat/runtime/ChatRuntimeProvider';
 import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
 import { CommandDialog, type CommandItem } from '@/components/ui/command-dialog';
 import { ThreadList } from '@/components/ui/upstream/assistant-ui/elements/thread-list.aui';
-import { createStudioThreadListAdapter } from '@/features/conversation/adapters/thread-list-adapter';
 import {
   Sidebar,
   SidebarContent,
@@ -39,8 +34,6 @@ import { prefetchRoutePath } from '@/lib/route-loaders';
 import { cn } from '@/lib/utils';
 import { UserAccountMenu } from './UserAccountMenu.tsx';
 
-const EMPTY_THREAD_MESSAGES: ThreadMessageLike[] = [];
-
 interface PortalShellProps {
   dark: boolean;
   onToggleDark: () => void;
@@ -53,11 +46,9 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
     if (isMobile) setOpenMobile(false);
   };
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
 
   const chatMatch = useMatch('/apps/:appId/chat/:conversationId?');
   const activeAppId = chatMatch?.params.appId;
-  const activeConvId = chatMatch?.params.conversationId;
 
   const [commandOpen, setCommandOpen] = useState(false);
 
@@ -83,36 +74,6 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
     queryKey: ['conversations', activeAppId],
     queryFn: () => studioApi.listConversations(activeAppId!),
     enabled: Boolean(activeAppId),
-  });
-
-  const threadListAdapter = useMemo(
-    () =>
-      createStudioThreadListAdapter({
-        appId: activeAppId ?? '',
-        activeConvId,
-        conversations: conversationsQuery.data?.conversations ?? [],
-        isLoading: conversationsQuery.isLoading,
-        queryClient,
-        navigate,
-        onAfterNavigate: closeMobileSheet,
-      }),
-    [
-      activeAppId,
-      activeConvId,
-      conversationsQuery.data?.conversations,
-      conversationsQuery.isLoading,
-      queryClient,
-      navigate,
-    ],
-  );
-
-  const sidebarThreadListRuntime = useExternalStoreRuntime({
-    messages: EMPTY_THREAD_MESSAGES,
-    convertMessage: (m) => m,
-    onNew: async () => {},
-    adapters: {
-      threadList: threadListAdapter,
-    },
   });
 
   function handleNewChat() {
@@ -175,11 +136,9 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
               <SidebarGroupLabel>历史会话</SidebarGroupLabel>
               {!collapsed && (
                 <SidebarGroupContent>
-                  <AssistantRuntimeProvider runtime={sidebarThreadListRuntime}>
-                    <div className="px-1 py-0.5">
-                      <ThreadList />
-                    </div>
-                  </AssistantRuntimeProvider>
+                  <div className="px-1 py-0.5">
+                    <ThreadList />
+                  </div>
                 </SidebarGroupContent>
               )}
             </SidebarGroup>
@@ -262,18 +221,63 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
   );
 }
 
-/**
- * ChatGPT 风格用户端外壳：消除冗余顶栏，由单页直接承载唯一页头 + SidebarTrigger。
- */
-export function PortalShell({ dark, onToggleDark }: PortalShellProps) {
+function PortalChatShellBody({
+  appId,
+  activeConvId,
+  dark,
+  onToggleDark,
+}: {
+  appId: string;
+  activeConvId?: string;
+  dark: boolean;
+  onToggleDark: () => void;
+}) {
+  const { isMobile, setOpenMobile } = useSidebar();
   return (
-    <SidebarProvider>
+    <ChatRuntimeProvider
+      appId={appId}
+      initialConvId={activeConvId}
+      onAfterNavigate={() => {
+        if (isMobile) setOpenMobile(false);
+      }}
+    >
       <PortalSidebar dark={dark} onToggleDark={onToggleDark} />
       <SidebarInset>
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <Outlet />
         </div>
       </SidebarInset>
+    </ChatRuntimeProvider>
+  );
+}
+
+/**
+ * ChatGPT 风格用户端外壳：统一由 ChatRuntimeProvider 包裹侧边栏 ThreadList 与主聊天区域，消除双 Runtime 割裂。
+ */
+export function PortalShell({ dark, onToggleDark }: PortalShellProps) {
+  const chatMatch = useMatch('/apps/:appId/chat/:conversationId?');
+  const activeAppId = chatMatch?.params.appId;
+  const activeConvId = chatMatch?.params.conversationId;
+
+  return (
+    <SidebarProvider>
+      {activeAppId ? (
+        <PortalChatShellBody
+          appId={activeAppId}
+          activeConvId={activeConvId}
+          dark={dark}
+          onToggleDark={onToggleDark}
+        />
+      ) : (
+        <>
+          <PortalSidebar dark={dark} onToggleDark={onToggleDark} />
+          <SidebarInset>
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <Outlet />
+            </div>
+          </SidebarInset>
+        </>
+      )}
     </SidebarProvider>
   );
 }

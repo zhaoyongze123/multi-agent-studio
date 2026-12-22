@@ -2,14 +2,14 @@ import { SelectionToolbarPrimitive } from '@assistant-ui/react';
 import { Quote as QuoteIcon } from 'lucide-react';
 import { useContext, useEffect } from 'react';
 import { motion } from 'motion/react';
-import { ConversationWorkspaceContext } from './MessageRows';
+import { StudioMessageContext } from '@/applications/chat/extensions/message/MessageContext';
 
 /**
  * 划选工具栏（产品收敛版）：
  * 仅保留唯一「引用追问」入口，由用户自行决定后续提问意图（解释/总结/翻译等）。
  */
 export function MessageSelectionToolbar() {
-  const ctx = useContext(ConversationWorkspaceContext);
+  const ctx = useContext(StudioMessageContext);
 
   // Escape 关闭划选工具栏：清除选区即可让 SelectionToolbarPrimitive.Root 收起
   useEffect(() => {

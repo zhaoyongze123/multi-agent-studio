@@ -20,7 +20,7 @@ Content First / Flat by Default / Progressive Disclosure：普通文本、工具
 
 ## Chat 工作台（应用级边界）
 
-官方 Thread、ThreadList、Composer、UserMessage 与附件 primitives/模板承担通用生命周期、消息列表、滚动、输入交互；领域 AssistantMessageRow、Welcome、ComposerExtra 与 side workspace 通过插槽/adapter 接入。以 [ARCHITECTURE](ARCHITECTURE.md) 的实际入口为准；禁止复活 ComposerDock 或复制通用 Thread。
+官方 `assistant-ui` Primitives、ThreadList、Composer 与附件能力承担通用生命周期、消息列表、滚动与输入交互；由 `applications/chat/runtime/ChatRuntimeProvider.tsx` 统一提供唯一 Runtime，并通过 `StudioUserMessage`、`StudioAssistantMessage`（官方 `MessagePrimitive.Parts` 有序扩展）、`ApplicationWelcome`、`ComposerModelExtra` 与按 Run 打开的 `TabbedSideWorkspace` 接入。以 [ARCHITECTURE](ARCHITECTURE.md) 的实际入口为准；禁止复活双 Runtime、ComposerDock 或整体替换 `AssistantMessage`。
 - 信息顺序：身份/真实状态 → 主 Agent 开场 → 协作过程（按调用和事件顺序）→ 最终结论 → 来源/附件/产物 → 时间、耗时与动作 → 最新有效回答追问。最终汇总不覆盖开场；保留非文本结构化结果。普通聊天没有拓扑标签。
 - 协作默认平铺 Trace、连续工具合并为可展开摘要，成功组/Run 可折叠，错误/人审可见；并行成员按预先持久化计划顺序而非完成顺序。真实「正在思考」计时，自终态冻结；不刻意放慢实际执行，不用定时器伪造思考/进度。
 - Run-scoped 拓扑：会话固定 files/runs 标签；topology:<runId> 动态可关，绑定锁定版本/快照；节点详情按 runId/nodeId/invocationId/attempt 定位。启动或新 Run 不强开面板、不覆盖正在看的历史标签。顶部唯一工作区开关；消息内具体资源直达对应标签。维护展开/缩放与回到历史位置；附件/产物预览单一工具栏。

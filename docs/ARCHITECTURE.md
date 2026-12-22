@@ -18,6 +18,7 @@
 
 | 目录 | 职责 / 实际入口 |
 |---|---|
+| [apps/frontend/src/applications](../apps/frontend/src/applications) | 完整应用层（chat：基于 assistant-ui 的 ChatApplication、ChatRuntimeProvider 与适配器） |
 | [apps/frontend/src/pages](../apps/frontend/src/pages) | 路由、页面组合 |
 | [features](../apps/frontend/src/features) | conversation、studio、runtime、sandbox、dashboard 领域功能；适配器与状态投影 |
 | [components](../apps/frontend/src/components) | layout / composite / patterns / ui；上游原样源码在 ui/upstream；主题与动效 token 在 index.css、lib/motion.ts |
@@ -49,10 +50,10 @@
 
 ## Chat 应用实际入口（ADR 0008）
 
-- [ConversationWorkspace](../apps/frontend/src/features/conversation/ConversationWorkspace.tsx)：ExternalStoreRuntime + 官方 Thread，Welcome/AssistantMessage/ComposerExtra 插槽；附件 adapter 当前仍在 Workspace 中，勿声称已抽离为独立文件。
-- [PortalShell](../apps/frontend/src/components/layout/PortalShell.tsx)：官方 ThreadList + [thread-list-adapter](../apps/frontend/src/features/conversation/adapters/thread-list-adapter.ts)，外部会话列表 runtime。不得建第二个可写历史列表。
-- [message-adapter](../apps/frontend/src/features/conversation/adapters/message-adapter.ts) 与 [use-conversation-stream](../apps/frontend/src/features/conversation/runtime/use-conversation-stream.ts)：消息结构、SSE 事件、重连终态刷新。
-- [MessageRows](../apps/frontend/src/features/conversation/MessageRows.tsx)：尚存领域 AssistantMessageRow；[TabbedSideWorkspace](../apps/frontend/src/features/conversation/TabbedSideWorkspace.tsx) 承载 Run 拓扑、产物、人审联动；不是第二套通用 Thread。旧 ComposerDock 已移除，用户消息及 Composer 由官方 Thread 渲染。
-- 上游目录 [assistant-ui](../apps/frontend/src/components/ui/upstream/assistant-ui) 与 [asset-registry](design-system/asset-registry.json) 是受保护资产；具体浏览器功能等价、引用/预测、移动端与视觉等需实际 E2E/目视验证，挂载不等于验收通过。
+- [ChatRuntimeProvider](../apps/frontend/src/applications/chat/runtime/ChatRuntimeProvider.tsx)：全局唯一的 `ExternalStoreRuntime` Provider，在 [PortalShell](../apps/frontend/src/components/layout/PortalShell.tsx) 统一包裹侧边栏官方 `ThreadList` 与主聊天区，彻底消除双 Runtime 割裂。
+- [ChatApplication](../apps/frontend/src/applications/chat/ChatApplication.tsx) 与 [StudioThread](../apps/frontend/src/applications/chat/StudioThread.tsx)：基于 `@assistant-ui/react` 官方 Primitives 与受保护元素的聊天应用基座；侧边工作区 [TabbedSideWorkspace](../apps/frontend/src/features/conversation/TabbedSideWorkspace.tsx) 按具体 Run 按需打开，承载拓扑、产物与人审联动。
+- [adapters](../apps/frontend/src/applications/chat/runtime/adapters)：包含有序结构化 [message-adapter](../apps/frontend/src/applications/chat/runtime/adapters/message-adapter.ts)（严格保留后端 `parts[]` 原顺序，展示与 `copy-text.ts` 独立投影）、[thread-adapter](../apps/frontend/src/applications/chat/runtime/adapters/thread-adapter.ts)、[attachment-adapter](../apps/frontend/src/applications/chat/runtime/adapters/attachment-adapter.ts)、[command-adapter](../apps/frontend/src/applications/chat/runtime/adapters/command-adapter.ts) 与 [event-projector](../apps/frontend/src/applications/chat/runtime/adapters/event-projector.ts)。
+- [StudioAssistantMessage](../apps/frontend/src/applications/chat/extensions/message/StudioAssistantMessage.tsx) 与 [StudioUserMessage](../apps/frontend/src/applications/chat/extensions/message/StudioUserMessage.tsx)：通过官方 `MessagePrimitive.Parts`（`Text` / `tools` / `data`）按原序挂载领域扩展，不再整体替换 `AssistantMessage`。
+- 上游目录 [assistant-ui](../apps/frontend/src/components/ui/upstream/assistant-ui) 与 [asset-registry](design-system/asset-registry.json) 是受保护资产，严禁直接修改。
 
 当前代码和目标边界存在差距时在 Issue 追踪；Workbench 权限/真实远端能力、跨实例恢复与生产就绪不可从测试替代推断。
