@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { OUTBOUND_CALC_WORKFLOW_PRESET } from '@studio/workflow-dsl';
-import { compileWorkflowToToolDefinition } from '@studio/agent-protocol';
-import { WorkflowToolAdapter, type BoundWorkflowCapability } from './workflow-tool.adapter.js';
+import { compileWorkflowToToolDefinition } from '../../packages/agent-protocol/src/index.js';
+import { OUTBOUND_CALC_WORKFLOW_PRESET } from '../fixtures/workflow-presets/outbound-calc-workflow.mjs';
+import {
+  WorkflowToolAdapter,
+  type BoundWorkflowCapability,
+} from '../../apps/backend/src/modules/workflow-tool.adapter.js';
 
 function makeCapability(): BoundWorkflowCapability {
   const dsl = OUTBOUND_CALC_WORKFLOW_PRESET;

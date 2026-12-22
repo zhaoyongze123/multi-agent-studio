@@ -9,7 +9,7 @@
 | 构建、类型、ESLint、架构、设计、治理、单测 | `pnpm check:all`（[package.json](../package.json)） |
 | 模块边界 | `pnpm lint:arch` → [check-arch-boundaries](../scripts/check-arch-boundaries.mjs)；有限静态规则，不等于全 import 图证明 |
 | 设计与源码资产 | `pnpm lint:design` → [check-design-system](../apps/frontend/scripts/check-design-system.mjs)；`pnpm lint:governance` → [check-governance](../scripts/check-governance.mjs) 检查知识地图、指令、JSON、上游 SHA-256 |
-| 数据真实性与演示数据 | `pnpm lint:data` → [check-data-governance](../scripts/check-data-governance.mjs)；禁止自动种子与前端演示硬编码、生产守卫、测试服务隔离，规则见 [DATA_GOVERNANCE](DATA_GOVERNANCE.md) |
+| Native 资产与数据真实性 | `pnpm lint:data` → [check-data-governance](../scripts/check-data-governance.mjs)；校验 System/User/Test 资产隔离、真实 MCP Connector 接线、禁止模拟实现与前端演示硬编码；`pnpm verify:native` 做真实模型/工具/输入/产物端到端验收，规则见 [DATA_GOVERNANCE](DATA_GOVERNANCE.md) |
 | 真实 DBOS/PostgreSQL/A2A 集成 | `pnpm test:integration`，隔离数据库，断言真实计算、反馈、并发、恢复、唯一审批；不能只断言 HTTP 200/completed |
 | 浏览器 | `pnpm test:e2e`（服务就绪），[tests/e2e](../tests/e2e)；`pnpm build:storybook`；前端目视验收见 [DESIGN](DESIGN.md) |
 | PR | [ci.yml](../.github/workflows/ci.yml) 运行 [check-pr-governance](../scripts/check-pr-governance.mjs)，复用/自研/实际证据；[CODEOWNERS](../.github/CODEOWNERS) 不自动启用审批或分支保护 |
@@ -20,7 +20,7 @@
 
 - 共享 DSL、变量作用域、FEEL、事件归约、引用、消息 adapter 用 Vitest 纯契约正反例；破坏性改动检查旧历史/版本。
 - 数据及执行：真实 PG 集成断言版本固定、运行/审批幂等、并行/重复 Session、崩溃恢复、SSE 缺口、只读意图与越权、恶意输入。测试 oracle 不复用被测业务判定。测试 fixture 与客户演示分离，禁止生产数据库。
-- 数据真实性：空库与显式导入演示数据两种状态分别验收；业务页面不得出现硬编码示例/Mock 填充，无真实数据必须展示 Empty State；演示种子在生产与 Workbench 模式必须被拒绝。
+- 数据真实性：空库与显式安装 System Assets 两种状态分别验收；业务页面不得出现硬编码示例/Mock 填充，无真实数据必须展示 Empty State；禁止 `builtin-mock` Connector、模拟工具结果与自动种子；内置应用必须通过真实模型、真实 MCP 工具、真实输入与可下载产物完成端到端验收。
 - 产品：从零创建/发布/归档/删除、切换身份、会话、长流程、回放与异常恢复；移动端与暗色六视口、真实截图与对照，见 DESIGN。涉及热点记录可复现实验与基线，不虚报延迟/FPS。
 - 参考实际测试入口：[integration](../tests/integration)、[e2e](../tests/e2e)、packages/**/src/*.test.ts 与各 app 邻近单测。CI 已配置不代表当下全绿；真实测试覆盖以用例和对应运行证据为准。
 

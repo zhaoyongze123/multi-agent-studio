@@ -1,7 +1,5 @@
-import type { WorkflowDSL } from '../schema.js';
-
 /**
- * 客户业务演示流程：出库数据计算与维护审批流程
+ * 测试 Fixture：出库数据计算与维护审批流程（仅用于自动化测试，不进入生产业务链路）
  * 1. 用户提交出库核对任务（批次号 + 业务规则）
  * 2. 数据计算 Agent 从出库业务系统取数并计算
  * 3. 维护 Agent 接收上游数据与计算结果，执行核验与业务判断
@@ -10,7 +8,7 @@ import type { WorkflowDSL } from '../schema.js';
  *    - 不通过且未达最大循环次数 -> 携带维护反馈返回数据计算 Agent 重新取数计算
  *    - 达到最大循环次数仍未通过 -> 暂停流程并提示人工处理 -> 完成
  */
-export const OUTBOUND_CALC_WORKFLOW_PRESET: WorkflowDSL = {
+export const OUTBOUND_CALC_WORKFLOW_PRESET = {
   schemaVersion: '1.0',
   workflowId: 'wf_outbound_calc_maintenance',
   meta: {

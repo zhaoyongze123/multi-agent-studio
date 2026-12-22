@@ -1,0 +1,6 @@
+{
+  "id": "skill_data_visualization",
+  "name": "数据可视化",
+  "version": "v1",
+  "description": "使用真实数据调用图表渲染工具生成 PNG 图表，遵循图表选型与数据准确性规范。"
+}

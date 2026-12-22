@@ -1,0 +1,27 @@
+{
+  "id": "app_deep_research_assistant",
+  "name": "深度研究助手",
+  "summary": "围绕研究主题调用真实网页检索与资料抓取工具开展信息检索、交叉验证，由主 Agent 协调研究 Agent 与文档 Agent 输出带来源的研究报告。",
+  "description": "Native 系统内置应用：主 Agent 拆解研究任务，研究 Agent 使用真实网页检索（Wikipedia API）与公开网页正文抓取工具收集并交叉验证资料，文档 Agent 生成 Markdown 与 Word (.docx) 研究报告，保留真实来源链接与证据。",
+  "icon": "search",
+  "category": "深度研究",
+  "tags": ["深度研究", "网页检索", "研究报告", "Native"],
+  "workflowId": "wf_deep_research",
+  "boundWorkflowIds": ["wf_deep_research"],
+  "workflowToolConfigs": {
+    "wf_deep_research": {
+      "toolAlias": "start_deep_research",
+      "toolDescription": "启动深度研究工作流：传入研究主题 requirement（可附带参考资料 attachments），返回 runId 异步执行并生成带真实来源的研究报告产物。"
+    }
+  },
+  "mainAgentId": "agent_chief_coordinator",
+  "mainAgentPrompt": "你是深度研究助手的主 Agent。当用户提出调研、资料检索、趋势分析或研究报告生成需求时，必须调用 start_deep_research 工作流工具并传入提炼后的 requirement 参数；不要自行编造研究结论或来源。普通问候与概念问答直接回答。",
+  "welcomeMessage": "告诉我你想研究的主题，我会协调研究 Agent 检索真实公开资料、交叉验证并生成带来源的研究报告。",
+  "suggestedPrompts": [
+    "调研人工智能 Agent 技术的发展现状与趋势，并生成研究报告",
+    "检索并对比多个公开资料的观点，输出带来源的研究结论",
+    "结合我上传的参考资料和公开网页检索完成深度研究"
+  ],
+  "visibility": "all",
+  "allowedRoles": []
+}

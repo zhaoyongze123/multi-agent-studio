@@ -13,7 +13,6 @@ import {
 } from '@nestjs/common';
 import { and, eq, ne } from 'drizzle-orm';
 import { assertSandboxProviderEnabled } from '../adapters/provider-config.js';
-import { assertDemoDataAllowed } from '../common/demo-data.js';
 import { RequireRoles } from '../common/roles.decorator.js';
 import type { StudioDb } from '../db/client.js';
 import { applications, workflows } from '../db/schema.js';
@@ -88,15 +87,6 @@ export class SandboxController {
     }
   }
 
-  // --- 显式演示数据（非生产 Sandbox 环境按需加载，读取接口不自动填充） ---
-  @Post('demo-seed')
-  @RequireRoles('admin')
-  async seedDemoData() {
-    assertSandboxProviderEnabled();
-    assertDemoDataAllowed();
-    return this.sandboxService.seedDemoData();
-  }
-
   // --- Models ---
   @Get('models')
   async listModels() {
@@ -152,11 +142,34 @@ export class SandboxController {
     return this.sandboxService.deleteSkill(id);
   }
 
-  // --- Connectors ---
+  // --- Connectors（真实 MCP Server 发现与用户 Connector 配置） ---
   @Get('connectors')
-  listConnectors() {
+  async listConnectors() {
     assertSandboxProviderEnabled();
-    return { connectors: this.sandboxService.listConnectors() };
+    return { connectors: await this.sandboxService.listConnectors() };
+  }
+
+  @Post('connectors')
+  @RequireRoles('admin')
+  async createConnector(@Body() body: unknown) {
+    assertSandboxProviderEnabled();
+    const connector = await this.sandboxService.createConnector(body);
+    return { connector };
+  }
+
+  @Put('connectors/:id')
+  @RequireRoles('admin')
+  async updateConnector(@Param('id') id: string, @Body() body: unknown) {
+    assertSandboxProviderEnabled();
+    const connector = await this.sandboxService.updateConnector(id, body);
+    return { connector };
+  }
+
+  @Delete('connectors/:id')
+  @RequireRoles('admin')
+  async deleteConnector(@Param('id') id: string) {
+    assertSandboxProviderEnabled();
+    return this.sandboxService.deleteConnector(id);
   }
 
   // --- Agents ---

@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateFeelBoolean } from '@studio/expression-engine';
+import { evaluateFeelBoolean } from '../../packages/expression-engine/src/index.js';
+import {
+  WorkflowDSLSchema,
+  validateWorkflow,
+} from '../../packages/workflow-dsl/src/index.js';
 import {
   ALL_PRESET_APP_SEEDS,
   BUSINESS_INSIGHT_WORKFLOW_PRESET,
-  DEV_QA_WORKFLOW_PRESET,
-  WorkflowDSLSchema,
-  validateWorkflow,
-} from './index.js';
+} from '../fixtures/workflow-presets/enterprise-presets.mjs';
+import { DEV_QA_WORKFLOW_PRESET } from '../fixtures/workflow-presets/dev-qa-workflow.mjs';
 
 describe('workflow-dsl', () => {
   it('validates the preset dev-qa workflow successfully', () => {

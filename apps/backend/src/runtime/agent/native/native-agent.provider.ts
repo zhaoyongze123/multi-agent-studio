@@ -1,9 +1,11 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import { Runner, type Model } from '@openai/agents-core';
+import { Runner, type MCPServer, type Model } from '@openai/agents-core';
 import type { Entry } from '@openai/agents-core/sandbox';
 import { Ajv } from 'ajv';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import type {
   AgentAdapter,
   AgentArtifactPayload,
@@ -11,11 +13,14 @@ import type {
   AgentInvocationRequest,
   AgentInvocationResult,
   AgentStreamEvent,
+  SandboxAgentConfigDto,
+  SandboxModelConfigDto,
+  SandboxSkillDto,
 } from '@studio/agent-protocol';
 import type { VariableDef } from '@studio/workflow-dsl';
 import { AgentInvocationCancelledError } from '../../../adapters/a2a-agent.adapter.js';
 import type { StudioDb } from '../../../db/client.js';
-import { agentRegistry } from '../../../db/schema.js';
+import { agentRegistry, sandboxModels, sandboxSkills } from '../../../db/schema.js';
 import { STUDIO_DB } from '../../../modules/studio.tokens.js';
 import { NativeAgentFactory } from './agent-factory.js';
 import { NativeArtifactService } from './artifact-storage.service.js';
@@ -25,10 +30,47 @@ import {
   extractUsageMetrics,
   pumpAgentStreamEvents,
 } from './event-adapter.js';
+import { NativeMcpConnectorRegistry } from './mcp-connector.registry.js';
 import { NativeModelAdapter } from './model-adapter.js';
 import { NativeSandboxManager, type ManagedSandboxHandle } from './sandbox-manager.js';
 import type { NativeSandboxMode } from './sandbox-policy.js';
 import { NativeSessionStateStore } from './session-store.js';
+
+function inferMimeType(fileName: string): string {
+  const ext = path.extname(fileName).toLowerCase();
+  if (ext === '.json') return 'application/json';
+  if (ext === '.pdf') return 'application/pdf';
+  if (ext === '.docx') return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  if (ext === '.xlsx') return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  if (ext === '.csv') return 'text/csv';
+  if (ext === '.png') return 'image/png';
+  if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg';
+  if (ext === '.md') return 'text/markdown';
+  return 'text/plain';
+}
+
+function isTextMime(mimeType: string): boolean {
+  return mimeType.startsWith('text/') || mimeType === 'application/json';
+}
+
+async function listFilesRecursive(dir: string, base = ''): Promise<string[]> {
+  let entries;
+  try {
+    entries = await fs.readdir(path.join(dir, base), { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const files: string[] = [];
+  for (const entry of entries) {
+    const rel = base ? path.posix.join(base, entry.name) : entry.name;
+    if (entry.isDirectory()) {
+      files.push(...(await listFilesRecursive(dir, rel)));
+    } else if (entry.isFile()) {
+      files.push(rel);
+    }
+  }
+  return files;
+}
 
 function buildStructuredOutputPrompt(
   request: AgentInvocationRequest,
@@ -48,15 +90,25 @@ function buildStructuredOutputPrompt(
 
 function parseJsonOutput(text: string): Record<string, unknown> {
   const trimmed = text.trim();
+  const candidates: string[] = [];
   const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const candidate = fenced?.[1]?.trim() ?? trimmed;
-  try {
-    const parsed = JSON.parse(candidate);
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>;
+  if (fenced?.[1]?.trim()) candidates.push(fenced[1].trim());
+  candidates.push(trimmed);
+  // 模型可能先输出简短说明再输出 JSON，提取首个 { 到末个 } 作为结构化候选
+  const firstBrace = trimmed.indexOf('{');
+  const lastBrace = trimmed.lastIndexOf('}');
+  if (firstBrace >= 0 && lastBrace > firstBrace) {
+    candidates.push(trimmed.slice(firstBrace, lastBrace + 1));
+  }
+  for (const candidate of candidates) {
+    try {
+      const parsed = JSON.parse(candidate);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      // 继续尝试下一个候选
     }
-  } catch {
-    // Fallback to raw text wrapper
   }
   return { result: trimmed };
 }
@@ -70,10 +122,14 @@ function validateOutputSchema(
   const properties: Record<string, Record<string, unknown>> = {};
   const required: string[] = [];
   for (const field of schemaDefs) {
+    const jsonType =
+      field.type === 'number' || field.type === 'boolean' || field.type === 'array' || field.type === 'object'
+        ? field.type
+        : 'string';
     properties[field.key] =
       field.jsonSchema && typeof field.jsonSchema === 'object'
         ? field.jsonSchema
-        : { type: field.type === 'number' ? 'number' : field.type === 'boolean' ? 'boolean' : 'string' };
+        : { type: jsonType };
     if (field.required) required.push(field.key);
   }
   const validate = ajv.compile({
@@ -111,7 +167,51 @@ export class NativeAgentProvider implements AgentAdapter {
     @Optional() private readonly sessionStore?: NativeSessionStateStore,
     @Optional() private readonly capabilityAssembler?: NativeCapabilityAssembler,
     @Optional() private readonly artifactService?: NativeArtifactService,
+    @Optional() private readonly connectorRegistry?: NativeMcpConnectorRegistry,
   ) {}
+
+  private async exportWorkspaceArtifacts(params: {
+    workspaceDir: string;
+    request: AgentInvocationRequest;
+    allowedDownstreamAgents?: string[];
+    parentArtifactIds: string[];
+    onEvent?: (event: AgentStreamEvent) => Promise<void> | void;
+  }): Promise<AgentArtifactPayload[]> {
+    if (!this.artifactService) return [];
+    const files = await listFilesRecursive(path.join(params.workspaceDir, 'outputs'));
+    const payloads: AgentArtifactPayload[] = [];
+    for (const relPath of files) {
+      const absPath = path.join(params.workspaceDir, 'outputs', relPath);
+      const bytes = new Uint8Array(await fs.readFile(absPath));
+      const mimeType = inferMimeType(relPath);
+      const record = await this.artifactService.registerBinaryArtifact({
+        runId: params.request.runId,
+        nodeId: params.request.nodeId,
+        attempt: params.request.attempt,
+        name: path.posix.basename(relPath),
+        mimeType,
+        bytes,
+        sourceAgentId: params.request.agentId,
+        allowedAgentIds: ['portal-user', ...(params.allowedDownstreamAgents ?? [])],
+        ...(params.parentArtifactIds.length > 0
+          ? { parentArtifactIds: params.parentArtifactIds }
+          : {}),
+        ...(isTextMime(mimeType)
+          ? { previewText: Buffer.from(bytes).toString('utf8').slice(0, 4000) }
+          : {}),
+      });
+      const payload: AgentArtifactPayload = {
+        artifactId: record.id,
+        name: record.name,
+        mimeType: record.mimeType,
+        content: `[binary:${record.mimeType}:${record.sizeBytes}B]`,
+        version: record.version,
+      };
+      payloads.push(payload);
+      await params.onEvent?.({ type: 'artifact', artifact: payload });
+    }
+    return payloads;
+  }
 
   async cancelRunTasks(runId: string): Promise<void> {
     const controllers = this.activeControllersByRun.get(runId);
@@ -162,13 +262,96 @@ export class NativeAgentProvider implements AgentAdapter {
       await onEvent?.({ type: 'accepted', taskId, contextId });
       await onEvent?.({ type: 'status', state: 'working', message: 'Native SDK Agent running' });
 
-      const resolved = options?.modelOverride
-        ? {
-            model: options.modelOverride,
-            modelName: options.modelNameOverride ?? 'custom-model',
-            modelSettings: {},
-          }
-        : this.modelAdapter.resolveModel();
+      // 读取 Agent 注册表：真实消费系统/用户资产的模型、系统提示词、Skills 与 MCP Connector 授权
+      const registryRow = this.db
+        ? (
+            await this.db
+              .select()
+              .from(agentRegistry)
+              .where(eq(agentRegistry.agentId, request.agentId))
+              .limit(1)
+          )[0]
+        : undefined;
+      const agentCfg = (registryRow?.sandboxConfigJson ?? {}) as Partial<SandboxAgentConfigDto> & {
+        modelConfigId?: string;
+      };
+      const agentPrompt = (registryRow?.systemPrompt || agentCfg.systemPrompt || '').trim();
+      const skillIds = Array.isArray(agentCfg.skillIds) ? agentCfg.skillIds : [];
+      const connectorIds = Array.isArray(agentCfg.connectorIds) ? agentCfg.connectorIds : [];
+      const allowedToolNames = Array.isArray(agentCfg.allowedToolNames)
+        ? agentCfg.allowedToolNames
+        : [];
+
+      let resolved: ReturnType<NativeModelAdapter['resolveModel']>;
+      if (options?.modelOverride) {
+        resolved = {
+          model: options.modelOverride,
+          modelName: options.modelNameOverride ?? 'custom-model',
+          baseUrl: '',
+          modelSettings: {},
+        };
+      } else {
+        const modelConfigId = registryRow?.modelId || agentCfg.modelConfigId || '';
+        const modelRow =
+          modelConfigId && this.db
+            ? (
+                await this.db
+                  .select()
+                  .from(sandboxModels)
+                  .where(eq(sandboxModels.id, modelConfigId))
+                  .limit(1)
+              )[0]
+            : undefined;
+        const modelCfg = modelRow?.dataJson as SandboxModelConfigDto | undefined;
+        const apiKey = modelCfg ? (process.env[modelCfg.apiKeyEnvRef]?.trim() ?? '') : '';
+        if (modelCfg && apiKey) {
+          resolved = this.modelAdapter.resolveModel({
+            modelId: modelCfg.model,
+            baseUrl: modelCfg.baseUrl,
+            apiKey,
+            ...(typeof modelCfg.temperature === 'number' ? { temperature: modelCfg.temperature } : {}),
+            ...(modelCfg.maxTokens ? { maxTokens: modelCfg.maxTokens } : {}),
+          });
+        } else {
+          resolved = this.modelAdapter.resolveModel();
+        }
+      }
+
+      let loadedSkills: SandboxSkillDto[] = [];
+      if (skillIds.length > 0 && this.db) {
+        const skillRows = await this.db
+          .select()
+          .from(sandboxSkills)
+          .where(inArray(sandboxSkills.id, skillIds));
+        loadedSkills = skillRows.map((row) => row.dataJson);
+      }
+
+      const connectorRegistry =
+        this.connectorRegistry ?? new NativeMcpConnectorRegistry(this.db);
+      const workspaceDir = connectorRegistry.resolveWorkspaceDir(
+        'runs',
+        `${request.runId}_${request.nodeId}_${request.attempt}`,
+      );
+      const parentArtifactIds: string[] = [];
+      for (const art of request.artifacts) {
+        const safeName = path.posix.basename(art.name || 'input.txt');
+        if (art.artifactId && this.artifactService) {
+          const { record, bytes } = await this.artifactService.readAuthorized(
+            art.artifactId,
+            request.agentId,
+          );
+          await fs.writeFile(path.join(workspaceDir, 'inputs', path.posix.basename(record.name)), bytes);
+          if (!parentArtifactIds.includes(record.id)) parentArtifactIds.push(record.id);
+        } else if (art.contentBase64) {
+          // 会话附件等二进制输入按原始字节写入工作区，保证 Excel/PDF/DOCX 可被真实解析
+          await fs.writeFile(
+            path.join(workspaceDir, 'inputs', safeName),
+            Buffer.from(art.contentBase64, 'base64'),
+          );
+        } else if (art.content) {
+          await fs.writeFile(path.join(workspaceDir, 'inputs', safeName), art.content, 'utf8');
+        }
+      }
 
       const useSandbox = Boolean(
         this.sandboxManager &&
@@ -179,7 +362,6 @@ export class NativeAgentProvider implements AgentAdapter {
       );
 
       let extraEntries: Record<string, Entry> | undefined;
-      const parentArtifactIds: string[] = [];
 
       if (useSandbox && this.sandboxManager) {
         const artifactIds = request.artifacts
@@ -192,7 +374,9 @@ export class NativeAgentProvider implements AgentAdapter {
             'inputs',
           );
           extraEntries = built.entries;
-          parentArtifactIds.push(...built.records.map((r) => r.id));
+          for (const record of built.records) {
+            if (!parentArtifactIds.includes(record.id)) parentArtifactIds.push(record.id);
+          }
         }
 
         const textInputs: Record<string, string | Uint8Array> = {};
@@ -210,24 +394,27 @@ export class NativeAgentProvider implements AgentAdapter {
         });
       }
 
-      const assembled = this.capabilityAssembler?.assemble({
+      const assembler = this.capabilityAssembler ?? new NativeCapabilityAssembler();
+      const assembled = assembler.assemble({
         enableFilesystem: options?.enableFilesystem ?? useSandbox,
         enableShell: options?.enableShell ?? useSandbox,
         ...(options?.skillDirectories ? { skillDirectories: options.skillDirectories } : {}),
       });
 
-      const agent = this.agentFactory.createAgent({
-        name: request.agentId,
-        instructions: buildStructuredOutputPrompt(request),
-        model: resolved.model,
-        modelSettings: resolved.modelSettings,
-        ...(useSandbox && assembled?.capabilities.length
-          ? { capabilities: assembled.capabilities }
-          : {}),
-        ...(assembled?.outputGuardrails.length
-          ? { outputGuardrails: assembled.outputGuardrails }
-          : {}),
-      });
+      const skillSection =
+        loadedSkills.length > 0
+          ? `【已授权业务技能】\n${loadedSkills
+              .map((skill) => `- ${skill.name} (${skill.version})：${skill.description}\n${skill.content}`)
+              .join('\n\n')}`
+          : '';
+      const hasToolAccess = connectorIds.length > 0 && allowedToolNames.length > 0;
+      const toolSection = hasToolAccess
+        ? `【工具与工作区】\n已授权 MCP 工具：${allowedToolNames.join(', ')}。工作区目录：${workspaceDir}，输入文件位于 inputs/；生成的交付文件请写入 outputs/（相对路径）。所有工具调用都会真实执行。`
+        : '';
+      const baseInstructions = [agentPrompt, skillSection, toolSection]
+        .filter((part) => part.trim().length > 0)
+        .join('\n\n');
+      const instructions = buildStructuredOutputPrompt(request, baseInstructions || undefined);
 
       const sdkSession =
         request.sessionCode && this.sessionStore
@@ -244,23 +431,55 @@ export class NativeAgentProvider implements AgentAdapter {
         .filter(Boolean)
         .join('\n');
 
-      const stream = await runner.run(agent, userPrompt, {
-        stream: true,
-        maxTurns: 8,
-        signal,
-        ...(sdkSession ? { session: sdkSession } : {}),
-        ...(sandboxHandle
-          ? {
-              sandbox: {
-                client: sandboxHandle.client,
-                session: sandboxHandle.session,
-              },
-            }
-          : {}),
+      const mcpServers = await connectorRegistry.createServersForAgent({
+        connectorIds,
+        allowedToolNames,
+        workspaceDir,
+        context: {
+          STUDIO_RUN_ID: request.runId,
+          STUDIO_NODE_ID: request.nodeId,
+          STUDIO_AGENT_ID: request.agentId,
+        },
       });
 
-      const { visibleText } = await pumpAgentStreamEvents(stream, onEvent);
-      await stream.completed;
+      const executeRun = async (connectedServers: readonly MCPServer[]) => {
+        const agent = this.agentFactory.createAgent({
+          name: request.agentId,
+          instructions,
+          model: resolved.model,
+          modelSettings: resolved.modelSettings,
+          ...(connectedServers.length > 0 ? { mcpServers: [...connectedServers] } : {}),
+          ...(useSandbox && assembled.capabilities.length
+            ? { capabilities: assembled.capabilities }
+            : {}),
+          ...(assembled.outputGuardrails.length
+            ? { outputGuardrails: assembled.outputGuardrails }
+            : {}),
+        });
+        const stream = await runner.run(agent, userPrompt, {
+          stream: true,
+          // 真实多工具任务（读取工作区、统计/绘图、生成多份文档）需要足够轮次，避免合法任务被截断
+          maxTurns: 20,
+          signal,
+          ...(sdkSession ? { session: sdkSession } : {}),
+          ...(sandboxHandle
+            ? {
+                sandbox: {
+                  client: sandboxHandle.client,
+                  session: sandboxHandle.session,
+                },
+              }
+            : {}),
+        });
+        const { visibleText } = await pumpAgentStreamEvents(stream, onEvent);
+        await stream.completed;
+        return { stream, visibleText };
+      };
+
+      const { stream, visibleText } =
+        mcpServers.length > 0
+          ? await assembler.withConnectedMcpServers(mcpServers, executeRun)
+          : await executeRun([]);
 
       const rawText =
         visibleText.trim() ||
@@ -313,6 +532,18 @@ export class NativeAgentProvider implements AgentAdapter {
           }
         }
       }
+
+      // 导出真实 MCP 工作区 outputs/ 产物（Markdown / Word / Excel / PNG 等）
+      const workspaceArtifacts = await this.exportWorkspaceArtifacts({
+        workspaceDir,
+        request,
+        ...(options?.allowedDownstreamAgents
+          ? { allowedDownstreamAgents: options.allowedDownstreamAgents }
+          : {}),
+        parentArtifactIds,
+        onEvent,
+      });
+      producedArtifacts.push(...workspaceArtifacts);
 
       if (sandboxHandle && this.sessionStore && request.sessionCode) {
         await this.sessionStore

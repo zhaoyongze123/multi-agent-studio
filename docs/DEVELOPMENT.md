@@ -36,9 +36,9 @@
 - Tailwind 4 使用官方 @source 扫描依赖产物（如 Streamdown），登记 tailwindIntegration；lint:design 检查来源、目录和存在的构建产物工具类；禁高特异后代选择器覆盖上游 Markdown 内部结构。
 - UI 上游复用先在 Storybook 原样运行官方示例，再接入真实数据，核对官方 demo / 本地 Storybook / 实际业务三层行为和视觉。
 
-## 数据真实性与演示数据治理
+## Native 能力资产治理
 
-业务页面只读取真实后端接口与持久化数据，空数据展示规范 Empty State；禁止硬编码示例列表、Mock 回退或默认填充业务内容。系统初始化、演示数据与测试资产必须分类管理：演示数据（预设应用/工作流、Sandbox 示例模型与 Skill）只能显式按需加载（`pnpm seed:demo` 或对应 seed 接口），且仅限非生产 Sandbox 环境；生产禁止 Sandbox、演示种子与本地开发身份。测试、Storybook 与 Sandbox 测试资产保留在独立目录/隔离服务中，不得混入生产业务逻辑。存量清理只允许本地库并先确认数据归属。完整分类与门禁见 [DATA_GOVERNANCE](DATA_GOVERNANCE.md)。
+业务页面只读取真实后端接口与持久化数据，空数据展示规范 Empty State；禁止硬编码示例列表、Mock 回退或默认填充业务内容。Native 资产严格区分 System Assets（`assets/native/`，`assetKind=system`，通过 `pnpm bootstrap:native` 显式幂等安装/发布）、User Assets（管理端/API 创建，`assetKind=user`）与 Test Fixtures（`tests/fixtures/`，仅测试与 Storybook 使用，生产源码不得引用）。生产后端禁止 `builtin-mock` Connector、模拟工具结果、自动种子与演示入口；Connector 必须由真实 MCP Server 提供工具发现与授权执行，Agent 必须显式声明模型、Skills、Connector 与工具权限。真实端到端验收使用 `pnpm verify:native`（真实模型 + 真实工具 + 真实输入/网页 + 真实产物）。完整分类、清单与门禁见 [DATA_GOVERNANCE](DATA_GOVERNANCE.md)。
 
 ## 标准开发流程与验收标准
 

@@ -89,6 +89,16 @@ export class DocumentParserService {
         const res = await mammoth.extractRawText({ buffer });
         const text = (res.value ?? '').trim();
         const warnings = res.messages.map((m) => m.message);
+        // 同步提取 Word 表格为结构化行数据，避免模型因 tables 为空反复重试或读取二进制 XML
+        let tables: ParsedTableSheet[] = [];
+        try {
+          const htmlRes = await mammoth.convertToHtml({ buffer });
+          tables = this.extractHtmlTables(htmlRes.value ?? '');
+        } catch (tableErr) {
+          warnings.push(
+            `Word 表格提取失败: ${tableErr instanceof Error ? tableErr.message : String(tableErr)}`,
+          );
+        }
         const sliced = this.sliceTextByChars(text, pageRange);
         return {
           filename,
@@ -96,7 +106,7 @@ export class DocumentParserService {
           parseStatus: 'completed',
           modality: 'document',
           content: sliced,
-          tables: [],
+          tables,
           warnings,
         };
       } catch (err) {
@@ -184,6 +194,51 @@ export class DocumentParserService {
       tables: [],
       warnings: [`暂不支持直接解析 ${mimeType} 格式文件。`],
     };
+  }
+
+  /** 从 mammoth 生成的 HTML 中提取表格，转为与 Excel 一致的 ParsedTableSheet 结构 */
+  private extractHtmlTables(html: string): ParsedTableSheet[] {
+    const tables: ParsedTableSheet[] = [];
+    const tableRegex = /<table[^>]*>([\s\S]*?)<\/table>/gi;
+    let tableMatch: RegExpExecArray | null;
+    while ((tableMatch = tableRegex.exec(html)) !== null) {
+      const tableHtml = tableMatch[1] ?? '';
+      const rows: unknown[][] = [];
+      const rowRegex = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
+      let rowMatch: RegExpExecArray | null;
+      while ((rowMatch = rowRegex.exec(tableHtml)) !== null) {
+        const rowHtml = rowMatch[1] ?? '';
+        const cells: string[] = [];
+        const cellRegex = /<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/gi;
+        let cellMatch: RegExpExecArray | null;
+        while ((cellMatch = cellRegex.exec(rowHtml)) !== null) {
+          cells.push(this.decodeHtmlText(cellMatch[1] ?? ''));
+        }
+        if (cells.length > 0) rows.push(cells);
+      }
+      if (rows.length > 0) {
+        tables.push({
+          sheetName: `Word 表格 ${tables.length + 1}`,
+          rowCount: rows.length,
+          rows: rows.slice(0, 100),
+        });
+      }
+    }
+    return tables;
+  }
+
+  private decodeHtmlText(value: string): string {
+    return value
+      .replace(/<br\s*\/?>/gi, ' ')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/&amp;/gi, '&')
+      .replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>')
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;/gi, "'")
+      .replace(/\s+/g, ' ')
+      .trim();
   }
 
   private async parsePdf(

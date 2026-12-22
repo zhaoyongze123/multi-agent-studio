@@ -12,6 +12,7 @@ import {
 import { createTestAgentApp } from '../../apps/agent-test-service/dist/main.js';
 import { startBackend, type BackendHandle } from '../../apps/backend/dist/main.js';
 import { createDbPool } from '../../apps/backend/dist/db/client.js';
+import { seedE2eFixtures } from '../fixtures/seed-e2e-fixtures.mjs';
 
 // Registration checks URL safety but does not call the model provider. This
 // deterministic public DNS result isolates external DNS from the integration suite.
@@ -82,9 +83,13 @@ describe('Customer Outbound Calc & Maintenance E2E (PostgreSQL + DBOS + A2A)', (
       a2aBaseUrl: agentBaseUrl,
     });
 
-    // 演示预设不再随服务启动自动写入，测试显式调用初始化入口导入
-    const seedRes = await fetch(`${baseUrl}/api/applications/demo-seed`, { method: 'POST' });
-    expect(seedRes.status).toBe(201);
+    // 测试预设与测试资产通过独立 Test Fixture 初始化器经正式管理 API 导入
+    const seeded = await seedE2eFixtures(baseUrl, {
+      testServiceUrl: agentBaseUrl,
+      appIds: ['app_outbound_calc'],
+    });
+    expect(seeded.apps).toContain('app_outbound_calc');
+    expect(seeded.workflows).toContain('wf_outbound_calc_maintenance');
   });
 
   afterAll(async () => {

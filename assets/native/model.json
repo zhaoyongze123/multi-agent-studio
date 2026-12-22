@@ -1,0 +1,11 @@
+{
+  "id": "model_deepseek_chat",
+  "name": "DeepSeek Chat",
+  "provider": "deepseek",
+  "baseUrl": "https://api.deepseek.com",
+  "model": "deepseek-chat",
+  "apiKeyEnvRef": "DEEPSEEK_API_KEY",
+  "temperature": 0.2,
+  "isDefault": true,
+  "assetKind": "system"
+}

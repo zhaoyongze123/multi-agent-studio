@@ -15,6 +15,7 @@ import type { StudioDb } from '../db/client.js';
 import {
   applicationCapabilities,
   applications,
+  attachments,
   executionSnapshots,
   humanTasks,
   workflowRuns,
@@ -255,7 +256,10 @@ export class WorkflowToolAdapter {
     const run = await this.runsService.startWorkflowRun({
       workflowId: params.capability.workflowId,
       versionId: params.capability.versionId,
-      input: validation.normalizedArgs,
+      input: await this.enrichConversationAttachments(
+        params.conversationId,
+        validation.normalizedArgs,
+      ),
       triggerSource: 'portal',
       applicationId: params.applicationId,
       conversationId: params.conversationId,
@@ -270,6 +274,53 @@ export class WorkflowToolAdapter {
         workflowName: params.capability.workflowName,
         workflowVersionId: run.workflowVersionId,
       },
+    };
+  }
+
+  /**
+   * 将会话附件引用解析为带真实内容的附件载荷，随工作流输入传给 Agent 工作区。
+   * 仅允许读取当前会话下的附件，避免跨会话越权引用。
+   */
+  private async enrichConversationAttachments(
+    conversationId: string,
+    args: Record<string, unknown>,
+  ): Promise<Record<string, unknown>> {
+    const rawAttachments = args.attachments;
+    if (!Array.isArray(rawAttachments) || rawAttachments.length === 0) return args;
+    // 主 Agent 可能传入附件 ID 字符串数组，也可能传入完整引用对象，统一归一化为引用对象
+    const refs = rawAttachments
+      .map((item) => {
+        if (typeof item === 'string' && item.trim()) return { id: item.trim() };
+        if (item && typeof item === 'object') return item as Record<string, unknown>;
+        return null;
+      })
+      .filter((item): item is Record<string, unknown> => item !== null);
+    const ids = refs
+      .map((ref) => (typeof ref.id === 'string' ? ref.id : ''))
+      .filter(Boolean);
+    if (ids.length === 0) return args;
+
+    const rows = await this.db
+      .select()
+      .from(attachments)
+      .where(
+        and(eq(attachments.conversationId, conversationId), inArray(attachments.id, ids)),
+      );
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    return {
+      ...args,
+      attachments: refs.map((ref) => {
+        const row = typeof ref.id === 'string' ? byId.get(ref.id) : undefined;
+        if (!row) return ref;
+        return {
+          ...ref,
+          attachmentId: row.id,
+          name: row.name,
+          mimeType: row.mimeType,
+          sizeBytes: row.sizeBytes,
+          ...(row.contentBase64 ? { contentBase64: row.contentBase64 } : { content: row.contentText }),
+        };
+      }),
     };
   }
 

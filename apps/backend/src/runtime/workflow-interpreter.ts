@@ -239,7 +239,10 @@ async function invokeAgentWithPersistence(params: {
             });
           } else if (ev.type === 'artifact') {
             const partId = newPart();
-            const artId = crypto.createHash('sha256').update(partId).digest('hex');
+            // Native 二进制产物已落库 NativeArtifactService，沿用其 ID 以便 Run 产物下载返回真实字节
+            const artId =
+              ev.artifact.artifactId ??
+              crypto.createHash('sha256').update(partId).digest('hex');
             const dto: ArtifactRefDto = {
               artifactId: artId,
               invocationId,
@@ -344,8 +347,14 @@ async function executeAgentNodeStep(params: {
       for (const item of val) {
         if (item && typeof item === 'object') {
           const rec = item as Record<string, unknown>;
+          // 会话附件以 contentBase64/attachmentId 标记，按内联载荷写入工作区而非查询 Native Artifact
+          const hasInlineContent =
+            typeof rec.contentBase64 === 'string' || typeof rec.attachmentId === 'string';
           inputArtifacts.push({
-            ...(typeof rec.id === 'string' ? { artifactId: rec.id } : {}),
+            ...(!hasInlineContent && typeof rec.id === 'string' ? { artifactId: rec.id } : {}),
+            ...(typeof rec.contentBase64 === 'string'
+              ? { contentBase64: rec.contentBase64 }
+              : {}),
             name: String(rec.name ?? 'artifact.md'),
             mimeType: String(rec.mimeType ?? 'text/markdown'),
             content: String(rec.content ?? rec.previewText ?? ''),

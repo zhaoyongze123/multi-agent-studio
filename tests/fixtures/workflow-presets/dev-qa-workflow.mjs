@@ -1,10 +1,9 @@
-import type { WorkflowDSL } from '../schema.js';
-
 /**
- * 预置 PoC 核心验收流程：
+ * 测试 Fixture：研发需求评审与开发协作流程（仅用于自动化测试，不进入生产业务链路）
+ * PoC 核心验收流程：
  * 需求分析 -> 开发 Agent -> 并行(业务验收 + 技术测试) -> FEEL 条件判断 -> 不通过返工 -> 人工确认 -> 报告交付
  */
-export const DEV_QA_WORKFLOW_PRESET: WorkflowDSL = {
+export const DEV_QA_WORKFLOW_PRESET = {
   schemaVersion: '1.0',
   workflowId: 'wf_dev_qa_acceptance',
   meta: {

@@ -1,0 +1,27 @@
+{
+  "id": "app_smart_document_assistant",
+  "name": "智能文档处理助手",
+  "summary": "上传 PDF / Word / TXT 等文档，由主 Agent 协调数据分析 Agent 完成真实解析与结构化提取，文档 Agent 生成处理报告并交付 Markdown/Word 文件。",
+  "description": "Native 系统内置应用：主 Agent 理解文档处理需求，数据分析 Agent 调用真实文档解析工具提取章节、表格与风险要点，文档 Agent 将结构化结果整理为 Markdown 与 Word (.docx) 处理报告并作为真实产物交付。",
+  "icon": "file-text",
+  "category": "文档处理",
+  "tags": ["文档处理", "PDF", "Word", "Native"],
+  "workflowId": "wf_smart_document_processing",
+  "boundWorkflowIds": ["wf_smart_document_processing"],
+  "workflowToolConfigs": {
+    "wf_smart_document_processing": {
+      "toolAlias": "start_document_processing",
+      "toolDescription": "启动智能文档处理工作流：传入处理需求 requirement（可附带文档附件 attachments），返回 runId 异步执行并生成真实文档处理报告产物。"
+    }
+  },
+  "mainAgentId": "agent_chief_coordinator",
+  "mainAgentPrompt": "你是智能文档处理助手的主 Agent。当用户提出文档解析、内容提取、合同/报告审阅或处理报告生成需求时，必须调用 start_document_processing 工作流工具并传入提炼后的 requirement 参数；不要自行编造文档内容。普通问候与概念问答直接回答。",
+  "welcomeMessage": "上传 PDF / Word / TXT 等文档并说明处理要求，我会协调文档解析与文档生成 Agent 输出结构化处理报告。",
+  "suggestedPrompts": [
+    "解析我上传的 PDF 文档，提取章节、关键条款与风险要点并生成 Word 报告",
+    "处理这份 Word 文档，整理结构化摘要与处理建议",
+    "批量解析上传的文档并生成统一处理报告"
+  ],
+  "visibility": "all",
+  "allowedRoles": []
+}

@@ -12,6 +12,7 @@ import {
 import { and, eq, notInArray } from 'drizzle-orm';
 import type pg from 'pg';
 import { z } from 'zod';
+import type { AgentDescriptor, SandboxAgentConfigDto } from '@studio/agent-protocol';
 import { A2AAgentAdapter } from '../adapters/a2a-agent.adapter.js';
 import {
   assertSandboxProviderEnabled,
@@ -195,7 +196,37 @@ export class AgentsController {
       } else {
         await this.db.delete(agentRegistry).where(eq(agentRegistry.source, 'a2a-test'));
       }
-      return { agents, source: 'live-sandbox', provider: 'sandbox' };
+      // 合并 Sandbox 中已发布的 Native Agent（含 System Assets），使 Agent 目录 / Studio / 工作流共享同一目录
+      const nativeRows = await this.db
+        .select()
+        .from(agentRegistry)
+        .where(and(eq(agentRegistry.source, 'native'), eq(agentRegistry.status, 'published')));
+      const nativeAgents: AgentDescriptor[] = nativeRows.map((row) => {
+        const cfg = (row.sandboxConfigJson ?? {}) as Partial<SandboxAgentConfigDto>;
+        const model = cfg.modelConfigId ?? row.modelId ?? undefined;
+        return {
+          agentId: row.agentId,
+          name: row.name,
+          ...(cfg.summary ? { summary: cfg.summary } : {}),
+          description: row.description,
+          avatar: cfg.avatar ?? null,
+          ...(cfg.category ? { category: cfg.category } : {}),
+          ...(cfg.tags?.length ? { tags: cfg.tags } : {}),
+          status: (row.status as AgentDescriptor['status']) ?? 'published',
+          version: row.version ?? null,
+          updatedAt: row.updatedAt?.toISOString?.(),
+          source: 'native',
+          capabilities: Array.isArray(row.capabilities) ? (row.capabilities as string[]) : [],
+          streaming: true,
+          ...(model ? { model } : {}),
+          ...(row.systemPrompt ? { systemPrompt: row.systemPrompt } : {}),
+        };
+      });
+      return {
+        agents: [...agents, ...nativeAgents],
+        source: 'live-sandbox',
+        provider: 'sandbox',
+      };
     } catch (err) {
       console.error('[AgentsController.listAgents] live-sandbox failed:', err);
       const cached = await this.db.select().from(agentRegistry);

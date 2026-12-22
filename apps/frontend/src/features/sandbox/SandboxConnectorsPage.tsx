@@ -55,21 +55,30 @@ export function SandboxConnectorsPage() {
                       {conn.id}
                     </Badge>
                   </div>
-                  <StatusBadge
-                    status={conn.status === 'connected' ? 'connected' : 'pending'}
-                    label={conn.status === 'connected' ? '已连接（可发现工具）' : '预留扩展（暂未启用）'}
-                  />
+                  <div className="flex items-center gap-2">
+                    <Badge variant={conn.source === 'system' ? 'info' : 'secondary'}>
+                      {conn.source === 'system' ? '系统内置' : '用户配置'}
+                    </Badge>
+                    <StatusBadge
+                      status={conn.status === 'connected' ? 'connected' : 'failed'}
+                      label={conn.status === 'connected' ? '已连接（可发现工具）' : '连接失败'}
+                    />
+                  </div>
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[var(--muted-foreground)]">
                   <span>{conn.description}</span>
-                  <span className="font-mono text-[11px]">{conn.authMode}</span>
+                  <span className="font-mono text-[11px]">
+                    {conn.transport} · {conn.authMode}
+                  </span>
                 </div>
 
                 {conn.tools.length === 0 ? (
                   <div className="rounded-lg border border-dashed border-[var(--border)] bg-[var(--muted)]/20 p-4 text-center text-[var(--muted-foreground)]">
-                    该连接器为 MCP 扩展预留位，当前阶段暂不内置外部 MCP Server 实现。
+                    {conn.status === 'connected'
+                      ? '该 MCP Server 当前未暴露可用工具。'
+                      : '连接器当前不可用，请检查 MCP Server 配置与运行状态。'}
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 lg:grid-cols-3">

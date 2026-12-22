@@ -21,7 +21,13 @@ import { WorkbenchAgentAdapter } from '../adapters/workbench-agent.adapter.js';
 import { CurrentActor, type RequestActor } from '../common/actor.guard.js';
 import { RequireRoles } from '../common/roles.decorator.js';
 import type { StudioDb } from '../db/client.js';
-import { applications, workflowRuns, workflows, workflowVersions } from '../db/schema.js';
+import {
+  agentRegistry,
+  applications,
+  workflowRuns,
+  workflows,
+  workflowVersions,
+} from '../db/schema.js';
 import { STUDIO_DB } from './studio.tokens.js';
 
 @Controller('api/workflows')
@@ -43,11 +49,26 @@ export class WorkflowsController {
     const rows = await this.db.select({ id: workflows.id }).from(workflows);
     let agentIds: string[] | undefined;
     try {
-      const agents =
-        resolveAgentProviderMode() === 'workbench'
-          ? await this.workbenchAdapter.listAgents()
-          : await this.a2aAdapter.listAgents();
-      agentIds = agents.map((a) => a.agentId);
+      if (resolveAgentProviderMode() === 'workbench') {
+        const agents = await this.workbenchAdapter.listAgents();
+        agentIds = agents.map((a) => a.agentId);
+      } else {
+        // Sandbox 模式同时支持隔离测试服务 Agent 与 Native Agent Registry 中已发布的内置/用户 Agent
+        const [a2aAgents, nativeRows] = await Promise.all([
+          this.a2aAdapter.listAgents().catch(() => []),
+          this.db
+            .select({ agentId: agentRegistry.agentId, status: agentRegistry.status })
+            .from(agentRegistry),
+        ]);
+        agentIds = Array.from(
+          new Set([
+            ...a2aAgents.map((a) => a.agentId),
+            ...nativeRows
+              .filter((row) => !row.status || row.status === 'published')
+              .map((row) => row.agentId),
+          ]),
+        );
+      }
     } catch {
       agentIds = undefined;
     }

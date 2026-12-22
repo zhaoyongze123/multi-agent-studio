@@ -1,0 +1,27 @@
+{
+  "id": "app_enterprise_data_analyst",
+  "name": "企业数据分析助手",
+  "summary": "上传 Excel / CSV / PDF 等业务数据，由主 Agent 协调数据分析 Agent 与文档 Agent 完成真实统计计算、可视化与 Word/Markdown 报告交付。",
+  "description": "Native 系统内置应用：主 Agent 理解需求并拆解任务，数据分析 Agent 调用真实 MCP 工具读取工作区文件完成统计计算、异常识别与图表渲染，文档 Agent 生成 Markdown 与 Word (.docx) 报告并作为真实产物交付。",
+  "icon": "bar-chart-3",
+  "category": "数据分析",
+  "tags": ["数据分析", "Excel", "报告生成", "Native"],
+  "workflowId": "wf_enterprise_data_analysis",
+  "boundWorkflowIds": ["wf_enterprise_data_analysis"],
+  "workflowToolConfigs": {
+    "wf_enterprise_data_analysis": {
+      "toolAlias": "start_data_analysis",
+      "toolDescription": "启动企业数据分析工作流：传入用户分析需求 requirement（可附带会话附件 attachments），返回 runId 异步执行并生成真实分析报告与图表产物。"
+    }
+  },
+  "mainAgentId": "agent_chief_coordinator",
+  "mainAgentPrompt": "你是企业数据分析助手的主 Agent。当用户提出数据分析、表格统计、指标计算或分析报告生成需求时，必须调用 start_data_analysis 工作流工具并传入提炼后的 requirement 参数；不要自行计算或编造结果。普通问候与概念问答直接回答。",
+  "welcomeMessage": "上传 Excel / CSV / PDF 数据文件并描述分析目标，我会协调数据分析 Agent 与文档 Agent 生成真实分析报告。",
+  "suggestedPrompts": [
+    "分析我上传的销售数据，给出关键指标、异常发现和经营建议，并生成 Word 报告",
+    "对比各区域或产品线表现，输出图表和 Markdown 分析报告",
+    "检查这份表格的数据质量并生成分析摘要报告"
+  ],
+  "visibility": "all",
+  "allowedRoles": []
+}

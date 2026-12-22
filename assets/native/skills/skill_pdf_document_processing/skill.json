@@ -1,0 +1,6 @@
+{
+  "id": "skill_pdf_document_processing",
+  "name": "PDF 文档处理",
+  "version": "v1",
+  "description": "解析 PDF / DOCX / TXT / Markdown 等文档，提取正文、章节、表格与风险要点并保留来源。"
+}

@@ -84,24 +84,33 @@ function createInMemorySandboxDb() {
 }
 
 describe('SandboxService (PostgreSQL + Native Agent Runtime)', () => {
-  it('stays empty until explicit demo seed, then creates/publishes native agents into agent_registry', async () => {
+  it('starts from empty state and creates/publishes native agents through real management APIs', async () => {
     const { dbMock, agents } = createInMemorySandboxDb();
     const service = new SandboxService(dbMock);
 
-    // 读取接口不再自动填充示例数据，空库由页面展示 Empty State
+    // 真实数据驱动：空库不自动填充任何示例模型/Skill，由页面展示 Empty State
     expect((await service.listModels()).models).toEqual([]);
     expect(await service.listSkills()).toEqual([]);
 
-    const seeded = await service.seedDemoData();
-    expect(seeded.seededModels).toHaveLength(2);
-    expect(seeded.seededSkills).toHaveLength(2);
-    // 重复导入保持幂等
-    expect(await service.seedDemoData()).toEqual({ seededModels: [], seededSkills: [] });
-
-    const { models } = await service.listModels();
-    expect(models.some((m) => m.id === 'model_deepseek_flash')).toBe(true);
-    const skills = await service.listSkills();
-    expect(skills.some((s) => s.id === 'skill_outbound_calc')).toBe(true);
+    // 通过管理接口显式创建真实模型与 Skill（系统资产安装与用户配置走同一入口）
+    const createdModel = await service.createModel({
+      id: 'model_deepseek_flash',
+      name: 'DeepSeek Flash',
+      provider: 'deepseek',
+      baseUrl: 'https://api.deepseek.com',
+      model: 'deepseek-flash',
+      apiKeyEnvRef: 'DEEPSEEK_API_KEY',
+      temperature: 0.3,
+      isDefault: true,
+    });
+    expect(createdModel.id).toBe('model_deepseek_flash');
+    const createdSkill = await service.createSkill({
+      id: 'skill_outbound_calc',
+      name: '出库核算业务规范',
+      content: '1. 先查询真实台账，再核算差异率。',
+      assetKind: 'system',
+    });
+    expect(createdSkill.assetKind).toBe('system');
 
     const draft = await service.createAgent({
       id: 'agent_native_pg_1',
@@ -110,8 +119,8 @@ describe('SandboxService (PostgreSQL + Native Agent Runtime)', () => {
       modelConfigId: 'model_deepseek_flash',
       systemPrompt: '你是测试助手。',
       skillIds: ['skill_outbound_calc'],
-      connectorIds: ['conn_outbound_business'],
-      allowedToolNames: ['query_outbound_batch'],
+      connectorIds: ['conn_filesystem'],
+      allowedToolNames: ['read_text_file'],
     });
     expect(draft.status).toBe('draft');
     expect(draft.enabled).toBe(false);

@@ -1,0 +1,6 @@
+{
+  "id": "skill_word_report_generation",
+  "name": "Word 报告生成",
+  "version": "v1",
+  "description": "将真实分析结果组织为结构清晰的 Markdown 与 Word (.docx) 报告并落盘到工作区 outputs/。"
+}

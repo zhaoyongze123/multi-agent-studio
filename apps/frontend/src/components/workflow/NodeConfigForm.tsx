@@ -626,6 +626,8 @@ export function NodeConfigForm({
             )}
 
             <Select
+              // 切换选中节点时重置下拉内部值，否则不同上游节点连接同一目标时不会再次触发 onValueChange
+              key={node.id}
               onValueChange={(targetId) => {
                 const portId =
                   sourcePorts.length > 0 ? selectedSourcePort || sourcePorts[0]?.id : undefined;

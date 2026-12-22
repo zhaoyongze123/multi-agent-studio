@@ -18,6 +18,10 @@ export {
   pumpMainAgentStreamEvents,
 } from './event-adapter.js';
 export {
+  NativeMcpConnectorRegistry,
+  type StoredUserConnector,
+} from './mcp-connector.registry.js';
+export {
   NativeModelAdapter,
   type NativeModelConfig,
   type ResolvedNativeModel,

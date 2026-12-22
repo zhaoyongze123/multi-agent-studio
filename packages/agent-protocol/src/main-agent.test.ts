@@ -1,14 +1,42 @@
 import { describe, expect, it } from 'vitest';
-import { OUTBOUND_CALC_WORKFLOW_PRESET } from '@studio/workflow-dsl';
+import type { WorkflowDSL } from '@studio/workflow-dsl';
 import {
   buildStandardWorkflowLifecycleTools,
   compileWorkflowToToolDefinition,
   validateWorkflowToolArgs,
 } from './main-agent.js';
 
+/** 最小测试 Fixture：仅包含 workflow 工具编译/参数校验所需字段，不依赖任何演示预设 */
+const TEST_WORKFLOW_DSL = {
+  schemaVersion: '1.0',
+  workflowId: 'wf_outbound_calc_maintenance',
+  meta: { name: '测试流程', description: '测试', category: '测试', tags: [] },
+  inputs: [
+    { key: 'batchId', type: 'string', required: true, description: '批次号' },
+    { key: 'requirement', type: 'string', required: false, description: '需求说明' },
+  ],
+  outputs: [],
+  nodes: [
+    {
+      id: 'nd_start',
+      type: 'start',
+      label: '开始',
+      config: {
+        trigger: 'chat',
+        inputs: [
+          { key: 'batchId', type: 'string', required: true, description: '批次号' },
+          { key: 'requirement', type: 'string', required: false, description: '需求说明' },
+        ],
+      },
+    },
+    { id: 'nd_end', type: 'end', label: '结束', config: { outputs: [] } },
+  ],
+  edges: [{ id: 'e1', source: 'nd_start', target: 'nd_end' }],
+} as unknown as WorkflowDSL;
+
 describe('Main Agent Workflow Tool Compiler', () => {
   it('derives JSON Schema directly from WorkflowDSL start inputs', () => {
-    const dsl = OUTBOUND_CALC_WORKFLOW_PRESET;
+    const dsl = TEST_WORKFLOW_DSL;
     const tool = compileWorkflowToToolDefinition({
       workflowId: dsl.workflowId,
       workflowName: dsl.meta.name,
@@ -29,7 +57,7 @@ describe('Main Agent Workflow Tool Compiler', () => {
   });
 
   it('rejects missing required fields and normalizes valid arguments', () => {
-    const dsl = OUTBOUND_CALC_WORKFLOW_PRESET;
+    const dsl = TEST_WORKFLOW_DSL;
 
     const missing = validateWorkflowToolArgs(
       dsl,

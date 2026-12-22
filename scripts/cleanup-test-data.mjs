@@ -17,6 +17,7 @@ const COUNT_KEYS = [
   'sessionBindings',
   'sandboxModels',
   'sandboxSkills',
+  'sandboxConnectors',
   'testAgents',
 ];
 
@@ -30,6 +31,7 @@ const COUNT_LABELS = {
   sessionBindings: '会话绑定',
   sandboxModels: 'Sandbox 模型',
   sandboxSkills: 'Sandbox Skill',
+  sandboxConnectors: '用户 Connector',
   testAgents: '测试 Agent',
 };
 
@@ -95,6 +97,7 @@ SELECT json_build_object(
   'sessionBindings', (SELECT count(*) FROM session_bindings),
   'sandboxModels', (SELECT count(*) FROM sandbox_models),
   'sandboxSkills', (SELECT count(*) FROM sandbox_skills),
+  'sandboxConnectors', (SELECT count(*) FROM sandbox_connectors),
   'testAgents', (SELECT count(*) FROM agent_registry WHERE agent_id LIKE 'e2e-%' OR source IN ('a2a-test', 'native'))
 )::text;
 `;
@@ -140,6 +143,7 @@ DELETE FROM conversations WHERE created_at >= ${ts}::timestamptz;
 DELETE FROM workflow_runs WHERE started_at >= ${ts}::timestamptz;
 DELETE FROM applications WHERE created_at >= ${ts}::timestamptz;
 DELETE FROM workflows WHERE created_at >= ${ts}::timestamptz;
+DELETE FROM sandbox_connectors WHERE created_at >= ${ts}::timestamptz;
 DELETE FROM agent_registry
  WHERE agent_id LIKE 'e2e-%'
     OR updated_at >= ${ts}::timestamptz;
@@ -151,9 +155,9 @@ COMMIT;
 }
 
 /**
- * 清空本地验收/演示残留数据，包括演示预设应用、工作流与 Sandbox 示例配置。
- * 演示数据均为显式按需加载，清空后可通过 pnpm seed:demo 重新导入；仅允许本地数据库。
- * 保留系统必要初始化数据（本地开发身份、模型供应商配置与数据库 schema）。
+ * 清空本地验收/演示残留数据，包括工作流、应用、Sandbox 用户配置与用户 Connector。
+ * 系统内置资产（System Assets）由 assets/native 定义，清空后可通过 pnpm bootstrap:native 幂等重新安装；
+ * 仅允许本地数据库，保留系统必要初始化数据（本地开发身份、模型供应商配置与数据库 schema）。
  */
 export function resetAcceptanceData() {
   const dbUrl = resolveLocalDatabaseUrl();
@@ -174,6 +178,7 @@ DELETE FROM workflows;
 DELETE FROM agent_registry WHERE agent_id LIKE 'e2e-%' OR source IN ('a2a-test', 'native');
 DELETE FROM sandbox_models;
 DELETE FROM sandbox_skills;
+DELETE FROM sandbox_connectors;
 DELETE FROM users WHERE id = 'demo-end-user';
 COMMIT;
 `,
@@ -187,7 +192,7 @@ export function formatCleanupSummary(label, result) {
     COUNT_KEYS.map((key) => `${COUNT_LABELS[key]} ${counts[key] ?? 0}`).join(' / ');
   const modeLabel =
     result.mode === 'all'
-      ? '清空全部验收/演示数据（可用 pnpm seed:demo 显式重新导入）'
+      ? '清空全部本地数据（可用 pnpm bootstrap:native 重新安装系统内置资产）'
       : `清理 ${result.since} 之后新增数据`;
   return [
     `[${label}] 模式: ${modeLabel}`,
@@ -202,7 +207,7 @@ function usage() {
   node scripts/cleanup-test-data.mjs --since <ISO 时间>
 
 说明:
-  --all              清空本地全部验收/演示数据（应用、流程、对话、运行、产物、Sandbox 示例配置等），保留系统初始化数据
+  --all              清空本地全部业务与 Sandbox 配置数据（应用、流程、对话、运行、产物、模型/Skill/Connector 等），保留系统初始化数据；可通过 pnpm bootstrap:native 重新安装系统内置资产
   --since <ISO>      仅清理指定时间之后新增的数据（Playwright global teardown 使用）`);
 }
 

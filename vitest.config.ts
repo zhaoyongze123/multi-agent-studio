@@ -15,6 +15,7 @@ export default defineConfig({
       'apps/frontend/src/**/*.test.ts',
       'apps/agent-test-service/src/**/*.test.ts',
       'apps/backend/src/**/*.test.ts',
+      'tests/unit/**/*.test.ts',
     ],
   },
 });

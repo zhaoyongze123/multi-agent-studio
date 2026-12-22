@@ -1,19 +1,19 @@
 import { describe, expect, it } from 'vitest';
+import type { VariableDef } from '../../packages/workflow-dsl/src/index.js';
 import {
   BUSINESS_INSIGHT_WORKFLOW_PRESET,
-  OUTBOUND_CALC_WORKFLOW_PRESET,
   REQUIREMENT_REVIEW_WORKFLOW_PRESET,
-  type VariableDef,
-} from '@studio/workflow-dsl';
-import { selectVisibleInlineTools } from '../../components/blocks/ai-elements/chat-utils';
-import type { UnifiedToolCallItem } from '../../components/blocks/ai-elements/ToolCallCard';
+} from '../fixtures/workflow-presets/enterprise-presets.mjs';
+import { OUTBOUND_CALC_WORKFLOW_PRESET } from '../fixtures/workflow-presets/outbound-calc-workflow.mjs';
+import { selectVisibleInlineTools } from '@/components/blocks/ai-elements/chat-utils';
+import type { UnifiedToolCallItem } from '@/components/blocks/ai-elements/ToolCallCard';
 import {
   buildBusinessPresentation,
   buildExecutionPresentation,
   evaluateThresholdTone,
   shouldRenderHeadline,
   shouldRenderNarrative,
-} from './business-presentation';
+} from '@/features/conversation/business-presentation';
 
 const riskNode = BUSINESS_INSIGHT_WORKFLOW_PRESET.nodes.find((n) => n.id === 'nd_risk');
 const riskOutputSchema = riskNode?.type === 'agent' ? riskNode.config.outputSchema : undefined;
