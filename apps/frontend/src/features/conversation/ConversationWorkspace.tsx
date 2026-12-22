@@ -28,6 +28,7 @@ import {
   sanitizeSuggestedFollowups,
   type ApplicationDto,
   type ArtifactRefDto,
+  type ModelRuntimeOptionsDto,
   type AttachmentRefDto,
   type ContextReference,
   type ContextReferenceLocator,
@@ -188,6 +189,13 @@ function ConversationWorkspaceInner({
   }, [panelOpen]);
 
   const [sending, setSending] = useState(false);
+  const [modelOptions, setModelOptions] = useState<ModelRuntimeOptionsDto>({});
+  const modelsQuery = useQuery({
+    queryKey: ['models'],
+    queryFn: () => studioApi.listModels(),
+    staleTime: 60_000,
+  });
+  const availableModels = modelsQuery.data?.models ?? [];
   const [pendingExecuteFollowup, setPendingExecuteFollowup] = useState<SuggestedFollowup | null>(
     null,
   );
@@ -967,6 +975,7 @@ function ConversationWorkspaceInner({
           : {}),
         ...(payload.intent ? { intent: payload.intent } : {}),
         ...(payload.confirmed ? { confirmed: true } : {}),
+        ...(modelOptions.modelId ? { modelOptions } : {}),
         clientRequestId: createClientRequestId(),
       });
       if (res.run?.runId) {
@@ -1619,6 +1628,9 @@ function ConversationWorkspaceInner({
                       showSuggestions={false}
                       suggestions={configuredSuggestions}
                       predictiveSuggestion={predictivePrompt}
+                      models={availableModels}
+                      modelOptions={modelOptions}
+                      onModelOptionsChange={setModelOptions}
                       sending={sending}
                       isMainAgentStreaming={isMainAgentStreaming}
                       isRunActive={isRunActive}

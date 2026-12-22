@@ -449,6 +449,46 @@
       "license": "MIT",
       "sha256": "8504e2e6fd2126619be6170132c8557fb2070a6a5225587cd2813f1f83b1e468",
       "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/motion-primitives/morphing-popover.tsx",
+      "assetId": "motion-primitives",
+      "upstreamUrl": "https://github.com/ibelick/motion-primitives/blob/120f64f6ca/components/core/morphing-popover.tsx",
+      "license": "MIT",
+      "sha256": "df3d4d127d1b2b12524e733a39741318aa7e349af240fb1e40190d07df319ec3",
+      "allowedDeviations": [
+        "TypeScript-only Transition type annotation on TRANSITION (no DOM/style/animation changes)"
+      ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/motion-primitives/dock.tsx",
+      "assetId": "motion-primitives",
+      "upstreamUrl": "https://github.com/ibelick/motion-primitives/blob/120f64f6ca/components/core/dock.tsx",
+      "license": "MIT",
+      "sha256": "c095583db5f0dd0ac023b3d130d2322add42f5730cb4f76b181852cbfc838d34",
+      "allowedDeviations": [
+        "TypeScript-only React 19 cloneElement props typing compatibility (no DOM/style/animation changes)"
+      ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/motion-primitives/toolbar-dynamic.tsx",
+      "assetId": "motion-primitives",
+      "upstreamUrl": "https://github.com/ibelick/motion-primitives/blob/120f64f6ca/components/core/toolbar-dynamic.tsx",
+      "license": "MIT",
+      "sha256": "2094a96aa2afeced81d4e8e0ed0c979f60339589f9f4640acf7a95001c03d958",
+      "allowedDeviations": [
+        "TypeScript-only spring literal narrowing (no DOM/style/animation changes)"
+      ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/motion-primitives/toolbar-expandable.tsx",
+      "assetId": "motion-primitives",
+      "upstreamUrl": "https://github.com/ibelick/motion-primitives/blob/120f64f6ca/components/core/toolbar-expandable.tsx",
+      "license": "MIT",
+      "sha256": "dd1d9ee2097bcecb682de3cd5c87ca7df101315331833ec95c737a06f38099ce",
+      "allowedDeviations": [
+        "TypeScript-only spring literal narrowing (no DOM/style/animation changes)"
+      ]
     }
   ]
 }

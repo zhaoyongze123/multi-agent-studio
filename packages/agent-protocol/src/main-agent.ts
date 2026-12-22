@@ -1,4 +1,4 @@
-import type { ContextReference, MessageIntent } from '@studio/contracts';
+import type { ContextReference, MessageIntent, ModelRuntimeOptionsDto } from '@studio/contracts';
 import { resolveWorkflowInputs, type VariableDef, type WorkflowDSL } from '@studio/workflow-dsl';
 
 export interface ConversationToolDefinition {
@@ -20,6 +20,8 @@ export interface MainAgentAttachmentContext {
   mimeType: string;
   sizeBytes: number;
   previewText: string;
+  /** 仅当当前模型启用视觉能力时，由后端安全注入图片的 Data URL */
+  imageDataUrl?: string;
 }
 
 export interface ConversationRunDigest {
@@ -61,6 +63,8 @@ export interface MainAgentTurnRequest {
   references?: ContextReference[];
   /** 本条消息的用户操作意图，仅表达目的，不替代后端执行策略 */
   intent?: MessageIntent;
+  /** 运行时模型选择与能力参数 */
+  modelOptions?: ModelRuntimeOptionsDto;
   trigger: 'user_message' | 'workflow_wakeup';
   wakeupContext?: {
     runId: string;
@@ -108,6 +112,8 @@ export interface MainAgentTurnResult {
     runId?: string;
   }>;
   interactionRequired?: boolean;
+  /** 主 Agent 在同一次推理中生成的结构化追问（可为空数组） */
+  followups?: string[];
   usage?: import('./index.js').AgentUsageMetrics;
   protocolDiagnostics?: import('./protocol-stream-sanitizer.js').ProtocolLeakDiagnostics;
 }

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Layers,
@@ -74,6 +75,7 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [openMenuConvId, setOpenMenuConvId] = useState<string | null>(null);
   const [renameTarget, setRenameTarget] = useState<{ id: string; title: string } | null>(null);
@@ -233,17 +235,23 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
               <SidebarGroupLabel>历史会话</SidebarGroupLabel>
               {!collapsed && (
                 <div className="px-2 pb-1.5">
-                  <div className="relative">
+                  <motion.div
+                    layout
+                    transition={{ type: 'spring', bounce: 0.1, duration: 0.2 }}
+                    className="relative overflow-hidden rounded-md border border-[var(--border)] bg-[var(--background)]"
+                  >
                     <Search className="pointer-events-none absolute left-2 top-2 h-3.5 w-3.5 text-[var(--muted-foreground)]" />
                     <Input
                       ref={searchInputRef}
                       value={searchTerm}
+                      onFocus={() => setSearchFocused(true)}
+                      onBlur={() => setSearchFocused(false)}
                       onChange={(e) => setSearchTerm(e.target.value)}
-                      placeholder="搜索历史会话 (⌘K)..."
+                      placeholder={searchFocused ? '输入关键词过滤历史会话...' : '搜索历史会话 (⌘K)...'}
                       data-testid="sidebar-history-search"
-                      className="h-7 pl-7 text-xs"
+                      className="h-7 border-0 bg-transparent pl-7 text-xs focus-visible:ring-0"
                     />
-                  </div>
+                  </motion.div>
                 </div>
               )}
               <SidebarGroupContent>

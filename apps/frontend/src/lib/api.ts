@@ -12,6 +12,7 @@ import type {
   HumanTaskDto,
   MessageDto,
   MessageFeedbackRequest,
+  ModelDefinitionDto,
   ResourceAvatarDto,
   RunSnapshot,
   SendMessageRequest,
@@ -356,6 +357,16 @@ export const studioApi = {
     fetchJson<{ ok: boolean; cancelled: boolean }>(
       `/api/conversations/${conversationId}/cancel-turn`,
       { method: 'POST' },
+    ),
+  listModels: () =>
+    fetchJson<{ mode: 'sandbox' | 'workbench'; models: ModelDefinitionDto[] }>('/api/models'),
+  testModel: (modelId: string) =>
+    fetchJson<{ ok: boolean; modelId: string; source: 'sandbox' | 'workbench'; message: string }>(
+      '/api/models/test',
+      {
+        method: 'POST',
+        body: JSON.stringify({ modelId }),
+      },
     ),
   deleteWorkflow: (id: string) =>
     fetchJson<{ ok: boolean; deletedId: string }>(`/api/workflows/${id}`, {

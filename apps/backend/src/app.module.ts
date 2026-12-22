@@ -20,7 +20,10 @@ import { ConversationsController } from './modules/conversations.controller.js';
 import { ConversationsService } from './modules/conversations.service.js';
 import { DashboardController } from './modules/dashboard.controller.js';
 import { DashboardService } from './modules/dashboard.service.js';
+import { DocumentParserService } from './modules/document-parser.service.js';
 import { HumanTasksController } from './modules/human-tasks.controller.js';
+import { ModelsController } from './modules/models.controller.js';
+import { ModelsService } from './modules/models.service.js';
 import { RunsController } from './modules/runs.controller.js';
 import { RunsService } from './modules/runs.service.js';
 import { SandboxController } from './modules/sandbox.controller.js';
@@ -59,11 +62,14 @@ export class AppModule {
         ApplicationsController,
         AssetsController,
         ConversationsController,
+        ModelsController,
         UsersController,
         WorkbenchActionsController,
       ],
       providers: [
         DashboardService,
+        DocumentParserService,
+        ModelsService,
         RunsService,
         ApplicationsService,
         WorkflowToolAdapter,

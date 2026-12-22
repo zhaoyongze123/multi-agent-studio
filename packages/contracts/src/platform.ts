@@ -7,6 +7,7 @@ import {
   MessageIntentSchema,
   SuggestedFollowupSchema,
 } from './references.js';
+import { ModelRuntimeOptionsSchema } from './model-registry.js';
 
 export const ResourceAvatarToneSchema = z.enum([
   'slate',
@@ -472,6 +473,8 @@ export const SendMessageRequestSchema = z.object({
   confirmed: z.boolean().optional(),
   /** 客户端幂等键：同一逻辑请求重复提交不重复写入消息或启动任务 */
   clientRequestId: z.string().min(6).max(120).optional(),
+  /** 运行时模型选择与推理/多模态参数 */
+  modelOptions: ModelRuntimeOptionsSchema.optional(),
 });
 
 export type SendMessageRequest = z.infer<typeof SendMessageRequestSchema>;

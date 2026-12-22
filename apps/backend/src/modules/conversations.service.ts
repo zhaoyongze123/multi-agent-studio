@@ -6,6 +6,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { and, asc, desc, eq, exists, inArray, sql } from 'drizzle-orm';
 import {
@@ -13,6 +14,7 @@ import {
   CreateConversationRequestSchema,
   fitContextReferencesToBudget,
   MAX_REFERENCE_EXCERPT_CHARS,
+  MAX_SUGGESTED_FOLLOWUPS,
   MessageFeedbackRequestSchema,
   MessageIntentSchema,
   resolveMessageIntentPolicy,
@@ -28,6 +30,7 @@ import {
   type ConversationStreamEvent,
   type MessageDto,
   type MessageIntent,
+  type SuggestedFollowup,
   type RunSnapshot,
 } from '@studio/contracts';
 import {
@@ -56,6 +59,8 @@ import type { ConversationWakeupPayload } from '../runtime/runtime-bridge.js';
 import { ApplicationsService } from './applications.service.js';
 import { buildRunCitations } from './conversation-citations.js';
 import { buildSuggestedFollowups } from './conversation-followups.js';
+import { DocumentParserService } from './document-parser.service.js';
+import { ModelsService } from './models.service.js';
 import { RunsService } from './runs.service.js';
 import { STUDIO_DB } from './studio.tokens.js';
 import { WorkflowToolAdapter } from './workflow-tool.adapter.js';
@@ -83,15 +88,24 @@ interface AttachmentPreviewRow {
   createdAt: Date;
 }
 
-// 会话附件读取工具：主 Agent 自主决定是否读取附件文本，而不是绕过主 Agent 直接触发工作流
+// 会话附件读取工具：主 Agent 自主决定是否读取解析后的附件内容，支持大文档分页读取
 const READ_ATTACHMENT_TOOL: ConversationToolDefinition = {
   name: 'read_attachment',
-  description: '读取当前会话中用户上传附件的文本内容，用于理解文件后再决定直接回答或调用工作流。',
+  description:
+    '读取当前会话中用户上传附件的解析文本、表格及页码信息（支持 PDF、Word、Excel、CSV、Markdown、TXT、JSON），支持大文档分页读取。',
   kind: 'attachment_read',
   parametersSchema: {
     type: 'object',
     properties: {
       attachmentId: { type: 'string', description: '附件 ID（如 att_xxxx）' },
+      pageRange: {
+        type: 'object',
+        description: '可选分页范围（从 1 开始），用于大文档按页分段读取',
+        properties: {
+          start: { type: 'number', description: '起始页码（从 1 开始）' },
+          end: { type: 'number', description: '结束页码（含）' },
+        },
+      },
     },
     required: ['attachmentId'],
   },
@@ -253,6 +267,8 @@ export class ConversationsService {
     private readonly eventStore: EventStoreService,
     private readonly testMainAgentAdapter: TestMainAgentAdapter,
     private readonly workbenchMainAgentAdapter: WorkbenchMainAgentAdapter,
+    @Optional() private readonly documentParser: DocumentParserService = new DocumentParserService(),
+    @Optional() private readonly modelsService: ModelsService = new ModelsService(),
   ) {}
 
   private resolveMainAgentAdapter(): MainAgentAdapter {
@@ -392,29 +408,47 @@ export class ConversationsService {
           if (!row) {
             return { result: { error: `Attachment ${attachmentId} not found in this conversation` } };
           }
-          const contentText = row.contentText ?? '';
-          const isImage = (row.mimeType ?? '').toLowerCase().startsWith('image/');
-          const truncated = contentText.length > 8000;
+          const rawPageRange =
+            args.pageRange && typeof args.pageRange === 'object'
+              ? (args.pageRange as { start?: unknown; end?: unknown })
+              : undefined;
+          const pageRange = rawPageRange
+            ? {
+                ...(typeof rawPageRange.start === 'number' ? { start: rawPageRange.start } : {}),
+                ...(typeof rawPageRange.end === 'number' ? { end: rawPageRange.end } : {}),
+              }
+            : undefined;
+          const parsed = await this.documentParser.parseAttachment({
+            filename: row.name,
+            mimeType: row.mimeType,
+            contentText: row.contentText,
+            contentBase64: row.contentBase64,
+            pageRange,
+          });
+          if (parsed.modality === 'image') {
+            return {
+              result: {
+                attachmentId: row.id,
+                filename: parsed.filename,
+                mimeType: parsed.mimeType,
+                sizeBytes: row.sizeBytes,
+                parseStatus: parsed.parseStatus,
+                modality: 'image',
+                note: '图片内容由多模态视觉模型直接理解；若当前所选模型不支持视觉，请切换至支持视觉的模型或提供文字描述。',
+              },
+            };
+          }
           return {
             result: {
               attachmentId: row.id,
-              name: row.name,
-              mimeType: row.mimeType,
+              filename: parsed.filename,
+              mimeType: parsed.mimeType,
               sizeBytes: row.sizeBytes,
-              modality: isImage ? 'image' : 'document',
-              ...(isImage
-                ? {
-                    visionSupported: false,
-                    error:
-                      '当前对话模型不支持视觉图像理解，无法直接识别图片画面内容。请改用支持视觉的多模态模型，或直接粘贴图片中的文字/描述。',
-                  }
-                : {
-                    contentText: truncated ? contentText.slice(0, 8000) : contentText,
-                    truncated,
-                    ...(contentText.length === 0
-                      ? { error: '该附件为二进制文件，无法直接以文本读取' }
-                      : {}),
-                  }),
+              parseStatus: parsed.parseStatus,
+              ...(parsed.pageCount !== undefined ? { pageCount: parsed.pageCount } : {}),
+              content: parsed.content,
+              tables: parsed.tables,
+              warnings: parsed.warnings,
             },
           };
         }
@@ -1267,12 +1301,22 @@ export class ConversationsService {
         ...toAttachmentDto(r),
         messageId: userMsgId,
       }));
+      const selectedModel = parsed.data.modelOptions?.modelId
+        ? await this.modelsService.getModel(parsed.data.modelOptions.modelId)
+        : null;
+      const visionActive =
+        Boolean(selectedModel?.capabilities.vision) &&
+        parsed.data.modelOptions?.enableVision !== false;
+
       attachmentContexts = pendingAttachmentRows.map((r) => ({
         id: r.id,
         name: r.name,
         mimeType: r.mimeType,
         sizeBytes: r.sizeBytes,
         previewText: r.contentText.slice(0, 600),
+        ...(visionActive && r.mimeType.toLowerCase().startsWith('image/') && r.contentBase64
+          ? { imageDataUrl: `data:${r.mimeType};base64,${r.contentBase64}` }
+          : {}),
       }));
     }
 
@@ -1410,6 +1454,7 @@ export class ConversationsService {
     let finalText = '';
     let resolvedSessionCode = conv.mainAgentSessionCode ?? null;
     let interactionRequired = false;
+    let modelGeneratedFollowups: string[] | undefined;
 
     try {
       const adapter = this.resolveMainAgentAdapter();
@@ -1428,6 +1473,7 @@ export class ConversationsService {
           attachments: attachmentContexts,
           references: resolvedReferences,
           intent,
+          ...(parsed.data.modelOptions ? { modelOptions: parsed.data.modelOptions } : {}),
           trigger: 'user_message',
         },
         executor,
@@ -1497,6 +1543,9 @@ export class ConversationsService {
       if (result.interactionRequired) {
         interactionRequired = true;
       }
+      if (result.followups !== undefined) {
+        modelGeneratedFollowups = result.followups;
+      }
     } finally {
       this.activeTurns.delete(conversationId);
     }
@@ -1524,6 +1573,16 @@ export class ConversationsService {
       });
     }
 
+    const persistedFollowups: SuggestedFollowup[] | undefined =
+      modelGeneratedFollowups !== undefined
+        ? modelGeneratedFollowups.slice(0, MAX_SUGGESTED_FOLLOWUPS).map((text, idx) => ({
+            id: `${assistantMsgId}_m_${idx + 1}`,
+            label: text.slice(0, 60),
+            prompt: text,
+            intent: 'explain' as const,
+          }))
+        : undefined;
+
     const [updatedAssistant] = await this.db
       .update(messages)
       .set({
@@ -1535,6 +1594,7 @@ export class ConversationsService {
           replyToMessageId: userMsgId,
           ...(clientRequestId ? { clientRequestId } : {}),
           ...(interactionRequired ? { interactionRequired: true } : {}),
+          ...(persistedFollowups !== undefined ? { suggestedFollowups: persistedFollowups } : {}),
           parts,
         },
       })
@@ -1567,7 +1627,7 @@ export class ConversationsService {
       message: assistantMsgDto,
     });
 
-    if (!startedRun) {
+    if (!startedRun && persistedFollowups === undefined) {
       this.scheduleSuggestedFollowups({
         conversationId,
         messageId: assistantMsgId,

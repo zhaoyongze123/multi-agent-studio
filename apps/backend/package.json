@@ -24,10 +24,13 @@
     "ajv": "^8.17.1",
     "drizzle-orm": "^0.45.4",
     "express": "^5.1.0",
+    "mammoth": "^1.13.1",
+    "pdfjs-dist": "^6.5.438",
     "pg": "^8.14.1",
     "pino": "^9.6.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
+    "xlsx": "^0.18.5",
     "zod": "3.25.76"
   },
   "devDependencies": {

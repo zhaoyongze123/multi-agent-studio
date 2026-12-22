@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MainAgentTurnRequest } from '@studio/agent-protocol';
-import { buildSystemPrompt, toOpenAiTools } from './main-agent-router.js';
+import { buildSystemPrompt, extractTrailingFollowups, toOpenAiTools } from './main-agent-router.js';
 
 const baseRequest: MainAgentTurnRequest = {
   idempotencyKey: 'turn:conv:msg',
@@ -64,5 +64,21 @@ describe('main agent router reference adaptation', () => {
 
     const fullNames = toOpenAiTools({ ...baseRequest, intent: 'ask' }).map(toolName);
     expect(fullNames).toContain('start_workflow_demo');
+  });
+
+  it('extracts and strips trailing <!--FOLLOWUPS:[...]--> markers cleanly', () => {
+    const withFollowups = extractTrailingFollowups(
+      '已完成核验。\n<!--FOLLOWUPS:["查看异常明细","分析差异原因"]-->',
+    );
+    expect(withFollowups.content).toBe('已完成核验。');
+    expect(withFollowups.followups).toEqual(['查看异常明细', '分析差异原因']);
+
+    const emptyFollowups = extractTrailingFollowups('抱歉，不支持视觉识别。\n<!--FOLLOWUPS:[]-->');
+    expect(emptyFollowups.content).toBe('抱歉，不支持视觉识别。');
+    expect(emptyFollowups.followups).toEqual([]);
+
+    const plain = extractTrailingFollowups('普通回复内容');
+    expect(plain.content).toBe('普通回复内容');
+    expect(plain.followups).toBeUndefined();
   });
 });

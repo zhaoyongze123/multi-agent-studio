@@ -27,6 +27,7 @@ type NdjsonFrame =
       text: string;
       toolCalls: StepToolCall[];
       done: boolean;
+      followups?: string[];
       protocolDiagnostics?: ProtocolLeakDiagnostics;
     };
 
@@ -51,6 +52,7 @@ export class TestMainAgentAdapter implements MainAgentAdapter {
     const triggeredRunIds: string[] = [];
     const leakedRawAll: string[] = [];
     let accumulatedText = '';
+    let resolvedFollowups: string[] | undefined;
 
     for (let round = 0; round < 4; round++) {
       if (signal?.aborted) {
@@ -120,6 +122,10 @@ export class TestMainAgentAdapter implements MainAgentAdapter {
         leakedRawAll.push(...stepResult.protocolDiagnostics.leakedProtocolRaw);
       }
 
+      if (stepResult?.followups !== undefined) {
+        resolvedFollowups = stepResult.followups;
+      }
+
       const calls = stepResult?.toolCalls ?? [];
       if (calls.length === 0 || stepResult?.done) {
         break;
@@ -166,6 +172,7 @@ export class TestMainAgentAdapter implements MainAgentAdapter {
       finalText: accumulatedText.trim() || '已为您处理完毕。',
       triggeredRunIds,
       toolCalls: priorToolResults,
+      ...(resolvedFollowups !== undefined ? { followups: resolvedFollowups } : {}),
       ...(protocolDiagnostics ? { protocolDiagnostics } : {}),
     };
   }

@@ -16,6 +16,11 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import {
+  MorphingPopover,
+  MorphingPopoverContent,
+  MorphingPopoverTrigger,
+} from '@/components/ui/upstream/motion-primitives/morphing-popover';
 import { formatFileSize } from '@/lib/format-time';
 import { cn } from '@/lib/utils';
 import { formatCitationLocator, type SourceCitationItem } from './chat-utils';
@@ -363,17 +368,16 @@ export function ResourceReferenceChip({
   );
 
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
+    <MorphingPopover>
+      <MorphingPopoverTrigger className={chipClass}>
+        <span
           data-testid={`citation-${citation.kind}-${citation.targetId}`}
           data-highlighted={highlighted ? 'true' : 'false'}
           onMouseEnter={() => onHoverChange?.(true)}
           onMouseLeave={() => onHoverChange?.(false)}
           onFocus={() => onHoverChange?.(true)}
           onBlur={() => onHoverChange?.(false)}
-          className={chipClass}
+          className="inline-flex max-w-full items-center gap-1.5"
           title={
             citation.detail
               ? `${kindLabel} · ${citation.label} (${citation.detail})`
@@ -399,9 +403,9 @@ export function ResourceReferenceChip({
               · {citation.detail}
             </span>
           ) : null}
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-72 p-3">
+        </span>
+      </MorphingPopoverTrigger>
+      <MorphingPopoverContent className="z-50 w-72 border-[var(--border)] bg-[var(--popover)] p-3 text-[var(--popover-foreground)] shadow-lg">
         <CitationPopoverBody
           citation={citation}
           onSelect={onSelect}
@@ -409,8 +413,8 @@ export function ResourceReferenceChip({
           onOpenTopology={onOpenTopology}
           onAskCitation={onAskCitation}
         />
-      </PopoverContent>
-    </Popover>
+      </MorphingPopoverContent>
+    </MorphingPopover>
   );
 }
 

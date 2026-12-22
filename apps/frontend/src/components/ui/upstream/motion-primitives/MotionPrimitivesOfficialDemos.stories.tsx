@@ -1,9 +1,17 @@
 import { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { AnimatedBackground } from './animated-background';
+import { Dock, DockIcon, DockItem, DockLabel } from './dock';
 import { GlowEffect } from './glow-effect';
 import { InView } from './in-view';
 import { Magnetic } from './magnetic';
+import {
+  MorphingPopover,
+  MorphingPopoverContent,
+  MorphingPopoverTrigger,
+} from './morphing-popover';
+import ToolbarDynamic from './toolbar-dynamic';
+import ToolbarExpandable from './toolbar-expandable';
 import {
   MorphingDialog,
   MorphingDialogClose,
@@ -388,5 +396,55 @@ export const InViewGrid: Story = {
         ))}
       </div>
     </InView>
+  ),
+};
+
+export const MorphingPopoverAndDock: Story = {
+  render: () => (
+    <div className="space-y-12 p-6">
+      <div className="flex items-center gap-4">
+        <MorphingPopover>
+          <MorphingPopoverTrigger className="rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-sm font-medium text-zinc-900 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100">
+            Citation Reference Preview
+          </MorphingPopoverTrigger>
+          <MorphingPopoverContent className="w-80 p-4 shadow-md">
+            <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+              Source Citation #1
+            </p>
+            <p className="mt-1 text-xs text-zinc-500">
+              MorphingPopover expands continuously from the trigger badge without losing spatial anchor.
+            </p>
+          </MorphingPopoverContent>
+        </MorphingPopover>
+      </div>
+
+      <div>
+        <Dock className="items-end pb-2" magnification={56} distance={100} panelHeight={48}>
+          {['Copy', 'Retry', 'Like', 'Share'].map((label) => (
+            <DockItem key={label} className="aspect-square rounded-full bg-zinc-200 dark:bg-zinc-800">
+              <DockLabel>{label}</DockLabel>
+              <DockIcon>
+                <span className="text-xs font-medium text-zinc-800 dark:text-zinc-200">
+                  {label.slice(0, 2)}
+                </span>
+              </DockIcon>
+            </DockItem>
+          ))}
+        </Dock>
+      </div>
+    </div>
+  ),
+};
+
+export const ToolbarsDynamicAndExpandable: Story = {
+  render: () => (
+    <div className="space-y-24 p-6">
+      <div className="relative h-24">
+        <ToolbarDynamic />
+      </div>
+      <div className="relative h-64">
+        <ToolbarExpandable />
+      </div>
+    </div>
   ),
 };

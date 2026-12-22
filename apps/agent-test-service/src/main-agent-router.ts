@@ -43,6 +43,53 @@ function isModelNotFoundError(err: unknown): boolean {
   );
 }
 
+const FOLLOWUPS_MARKER = '<!--FOLLOWUPS:';
+
+/**
+ * 从主 Agent 回答末尾解析并剥离结构化追问标记 `<!--FOLLOWUPS:[...]-->`（0 额外模型调用）。
+ */
+export function extractTrailingFollowups(rawText: string): {
+  content: string;
+  followups?: string[];
+} {
+  const idx = rawText.lastIndexOf(FOLLOWUPS_MARKER);
+  if (idx < 0) return { content: rawText };
+  const afterMarker = rawText.slice(idx + FOLLOWUPS_MARKER.length);
+  const closeIdx = afterMarker.indexOf('-->');
+  if (closeIdx < 0) {
+    return { content: rawText.slice(0, idx).trimEnd() };
+  }
+  const jsonPart = afterMarker.slice(0, closeIdx).trim();
+  const tailAfterClose = afterMarker.slice(closeIdx + 3).trim();
+  const content = (rawText.slice(0, idx) + (tailAfterClose ? `\n${tailAfterClose}` : '')).trimEnd();
+  try {
+    const parsed = JSON.parse(jsonPart);
+    if (Array.isArray(parsed)) {
+      const followups = parsed
+        .filter((item): item is string => typeof item === 'string')
+        .map((s) => s.trim())
+        .filter((s) => s.length >= 2)
+        .slice(0, 3);
+      return { content, followups };
+    }
+  } catch {
+    // malformed marker JSON -> strip marker without followups
+  }
+  return { content };
+}
+
+function getSafePrefixLengthBeforeMarker(buf: string): number {
+  const fullIdx = buf.indexOf(FOLLOWUPS_MARKER);
+  if (fullIdx >= 0) return fullIdx;
+  const maxCheck = Math.min(buf.length, FOLLOWUPS_MARKER.length - 1);
+  for (let len = maxCheck; len >= 1; len--) {
+    if (FOLLOWUPS_MARKER.startsWith(buf.slice(-len))) {
+      return buf.length - len;
+    }
+  }
+  return buf.length;
+}
+
 export function buildSystemPrompt(req: MainAgentTurnRequest): string {
   const workflowToolNames = req.tools
     .filter((t) => t.kind === 'workflow_start')
@@ -103,6 +150,7 @@ export function buildSystemPrompt(req: MainAgentTurnRequest): string {
     '4. 当用户追问历史或当前工作流的执行原因、异常明细、节点结论时（如“为什么刚才判定不通过？”），优先阅读 L1 Run Digest 或调用 get_workflow_node_detail / get_workflow_result 下钻查证并直接解答，绝对不要重新启动整个工作流。',
     '5. 当后台工作流仍在运行、用户顺便提出其他问题或要求取消时，正常回答或调用 cancel_workflow / get_workflow_status。',
     '6. 若存在等待人工审批的任务（pendingHumanTasks）且用户明确表示同意/放行/驳回，调用 provide_human_input 提交用户决策并反馈结果。',
+    '7. 仅当不调用工具并直接输出最终中文回复时，可在回复最末尾追加一行 `<!--FOLLOWUPS:["追问1","追问2"]-->`（最多 3 条高价值、简短具体的下一步建议；若回答是抱歉/拒绝/无法识别或无需追问，则追加 `<!--FOLLOWUPS:[]-->`）。严禁在正文中提及该标记。',
     '7. 当收到系统唤醒通知（workflow_wakeup）时，用 2–3 句精炼、业务化的中文汇报最终结论与关键变化；权威指标与业务对象卡片由系统自动挂载，请勿在正文中重复铺陈整张 Markdown 指标表或原始 JSON。',
     digestBlock,
     attachmentBlock,
@@ -143,10 +191,13 @@ async function runOpenAiStep(
   const baseURL = await validateSafeModelBaseUrl(
     process.env.DEEPSEEK_BASE_URL?.trim() || 'https://api.deepseek.com',
   );
-  const primaryModel = process.env.DEEPSEEK_MODEL?.trim() || 'deepseek-chat';
+  const req = body.request;
+  const primaryModel =
+    req.modelOptions?.modelId?.trim() ||
+    process.env.DEEPSEEK_MODEL?.trim() ||
+    'deepseek-chat';
   const client = new OpenAI({ apiKey, baseURL, timeout: 45_000, maxRetries: 0 });
 
-  const req = body.request;
   const messages: ChatCompletionMessageParam[] = [
     { role: 'system', content: buildSystemPrompt(req) },
   ];
@@ -157,6 +208,24 @@ async function runOpenAiStep(
       role: h.role === 'user' ? 'user' : 'assistant',
       content: h.content,
     });
+  }
+
+  // 若启用了视觉能力且本轮携带图片 Data URL，将最后一条 user 消息升级为多模态内容数组
+  const visionImages = (req.attachments ?? []).filter((a) => Boolean(a.imageDataUrl));
+  if (visionImages.length > 0 && req.modelOptions?.enableVision !== false) {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const m = messages[i];
+      if (m && m.role === 'user' && typeof m.content === 'string') {
+        m.content = [
+          { type: 'text', text: m.content },
+          ...visionImages.map((img) => ({
+            type: 'image_url' as const,
+            image_url: { url: img.imageDataUrl! },
+          })),
+        ];
+        break;
+      }
+    }
   }
 
   if (req.trigger === 'workflow_wakeup' && req.wakeupContext) {
@@ -217,6 +286,7 @@ async function runOpenAiStep(
   }
 
   let roundText = '';
+  let holdback = '';
   const sanitizer = new ProtocolStreamSanitizer();
   const pendingCalls = new Map<number, { id: string; name: string; arguments: string }>();
 
@@ -227,8 +297,16 @@ async function runOpenAiStep(
     if (delta.content) {
       const clean = sanitizer.push(delta.content);
       if (clean.length > 0) {
-        roundText += clean;
-        writeFrame({ type: 'text_delta', text: clean });
+        holdback += clean;
+        if (!holdback.includes(FOLLOWUPS_MARKER)) {
+          const safeLen = getSafePrefixLengthBeforeMarker(holdback);
+          if (safeLen > 0) {
+            const safeChunk = holdback.slice(0, safeLen);
+            holdback = holdback.slice(safeLen);
+            roundText += safeChunk;
+            writeFrame({ type: 'text_delta', text: safeChunk });
+          }
+        }
       }
     }
     if (delta.tool_calls) {
@@ -247,9 +325,11 @@ async function runOpenAiStep(
   }
 
   const tail = sanitizer.flush();
-  if (tail.length > 0) {
-    roundText += tail;
-    writeFrame({ type: 'text_delta', text: tail });
+  holdback += tail;
+  const extracted = extractTrailingFollowups(holdback);
+  if (extracted.content.length > 0) {
+    roundText += extracted.content;
+    writeFrame({ type: 'text_delta', text: extracted.content });
   }
   const diag = sanitizer.getDiagnostics();
   const protocolDiagnostics: ProtocolLeakDiagnostics | undefined = diag
@@ -275,6 +355,7 @@ async function runOpenAiStep(
     text: roundText,
     toolCalls,
     done: toolCalls.length === 0,
+    ...(extracted.followups !== undefined ? { followups: extracted.followups } : {}),
     ...(protocolDiagnostics ? { protocolDiagnostics } : {}),
   });
   return true;
