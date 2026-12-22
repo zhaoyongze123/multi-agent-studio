@@ -18,7 +18,7 @@
 
 | 目录 | 职责 / 实际入口 |
 |---|---|
-| [apps/frontend/src/applications](../apps/frontend/src/applications) | 完整应用层（chat：基于 assistant-ui 的 ChatApplication、ChatRuntimeProvider 与适配器） |
+| [apps/frontend/src/applications](../apps/frontend/src/applications) | 完整应用层（chat：基于 assistant-ui 的 ChatApplication、ChatRuntimeProvider 与适配器；admin：AdminApplication、唯一 Route Manifest、导航派生与权限守卫） |
 | [apps/frontend/src/pages](../apps/frontend/src/pages) | 路由、页面组合 |
 | [features](../apps/frontend/src/features) | conversation、studio、runtime、sandbox、dashboard 领域功能；适配器与状态投影 |
 | [components](../apps/frontend/src/components) | layout / composite / patterns / ui；上游原样源码在 ui/upstream；主题与动效 token 在 index.css、lib/motion.ts |
@@ -37,7 +37,7 @@
 
 | 能力 | 已声明依赖/工程方案 | 边界 |
 |---|---|---|
-| Web 应用 | React 19、Vite 6、React Router 7、Tailwind 4、shadcn/ui + Radix、Lucide、Sonner | 管理端使用共享 AppShell；shadcn-admin 仅作为布局参考/候选，不宣称整个项目已引入 |
+| Web 应用 | React 19、Vite 6、React Router 7、Tailwind 4、shadcn/ui + Radix、Lucide、Sonner | 管理端移植 shadcn-admin（MIT）应用壳与页面组织模式，唯一入口 `applications/admin`；保留 React Router 7 与真实后端接口，不引入示例数据 |
 | Chat 子系统 | assistant-ui ^0.15.45、官方 Thread/ThreadList 模板、AI Elements、Streamdown | assistant-ui 独占通用聊天生命周期；AI Elements 局部 Trace/工具视觉；领域适配；上游锁定与插槽基准见 [assistant-ui 治理](upstream/assistant-ui/SOURCE.md) |
 | 动效 | Motion、Motion Primitives、语义 token | 局部状态反馈，不接管聊天架构 |
 | 图/编辑 | React Flow、ELK、CodeMirror 6 | DSL 图投影、自动布局、指令/变量编辑 |
@@ -56,5 +56,13 @@
 - [adapters](../apps/frontend/src/applications/chat/runtime/adapters)：包含有序结构化 [message-adapter](../apps/frontend/src/applications/chat/runtime/adapters/message-adapter.ts)（严格保留后端 `parts[]` 原顺序，展示与 `copy-text.ts` 独立投影）、[thread-adapter](../apps/frontend/src/applications/chat/runtime/adapters/thread-adapter.ts)、[attachment-adapter](../apps/frontend/src/applications/chat/runtime/adapters/attachment-adapter.ts)、[command-adapter](../apps/frontend/src/applications/chat/runtime/adapters/command-adapter.ts) 与 [event-projector](../apps/frontend/src/applications/chat/runtime/adapters/event-projector.ts)。
 - [StudioAssistantMessage](../apps/frontend/src/applications/chat/extensions/message/StudioAssistantMessage.tsx) 与 [StudioUserMessage](../apps/frontend/src/applications/chat/extensions/message/StudioUserMessage.tsx)：通过官方 `MessagePrimitive.Parts`（`Text` / `tools` / `data`）按原序挂载领域扩展，不再整体替换 `AssistantMessage`。
 - 上游目录 [assistant-ui](../apps/frontend/src/components/ui/upstream/assistant-ui) 与 [asset-registry](design-system/asset-registry.json) 是受保护资产，严禁直接修改。
+
+## 管理端应用入口（ADR 0010）
+
+- [AdminApplication](../apps/frontend/src/applications/admin/AdminApplication.tsx)：管理端应用壳唯一归属，负责 Studio 访问守卫、shadcn-admin 风格侧栏 + 顶栏布局与内容区 Outlet。
+- [route-manifest](../apps/frontend/src/applications/admin/route-manifest.ts)：管理端唯一路由清单，派生路由注册、侧栏菜单、顶栏面包屑、权限级别（studio / admin / sandbox）、懒加载组件与悬停预加载；新增页面只改此文件。
+- [navigation](../apps/frontend/src/applications/admin/navigation.ts)：路由匹配、面包屑解析、导航分组过滤与预加载缓存；[AdminRouteGuard](../apps/frontend/src/applications/admin/routes/AdminRouteGuard.tsx) 按清单声明的权限执行管理员角色与 Sandbox 服务端能力校验。
+- [App.tsx](../apps/frontend/src/App.tsx) 只做全局 Provider 与两大逻辑子系统装配：用户端 Portal（`/apps*`，`PortalShell` + assistant-ui）与管理端 Admin（`AdminApplication` + 清单派生路由）；Portal 路由加载器保留在 [route-loaders](../apps/frontend/src/lib/route-loaders.ts)。
+- 现有路径保持兼容（含 `/sandbox` → `/sandbox/agents` 重定向）；shadcn-admin 仅移植页面组织模式与布局模式，不引入其 TanStack Router、示例用户或模拟任务数据。
 
 当前代码和目标边界存在差距时在 Issue 追踪；Workbench 权限/真实远端能力、跨实例恢复与生产就绪不可从测试替代推断。

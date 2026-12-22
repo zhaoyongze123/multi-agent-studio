@@ -30,7 +30,7 @@ import {
 } from '@/components/ui/sidebar';
 import { studioApi } from '@/lib/api';
 import { formatFullTimestamp } from '@/lib/format-time';
-import { prefetchRoutePath } from '@/lib/route-loaders';
+import { prefetchPortalRoutePath } from '@/lib/route-loaders';
 import { cn } from '@/lib/utils';
 import { UserAccountMenu } from './UserAccountMenu.tsx';
 
@@ -94,7 +94,7 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
         <SidebarHeader>
           <Link
             to="/apps"
-            onMouseEnter={() => prefetchRoutePath('/apps')}
+            onMouseEnter={() => prefetchPortalRoutePath('/apps')}
             className={cn(
               'flex h-8 items-center gap-2.5 rounded-md text-sm font-semibold tracking-tight text-[var(--foreground)] transition-colors hover:bg-[var(--sidebar-accent)]/60',
               collapsed ? 'justify-center px-0' : 'px-1.5',

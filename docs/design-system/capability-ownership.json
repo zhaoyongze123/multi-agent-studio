@@ -30,6 +30,23 @@
       "forbiddenCustomCode": ["用全局 store 管理纯局部状态", "为局部状态引入新的状态管理框架"]
     },
     {
+      "id": "admin-application-shell",
+      "owner": "shadcn-admin 页面组织模式 + React Router 7",
+      "packages": ["react-router-dom"],
+      "responsibility": "管理端应用壳（AdminApplication）、唯一路由清单（route-manifest）及由此派生的路由注册、侧栏菜单、顶栏面包屑、权限守卫与悬停预加载。",
+      "allowedCustomCode": [
+        "applications/admin/AdminApplication.tsx 管理端应用壳唯一归属",
+        "applications/admin/route-manifest.ts 路由、菜单、面包屑、权限与懒加载的唯一配置源",
+        "applications/admin/navigation.ts 路由匹配、导航分组、面包屑与预加载派生",
+        "applications/admin/routes/AdminRouteGuard.tsx 权限与 Sandbox 服务端能力守卫"
+      ],
+      "forbiddenCustomCode": [
+        "在 App.tsx、Header、AppSidebar、route-loaders 中分别维护管理端路由表",
+        "保留第二套管理端应用壳或重复导航配置",
+        "引入 TanStack Router 或第二套路由框架"
+      ]
+    },
+    {
       "id": "chat-runtime",
       "owner": "assistant-ui",
       "packages": ["@assistant-ui/react"],
