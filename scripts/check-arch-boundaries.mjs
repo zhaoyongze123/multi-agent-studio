@@ -92,6 +92,19 @@ if (/\b(webpack|esbuild|vite)\b/.test(buildScript)) {
   report('dbos-no-bundler', backendPkgPath, 'DBOS backend build script must use tsc, never a bundler.');
 }
 
+// 6. Native Agent Runtime must not revert to prompt-concatenation skills
+const nativeRuntimeFiles = walkTsFiles(path.join(ROOT, 'apps/backend/src/runtime/agent/native'));
+for (const file of nativeRuntimeFiles) {
+  const content = fs.readFileSync(file, 'utf8');
+  if (content.includes('composeAgentInstructionsWithSkills')) {
+    report(
+      'native-runtime-no-prompt-skills',
+      file,
+      'Native runtime must use SDK skills(), never composeAgentInstructionsWithSkills.',
+    );
+  }
+}
+
 if (violations.length > 0) {
   console.error(`\n[lint:arch] 发现 ${violations.length} 项架构边界违规:\n`);
   for (const v of violations) {
