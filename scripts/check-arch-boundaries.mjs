@@ -371,6 +371,49 @@ for (const rel of [
   }
 }
 
+// 14. 专业工作区统一布局：Studio / 流程测试台 / 执行中心 / Playground 归属 feature 模块并使用 WorkspaceLayout
+const workspaceModules = [
+  ['apps/frontend/src/pages/StudioPage.tsx', 'apps/frontend/src/features/studio', 'StudioPage'],
+  ['apps/frontend/src/pages/WorkspacePage.tsx', 'apps/frontend/src/features/workspace', 'WorkspacePage'],
+  ['apps/frontend/src/pages/ExecutionsPage.tsx', 'apps/frontend/src/features/executions', 'ExecutionsPage'],
+  ['apps/frontend/src/pages/LiveExecutionPage.tsx', 'apps/frontend/src/features/executions', 'LiveExecutionPage'],
+  ['apps/frontend/src/pages/ReplayPage.tsx', 'apps/frontend/src/features/executions', 'ReplayPage'],
+  ['apps/frontend/src/features/sandbox/SandboxPlaygroundPage.tsx', 'apps/frontend/src/features/sandbox/playground', 'SandboxPlaygroundPage'],
+];
+for (const [legacyRel, featureRel, name] of workspaceModules) {
+  if (fs.existsSync(path.join(ROOT, legacyRel))) {
+    report(
+      'workspace-layout-modules',
+      path.join(ROOT, legacyRel),
+      `${name} 已迁移至 ${featureRel} 工作区业务模块，禁止保留旧单文件实现。`,
+    );
+  }
+  const indexFile = path.join(ROOT, featureRel, 'index.tsx');
+  if (!fs.existsSync(indexFile)) {
+    report('workspace-layout-modules', indexFile, `${featureRel} 缺少 index.tsx 页面组装入口。`);
+  }
+}
+for (const featureRel of [
+  'apps/frontend/src/features/studio',
+  'apps/frontend/src/features/workspace',
+  'apps/frontend/src/features/executions',
+  'apps/frontend/src/features/sandbox/playground',
+]) {
+  const dirFiles = frontendFiles.filter((file) =>
+    path.relative(ROOT, file).split(path.sep).join('/').startsWith(`${featureRel}/`),
+  );
+  const usesWorkspaceLayout = dirFiles.some((file) =>
+    fs.readFileSync(file, 'utf8').includes('WorkspaceLayout'),
+  );
+  if (!usesWorkspaceLayout) {
+    report(
+      'workspace-layout-modules',
+      path.join(ROOT, featureRel),
+      `${featureRel} 必须复用 components/layout/WorkspaceLayout，禁止自建工作区壳层。`,
+    );
+  }
+}
+
 if (violations.length > 0) {
   console.error(`\n[lint:arch] 发现 ${violations.length} 项架构边界违规:\n`);
   for (const v of violations) {

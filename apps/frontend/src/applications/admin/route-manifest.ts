@@ -56,24 +56,24 @@ function definePage(loader: () => Promise<unknown>, exportName: string) {
 
 const dashboardPage = definePage(() => import('@/pages/DashboardPage.tsx'), 'DashboardPage');
 const inboxPage = definePage(() => import('@/pages/InboxPage.tsx'), 'InboxPage');
-const workspacePage = definePage(() => import('@/pages/WorkspacePage.tsx'), 'WorkspacePage');
+const workspacePage = definePage(() => import('@/features/workspace/index.tsx'), 'WorkspacePage');
 const applicationsPage = definePage(
   () => import('@/features/applications/index.tsx'),
   'ApplicationsPage',
 );
 const workflowsPage = definePage(() => import('@/pages/WorkflowsPage.tsx'), 'WorkflowsPage');
-const studioPage = definePage(() => import('@/pages/StudioPage.tsx'), 'StudioPage');
+const studioPage = definePage(() => import('@/features/studio/index.tsx'), 'StudioPage');
 const agentsPage = definePage(() => import('@/features/agents/index.tsx'), 'AgentsPage');
-const modelsPage = definePage(
-  () => import('@/features/models/index.tsx'),
-  'ModelsManagementPage',
+const modelsPage = definePage(() => import('@/features/models/index.tsx'), 'ModelsManagementPage');
+const executionsPage = definePage(
+  () => import('@/features/executions/index.tsx'),
+  'ExecutionsPage',
 );
-const executionsPage = definePage(() => import('@/pages/ExecutionsPage.tsx'), 'ExecutionsPage');
 const liveExecutionPage = definePage(
-  () => import('@/pages/LiveExecutionPage.tsx'),
+  () => import('@/features/executions/index.tsx'),
   'LiveExecutionPage',
 );
-const replayPage = definePage(() => import('@/pages/ReplayPage.tsx'), 'ReplayPage');
+const replayPage = definePage(() => import('@/features/executions/index.tsx'), 'ReplayPage');
 const usersPage = definePage(() => import('@/features/users/index.tsx'), 'UsersPage');
 const settingsPage = definePage(() => import('@/pages/SettingsPage.tsx'), 'SettingsPage');
 const sandboxAgentsPage = definePage(
@@ -93,7 +93,7 @@ const sandboxConnectorsPage = definePage(
   'SandboxConnectorsPage',
 );
 const sandboxPlaygroundPage = definePage(
-  () => import('@/features/sandbox/SandboxPlaygroundPage.tsx'),
+  () => import('@/features/sandbox/playground/index.tsx'),
   'SandboxPlaygroundPage',
 );
 

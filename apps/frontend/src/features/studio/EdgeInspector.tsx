@@ -32,16 +32,19 @@ export function EdgeInspector({
   const targetNode = dsl.nodes.find((n) => n.id === edge.target);
 
   return (
-    <div
-      data-testid="edge-inspector"
-      className="flex h-full w-full flex-col bg-[var(--card)]"
-    >
+    <div data-testid="edge-inspector" className="flex h-full w-full flex-col bg-[var(--card)]">
       <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
         <div className="flex items-center gap-2">
           <GitCommitHorizontal className="h-4 w-4 text-[var(--primary)]" />
           <span className="text-sm font-semibold text-[var(--foreground)]">连线属性</span>
         </div>
-        <Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label="关闭连线属性">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={onClose}
+          aria-label="关闭连线属性"
+        >
           <X className="h-4 w-4" />
         </Button>
       </div>
@@ -60,10 +63,7 @@ export function EdgeInspector({
         </div>
 
         <div className="space-y-1.5">
-          <label
-            htmlFor="edge-label-input"
-            className="block font-medium text-[var(--foreground)]"
-          >
+          <label htmlFor="edge-label-input" className="block font-medium text-[var(--foreground)]">
             连线标签
           </label>
           <Input

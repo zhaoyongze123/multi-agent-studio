@@ -1,37 +1,28 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useParams } from 'react-router-dom';
-import { ExecutionTraceTree } from '../components/blocks/trace/ExecutionTraceTree.tsx';
-import { ErrorState } from '../components/composite/ErrorState.tsx';
-import { StatusBadge } from '../components/composite/StatusBadge.tsx';
-import { WorkflowCanvas } from '../components/graph/WorkflowCanvas.tsx';
-import { WorkspaceLayout } from '../components/layout/WorkspaceLayout.tsx';
-import { Button } from '../components/ui/button.tsx';
-import {
-  ResizableHandle,
-  ResizablePanel,
-  ResizablePanelGroup,
-} from '../components/ui/resizable.tsx';
-import { Skeleton } from '../components/ui/skeleton.tsx';
-import { Slider } from '../components/ui/slider.tsx';
-import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs.tsx';
+import { ExecutionTraceTree } from '@/components/blocks/trace/ExecutionTraceTree';
+import { ErrorState } from '@/components/composite/ErrorState';
+import { WorkflowCanvas } from '@/components/graph/WorkflowCanvas';
+import { WorkspaceLayout } from '@/components/layout/WorkspaceLayout';
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Drawer,
   DrawerContent,
   DrawerDescription,
   DrawerHeader,
   DrawerTitle,
-} from '../components/ui/upstream/drawer.tsx';
-import { ExecutionInspector } from '../components/workflow/ExecutionInspector.tsx';
-import { selectReplaySnapshot, selectRunMetrics } from '../features/runtime/view-models.ts';
-import { useRunData } from '../hooks/useRunStream.ts';
-import { useViewportMode } from '../hooks/useViewportMode.ts';
-import { cn } from '../lib/utils.ts';
-import {
-  CanvasWorkspaceProvider,
-  getFocusedNodeId,
-  useCanvasWorkspace,
-} from '../stores/runtime-store.ts';
+} from '@/components/ui/upstream/drawer';
+import { ExecutionInspector } from '@/components/workflow/ExecutionInspector';
+import { selectReplaySnapshot, selectRunMetrics } from '@/features/runtime/view-models';
+import { useRunData } from '@/hooks/useRunStream';
+import { useViewportMode } from '@/hooks/useViewportMode';
+import { cn } from '@/lib/utils';
+import { CanvasWorkspaceProvider, useCanvasWorkspace } from '@/stores/runtime-store';
+import { deriveFocusContext } from '../adapters';
+import { ReplayControlBar } from './ReplayControlBar';
+import { ReplayToolbar } from './ReplayToolbar';
 
 export function ReplayPage() {
   return (
@@ -52,18 +43,7 @@ function ReplayPageInner() {
   const setReplayCursor = useCanvasWorkspace((s) => s.setReplayCursor);
   const setSelectedNodeId = useCanvasWorkspace((s) => s.setSelectedNodeId);
   const clearFocus = useCanvasWorkspace((s) => s.clearExecutionFocus);
-
-  const selectedNodeId = getFocusedNodeId(focus);
-  const focusedAttempt =
-    focus?.target.kind === 'node' || focus?.target.kind === 'activity'
-      ? focus.target.attempt
-      : undefined;
-  const focusedInvocationId =
-    focus?.target.kind === 'node'
-      ? focus.target.invocationId
-      : focus?.target.kind === 'activity'
-        ? focus.target.id
-        : undefined;
+  const { selectedNodeId, focusedAttempt, focusedInvocationId } = deriveFocusContext(focus);
 
   useEffect(() => {
     setReplayCursor(null);
@@ -98,78 +78,17 @@ function ReplayPageInner() {
 
   const metrics = selectRunMetrics(versionDsl, replaySnapshot);
 
-  const replayControlBar =
-    replayEvents.length > 0 ? (
-      <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border)] bg-[var(--card)] px-3 py-2 pb-safe text-xs sm:flex-nowrap sm:gap-3 sm:px-4 sm:py-2.5">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setReplayCursor(Math.max(0, effectiveCursor - 1))}
-          disabled={effectiveCursor <= 0}
-          className="h-8"
-        >
-          <ChevronLeft className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">上一步</span>
-        </Button>
-        <span data-testid="replay-cursor-label" className="shrink-0 font-mono text-[11px] sm:w-28 sm:text-xs">
-          {effectiveCursor} / {replayEvents.length}
-        </span>
-        <Slider
-          data-testid="replay-slider"
-          min={0}
-          max={replayEvents.length}
-          step={1}
-          value={[effectiveCursor]}
-          onValueChange={(vals) => {
-            if (vals[0] !== undefined) setReplayCursor(vals[0]);
-          }}
-          className="min-w-[120px] flex-1"
-        />
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setReplayCursor(Math.min(replayEvents.length, effectiveCursor + 1))}
-          disabled={effectiveCursor >= replayEvents.length}
-          className="h-8"
-        >
-          <span className="hidden sm:inline">下一步</span>
-          <ChevronRight className="h-3.5 w-3.5" />
-        </Button>
-      </div>
-    ) : null;
+  const replayControlBar = (
+    <ReplayControlBar
+      cursor={effectiveCursor}
+      total={replayEvents.length}
+      onCursorChange={setReplayCursor}
+    />
+  );
 
   return (
     <WorkspaceLayout
-      toolbar={
-        <div
-          data-testid="run-summary-bar"
-          className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--card)] px-3 py-2 text-xs sm:px-4"
-        >
-          <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-5">
-            <span className="max-w-[180px] truncate font-mono font-semibold sm:max-w-none">
-              回放 · {runId}
-            </span>
-            <StatusBadge data-testid="run-status" status={metrics.status} />
-            <span className="hidden sm:inline">事件序号: {metrics.appliedSeq}</span>
-            <span className="hidden md:inline">返工次数: {metrics.reworkCount}</span>
-            {replaySnapshot?.usage && replaySnapshot.usage.invocationsWithUsage > 0 && (
-              <span
-                data-testid="run-usage-badge"
-                title={`输入 ${replaySnapshot.usage.inputTokens.toLocaleString()} / 输出 ${replaySnapshot.usage.outputTokens.toLocaleString()}`}
-                className="rounded border border-[var(--border)] bg-[var(--muted)]/40 px-2 py-0.5 font-mono text-[11px] text-[var(--foreground)]"
-              >
-                Tokens: {replaySnapshot.usage.totalTokens.toLocaleString()}
-                {replaySnapshot.usage.credits > 0
-                  ? ` · ${replaySnapshot.usage.credits} credits`
-                  : ''}
-              </span>
-            )}
-          </div>
-          <span className="hidden text-[11px] text-[var(--muted-foreground)] lg:inline">
-            历史回放仅基于事件快照重建，不会重新调用任何 Agent
-          </span>
-        </div>
-      }
+      toolbar={<ReplayToolbar runId={runId} metrics={metrics} usage={replaySnapshot?.usage} />}
     >
       {isCompactViewport ? (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">

@@ -69,12 +69,12 @@ export function StudioTestConsole({
   const isCancelling = cancelling || snapshot?.status === 'cancelling';
   const isRunning = Boolean(
     testRunId &&
-      (!snapshot ||
-        snapshot.runId !== testRunId ||
-        snapshot.status === 'pending' ||
-        snapshot.status === 'running' ||
-        snapshot.status === 'waiting_human' ||
-        snapshot.status === 'cancelling'),
+    (!snapshot ||
+      snapshot.runId !== testRunId ||
+      snapshot.status === 'pending' ||
+      snapshot.status === 'running' ||
+      snapshot.status === 'waiting_human' ||
+      snapshot.status === 'cancelling'),
   );
 
   const activities = useMemo(
