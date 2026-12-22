@@ -14,7 +14,6 @@ import {
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Dock } from '@/components/ui/upstream/motion-primitives/dock';
 import {
   Drawer,
   DrawerContent,
@@ -383,18 +382,7 @@ export function MessageActionBar({
               : 'opacity-100 md:opacity-0 md:group-hover/msg:opacity-100 focus-within:opacity-100',
           )}
         >
-          {isMobile ? (
-            content
-          ) : (
-            <Dock
-              magnification={34}
-              distance={68}
-              panelHeight={28}
-              className="gap-0.5 bg-transparent px-0"
-            >
-              {content}
-            </Dock>
-          )}
+          {content}
         </ActionBarPrimitive.Root>
         {metaNode}
       </div>
@@ -411,18 +399,7 @@ export function MessageActionBar({
             : 'opacity-100 md:opacity-0 md:group-hover/msg:opacity-100 focus-within:opacity-100',
         )}
       >
-        {isMobile ? (
-          content
-        ) : (
-          <Dock
-            magnification={34}
-            distance={68}
-            panelHeight={28}
-            className="gap-0.5 bg-transparent px-0"
-          >
-            {content}
-          </Dock>
-        )}
+        {content}
       </div>
       {metaNode}
     </div>
