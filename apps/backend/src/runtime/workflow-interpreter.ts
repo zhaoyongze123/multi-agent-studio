@@ -345,9 +345,10 @@ async function executeAgentNodeStep(params: {
         if (item && typeof item === 'object') {
           const rec = item as Record<string, unknown>;
           inputArtifacts.push({
+            ...(typeof rec.id === 'string' ? { artifactId: rec.id } : {}),
             name: String(rec.name ?? 'artifact.md'),
             mimeType: String(rec.mimeType ?? 'text/markdown'),
-            content: String(rec.previewText ?? rec.content ?? ''),
+            content: String(rec.content ?? rec.previewText ?? ''),
             version: typeof rec.version === 'number' ? rec.version : 1,
           });
         }
