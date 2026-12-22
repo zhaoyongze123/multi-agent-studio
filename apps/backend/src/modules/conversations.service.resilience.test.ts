@@ -284,4 +284,19 @@ describe('ConversationsService sendMessage/cancelTurn resilience', () => {
     const persistedParts = (lastUpdated?.metadata as { parts?: Array<{ kind: string }> })?.parts;
     expect(persistedParts?.map((p) => p.kind)).toEqual(['text', 'tool_call', 'text']);
   });
+
+  it('falls back to rule-based followups when model returns none (deterministic/CI mode)', async () => {
+    const { service, testAdapter } = createResilienceHarness();
+    testAdapter.runTurn.mockResolvedValue({
+      finalText: 'OpenAI 是一家人工智能研究与部署公司，长期推进大模型与工具生态建设。',
+      triggeredRunIds: [],
+      toolCalls: [],
+    });
+
+    const res = await service.sendMessage('conv_1', { content: '介绍一下 OpenAI' });
+    const followups = res.assistantMessage.suggestedFollowups ?? [];
+    expect(followups.length).toBeGreaterThan(0);
+    expect(followups.length).toBeLessThanOrEqual(3);
+    expect(followups.every((f) => f.intent !== 'execute')).toBe(true);
+  });
 });
