@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DEV_QA_WORKFLOW_PRESET, OUTBOUND_CALC_WORKFLOW_PRESET } from '@studio/workflow-dsl';
 import {
   renderInstructionTemplate,
   resolveAvailableVariables,
-} from './index.js';
+} from '../../packages/variable-engine/src/index.js';
+import { DEV_QA_WORKFLOW_PRESET } from '../fixtures/workflow-presets/dev-qa-workflow.mjs';
+import { OUTBOUND_CALC_WORKFLOW_PRESET } from '../fixtures/workflow-presets/outbound-calc-workflow.mjs';
 
 describe('variable-engine', () => {
   it('resolves upstream scoped variables for developer node including rework feedback', () => {

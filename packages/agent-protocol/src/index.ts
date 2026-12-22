@@ -29,6 +29,8 @@ export interface AgentArtifactPayload {
   name: string;
   mimeType: string;
   content: string;
+  /** 二进制附件内联内容（例如会话附件传入工作区 inputs/），仅在作为 Agent 输入时使用 */
+  contentBase64?: string;
   version?: number;
 }
 
@@ -109,8 +111,10 @@ export { isReadOnlyMessageIntent } from '@studio/contracts';
 export {
   AgentAvatarSchema,
   AgentProviderModeSchema,
+  AssetKindSchema,
   buildProviderCapabilities,
   CreateSandboxAgentSchema,
+  CreateSandboxConnectorSchema,
   CreateSandboxModelSchema,
   CreateSandboxSkillSchema,
   DEFAULT_ALLOWED_API_KEY_ENV_REFS,
@@ -132,13 +136,16 @@ export {
   SandboxSkillSchema,
   SandboxToolDefinitionSchema,
   UpdateSandboxAgentSchema,
+  UpdateSandboxConnectorSchema,
   UpdateSandboxModelSchema,
   UpdateSandboxSkillSchema,
 } from './sandbox.js';
 export type {
   AgentAvatarDto,
   AgentProviderMode,
+  AssetKind,
   CreateSandboxAgentRequest,
+  CreateSandboxConnectorRequest,
   CreateSandboxModelRequest,
   CreateSandboxSkillRequest,
   PlaygroundMessageDto,
@@ -157,6 +164,7 @@ export type {
   SandboxSkillDto,
   SandboxToolDefinitionDto,
   UpdateSandboxAgentRequest,
+  UpdateSandboxConnectorRequest,
   UpdateSandboxModelRequest,
   UpdateSandboxSkillRequest,
 } from './sandbox.js';

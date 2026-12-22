@@ -836,7 +836,7 @@ export function SandboxAgentsPage() {
               </span>
               <div className="space-y-1.5 rounded-lg border border-[var(--border)] bg-[var(--muted)]/20 p-2.5">
                 {connectors.map((c) => {
-                  const disabled = c.status === 'reserved';
+                  const disabled = c.status !== 'connected';
                   return (
                     <label
                       key={c.id}
@@ -857,7 +857,7 @@ export function SandboxAgentsPage() {
                           ({c.tools.length} Tools)
                         </span>
                       </span>
-                      {disabled && <Badge variant="warning">预留扩展</Badge>}
+                      {disabled && <Badge variant="warning">未连接</Badge>}
                     </label>
                   );
                 })}

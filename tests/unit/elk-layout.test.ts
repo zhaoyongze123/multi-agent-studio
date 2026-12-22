@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { OUTBOUND_CALC_WORKFLOW_PRESET } from '@studio/workflow-dsl';
-import { computeElkLayout } from './elk-layout';
+import { OUTBOUND_CALC_WORKFLOW_PRESET } from '../fixtures/workflow-presets/outbound-calc-workflow.mjs';
+import { computeElkLayout } from '@/components/graph/elk-layout';
 
 describe('computeElkLayout', () => {
   it('computes non-overlapping node positions and orthogonal edge routes for RIGHT (LR) layout', async () => {

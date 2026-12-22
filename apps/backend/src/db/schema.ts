@@ -424,3 +424,10 @@ export const sandboxPlaygroundSessions = pgTable('sandbox_playground_sessions', 
   dataJson: jsonb('data_json').$type<PlaygroundSessionDto>().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
+
+export const sandboxConnectors = pgTable('sandbox_connectors', {
+  id: text('id').primaryKey(),
+  dataJson: jsonb('data_json').$type<Record<string, unknown>>().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});

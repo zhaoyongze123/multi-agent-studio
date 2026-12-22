@@ -1,0 +1,6 @@
+{
+  "id": "skill_excel_data_analysis",
+  "name": "Excel 数据分析",
+  "version": "v1",
+  "description": "读取工作区真实 Excel / CSV 文件，完成工作表结构识别、数值统计、异常识别与可复述的分析结论。"
+}

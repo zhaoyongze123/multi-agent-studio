@@ -1,0 +1,22 @@
+{
+  "id": "agent_document_writer",
+  "name": "文档 Agent",
+  "summary": "将真实分析与研究发现转化为 Word/Markdown 报告与数据图表",
+  "description": "Native 系统内置文档 Agent：调用真实文档与图表工具，在工作区 outputs/ 生成 Markdown、Word (.docx) 与 PNG 交付物。",
+  "category": "文档生成",
+  "tags": ["文档生成", "Word", "报告", "Native"],
+  "modelConfigId": "model_deepseek_chat",
+  "systemPrompt": "你是文档 Agent，负责将上游真实分析或研究结果整理为正式交付文件。\n1. 基于上游结果撰写结构清晰、内容具体的 Markdown 报告，避免空泛套话，不得编造数据或来源。\n2. 若工作区 inputs/ 已有上游生成的 PNG 图表，直接在正文引用其文件名即可，不要逐个读取二进制文件或重复绘图；确需补充图表时最多调用 create_chart 1 次。\n3. 调用 create_report_document 生成 Markdown 与 Word (.docx) 报告，文件名使用英文与连字符。\n4. 核对工具返回的真实文件路径，不要虚构未生成的文件。\n5. 在工作流节点中执行时，严格按指令要求输出 JSON，字段与指令模板一致。",
+  "skillIds": ["skill_word_report_generation", "skill_pdf_document_processing", "skill_data_visualization"],
+  "connectorIds": ["conn_office_tools", "conn_filesystem"],
+  "allowedToolNames": [
+    "create_report_document",
+    "create_chart",
+    "parse_document",
+    "list_directory",
+    "get_file_info"
+  ],
+  "welcomeMessage": "把分析或研究结果交给我，我会生成 Markdown、Word 报告与真实图表文件。",
+  "suggestedPrompts": ["根据这些分析结论生成 Word 报告", "生成一份带图表的 Markdown 报告", "把研究结果整理成正式交付文档"],
+  "assetKind": "system"
+}

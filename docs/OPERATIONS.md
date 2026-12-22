@@ -19,9 +19,9 @@ pnpm test:e2e
 | A2A Sandbox 测试服务 | http://127.0.0.1:4100 |
 | PostgreSQL | 127.0.0.1:5432 |
 
-`pnpm env:stop/restart/logs/health` 管理演示环境；`pnpm dev:frontend`、`pnpm dev:backend`、`pnpm dev:test-agent` 可独立调试；`pnpm env:clean` 仅用于本地数据库，清空验收/演示残留（含演示预设与 Sandbox 示例配置），数据清理前核对环境与范围，不在生产运行。E2E 全局 setup/teardown 使用隔离测试数据；不将运行产物提交 Git。
+`pnpm env:stop/restart/logs/health` 管理本地环境；`pnpm dev:frontend`、`pnpm dev:backend`、`pnpm dev:test-agent` 可独立调试；`pnpm env:clean` 仅用于本地数据库，清空业务与 Sandbox 配置数据（含用户 Connector），数据清理前核对环境与范围，不在生产运行。E2E 全局 setup/teardown 使用隔离测试 Fixture；不将运行产物提交 Git。
 
-演示数据必须显式按需加载：`pnpm seed:demo` 调用 `POST /api/applications/demo-seed` 与 `POST /api/sandbox/demo-seed`，仅允许非生产且 `AGENT_PROVIDER=sandbox`；服务启动与读取接口不会自动写入演示数据，空库页面展示 Empty State。`NODE_ENV=production` 时禁止 Sandbox、演示种子、本地开发身份与自动清理；数据分类与边界见 [DATA_GOVERNANCE](DATA_GOVERNANCE.md)。
+System Assets（系统内置真实能力）必须显式安装：`pnpm bootstrap:native` 通过正式管理 API 幂等创建/更新/发布 `assets/native/` 中的模型、Skills、Agents、Workflows 与 Applications，并校验真实 MCP Connector 已连接；服务启动与读取接口不会自动写入任何业务资产，空库页面展示 Empty State。系统内置应用与工作流可通过 `pnpm verify:native` 使用真实模型（需 `DEEPSEEK_API_KEY`）、真实 MCP 工具、真实 Excel/DOCX 输入与公开网页检索完成端到端验收，产物写入 `.runtime/native-acceptance/`。`NODE_ENV=production` 时禁止 Sandbox、本地开发身份与自动清理；数据分类与边界见 [DATA_GOVERNANCE](DATA_GOVERNANCE.md)。
 
 ## Provider 与部署
 

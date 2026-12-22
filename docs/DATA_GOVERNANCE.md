@@ -1,38 +1,59 @@
-# 数据真实性与演示数据治理
+# Native 能力资产与数据治理规范
 
-本文件规定业务数据、系统初始化数据、演示数据与测试资产的唯一分类、加载方式与环境边界；命令入口见 [OPERATIONS](OPERATIONS.md)，门禁见 [QUALITY](QUALITY.md)。目标是产品页面始终由真实接口与持久化数据驱动，而不是依靠预置数据营造功能完整的假象。
+本文件规定 **Native Capability & Application Bootstrap** 下的资产分类、加载方式、执行真实性与环境边界；命令入口见 [OPERATIONS](OPERATIONS.md)，质量门禁见 [QUALITY](QUALITY.md)。核心目标：平台内置能力必须是真实可执行的产品资产，而不是靠演示数据或模拟实现营造的功能假象。
 
-## 数据分类
+## 资产分类
 
-| 类别 | 定义 | 允许内容 | 加载方式与环境 |
-|---|---|---|---|
-| 系统必要初始化数据 | 系统运行必需的结构与本地身份，不含业务演示内容 | 数据库 schema、DBOS 系统库、本地开发身份（`local-dev-user` / `local-end-user`）、默认模型供应商模板（真实厂商端点，不含示例模型清单） | 服务启动时自动初始化；本地身份仅 `NODE_ENV !== 'production'`；生产用户由 Workbench 委托身份提供 |
-| 演示数据 | 用于展示/验收的示例业务对象与配置 | 3 个预设应用与工作流（`packages/workflow-dsl/src/presets`）、Sandbox 示例模型与 Skill（`apps/backend/src/modules/sandbox.fixtures.ts`） | 必须显式调用 `pnpm seed:demo` 或对应 `POST /api/applications/demo-seed`、`POST /api/sandbox/demo-seed`；仅非生产且 `AGENT_PROVIDER=sandbox`；生产与 Workbench 模式一律 403 拒绝 |
-| 测试资产 | 自动化测试、Storybook、隔离 Sandbox 所需数据 | `tests/**`、`*.test.ts`、`*.stories.tsx`、`apps/agent-test-service`（内存 mock 系统与测试 Agent）、Sandbox 内置 mock 连接器 | 独立目录/服务管理，禁止被生产 app import；E2E 通过 global setup 显式加载，teardown 清理 |
+平台资产严格分为三类，命名、存储、生命周期与测试链路互不混用：
+
+| 资产类型 | 定义 | 归属标识 | 存储/入口 | 管理原则 |
+| --- | --- | --- | --- | --- |
+| System Assets（系统内置资产） | 官方提供、真实可用的模型配置、Skills、MCP Connector、Agents、Workflows 与 Applications | `assetKind: "system"`；Connector `source: "system"` | 源码资产位于 `assets/native/`；通过 `pnpm bootstrap:native` 调用正式管理 API 幂等安装/发布 | 可按需安装；在管理端只读，禁止删除；必须基于真实模型、真实 MCP 工具与真实产物执行 |
+| User Assets（用户资产） | 用户或管理员通过管理端/API 创建的 Agent、Skill、Connector、模型配置、工作流、应用及业务数据 | `assetKind: "user"`；Connector `source: "user"` | 管理端 / 正式管理 API / PostgreSQL 持久化 | 与系统资产隔离命名；可增删改；不得覆盖系统资产，不得被系统安装脚本改写 |
+| Test Fixtures（测试 Fixture） | 仅用于自动化测试、E2E 与 Storybook 的隔离数据与模拟业务系统 | 独立命名空间 `test-fixture` / `conn_outbound_business` / `e2e-*` | `tests/fixtures/`、`tests/unit/`、`*.test.ts`、`*.stories.tsx` | 不进入生产业务链路；不随服务启动或读取接口自动加载；测试结束可清理 |
+
+**真实内置应用不等于演示应用。** 判断标准不是是否预置，而是是否具备真实业务执行能力：真实模型调用、真实 Skill 规范加载、真实 MCP Server 工具发现与授权执行、真实文件/网络输入、真实可下载产物（Markdown / Word / PNG 等）。
 
 ## 强制规则
 
-- **真实数据驱动**：管理端与用户端业务页面只从真实后端接口与持久化数据渲染；禁止硬编码示例列表、Mock 回退、`?? [示例数据]` 兜底或默认填充业务内容。表单初始值保持空白，仅保留协议枚举与数值参数等非业务默认。
-- **空状态规范**：接口返回空数据时展示规范 Empty State（说明与下一步动作），不得自动写入或展示虚假数据。加载态、错误态、403 与空状态分离。
-- **环境隔离**：`NODE_ENV=production` 强制 Workbench 模式；生产禁止 Sandbox 接口、演示种子、本地开发身份与自动清理。演示数据入口在服务端校验 `assertDemoDataAllowed()`，脚本侧同样拒绝生产环境。
-- **显式按需加载**：读取接口不得在首次访问时自动写入演示模型、Skill、应用或工作流；演示数据只在显式调用 seed 入口时幂等写入。
-- **测试资产独立**：测试、Storybook 与 Sandbox 数据保留在各自目录/隔离服务中，通过明确契约加载；不混入生产业务逻辑，不提交到生产数据库。
-- **存量清理先确认归属**：清理脚本仅允许本地 PostgreSQL；删除前区分真实业务数据、系统初始化数据与演示/测试残留，保留系统初始化配置，清理演示预设与验收残留后可重新显式导入。
+1. **禁止模拟 Connector 与模拟工具执行**：Connector 类型统一为 `mcp`，必须由真实 MCP Server（stdio 或 streamable-http）提供工具发现与调用；生产代码禁止出现 `builtin-mock`、静态模拟 Connector 列表或硬编码工具结果。
+2. **禁止硬编码业务执行结果与伪造协作**：Agent 输出必须来自真实模型推理与真实工具返回；禁止通过脚本/模板/模拟事件伪造 Agent 协作过程、工具轨迹或产物文件。
+3. **禁止读取/启动时自动写入业务资产**：服务启动与列表/详情接口不得自动创建模型、Skill、Agent、Connector 或应用；空库页面展示 Empty State。System Assets 只允许通过显式命令 `pnpm bootstrap:native` 安装。
+4. **三类资产隔离**：
+   - System Assets 只能由 `assets/native/` 与 `scripts/bootstrap-native-assets.mjs` 管理；更新时不得改变既有资产的 `system` 归属，不得覆盖同名 User Asset。
+   - User Assets 由用户创建，系统安装脚本不得修改；删除系统资产必须被服务端拒绝。
+   - Test Fixtures 只能存在于 `tests/`、测试文件或 Storybook stories 中；生产源码不得 import 测试 Fixtures 或演示预设。
+5. **真实工具权限与授权**：Agent 的 `connectorIds` 与 `allowedToolNames` 必须显式声明；运行时通过 MCP toolFilter 与调用前二次 allowlist 校验执行授权，并记录真实工具调用轨迹。
+6. **密钥不落库明文**：模型 API Key 仅通过环境变量引用（如 `DEEPSEEK_API_KEY`），Connector 环境变量支持 `${ENV_VAR}` 引用；数据库只保存引用名或非敏感配置。
+7. **文件与网络安全边界**：Agent 工作区按 run/node 隔离，只允许访问当前工作区；`fetch_url` / `search_web` 执行 SSRF 防护（禁止本机、私网与凭据 URL），重定向逐跳校验；HTTP 请求优先使用系统 `curl` 以适配代理环境，并通过已校验 IP 固定目标。
+8. **真实产物交付**：Workflow 产物必须来自 Agent 工作区真实文件（`NativeArtifactService` 落库 blob），下载接口返回完整原始字节；禁止返回截断预览或占位文本冒充产物。
+9. **生产环境边界**：`NODE_ENV=production` 时禁止 Sandbox 模式、本地开发身份与本地自动清理；测试 Fixture 初始化脚本仅用于隔离测试环境。
 
 ## 当前清单
 
-| 数据项 | 类别 | 位置 | 加载/清理 |
-|---|---|---|---|
-| 预设应用与工作流（出库核算、需求评审、经营简报） | 演示数据 | `packages/workflow-dsl/src/presets` → `ApplicationsService.seedDemoPresets` | `pnpm seed:demo` / `POST /api/applications/demo-seed`；`pnpm env:clean` 清除 |
-| Sandbox 示例模型与 Skill | 演示数据 | `apps/backend/src/modules/sandbox.fixtures.ts` → `SandboxService.seedDemoData` | `pnpm seed:demo` / `POST /api/sandbox/demo-seed`；`pnpm env:clean` 清除 |
-| Sandbox 内置 mock 连接器 | 测试资产 | `apps/backend/src/modules/sandbox.fixtures.ts` | 仅 `AGENT_PROVIDER=sandbox` 时经受控接口暴露 |
-| Agent 测试服务 mock 系统与测试 Agent | 测试资产 | `apps/agent-test-service/src` | 独立进程 4100 端口；生产禁用，禁止 backend/frontend import |
-| 模型供应商默认模板 | 系统初始化 | `apps/backend/src/modules/models.service.ts` `DEFAULT_PROVIDERS` | Sandbox 模式空库时初始化；模型清单由用户配置或从供应商 API 同步 |
-| 本地开发身份 | 系统初始化 | `apps/backend/src/modules/users.service.ts` | 仅非生产启动时幂等写入 |
-| 单元测试 / Storybook / E2E 数据 | 测试资产 | 邻近 `*.test.ts`、`*.stories.tsx`、`tests/**` | 测试/构建期独立运行，不进入生产运行时 |
+### System Assets（`assets/native/`）
+
+- **Models（1）**：`model_deepseek_chat`（DeepSeek Chat，`apiKeyEnvRef: DEEPSEEK_API_KEY`）
+- **Skills（6）**：`skill_task_coordination`、`skill_excel_data_analysis`、`skill_pdf_document_processing`、`skill_word_report_generation`、`skill_data_visualization`、`skill_web_research`（每个均含真实 `SKILL.md` 操作规范）
+- **MCP Connectors（3，内置注册表真实连接）**：
+  - `conn_filesystem`：官方 `@modelcontextprotocol/server-filesystem`（stdio，工作区隔离）
+  - `conn_office_tools`：自建真实 Office/数据 MCP Server（`parse_document`、`analyze_spreadsheet`、`create_report_document`、`create_chart`）
+  - `conn_web_research`：自建真实 Web 检索 MCP Server（`search_web`、`fetch_url`）
+- **Agents（4）**：`agent_chief_coordinator`（主 Agent / 任务协调）、`agent_data_analyst`（数据分析）、`agent_research_analyst`（研究）、`agent_document_writer`（文档生成）
+- **Workflows（3）**：`wf_enterprise_data_analysis`、`wf_deep_research`、`wf_smart_document_processing`
+- **Applications（3）**：`app_enterprise_data_analyst`（企业数据分析助手）、`app_deep_research_assistant`（深度研究助手）、`app_smart_document_assistant`（智能文档处理助手）
+
+### Test Fixtures（`tests/fixtures/`）
+
+- 工作流预设：`tests/fixtures/workflow-presets/`（原生产包 presets 已迁出，仅供单测 / 集成 / E2E）
+- E2E 初始化器：`tests/fixtures/seed-e2e-fixtures.mjs`（通过正式管理 API 创建测试模型 `model_test_deepseek_chat`、测试 Skill、测试 Connector `conn_outbound_business`，默认仅加载 E2E 实际依赖的出库预设 `app_outbound_calc`，其余预设保留在 fixtures 供单测/Storybook 使用）
+- 测试 MCP Server：`tests/fixtures/mock-outbound-mcp-server.mjs`（标准 MCP stdio 协议，转发到隔离 `agent-test-service` 的 `/mock-systems`，仅测试使用）
+- 单元测试：`tests/unit/` 与各包内 `*.test.ts`；Storybook 展示仅引用 `tests/fixtures` 中的测试预设
 
 ## 门禁与验证
 
-- `pnpm lint:data`（[check-data-governance](../scripts/check-data-governance.mjs)）：校验本文件与规范索引、后端生产守卫与禁止自动种子、前端禁止演示硬编码/回退、脚本拒绝生产、测试服务隔离与 CI 配置；已纳入 `pnpm check:all`。
-- 新增演示/测试数据必须说明归属类别、存放位置、加载入口与环境限制；PR 模板包含数据真实性确认项。
-- 真实页面验收需在空库与显式导入演示数据两种状态下检查 Empty State 与真实渲染，不以 E2E 通过替代目视检查。
+- `pnpm lint:data`：校验本规范章节、System Assets 清单、真实 MCP 接线、禁止模拟实现与演示入口、测试 Fixtures 隔离与前端禁则。
+- `pnpm bootstrap:native`：显式安装/更新/发布 System Assets（幂等，可重复执行）。
+- `pnpm verify:native`：真实端到端验收——真实 DeepSeek 模型 + 真实 MCP 工具 + 真实 Excel/DOCX 输入与公开网页检索，验证节点输出、工具调用轨迹与可下载产物（Markdown / Word / PNG）。
+- `pnpm check:all`、`pnpm test:integration`、Playwright E2E：覆盖共享包、后端、前端、治理门禁与测试 Fixture 链路。
+- 清理：`pnpm env:clean` 仅清理本地数据；清空后通过 `pnpm bootstrap:native` 重新安装系统内置资产。

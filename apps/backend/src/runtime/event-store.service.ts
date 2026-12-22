@@ -190,7 +190,8 @@ export class EventStoreService {
             ) {
               throw new Error('Artifact event was not accepted by the execution projection');
             }
-            await tx.insert(artifacts).values(input.artifactWrite);
+            // Native 二进制产物在 NativeArtifactService 已落库同一 artifacts 行，事件写入保持幂等
+            await tx.insert(artifacts).values(input.artifactWrite).onConflictDoNothing();
           }
 
           await tx

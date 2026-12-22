@@ -69,6 +69,10 @@ export function buildProviderCapabilities(
   };
 }
 
+/** 资产归属：system = 官方内置能力（可按需安装），user = 用户创建资产 */
+export const AssetKindSchema = z.enum(['system', 'user']);
+export type AssetKind = z.infer<typeof AssetKindSchema>;
+
 /**
  * 1. ModelConfig：可复用的模型配置（仅保存受允许的环境变量引用名，不存明文密钥）
  */
@@ -82,6 +86,7 @@ export const SandboxModelConfigSchema = z.object({
   temperature: z.number().min(0).max(2).default(0.3),
   maxTokens: z.number().int().min(64).max(32768).nullable().default(null),
   isDefault: z.boolean().default(false),
+  assetKind: AssetKindSchema.default('user'),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -102,6 +107,7 @@ export const CreateSandboxModelSchema = z.object({
   temperature: z.number().min(0).max(2).default(0.3),
   maxTokens: z.number().int().min(64).max(32768).nullable().optional(),
   isDefault: z.boolean().optional(),
+  assetKind: AssetKindSchema.default('user'),
 });
 export type CreateSandboxModelRequest = z.infer<typeof CreateSandboxModelSchema>;
 
@@ -117,6 +123,7 @@ export const SandboxSkillSchema = z.object({
   version: z.string().trim().min(1).max(32).default('v1'),
   description: z.string().trim().max(500).default(''),
   content: z.string().trim().min(1).max(20000),
+  assetKind: AssetKindSchema.default('user'),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -128,6 +135,7 @@ export const CreateSandboxSkillSchema = z.object({
   version: z.string().trim().min(1).max(32).default('v1'),
   description: z.string().trim().max(500).default(''),
   content: z.string().trim().min(1).max(20000),
+  assetKind: AssetKindSchema.default('user'),
 });
 export type CreateSandboxSkillRequest = z.infer<typeof CreateSandboxSkillSchema>;
 
@@ -150,13 +158,59 @@ export type SandboxToolDefinitionDto = z.infer<typeof SandboxToolDefinitionSchem
 export const SandboxConnectorSchema = z.object({
   id: z.string().trim().min(1).max(64),
   name: z.string().trim().min(1).max(120),
-  type: z.enum(['builtin-mock', 'mcp-reserved']),
-  status: z.enum(['connected', 'reserved', 'disconnected']),
+  type: z.literal('mcp'),
+  transport: z.enum(['stdio', 'streamable-http']).default('stdio'),
+  status: z.enum(['connected', 'disconnected']),
   description: z.string().trim().max(1000),
   authMode: z.string().trim().max(120).default('internal-isolated'),
+  source: z.enum(['system', 'user']).default('system'),
   tools: z.array(SandboxToolDefinitionSchema),
 });
 export type SandboxConnectorDto = z.infer<typeof SandboxConnectorSchema>;
+
+/**
+ * 用户自定义 MCP Connector 创建/更新契约（system connector 由代码注册表提供，只读）。
+ * env/headers 支持 ${ENV_VAR} 引用服务端环境变量，绝不落库明文密钥。
+ */
+const SandboxConnectorInputSchema = z.object({
+  id: z.string().trim().regex(/^[a-zA-Z0-9_-]{2,64}$/).optional(),
+  name: z.string().trim().min(1).max(120),
+  description: z.string().trim().max(1000).default(''),
+  transport: z.enum(['stdio', 'streamable-http']).default('stdio'),
+  command: z.string().trim().max(500).optional(),
+  args: z.array(z.string().max(500)).max(20).default([]),
+  env: z.record(z.string().max(200)).default({}),
+  url: z.string().trim().url().max(1000).optional(),
+  headers: z.record(z.string().max(200)).default({}),
+});
+
+function validateConnectorTransport(
+  value: z.infer<typeof SandboxConnectorInputSchema>,
+  ctx: z.RefinementCtx,
+): void {
+  if (value.transport === 'stdio' && !value.command?.trim()) {
+    ctx.addIssue({ code: 'custom', path: ['command'], message: 'stdio 连接必须提供 command' });
+  }
+  if (value.transport === 'streamable-http' && !value.url?.trim()) {
+    ctx.addIssue({ code: 'custom', path: ['url'], message: 'streamable-http 连接必须提供 url' });
+  }
+}
+
+export const CreateSandboxConnectorSchema = SandboxConnectorInputSchema.superRefine(
+  validateConnectorTransport,
+);
+export type CreateSandboxConnectorRequest = z.infer<typeof CreateSandboxConnectorSchema>;
+export const UpdateSandboxConnectorSchema = SandboxConnectorInputSchema.omit({ id: true })
+  .partial()
+  .superRefine((value, ctx) => {
+    if (value.transport === 'stdio' && value.command !== undefined && !value.command.trim()) {
+      ctx.addIssue({ code: 'custom', path: ['command'], message: 'stdio 连接必须提供 command' });
+    }
+    if (value.transport === 'streamable-http' && value.url !== undefined && !value.url.trim()) {
+      ctx.addIssue({ code: 'custom', path: ['url'], message: 'streamable-http 连接必须提供 url' });
+    }
+  });
+export type UpdateSandboxConnectorRequest = z.infer<typeof UpdateSandboxConnectorSchema>;
 
 /**
  * 4. Agent：主 Agent 和专业 Agent 共用同一配置模型（含统一品牌身份与四态生命周期）
@@ -213,6 +267,7 @@ export const SandboxAgentConfigSchema = z.object({
   ownerId: z.string().trim().max(64).default('admin'),
   enabled: z.boolean().default(true),
   isPreset: z.boolean().default(false),
+  assetKind: AssetKindSchema.default('user'),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -235,6 +290,7 @@ export const CreateSandboxAgentSchema = z.object({
   suggestedPrompts: z.array(z.string().trim().max(240)).max(6).default([]),
   status: SandboxAgentStatusSchema.default('draft'),
   enabled: z.boolean().default(true),
+  assetKind: AssetKindSchema.default('user'),
 });
 export type CreateSandboxAgentRequest = z.infer<typeof CreateSandboxAgentSchema>;
 

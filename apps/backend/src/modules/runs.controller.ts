@@ -7,6 +7,7 @@ import {
   Headers,
   Inject,
   NotFoundException,
+  Optional,
   Param,
   Post,
   Put,
@@ -27,6 +28,7 @@ import {
   workflowVersions,
 } from '../db/schema.js';
 import { EventStoreService } from '../runtime/event-store.service.js';
+import { NativeArtifactService } from '../runtime/agent/native/artifact-storage.service.js';
 import { RunsService } from './runs.service.js';
 import { STUDIO_DB } from './studio.tokens.js';
 
@@ -36,6 +38,7 @@ export class RunsController {
     @Inject(STUDIO_DB) private readonly db: StudioDb,
     private readonly eventStore: EventStoreService,
     private readonly runsService: RunsService,
+    @Optional() private readonly nativeArtifactService?: NativeArtifactService,
   ) {}
 
   @Post('workflows/:id/runs')
@@ -261,6 +264,35 @@ export class RunsController {
 
     if (!row) {
       throw new NotFoundException(`Artifact ${artifactId} for run ${runId} not found`);
+    }
+
+    // Native 二进制产物（docx/xlsx/png/md 等）从 NativeArtifactService 读取完整真实字节
+    if (this.nativeArtifactService && row.storagePath) {
+      const privileged = actor.role === 'admin' || actor.role === 'designer';
+      let resolved:
+        | Awaited<ReturnType<NativeArtifactService['readAuthorized']>>
+        | undefined;
+      try {
+        resolved = await this.nativeArtifactService.readAuthorized(row.id, actor.userId);
+      } catch {
+        if (privileged) {
+          resolved = await this.nativeArtifactService
+            .readAuthorized(row.id, 'portal-user')
+            .catch(() => undefined);
+        }
+      }
+      if (resolved) {
+        res.setHeader('Content-Type', resolved.record.mimeType || 'application/octet-stream');
+        res.setHeader('Content-Length', String(resolved.record.sizeBytes));
+        res.setHeader(
+          'Content-Disposition',
+          `attachment; filename*=UTF-8''${encodeURIComponent(resolved.record.name)}`,
+        );
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('X-Artifact-Sha256', resolved.record.sha256);
+        res.send(Buffer.from(resolved.bytes));
+        return;
+      }
     }
 
     res.setHeader('Content-Type', row.mimeType || 'application/octet-stream');

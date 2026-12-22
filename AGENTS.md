@@ -37,7 +37,7 @@
 - DBOS 确定性执行、tsc 不 bundle；外部 I/O 封装持久化 step，逻辑 operation key 跨技术重试稳定。
 - 后端是业务事实源；SSE 真实事件、严格 `seq` 去重/补偿；未验证授权 fail closed；后端缺口功能不前端伪造。
 - 真实数据驱动：业务页面只基于真实接口与持久化数据渲染，空数据展示 Empty State；禁止硬编码演示/Mock 填充界面。
-- 演示与测试数据独立管理、显式按需加载（`pnpm seed:demo`，仅非生产 Sandbox）；生产禁止演示种子、Sandbox 与自动填充；测试/Storybook/Sandbox 资产不得混入生产业务逻辑。
+- 资产严格区分 System Assets（`assets/native/`，`assetKind=system`，通过 `pnpm bootstrap:native` 显式安装/发布）、User Assets（用户创建）与 Test Fixtures（`tests/fixtures/`，仅测试/Storybook）；生产禁止 `builtin-mock` Connector、模拟结果、自动种子、Sandbox 与本地开发身份；测试资产不得混入生产业务逻辑。
 - 不提交凭证、客户数据或运行产物；不跳过或删除失败测试以弱化门禁。
 
 ## 交付与审查

@@ -27,7 +27,8 @@
     "env:health": "node scripts/demo-env.mjs health",
     "env:logs": "node scripts/demo-env.mjs logs",
     "env:clean": "node scripts/demo-env.mjs clean",
-    "seed:demo": "node scripts/seed-demo.mjs",
+    "bootstrap:native": "node scripts/bootstrap-native-assets.mjs",
+    "verify:native": "node scripts/verify-native-e2e.mjs",
     "test:e2e": "playwright test",
     "lint:governance": "node scripts/check-governance.mjs",
     "lint:data": "node scripts/check-data-governance.mjs",
@@ -35,6 +36,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@playwright/test": "^1.66.0",
     "@types/node": "^24.0.0",
     "eslint": "^10.16.0",

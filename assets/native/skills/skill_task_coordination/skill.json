@@ -1,0 +1,6 @@
+{
+  "id": "skill_task_coordination",
+  "name": "任务协调与需求拆解",
+  "version": "v1",
+  "description": "将用户自然语言需求拆解为可执行计划、交付物与文件清单，供专业 Agent 协作执行。"
+}

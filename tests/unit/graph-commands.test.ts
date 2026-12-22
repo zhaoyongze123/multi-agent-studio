@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OUTBOUND_CALC_WORKFLOW_PRESET } from '@studio/workflow-dsl';
+import { OUTBOUND_CALC_WORKFLOW_PRESET } from '../fixtures/workflow-presets/outbound-calc-workflow.mjs';
 import {
   connectEdgeCommand,
   deleteEdgeCommand,
@@ -7,7 +7,7 @@ import {
   duplicateNodeCommand,
   reconnectEdgeCommand,
   updateEdgeCommand,
-} from './graph-commands';
+} from '@/features/studio/graph-commands';
 
 describe('graph-commands', () => {
   it('enforces self-loop and duplicate edge guards and syncs deleteEdgeCommand to DSL', () => {
@@ -67,7 +67,8 @@ describe('graph-commands', () => {
   });
 
   it('analyzes node deletion references and executes atomic deleteElementsCommand', async () => {
-    const { analyzeNodeDeletionImpact, deleteElementsCommand } = await import('./graph-commands');
+    const { analyzeNodeDeletionImpact, deleteElementsCommand } =
+      await import('@/features/studio/graph-commands');
     const impact = analyzeNodeDeletionImpact(OUTBOUND_CALC_WORKFLOW_PRESET, 'nd_calc');
     expect(impact.referencingNodeIds.length).toBeGreaterThan(0);
     expect(impact.referencingEdges.length).toBeGreaterThan(0);

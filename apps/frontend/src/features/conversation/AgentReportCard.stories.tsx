@@ -1,9 +1,14 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import type { WorkflowDSL } from '@studio/workflow-dsl';
 import {
-  BUSINESS_INSIGHT_WORKFLOW_PRESET,
-  REQUIREMENT_REVIEW_WORKFLOW_PRESET,
-} from '@studio/workflow-dsl';
+  BUSINESS_INSIGHT_WORKFLOW_PRESET as BUSINESS_INSIGHT_FIXTURE,
+  REQUIREMENT_REVIEW_WORKFLOW_PRESET as REQUIREMENT_REVIEW_FIXTURE,
+} from '../../../../../tests/fixtures/workflow-presets/enterprise-presets.mjs';
 import { AgentReportCardView } from './AgentReportCard';
+
+// Storybook 展示专用测试 Fixture（独立于生产包与真实系统资产）
+const BUSINESS_INSIGHT_WORKFLOW_PRESET = BUSINESS_INSIGHT_FIXTURE as unknown as WorkflowDSL;
+const REQUIREMENT_REVIEW_WORKFLOW_PRESET = REQUIREMENT_REVIEW_FIXTURE as unknown as WorkflowDSL;
 
 const meta: Meta<typeof AgentReportCardView> = {
   title: 'Conversation/AgentReportCard',

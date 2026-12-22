@@ -35,12 +35,10 @@ import {
   sandboxSkills,
 } from '../db/schema.js';
 import { NativeAgentFactory } from '../runtime/agent/native/agent-factory.js';
+import { NativeCapabilityAssembler } from '../runtime/agent/native/capability-assembler.js';
+import { NativeMcpConnectorRegistry } from '../runtime/agent/native/mcp-connector.registry.js';
 import { NativeModelAdapter } from '../runtime/agent/native/model-adapter.js';
-import {
-  BUILTIN_SANDBOX_CONNECTORS,
-  buildSandboxDemoModels,
-  buildSandboxDemoSkills,
-} from './sandbox.fixtures.js';
+import type { MCPServer } from '@openai/agents-core';
 import { STUDIO_DB } from './studio.tokens.js';
 
 function toModelView(model: SandboxModelConfigDto): SandboxModelConfigViewDto {
@@ -57,7 +55,8 @@ function parseSandboxAgentRow(
   if (row.sandboxConfigJson && typeof row.sandboxConfigJson === 'object') {
     const raw = row.sandboxConfigJson as Record<string, unknown>;
     if (typeof raw.id === 'string' && typeof raw.name === 'string') {
-      return raw as unknown as SandboxAgentConfigDto;
+      const normalized = raw as unknown as SandboxAgentConfigDto;
+      return { ...normalized, assetKind: normalized.assetKind === 'system' ? 'system' : 'user' };
     }
   }
   if (row.provider !== 'native') {
@@ -94,6 +93,7 @@ function parseSandboxAgentRow(
     ownerId: 'admin',
     enabled: status === 'published',
     isPreset: false,
+    assetKind: 'user',
     createdAt: now,
     updatedAt: now,
   };
@@ -107,37 +107,11 @@ export class SandboxService {
     @Inject(STUDIO_DB) private readonly db: StudioDb,
     @Optional() private readonly modelAdapter: NativeModelAdapter = new NativeModelAdapter(),
     @Optional() private readonly agentFactory: NativeAgentFactory = new NativeAgentFactory(),
+    @Optional()
+    private readonly connectorRegistry: NativeMcpConnectorRegistry = new NativeMcpConnectorRegistry(),
+    @Optional()
+    private readonly capabilityAssembler: NativeCapabilityAssembler = new NativeCapabilityAssembler(),
   ) {}
-
-  /**
-   * 显式导入 Sandbox 演示模型与 Skill（幂等）。
-   * 仅由 POST /api/sandbox/demo-seed 在非生产 Sandbox 环境调用；读取接口不再自动填充示例数据。
-   */
-  async seedDemoData(): Promise<{ seededModels: string[]; seededSkills: string[] }> {
-    const seededModels: string[] = [];
-    const seededSkills: string[] = [];
-    const existingModels = await this.db.select({ id: sandboxModels.id }).from(sandboxModels);
-    const existingModelIds = new Set(existingModels.map((row) => row.id));
-    for (const model of buildSandboxDemoModels()) {
-      if (existingModelIds.has(model.id)) continue;
-      await this.db
-        .insert(sandboxModels)
-        .values({ id: model.id, dataJson: model, updatedAt: new Date() })
-        .onConflictDoNothing();
-      seededModels.push(model.id);
-    }
-    const existingSkills = await this.db.select({ id: sandboxSkills.id }).from(sandboxSkills);
-    const existingSkillIds = new Set(existingSkills.map((row) => row.id));
-    for (const skill of buildSandboxDemoSkills()) {
-      if (existingSkillIds.has(skill.id)) continue;
-      await this.db
-        .insert(sandboxSkills)
-        .values({ id: skill.id, dataJson: skill, updatedAt: new Date() })
-        .onConflictDoNothing();
-      seededSkills.push(skill.id);
-    }
-    return { seededModels, seededSkills };
-  }
 
   getAllowedEnvRefs(): string[] {
     return [...DEFAULT_ALLOWED_API_KEY_ENV_REFS];
@@ -185,6 +159,7 @@ export class SandboxService {
       temperature: parsed.data.temperature,
       maxTokens: parsed.data.maxTokens ?? null,
       isDefault: parsed.data.isDefault ?? false,
+      assetKind: parsed.data.assetKind,
       createdAt: now,
       updatedAt: now,
     };
@@ -242,6 +217,8 @@ export class SandboxService {
     const updated: SandboxModelConfigDto = {
       ...row.dataJson,
       ...parsed.data,
+      // 资产归属由创建时确定，更新配置不得改变 System/User 归属
+      assetKind: row.dataJson.assetKind ?? 'user',
       baseUrl: nextBaseUrl,
       updatedAt: new Date().toISOString(),
     };
@@ -260,6 +237,9 @@ export class SandboxService {
       .limit(1);
     if (!row) {
       throw new NotFoundException(`模型配置 ${id} 不存在`);
+    }
+    if (row.dataJson.assetKind === 'system') {
+      throw new ConflictException('系统内置模型资产不可删除');
     }
     const agents = await this.listAgents();
     if (agents.some((a) => a.modelConfigId === id)) {
@@ -295,6 +275,7 @@ export class SandboxService {
       version: parsed.data.version,
       description: parsed.data.description,
       content: parsed.data.content,
+      assetKind: parsed.data.assetKind,
       createdAt: now,
       updatedAt: now,
     };
@@ -318,6 +299,7 @@ export class SandboxService {
     const updated: SandboxSkillDto = {
       ...row.dataJson,
       ...parsed.data,
+      assetKind: row.dataJson.assetKind ?? 'user',
       updatedAt: new Date().toISOString(),
     };
     await this.db
@@ -336,6 +318,9 @@ export class SandboxService {
     if (!row) {
       throw new NotFoundException(`Skill ${id} 不存在`);
     }
+    if (row.dataJson.assetKind === 'system') {
+      throw new ConflictException('系统内置 Skill 为只读资产，不可删除');
+    }
     const agents = await this.listAgents();
     if (agents.some((a) => a.skillIds.includes(id))) {
       throw new ConflictException(`Skill「${row.dataJson.name}」仍被 Agent 引用，无法删除`);
@@ -344,8 +329,20 @@ export class SandboxService {
     return { ok: true, deletedId: id };
   }
 
-  listConnectors(): SandboxConnectorDto[] {
-    return BUILTIN_SANDBOX_CONNECTORS;
+  async listConnectors(): Promise<SandboxConnectorDto[]> {
+    return this.connectorRegistry.listConnectors();
+  }
+
+  async createConnector(raw: unknown): Promise<SandboxConnectorDto> {
+    return this.connectorRegistry.createUserConnector(raw);
+  }
+
+  async updateConnector(id: string, raw: unknown): Promise<SandboxConnectorDto> {
+    return this.connectorRegistry.updateUserConnector(id, raw);
+  }
+
+  async deleteConnector(id: string): Promise<{ ok: true; deletedId: string }> {
+    return this.connectorRegistry.deleteUserConnector(id);
   }
 
   async listAgents(): Promise<SandboxAgentConfigDto[]> {
@@ -453,6 +450,7 @@ export class SandboxService {
       ownerId: 'admin',
       enabled: false,
       isPreset: false,
+      assetKind: parsed.data.assetKind,
       createdAt: now,
       updatedAt: now,
     };
@@ -470,6 +468,8 @@ export class SandboxService {
       ...existing,
       ...parsed.data,
       avatar: parsed.data.avatar !== undefined ? (parsed.data.avatar ?? null) : existing.avatar,
+      // 资产归属由创建时确定，更新配置不得改变 System/User 归属
+      assetKind: existing.assetKind ?? 'user',
       hasUnpublishedChanges: true,
       updatedAt: new Date().toISOString(),
     };
@@ -537,8 +537,8 @@ export class SandboxService {
 
   async deleteAgent(id: string): Promise<{ ok: true; deletedId: string }> {
     const existing = await this.getAgent(id);
-    if (existing.isPreset) {
-      throw new ConflictException('系统预置 Agent 不可删除');
+    if (existing.isPreset || existing.assetKind === 'system') {
+      throw new ConflictException('系统内置 Agent 为只读资产，不可删除');
     }
     await this.db.delete(agentRegistry).where(eq(agentRegistry.agentId, id));
     return { ok: true, deletedId: id };
@@ -719,27 +719,55 @@ export class SandboxService {
               .join('\n\n')}`
           : '';
 
-      const sdkAgent = this.agentFactory.createAgent({
-        name: agentConfig.name,
-        instructions: `${agentConfig.systemPrompt}${skillSection}`,
-        model: resolved.model,
-        modelSettings: resolved.modelSettings,
-      });
+      const workspaceDir = this.connectorRegistry.resolveWorkspaceDir('playground', sessionId);
+      const hasTools = agentConfig.connectorIds.length > 0 && agentConfig.allowedToolNames.length > 0;
+      const toolSection = hasTools
+        ? `\n\n【工具与工作区】\n你可以调用已授权的 MCP 工具读取/写入当前会话隔离工作区（${workspaceDir}）。生成文件请写入 outputs/ 目录，所有工具调用都会真实执行并记录轨迹。`
+        : '';
 
       const historyItems: AgentInputItem[] = nextMessages
         .filter((m) => m.id !== assistantMsg.id)
         .map((m) => (m.role === 'assistant' ? assistant(m.content) : user(m.content)));
 
       const runner = new Runner({ tracingDisabled: true, traceIncludeSensitiveData: false });
-      const stream = await runner.run(sdkAgent, historyItems, {
-        stream: true,
-        maxTurns: 6,
-        signal: controller.signal,
+      const servers = await this.connectorRegistry.createServersForAgent({
+        connectorIds: agentConfig.connectorIds,
+        allowedToolNames: agentConfig.allowedToolNames,
+        workspaceDir,
+        context: {
+          STUDIO_AGENT_ID: agentConfig.id,
+          STUDIO_SESSION_ID: sessionId,
+          STUDIO_RUN_ID: session.runId || sessionId,
+        },
+        onToolTrace: (trace) => {
+          assistantMsg.toolTraces.push(trace);
+        },
       });
-      await stream.completed;
-      const finalOutput = typeof stream.finalOutput === 'string' ? stream.finalOutput.trim() : '';
-      assistantMsg.content = finalOutput || '已处理完毕。';
-      assistantMsg.status = 'completed';
+
+      const runOnce = async (connectedServers: readonly MCPServer[]) => {
+        const sdkAgent = this.agentFactory.createAgent({
+          name: agentConfig.name,
+          instructions: `${agentConfig.systemPrompt}${skillSection}${toolSection}`,
+          model: resolved.model,
+          modelSettings: resolved.modelSettings,
+          ...(connectedServers.length > 0 ? { mcpServers: [...connectedServers] } : {}),
+        });
+        const stream = await runner.run(sdkAgent, historyItems, {
+          stream: true,
+          maxTurns: 8,
+          signal: controller.signal,
+        });
+        await stream.completed;
+        const finalOutput = typeof stream.finalOutput === 'string' ? stream.finalOutput.trim() : '';
+        assistantMsg.content = finalOutput || '已处理完毕。';
+        assistantMsg.status = 'completed';
+      };
+
+      if (servers.length > 0) {
+        await this.capabilityAssembler.withConnectedMcpServers(servers, runOnce);
+      } else {
+        await runOnce([]);
+      }
     } catch (err) {
       if (controller.signal.aborted) {
         assistantMsg.status = 'cancelled';

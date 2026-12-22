@@ -16,11 +16,9 @@ import {
   type ResourceAvatarDto,
   type WorkflowToolConfig,
 } from '@studio/contracts';
-import { ALL_PRESET_APP_SEEDS } from '@studio/workflow-dsl';
 import type { RequestActor } from '../common/actor.guard.js';
-import { assertDemoDataAllowed } from '../common/demo-data.js';
 import type { StudioDb } from '../db/client.js';
-import { applicationCapabilities, applications, workflows, workflowVersions } from '../db/schema.js';
+import { applicationCapabilities, applications, workflows } from '../db/schema.js';
 import { STUDIO_DB } from './studio.tokens.js';
 
 interface StoredApplicationConfig {
@@ -113,97 +111,6 @@ export class ApplicationsService {
     const snapshot = app.publishedConfigSnapshot;
     if (!snapshot) return app;
     return { ...app, ...snapshot, icon: app.icon };
-  }
-
-  /**
-   * 显式导入演示预设（工作流 + 已发布版本 + 示例应用）。
-   * 仅由初始化命令或测试显式调用；生产环境与 Workbench 正式模式一律拒绝。
-   */
-  async seedDemoPresets(): Promise<{ seeded: string[] }> {
-    assertDemoDataAllowed();
-    const seeded: string[] = [];
-    for (const preset of ALL_PRESET_APP_SEEDS) {
-      const wf = preset.workflow;
-      await this.db
-        .insert(workflows)
-        .values({
-          id: wf.workflowId,
-          name: wf.meta.name,
-          description: wf.meta.description ?? '',
-          category: wf.meta.category ?? '通用协作',
-          status: 'published',
-          draftDsl: wf,
-          publishedVersionId: preset.versionId,
-        })
-        .onConflictDoNothing();
-
-      await this.db
-        .insert(workflowVersions)
-        .values({
-          id: preset.versionId,
-          workflowId: wf.workflowId,
-          versionNumber: 1,
-          dslJson: wf,
-          publishedBy: 'system',
-        })
-        .onConflictDoNothing();
-
-      const snapshot: ApplicationConfigSnapshot = {
-        name: preset.name,
-        summary: '',
-        description: preset.description,
-        avatar: null,
-        category: '通用助手',
-        tags: [],
-        workflowId: wf.workflowId,
-        publishedVersionId: preset.versionId,
-        mainAgentId: null,
-        mainAgentPrompt: null,
-        boundWorkflowIds: [wf.workflowId],
-        welcomeMessage: '',
-        suggestedPrompts: [],
-        visibility: 'all',
-        allowedRoles: [],
-      };
-      const configJson: StoredApplicationConfig = {
-        summary: '',
-        avatar: null,
-        category: '通用助手',
-        tags: [],
-        boundWorkflowIds: [wf.workflowId],
-        welcomeMessage: '',
-        suggestedPrompts: [],
-        visibility: 'all',
-        allowedRoles: [],
-        currentVersion: 1,
-        publishedAppVersion: 1,
-        hasUnpublishedChanges: false,
-        publishedConfigSnapshot: snapshot,
-        versions: [],
-      };
-
-      const inserted = await this.db
-        .insert(applications)
-        .values({
-          id: preset.appId,
-          name: preset.name,
-          description: preset.description,
-          icon: preset.icon,
-          workflowId: wf.workflowId,
-          publishedVersionId: preset.versionId,
-          configJson,
-          status: 'published',
-          ownerId: 'system',
-        })
-        .onConflictDoNothing()
-        .returning({ id: applications.id });
-
-      if (inserted.length > 0) {
-        await this.syncWorkflowCapabilities(preset.appId, [wf.workflowId]);
-        seeded.push(preset.appId);
-      }
-    }
-    return { seeded };
   }
 
   async list(status?: string): Promise<ApplicationDto[]> {

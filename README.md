@@ -18,7 +18,7 @@ pnpm env:health
 pnpm check:all
 ```
 
-演示数据不随服务启动自动写入，需显式执行 `pnpm seed:demo` 按需导入（仅非生产 Sandbox 环境）；无真实数据时页面展示 Empty State。数据分类与治理规则见 [DATA_GOVERNANCE](docs/DATA_GOVERNANCE.md)。
+系统内置真实能力（模型、Skills、真实 MCP Connector、Agents、Workflows、Applications）定义在 `assets/native/`，不随服务启动自动写入，需显式执行 `pnpm bootstrap:native` 幂等安装/发布；无真实数据时页面展示 Empty State。可通过 `pnpm verify:native` 使用真实模型与真实工具完成端到端验收。资产分类与治理规则见 [DATA_GOVERNANCE](docs/DATA_GOVERNANCE.md)。
 
 [工程知识地图](docs/README.md) · [产品](docs/PRODUCT.md) · [架构](docs/ARCHITECTURE.md) · [开发/部署](docs/OPERATIONS.md) · [Agent 开发入口](AGENTS.md)
 

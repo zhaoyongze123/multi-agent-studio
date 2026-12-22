@@ -1,11 +1,13 @@
-import type { WorkflowDSL } from '../schema.js';
-import { OUTBOUND_CALC_WORKFLOW_PRESET } from './outbound-calc-workflow.js';
+/**
+ * 测试 Fixture：E2E / 集成测试使用的业务流程与应用预设（仅用于自动化测试，不进入生产业务链路）。
+ */
+import { OUTBOUND_CALC_WORKFLOW_PRESET } from './outbound-calc-workflow.mjs';
 
 /**
  * 预置流程 2：多智能体需求评审与方案设计流程
  * Start -> 需求分析 Agent -> 架构设计 Agent -> 质量评审 Agent -> 条件分支（未通过返工/通过汇总）-> End
  */
-export const REQUIREMENT_REVIEW_WORKFLOW_PRESET: WorkflowDSL = {
+export const REQUIREMENT_REVIEW_WORKFLOW_PRESET = {
   schemaVersion: '1.0',
   workflowId: 'wf_requirement_review_design',
   meta: {
@@ -446,7 +448,7 @@ export const REQUIREMENT_REVIEW_WORKFLOW_PRESET: WorkflowDSL = {
  * 预置流程 3：企业经营数据分析与决策简报流程
  * Start -> 数据计算 Agent -> 风控合规核验 Agent -> 经营决策简报 Agent -> 风险门禁（高风险人工复核 / 低风险直接交付）-> End
  */
-export const BUSINESS_INSIGHT_WORKFLOW_PRESET: WorkflowDSL = {
+export const BUSINESS_INSIGHT_WORKFLOW_PRESET = {
   schemaVersion: '1.0',
   workflowId: 'wf_business_insight_brief',
   meta: {
@@ -809,16 +811,7 @@ export const BUSINESS_INSIGHT_WORKFLOW_PRESET: WorkflowDSL = {
   },
 };
 
-export interface PresetAppSeed {
-  appId: string;
-  name: string;
-  description: string;
-  icon: string;
-  versionId: string;
-  workflow: WorkflowDSL;
-}
-
-export const ALL_PRESET_APP_SEEDS: PresetAppSeed[] = [
+export const ALL_PRESET_APP_SEEDS = [
   {
     appId: 'app_outbound_calc',
     name: '出库数据计算与维护助手',

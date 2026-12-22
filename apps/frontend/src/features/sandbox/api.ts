@@ -12,6 +12,7 @@ export interface SandboxModelConfigViewDto {
   temperature: number;
   maxTokens: number | null;
   isDefault?: boolean;
+  assetKind?: 'system' | 'user';
   createdAt: string;
   updatedAt: string;
 }
@@ -22,6 +23,7 @@ export interface SandboxSkillDto {
   version: string;
   description: string;
   content: string;
+  assetKind?: 'system' | 'user';
   createdAt: string;
   updatedAt: string;
 }
@@ -38,8 +40,10 @@ export interface SandboxToolDefinitionDto {
 export interface SandboxConnectorDto {
   id: string;
   name: string;
-  type: 'builtin-mock' | 'mcp-reserved';
-  status: 'connected' | 'reserved' | 'disconnected';
+  type: 'mcp';
+  transport: 'stdio' | 'streamable-http';
+  status: 'connected' | 'disconnected';
+  source: 'system' | 'user';
   description: string;
   authMode: string;
   tools: SandboxToolDefinitionDto[];
@@ -73,6 +77,7 @@ export interface SandboxAgentConfigDto {
   skillIds: string[];
   connectorIds: string[];
   allowedToolNames: string[];
+  assetKind?: 'system' | 'user';
   createdAt: string;
   updatedAt: string;
 }
