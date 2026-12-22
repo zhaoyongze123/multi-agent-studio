@@ -25,6 +25,7 @@ export interface AgentDescriptor {
 }
 
 export interface AgentArtifactPayload {
+  artifactId?: string;
   name: string;
   mimeType: string;
   content: string;
