@@ -93,7 +93,6 @@
         "applications/chat/extensions/message/StudioAssistantMessage.tsx",
         "features/conversation/extensions/ComposerModelExtra.tsx",
         "TaskProgressList",
-        "AttachmentChips",
         "MarkdownContent"
       ]
     },

@@ -18,6 +18,12 @@ import { TooltipIconButton } from '@/components/ui/upstream/assistant-ui/element
 import { ChatSlotContext } from '@/features/conversation/extensions/chat-slot-context';
 import { cn } from '@/lib/utils';
 
+/**
+ * StudioThread：官方 thread.aui.tsx（@assistant-ui/react 0.15.45 / registry-2026-12）的受控薄扩展实现。
+ * 官方 ThreadComponents 不提供 UserMessage / Composer 完整替换插槽（见 docs/upstream/assistant-ui/SOURCE.md），
+ * 此处仅保留已验收且官方暂缺的 UX 契约：引用草稿预览、Ghost Text（Tab 接受 / Escape 关闭）、
+ * 本地化占位与移动端 16px 输入。领域业务逻辑不得下沉到此文件；Runtime 装配统一走 StudioRuntimeAssembly。
+ */
 export interface StudioThreadComponents {
   Welcome?: ComponentType;
   UserMessage?: ComponentType;

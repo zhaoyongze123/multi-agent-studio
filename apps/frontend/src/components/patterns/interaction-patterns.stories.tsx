@@ -14,22 +14,10 @@ import {
 import { Button } from '../ui/button.tsx';
 import { AnimatedSegmentedTabs } from './AnimatedTabs.tsx';
 import { ExpandableSection } from './ExpandableSection.tsx';
-import { ProcessingStatusLine } from './ProcessingStatusLine.tsx';
 
 function CorePatternsDemo() {
   const [tab, setTab] = useState('overview');
-  const [stageIdx, setStageIdx] = useState(0);
-  const [seconds, setSeconds] = useState(8);
   const [reducedMode, setReducedMode] = useState<'user' | 'always'>('user');
-
-  const stages = [
-    { label: '正在思考', detail: '拆解业务指标...', active: true },
-    { label: '正在调用工具', detail: '查询库存台账', active: true },
-    { label: '正在生成回答', detail: '汇总差异简报...', active: true },
-    { label: '已完成', detail: '全部步骤已收敛', active: false },
-  ] as const;
-
-  const currentStage = stages[stageIdx]!;
 
   return (
     <MotionConfig reducedMotion={reducedMode}>
@@ -109,35 +97,7 @@ function CorePatternsDemo() {
 
         <section className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
           <div className="font-semibold text-[var(--foreground)]">
-            3. ProcessingStatusLine（状态语义变形 + 流光 + 等宽计时）
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <ProcessingStatusLine
-              label={currentStage.label}
-              detail={currentStage.detail}
-              active={currentStage.active}
-              showDetailWhenIdle
-              durationMs={seconds * 1000}
-            />
-            <div className="flex items-center gap-2">
-              <Button type="button" size="sm" variant="outline" onClick={() => setSeconds((s) => s + 1)}>
-                +1s
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => setStageIdx((i) => (i + 1) % stages.length)}
-              >
-                切换状态
-              </Button>
-            </div>
-          </div>
-        </section>
-
-        <section className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
-          <div className="font-semibold text-[var(--foreground)]">
-            4. MorphingDialog（原地形态展开）
+            3. MorphingDialog（原地形态展开）
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <MorphingDialog>
@@ -204,11 +164,4 @@ export const ProgressiveDisclosure: Story = {
     </div>
   ),
 };
-export const ProcessingFeedback: Story = {
-  render: () => (
-    <div className="max-w-lg space-y-2 p-4 text-xs">
-      <ProcessingStatusLine label="正在调用工具" detail="核算差异率" active durationMs={12_000} />
-      <ProcessingStatusLine label="已完成" active={false} durationMs={18_400} />
-    </div>
-  ),
-};
+
