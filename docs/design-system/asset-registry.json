@@ -91,7 +91,7 @@
         "features/conversation/activity/RunActivityTimeline.tsx",
         "components/blocks/ai-elements/ToolCallCard.tsx",
         "features/conversation/MessageRows.tsx",
-        "features/conversation/ComposerDock.tsx",
+        "features/conversation/extensions/ComposerModelExtra.tsx",
         "TaskProgressList",
         "AttachmentChips",
         "MarkdownContent"

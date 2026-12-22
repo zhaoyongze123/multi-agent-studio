@@ -1,6 +1,6 @@
-import { createContext, memo, useContext, useState } from 'react';
-import { ActionBarPrimitive, MessagePrimitive, useAuiState } from '@assistant-ui/react';
-import { Check, Copy, LoaderCircleIcon } from 'lucide-react';
+import { createContext, memo, useContext } from 'react';
+import { MessagePrimitive, useAuiState } from '@assistant-ui/react';
+import { LoaderCircleIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   sanitizeSuggestedFollowups,
@@ -15,8 +15,6 @@ import {
   type SuggestedFollowup,
 } from '@studio/contracts';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
-import { studioApi } from '@/lib/api';
-import { AttachmentChips } from '@/components/blocks/ai-elements/AttachmentChips';
 import {
   MessageActionBar,
   type MessageFeedbackRating,
@@ -40,8 +38,6 @@ import {
 import { useElapsedSeconds } from '@/hooks/useElapsedTimer';
 import { useRunData } from '@/hooks/useRunStream';
 import type { AgentItem } from '@/lib/api';
-import { formatFullTimestamp, formatMessageTime } from '@/lib/format-time';
-import { cn } from '@/lib/utils';
 import { BusinessResultCard } from './activity/BusinessResultCard';
 import { AgentReportCard } from './AgentReportCard';
 import {
@@ -50,7 +46,6 @@ import {
   readMessageFeedback,
 } from './conversation-helpers';
 import { MessagePartRenderer } from '@/components/blocks/ai-elements/MessagePartRenderer';
-import { SentQuoteBlock } from './QuoteBlocks';
 import { SuggestedFollowups } from './SuggestedFollowups';
 
 export interface ConversationWorkspaceContextValue {
@@ -103,130 +98,6 @@ export interface ConversationWorkspaceContextValue {
 
 export const ConversationWorkspaceContext =
   createContext<ConversationWorkspaceContextValue | null>(null);
-
-function MessageCopyButton() {
-  const isCopied = useAuiState((s) => s.message.isCopied);
-  return (
-    <ActionBarPrimitive.Copy asChild>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        title={isCopied ? '已复制' : '复制'}
-        aria-label={isCopied ? '已复制' : '复制'}
-        data-testid="msg-copy-btn"
-        className={cn(
-          'h-6 w-6 text-[var(--muted-foreground)] hover:text-[var(--foreground)]',
-          isCopied && 'text-[var(--success)]',
-        )}
-      >
-        {isCopied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-      </Button>
-    </ActionBarPrimitive.Copy>
-  );
-}
-
-interface UserMessageBodyProps {
-  msg: MessageDto;
-  dateDivider?: string;
-  onLocateMessage: (messageId: string) => void;
-  onOpenAttachmentTab: (attachment: AttachmentRefDto) => void;
-}
-
-const UserMessageBody = memo(function UserMessageBody({
-  msg,
-  dateDivider,
-  onLocateMessage,
-  onOpenAttachmentTab,
-}: UserMessageBodyProps) {
-  const [expanded, setExpanded] = useState(false);
-  const timeLabel = formatMessageTime(msg.createdAt);
-  const fullTime = formatFullTimestamp(msg.createdAt);
-  const isLong = msg.content.length > 360 || msg.content.split('\n').length > 8;
-
-  return (
-    <>
-      {dateDivider && (
-        <div
-          data-testid="date-divider"
-          className="my-2 flex items-center gap-3 text-[11px] text-[var(--muted-foreground)]"
-        >
-          <span className="h-px flex-1 bg-[var(--border)]/60" />
-          <span>{dateDivider}</span>
-          <span className="h-px flex-1 bg-[var(--border)]/60" />
-        </div>
-      )}
-      <MessagePrimitive.Root
-        className="group flex flex-col items-end gap-1"
-        // 用户消息不作为引用来源（不能引用自己），且不参与划选引用
-        data-aui-quote-selectable="false"
-      >
-        {(msg.content.trim().length > 0 || Boolean(msg.references?.some((r) => r.kind === 'message'))) && (
-          <div className="max-w-[88%] break-words rounded-2xl bg-[var(--muted)] px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap text-[var(--foreground)] [overflow-wrap:anywhere] sm:max-w-[78%] sm:px-4 sm:py-2.5">
-            <MessagePrimitive.Quote>
-              {({ text, messageId: sourceMessageId }) => (
-                <SentQuoteBlock
-                  text={text}
-                  sourceMessageId={sourceMessageId}
-                  onLocate={onLocateMessage}
-                  className="mb-1.5"
-                />
-              )}
-            </MessagePrimitive.Quote>
-            {msg.content.trim().length > 0 && (
-              <>
-                <div className={cn(isLong && !expanded && 'line-clamp-6')}>{msg.content}</div>
-                {isLong && (
-                  <button
-                    type="button"
-                    onClick={() => setExpanded((v) => !v)}
-                    className="mt-1 text-[11px] font-medium text-[var(--primary)] hover:underline"
-                  >
-                    {expanded ? '收起' : '展开全部'}
-                  </button>
-                )}
-              </>
-            )}
-          </div>
-        )}
-        {msg.attachments.length > 0 && (
-          <AttachmentChips
-            items={msg.attachments}
-            testIdPrefix="msg-attachment"
-            getPreviewUrl={(item) => studioApi.getAttachmentDownloadUrl(msg.conversationId, item.id)}
-            onSelect={(item) => {
-              const found = msg.attachments.find((a) => a.id === item.id);
-              if (found) onOpenAttachmentTab(found);
-            }}
-          />
-        )}
-        <div className="flex h-7 items-center gap-1.5 pr-0.5 text-[11px] tabular-nums text-[var(--muted-foreground)] md:h-6">
-          <ActionBarPrimitive.Root className="opacity-100 transition-opacity duration-150 md:opacity-0 md:group-hover:opacity-100 focus-within:opacity-100">
-            <MessageCopyButton />
-          </ActionBarPrimitive.Root>
-          {timeLabel && <span title={fullTime}>{timeLabel}</span>}
-        </div>
-      </MessagePrimitive.Root>
-    </>
-  );
-});
-
-export function UserMessageRow() {
-  const ctx = useContext(ConversationWorkspaceContext);
-  const msgId = useAuiState((s) => s.message.id);
-  const msg = ctx?.messageById.get(msgId);
-  if (!msg || !ctx) return null;
-  const dateDivider = ctx.dateDividerByMessageId?.get(msgId);
-
-  return (
-    <UserMessageBody
-      msg={msg}
-      dateDivider={dateDivider}
-      onLocateMessage={ctx.onLocateMessage}
-      onOpenAttachmentTab={ctx.onOpenAttachmentTab}
-    />
-  );
-}
 
 function LiveStatusWithElapsed({
   label,
