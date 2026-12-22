@@ -7,7 +7,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { assistant, Runner, user, type AgentInputItem } from '@openai/agents-core';
+import { assistant, user, type AgentInputItem } from '@openai/agents-core';
 import {
   CreateSandboxAgentSchema,
   CreateSandboxModelSchema,
@@ -38,7 +38,7 @@ import { NativeAgentFactory } from '../runtime/agent/native/agent-factory.js';
 import { NativeCapabilityAssembler } from '../runtime/agent/native/capability-assembler.js';
 import { NativeMcpConnectorRegistry } from '../runtime/agent/native/mcp-connector.registry.js';
 import { NativeModelAdapter } from '../runtime/agent/native/model-adapter.js';
-import type { MCPServer } from '@openai/agents-core';
+import { NativeAgentRuntimeService } from '../runtime/agent/native/native-agent-runtime.service.js';
 import { STUDIO_DB } from './studio.tokens.js';
 
 function toModelView(model: SandboxModelConfigDto): SandboxModelConfigViewDto {
@@ -111,7 +111,21 @@ export class SandboxService {
     private readonly connectorRegistry: NativeMcpConnectorRegistry = new NativeMcpConnectorRegistry(),
     @Optional()
     private readonly capabilityAssembler: NativeCapabilityAssembler = new NativeCapabilityAssembler(),
+    @Optional() private runtime?: NativeAgentRuntimeService,
   ) {}
+
+  private resolveRuntime(): NativeAgentRuntimeService {
+    return (
+      this.runtime ??
+      new NativeAgentRuntimeService(
+        this.db,
+        this.modelAdapter,
+        this.agentFactory,
+        this.capabilityAssembler,
+        this.connectorRegistry,
+      )
+    );
+  }
 
   getAllowedEnvRefs(): string[] {
     return [...DEFAULT_ALLOWED_API_KEY_ENV_REFS];
@@ -645,19 +659,22 @@ export class SandboxService {
     }
 
     const agentConfig = await this.getAgent(session.agentId);
-    const modelRows = await this.db.select().from(sandboxModels);
-    const modelConfig =
-      modelRows.find((r) => r.id === agentConfig.modelConfigId)?.dataJson ??
-      modelRows.find((r) => r.dataJson.isDefault)?.dataJson ??
-      modelRows[0]?.dataJson;
-    if (!modelConfig) {
-      throw new BadRequestException('未找到可用的 Sandbox 模型配置');
-    }
-
-    const allSkills = await this.listSkills();
-    const loadedSkills = agentConfig.skillIds
-      .map((sid) => allSkills.find((s) => s.id === sid))
-      .filter((s): s is SandboxSkillDto => Boolean(s));
+    const runtime = this.resolveRuntime();
+    // 与主 Agent / 工作流节点共用同一份注册表配置解析与执行链路
+    const agentDef =
+      (await runtime.resolveAgent(session.agentId)) ?? {
+        ...runtime.createFallbackAgentConfig(agentConfig.id),
+        name: agentConfig.name,
+        description: agentConfig.description,
+        systemPrompt: agentConfig.systemPrompt,
+        modelConfigId: agentConfig.modelConfigId,
+        skillIds: [...agentConfig.skillIds],
+        connectorIds: [...agentConfig.connectorIds],
+        allowedToolNames: [...agentConfig.allowedToolNames],
+        hasToolAccess:
+          agentConfig.connectorIds.length > 0 && agentConfig.allowedToolNames.length > 0,
+      };
+    const resolved = await runtime.resolveModel(agentConfig.modelConfigId);
 
     const now = new Date().toISOString();
     const userMsg: PlaygroundMessageDto = {
@@ -674,13 +691,13 @@ export class SandboxService {
       role: 'assistant',
       content: '',
       status: 'streaming',
-      loadedSkills: loadedSkills.map((s) => ({
+      loadedSkills: agentDef.skills.map((s) => ({
         id: s.id,
         name: s.name,
         version: s.version,
       })),
       toolTraces: [],
-      modelUsed: modelConfig.model,
+      modelUsed: resolved.modelName,
       snapshotId: `snap_${crypto.randomUUID().slice(0, 8)}`,
       createdAt: now,
     };
@@ -698,42 +715,21 @@ export class SandboxService {
     this.activeControllers.set(sessionId, controller);
 
     try {
-      const apiKey = process.env[modelConfig.apiKeyEnvRef]?.trim() ?? '';
-      if (!apiKey) {
-        throw new Error(
-          `服务端环境变量 ${modelConfig.apiKeyEnvRef} 未配置，无法调用模型 ${modelConfig.model}`,
-        );
-      }
-      const resolved = this.modelAdapter.resolveModel({
-        modelId: modelConfig.model,
-        baseUrl: modelConfig.baseUrl,
-        apiKey,
-        temperature: modelConfig.temperature,
-        ...(modelConfig.maxTokens ? { maxTokens: modelConfig.maxTokens } : {}),
-      });
-
-      const skillSection =
-        loadedSkills.length > 0
-          ? `\n\n【已授权业务技能】\n${loadedSkills
-              .map((s) => `- ${s.name} (${s.version})：${s.description}\n${s.content}`)
-              .join('\n\n')}`
-          : '';
-
-      const workspaceDir = this.connectorRegistry.resolveWorkspaceDir('playground', sessionId);
-      const hasTools = agentConfig.connectorIds.length > 0 && agentConfig.allowedToolNames.length > 0;
-      const toolSection = hasTools
-        ? `\n\n【工具与工作区】\n你可以调用已授权的 MCP 工具读取/写入当前会话隔离工作区（${workspaceDir}）。生成文件请写入 outputs/ 目录，所有工具调用都会真实执行并记录轨迹。`
-        : '';
+      const workspaceDir = runtime.resolveWorkspace('playground', sessionId);
+      const instructions = runtime.composeInstructions(agentDef, { workspaceDir });
 
       const historyItems: AgentInputItem[] = nextMessages
         .filter((m) => m.id !== assistantMsg.id)
         .map((m) => (m.role === 'assistant' ? assistant(m.content) : user(m.content)));
 
-      const runner = new Runner({ tracingDisabled: true, traceIncludeSensitiveData: false });
-      const servers = await this.connectorRegistry.createServersForAgent({
-        connectorIds: agentConfig.connectorIds,
-        allowedToolNames: agentConfig.allowedToolNames,
+      await runtime.runAgent({
+        agent: agentDef,
+        model: resolved,
+        instructions,
         workspaceDir,
+        input: historyItems,
+        maxTurns: 8,
+        signal: controller.signal,
         context: {
           STUDIO_AGENT_ID: agentConfig.id,
           STUDIO_SESSION_ID: sessionId,
@@ -742,32 +738,14 @@ export class SandboxService {
         onToolTrace: (trace) => {
           assistantMsg.toolTraces.push(trace);
         },
+        consume: async (stream) => {
+          await stream.completed;
+          const finalOutput =
+            typeof stream.finalOutput === 'string' ? stream.finalOutput.trim() : '';
+          assistantMsg.content = finalOutput || '已处理完毕。';
+          assistantMsg.status = 'completed';
+        },
       });
-
-      const runOnce = async (connectedServers: readonly MCPServer[]) => {
-        const sdkAgent = this.agentFactory.createAgent({
-          name: agentConfig.name,
-          instructions: `${agentConfig.systemPrompt}${skillSection}${toolSection}`,
-          model: resolved.model,
-          modelSettings: resolved.modelSettings,
-          ...(connectedServers.length > 0 ? { mcpServers: [...connectedServers] } : {}),
-        });
-        const stream = await runner.run(sdkAgent, historyItems, {
-          stream: true,
-          maxTurns: 8,
-          signal: controller.signal,
-        });
-        await stream.completed;
-        const finalOutput = typeof stream.finalOutput === 'string' ? stream.finalOutput.trim() : '';
-        assistantMsg.content = finalOutput || '已处理完毕。';
-        assistantMsg.status = 'completed';
-      };
-
-      if (servers.length > 0) {
-        await this.capabilityAssembler.withConnectedMcpServers(servers, runOnce);
-      } else {
-        await runOnce([]);
-      }
     } catch (err) {
       if (controller.signal.aborted) {
         assistantMsg.status = 'cancelled';

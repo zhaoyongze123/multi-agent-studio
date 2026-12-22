@@ -33,6 +33,16 @@ export {
 } from './multi-agent-orchestrator.js';
 export { NativeAgentProvider, type NativeInvokeOptions } from './native-agent.provider.js';
 export {
+  inferWorkspaceMimeType,
+  listWorkspaceFilesRecursive,
+  NativeAgentRuntimeService,
+  type ComposeNativeInstructionsOptions,
+  type NativeWorkspaceInput,
+  type NativeWorkspaceOutputFile,
+  type ResolvedNativeAgentConfig,
+  type RunNativeAgentParams,
+} from './native-agent-runtime.service.js';
+export {
   NativeMainAgentAdapter,
   type NativeMainAgentRunOptions,
 } from './native-main-agent.adapter.js';

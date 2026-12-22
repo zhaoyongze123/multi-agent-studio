@@ -5,7 +5,7 @@ import {
   type TextMessagePartProps,
   type ToolCallMessagePartProps,
 } from '@assistant-ui/react';
-import { AlertTriangle, LoaderCircleIcon } from 'lucide-react';
+import { AlertTriangle, LoaderCircleIcon, Paperclip } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   resolveEntityStatusMeta,
@@ -513,6 +513,23 @@ const StudioAssistantMessageInner = memo(function StudioAssistantMessageInner({
             }}
           </MessagePrimitive.Parts>
         </div>
+
+        {msg.attachments.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {msg.attachments.map((att) => (
+              <button
+                key={att.id}
+                type="button"
+                data-testid={`assistant-attachment-${att.id}`}
+                onClick={() => ctx.onOpenAttachmentTab(att)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] px-2.5 py-1 text-xs text-[var(--foreground)] transition-colors hover:bg-[var(--accent)]"
+              >
+                <Paperclip className="h-3 w-3 text-[var(--muted-foreground)]" />
+                <span className="max-w-[200px] truncate">{att.name}</span>
+              </button>
+            ))}
+          </div>
+        )}
 
         {needsLegacyResultFallback && msg.runId && (
           <BusinessResultCard

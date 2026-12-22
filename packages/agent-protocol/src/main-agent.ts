@@ -84,6 +84,15 @@ export interface MainAgentTurnRequest {
     eventType: 'workflow.completed' | 'workflow.failed' | 'workflow.cancelled' | 'human_task.created';
     seq: number;
   };
+  /** 服务端注入的 Native 运行时上下文（仅 Native 适配器消费，其他适配器忽略） */
+  nativeContext?: {
+    /** 附件等输入，由 Native 执行器写入隔离工作区 inputs/ 供文件系统与文档工具读取 */
+    workspaceInputs?: Array<{
+      name: string;
+      contentBase64?: string;
+      contentText?: string;
+    }>;
+  };
 }
 
 export type MainAgentStreamEvent =
@@ -129,6 +138,14 @@ export interface MainAgentTurnResult {
   followups?: string[];
   usage?: import('./index.js').AgentUsageMetrics;
   protocolDiagnostics?: import('./protocol-stream-sanitizer.js').ProtocolLeakDiagnostics;
+  /** 主 Agent 在工作区 outputs/ 中真实生成的交付文件（由会话服务登记为助手消息附件） */
+  outputs?: Array<{
+    name: string;
+    mimeType: string;
+    sizeBytes: number;
+    contentBase64?: string;
+    contentText?: string;
+  }>;
 }
 
 export interface MainAgentAdapter {
