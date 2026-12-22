@@ -8,11 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import {
-  AssistantRuntimeProvider,
-  useExternalStoreRuntime,
-  type AssistantRuntime,
-} from '@assistant-ui/react';
+import type { AssistantRuntime } from '@assistant-ui/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -44,6 +40,8 @@ import type {
 } from '@/features/conversation/extensions/chat-slot-context';
 import { studioApi } from '@/lib/api';
 import { createStudioAttachmentAdapter } from './adapters/attachment-adapter';
+import { extractAppendText } from './append-text';
+import { StudioRuntimeProvider, useStudioExternalStoreRuntime } from './StudioRuntimeAssembly';
 import {
   buildOptimisticMessages,
   insertOptimisticMessages,
@@ -529,7 +527,7 @@ export function ChatRuntimeProvider({
     [ensureConversationId, ensureDraftConversation],
   );
 
-  const runtime = useExternalStoreRuntime<MessageDto>({
+  const runtime = useStudioExternalStoreRuntime<MessageDto>({
     isRunning: sending || isMainAgentStreaming,
     isLoading:
       Boolean(activeConvId) &&
@@ -541,11 +539,7 @@ export function ChatRuntimeProvider({
     },
     convertMessage: convertStudioMessageToThreadMessage,
     onNew: async (append) => {
-      const text = append.content
-        .filter((p) => p.type === 'text')
-        .map((p) => p.text)
-        .join('\n')
-        .trim();
+      const text = extractAppendText(append.content);
       const attachmentIds = (append.attachments ?? []).map((att) => att.id).filter(Boolean);
       if ((!text && attachmentIds.length === 0) || sendingRef.current || isMainAgentStreaming) return;
       const optimisticAttachments = (append.attachments ?? [])
@@ -696,7 +690,7 @@ export function ChatRuntimeProvider({
 
   return (
     <StudioChatRuntimeContext.Provider value={value}>
-      <AssistantRuntimeProvider runtime={runtime}>{children}</AssistantRuntimeProvider>
+      <StudioRuntimeProvider runtime={runtime}>{children}</StudioRuntimeProvider>
     </StudioChatRuntimeContext.Provider>
   );
 }

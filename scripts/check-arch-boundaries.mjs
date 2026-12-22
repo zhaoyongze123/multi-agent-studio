@@ -105,6 +105,30 @@ for (const file of nativeRuntimeFiles) {
   }
 }
 
+// 7. Chat Runtime 装配与 Thread/Composer 布局必须唯一归属，禁止正式 Chat 与 Playground 各自重复装配
+const runtimeAssemblyFile = 'apps/frontend/src/applications/chat/runtime/StudioRuntimeAssembly.tsx';
+const studioThreadFile = 'apps/frontend/src/applications/chat/StudioThread.tsx';
+for (const file of frontendFiles) {
+  const rel = path.relative(ROOT, file).split(path.sep).join('/');
+  if (/\.(test|stories)\.(ts|tsx)$/.test(rel)) continue;
+  if (rel.startsWith('apps/frontend/src/components/ui/upstream/')) continue;
+  const content = fs.readFileSync(file, 'utf8');
+  if (rel !== runtimeAssemblyFile && /useExternalStoreRuntime\s*\(|AssistantRuntimeProvider/.test(content)) {
+    report(
+      'single-chat-runtime-assembly',
+      file,
+      `Chat Runtime 只能通过 ${runtimeAssemblyFile} 装配，禁止在业务入口重复创建 ExternalStoreRuntime 或 AssistantRuntimeProvider。`,
+    );
+  }
+  if (rel !== studioThreadFile && /<ThreadPrimitive\.Root\b|<ComposerPrimitive\.Root\b/.test(content)) {
+    report(
+      'single-studio-thread',
+      file,
+      `Thread/Composer 布局只能由 ${studioThreadFile} 统一提供，禁止业务入口重复实现。`,
+    );
+  }
+}
+
 if (violations.length > 0) {
   console.error(`\n[lint:arch] 发现 ${violations.length} 项架构边界违规:\n`);
   for (const v of violations) {
