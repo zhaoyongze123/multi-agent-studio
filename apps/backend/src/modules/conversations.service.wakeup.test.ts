@@ -36,8 +36,8 @@ describe('ConversationsService.handleWorkflowWakeup', () => {
       buildRunDigests: vi.fn(),
     };
     const eventStore = {};
-    const testAdapter = { runTurn: vi.fn() };
     const wbAdapter = { runTurn: vi.fn() };
+    const nativeAdapter = { runTurn: vi.fn() };
 
     const service = new ConversationsService(
       dbMock,
@@ -45,8 +45,8 @@ describe('ConversationsService.handleWorkflowWakeup', () => {
       runsService as never,
       wfToolAdapter as never,
       eventStore as never,
-      testAdapter as never,
       wbAdapter as never,
+      nativeAdapter as never,
     );
 
     await service.handleWorkflowWakeup({
@@ -56,7 +56,7 @@ describe('ConversationsService.handleWorkflowWakeup', () => {
     });
 
     expect(appsService.getById).not.toHaveBeenCalled();
-    expect(testAdapter.runTurn).not.toHaveBeenCalled();
     expect(wbAdapter.runTurn).not.toHaveBeenCalled();
+    expect(nativeAdapter.runTurn).not.toHaveBeenCalled();
   });
 });

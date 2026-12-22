@@ -16,6 +16,7 @@ import {
   type MainAgentTurnResult,
 } from '@studio/agent-protocol';
 import { NativeAgentFactory, type WrappedToolCallRecord } from './agent-factory.js';
+import { createDeterministicMainAgentModel } from './deterministic-main-model.js';
 import {
   classifyRuntimeError,
   extractUsageMetrics,
@@ -149,27 +150,38 @@ export class NativeMainAgentAdapter implements MainAgentAdapter {
     signal?: AbortSignal,
     options?: NativeMainAgentRunOptions,
   ): Promise<MainAgentTurnResult> {
+    const useDeterministicModel =
+      !options?.modelOverride &&
+      (process.env.DISABLE_LLM_BUSINESS_AGENTS === 'true' ||
+        (!request.resolvedModel?.apiKey && !process.env.DEEPSEEK_API_KEY?.trim()));
+
     const resolved = options?.modelOverride
       ? {
           model: options.modelOverride,
           modelName: options.modelNameOverride ?? 'custom-model',
           modelSettings: {},
         }
-      : this.modelAdapter.resolveModel(
-          request.resolvedModel
-            ? {
-                modelId: request.resolvedModel.modelId,
-                baseUrl: request.resolvedModel.baseUrl,
-                apiKey: request.resolvedModel.apiKey,
-                ...(request.modelOptions?.temperature !== undefined
-                  ? { temperature: request.modelOptions.temperature }
-                  : {}),
-                ...(request.modelOptions?.maxTokens !== undefined
-                  ? { maxTokens: request.modelOptions.maxTokens }
-                  : {}),
-              }
-            : undefined,
-        );
+      : useDeterministicModel
+        ? {
+            model: createDeterministicMainAgentModel(request),
+            modelName: 'deterministic-main-model',
+            modelSettings: {},
+          }
+        : this.modelAdapter.resolveModel(
+            request.resolvedModel
+              ? {
+                  modelId: request.resolvedModel.modelId,
+                  baseUrl: request.resolvedModel.baseUrl,
+                  apiKey: request.resolvedModel.apiKey,
+                  ...(request.modelOptions?.temperature !== undefined
+                    ? { temperature: request.modelOptions.temperature }
+                    : {}),
+                  ...(request.modelOptions?.maxTokens !== undefined
+                    ? { maxTokens: request.modelOptions.maxTokens }
+                    : {}),
+                }
+              : undefined,
+          );
 
     const triggeredRunIds: string[] = [];
     const toolCalls: WrappedToolCallRecord[] = [];

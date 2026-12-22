@@ -44,7 +44,6 @@ import {
 } from '@studio/agent-protocol';
 import { resolveAgentProviderMode } from '../adapters/provider-config.js';
 import { AgentInvocationCancelledError } from '../adapters/a2a-agent.adapter.js';
-import { TestMainAgentAdapter } from '../adapters/test-main-agent.adapter.js';
 import { WorkbenchMainAgentAdapter } from '../adapters/workbench-main-agent.adapter.js';
 import { NativeMainAgentAdapter } from '../runtime/agent/native/index.js';
 import type { RequestActor } from '../common/actor.guard.js';
@@ -271,31 +270,22 @@ export class ConversationsService {
     private readonly runsService: RunsService,
     private readonly workflowToolAdapter: WorkflowToolAdapter,
     private readonly eventStore: EventStoreService,
-    private readonly testMainAgentAdapter: TestMainAgentAdapter,
     private readonly workbenchMainAgentAdapter: WorkbenchMainAgentAdapter,
+    private readonly nativeMainAgentAdapter: NativeMainAgentAdapter,
     @Optional() private readonly documentParser: DocumentParserService = new DocumentParserService(),
     @Optional() private readonly modelsService: ModelsService = new ModelsService(),
     @Optional() private readonly attachmentService?: AttachmentService,
-    @Optional() private readonly nativeMainAgentAdapter?: NativeMainAgentAdapter,
   ) {
     if (!this.attachmentService) {
       this.attachmentService = new AttachmentService(this.db, this.documentParser);
     }
   }
 
-  private resolveMainAgentAdapter(hasResolvedModel = false): MainAgentAdapter {
+  private resolveMainAgentAdapter(): MainAgentAdapter {
     if (resolveAgentProviderMode() === 'workbench') {
       return this.workbenchMainAgentAdapter;
     }
-    if (
-      this.nativeMainAgentAdapter &&
-      process.env.NATIVE_AGENT_RUNTIME !== 'false' &&
-      process.env.DISABLE_LLM_BUSINESS_AGENTS !== 'true' &&
-      Boolean(process.env.DEEPSEEK_API_KEY?.trim() || hasResolvedModel)
-    ) {
-      return this.nativeMainAgentAdapter;
-    }
-    return this.testMainAgentAdapter;
+    return this.nativeMainAgentAdapter;
   }
 
   private buildSystemInstruction(app: {
@@ -1532,7 +1522,7 @@ export class ConversationsService {
           ? await this.modelsService.resolveRuntimeModel(parsed.data.modelOptions).catch(() => null)
           : null;
 
-      const adapter = this.resolveMainAgentAdapter(Boolean(resolvedModel));
+      const adapter = this.resolveMainAgentAdapter();
       const result = await adapter.runTurn(
         {
           idempotencyKey: `turn:${conversationId}:${assistantMsgId}`,
