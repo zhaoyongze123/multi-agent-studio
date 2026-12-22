@@ -1814,7 +1814,18 @@ export class ConversationsService {
             prompt: text,
             intent: 'ask' as const,
           }))
-        : undefined;
+        : startedRun
+          ? undefined
+          : (() => {
+              // 模型未返回追问（如无密钥环境的确定性回复）时，复用规则化追问兜底，避免产品能力随模型可用性漂移
+              const fallback = buildSuggestedFollowups({
+                messageId: assistantMsgId,
+                answerText: finalText,
+                runId: null,
+                citations: [],
+              });
+              return fallback.length > 0 ? fallback : undefined;
+            })();
 
     const [updatedAssistant] = await this.db
       .update(messages)

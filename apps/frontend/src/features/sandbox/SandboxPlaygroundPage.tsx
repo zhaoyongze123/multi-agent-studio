@@ -565,11 +565,7 @@ export function SandboxPlaygroundPage() {
         selectedAgent?.welcomeMessage || selectedAgent?.summary || selectedAgent?.description,
       welcomePrompts: selectedAgent?.suggestedPrompts?.length
         ? selectedAgent.suggestedPrompts
-        : [
-            '请核对批次 BATCH-2026-001 的出库实发与开票差异',
-            '请查询 BATCH-2026-002 是否符合出库合规策略',
-            '请简要介绍你的职责与当前可用工具',
-          ],
+        : ['请简要介绍你的职责与当前可用工具'],
       messageById,
       lastAssistantMessageId,
       isBusy: sending || isStreaming,

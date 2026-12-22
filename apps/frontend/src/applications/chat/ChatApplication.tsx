@@ -124,8 +124,8 @@ function ChatApplicationInner() {
     }
     return [
       '你好，你能帮我做什么？',
-      '请核对批次 BATCH-2026-001 的出库实发与开票差异，并通过后发起审批。',
-      '请使用「' + application.name + '」执行一次标准业务任务',
+      '请介绍你的能力与可处理的任务范围',
+      '请使用「' + application.name + '」开始一次任务',
     ];
   }, [application.name, application.suggestedPrompts]);
 
