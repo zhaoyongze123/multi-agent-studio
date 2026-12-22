@@ -30,7 +30,7 @@ import {
 } from '@/components/ui/sidebar';
 import { studioApi } from '@/lib/api';
 import { formatFullTimestamp } from '@/lib/format-time';
-import { prefetchPortalRoutePath } from '@/lib/route-loaders';
+import { prefetchPortalRoutePath } from '@/applications/chat/route-loaders';
 import { cn } from '@/lib/utils';
 import { UserAccountMenu } from './UserAccountMenu.tsx';
 

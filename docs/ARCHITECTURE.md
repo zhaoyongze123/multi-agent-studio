@@ -18,8 +18,8 @@
 
 | 目录 | 职责 / 实际入口 |
 |---|---|
-| [apps/frontend/src/applications](../apps/frontend/src/applications) | 完整应用层（chat：基于 assistant-ui 的 ChatApplication、ChatRuntimeProvider 与适配器；admin：AdminApplication、唯一 Route Manifest、导航派生与权限守卫） |
-| [apps/frontend/src/pages](../apps/frontend/src/pages) | 路由、页面组合 |
+| [apps/frontend/src/applications](../apps/frontend/src/applications) | 完整应用层（chat：基于 assistant-ui 的 ChatApplication、ChatRuntimeProvider、适配器、Portal 页面与 route-loaders；admin：AdminApplication、唯一 Route Manifest、导航派生与权限守卫） |
+| [apps/frontend/src/features](../apps/frontend/src/features) | 业务模块（页面组装、api、queries、schema、adapters、components） |
 | [features](../apps/frontend/src/features) | conversation、studio、runtime、sandbox、dashboard 领域功能；适配器与状态投影 |
 | [components](../apps/frontend/src/components) | layout / composite / patterns / ui；上游原样源码在 ui/upstream；主题与动效 token 在 index.css、lib/motion.ts |
 | [hooks](../apps/frontend/src/hooks)、[stores](../apps/frontend/src/stores) | 共用 hooks、局部 UI 状态；TanStack Query 管服务端缓存 |
@@ -62,12 +62,13 @@
 - [AdminApplication](../apps/frontend/src/applications/admin/AdminApplication.tsx)：管理端应用壳唯一归属，负责 Studio 访问守卫、shadcn-admin 风格侧栏 + 顶栏布局与内容区 Outlet。
 - [route-manifest](../apps/frontend/src/applications/admin/route-manifest.ts)：管理端唯一路由清单，派生路由注册、侧栏菜单、顶栏面包屑、权限级别（studio / admin / sandbox）、懒加载组件与悬停预加载；新增页面只改此文件。
 - [navigation](../apps/frontend/src/applications/admin/navigation.ts)：路由匹配、面包屑解析、导航分组过滤与预加载缓存；[AdminRouteGuard](../apps/frontend/src/applications/admin/routes/AdminRouteGuard.tsx) 按清单声明的权限执行管理员角色与 Sandbox 服务端能力校验。
-- [App.tsx](../apps/frontend/src/App.tsx) 只做全局 Provider 与两大逻辑子系统装配：用户端 Portal（`/apps*`，`PortalShell` + assistant-ui）与管理端 Admin（`AdminApplication` + 清单派生路由）；Portal 路由加载器保留在 [route-loaders](../apps/frontend/src/lib/route-loaders.ts)。
+- [App.tsx](../apps/frontend/src/App.tsx) 只做全局 Provider 与两大逻辑子系统装配：用户端 Portal（`/apps*`，`PortalShell` + assistant-ui）与管理端 Admin（`AdminApplication` + 清单派生路由）；Portal 页面与路由加载器归属 [applications/chat](../apps/frontend/src/applications/chat)。
 - 现有路径保持兼容（含 `/sandbox` → `/sandbox/agents` 重定向）；shadcn-admin 仅移植页面组织模式与布局模式，不引入其 TanStack Router、示例用户或模拟任务数据。
 - 标准资源管理页面基准：[features/users](../apps/frontend/src/features/users)（`index.tsx` 页面组装、`api.ts`、`queries.ts`、`schema.ts`、`adapters.ts`、`components/`），采用 React Hook Form + Zod（`@hookform/resolvers`）与 TanStack Query Mutation，作为后续应用、Agent、模型等资源页面拆分的参照实现。
 - 通用数据表格：[DataTable](../apps/frontend/src/components/composite/DataTable.tsx) 统一承载 TanStack Table 状态；客户端模式默认将筛选/排序/分页同步到 URL（`dt_*` 参数，可用 `urlStateKey` / `syncUrl` 调整），并支持 `serverPagination` 服务端分页模式；移动端卡片视图支持键盘操作与最小触控尺寸的行操作按钮。
 - 巨型页面已按业务域拆分为独立 feature 模块：[features/applications](../apps/frontend/src/features/applications)（编辑器状态、表格、版本管理与 5 个 Tab 表单，保存与发布的 payload 组装统一由 adapters 收敛）、[features/models](../apps/frontend/src/features/models)、[features/agents](../apps/frontend/src/features/agents)、[features/sandbox/agents](../apps/frontend/src/features/sandbox/agents)、[features/sandbox/models](../apps/frontend/src/features/sandbox/models)、[features/sandbox/skills](../apps/frontend/src/features/sandbox/skills)；页面入口只负责组装，旧 `pages/` 单文件实现已删除。
 - 专业工作区统一布局：[features/studio](../apps/frontend/src/features/studio)（流程设计器）、[features/workspace](../apps/frontend/src/features/workspace)（流程测试台）、[features/executions](../apps/frontend/src/features/executions)（执行中心列表 + 实时监控 + 历史回放）、[features/sandbox/playground](../apps/frontend/src/features/sandbox/playground)（Agent Playground）均归属独立业务模块并复用 [WorkspaceLayout](../apps/frontend/src/components/layout/WorkspaceLayout.tsx)（可选 toolbar + `min-h-0 flex` 多栏独立滚动）；执行列表使用 ContentLayout + DataTable。
+- 页面目录已收敛：管理端剩余页面迁移至 [features/workflows](../apps/frontend/src/features/workflows)、[features/human-tasks](../apps/frontend/src/features/human-tasks)、[features/settings](../apps/frontend/src/features/settings)、[features/dashboard](../apps/frontend/src/features/dashboard)；用户端 Portal 页面与路由加载器归属 [applications/chat/pages](../apps/frontend/src/applications/chat/pages) 与 [applications/chat/route-loaders.ts](../apps/frontend/src/applications/chat/route-loaders.ts)，旧 `pages/` 与 `lib/route-loaders.ts` 已删除。
 
 ## Native 资产与 Provider 边界（ADR 0011）
 

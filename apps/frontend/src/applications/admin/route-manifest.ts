@@ -54,14 +54,14 @@ function definePage(loader: () => Promise<unknown>, exportName: string) {
   return { loader, Component: Component as ComponentType };
 }
 
-const dashboardPage = definePage(() => import('@/pages/DashboardPage.tsx'), 'DashboardPage');
-const inboxPage = definePage(() => import('@/pages/InboxPage.tsx'), 'InboxPage');
+const dashboardPage = definePage(() => import('@/features/dashboard/index.tsx'), 'DashboardPage');
+const inboxPage = definePage(() => import('@/features/human-tasks/index.tsx'), 'InboxPage');
 const workspacePage = definePage(() => import('@/features/workspace/index.tsx'), 'WorkspacePage');
 const applicationsPage = definePage(
   () => import('@/features/applications/index.tsx'),
   'ApplicationsPage',
 );
-const workflowsPage = definePage(() => import('@/pages/WorkflowsPage.tsx'), 'WorkflowsPage');
+const workflowsPage = definePage(() => import('@/features/workflows/index.tsx'), 'WorkflowsPage');
 const studioPage = definePage(() => import('@/features/studio/index.tsx'), 'StudioPage');
 const agentsPage = definePage(() => import('@/features/agents/index.tsx'), 'AgentsPage');
 const modelsPage = definePage(() => import('@/features/models/index.tsx'), 'ModelsManagementPage');
@@ -75,7 +75,7 @@ const liveExecutionPage = definePage(
 );
 const replayPage = definePage(() => import('@/features/executions/index.tsx'), 'ReplayPage');
 const usersPage = definePage(() => import('@/features/users/index.tsx'), 'UsersPage');
-const settingsPage = definePage(() => import('@/pages/SettingsPage.tsx'), 'SettingsPage');
+const settingsPage = definePage(() => import('@/features/settings/index.tsx'), 'SettingsPage');
 const sandboxAgentsPage = definePage(
   () => import('@/features/sandbox/agents/index.tsx'),
   'SandboxAgentsPage',

@@ -3,8 +3,8 @@
  * 管理端路由统一由 applications/admin/route-manifest.ts 派生，不在此维护。
  */
 export const portalRouteLoaders = {
-  appsPortal: () => import('@/pages/AppsPortalPage.tsx'),
-  appChat: () => import('@/pages/AppChatPage.tsx'),
+  appsPortal: () => import('@/applications/chat/pages/AppsPortalPage.tsx'),
+  appChat: () => import('@/applications/chat/pages/AppChatPage.tsx'),
 } as const;
 
 const prefetched = new Set<() => Promise<unknown>>();

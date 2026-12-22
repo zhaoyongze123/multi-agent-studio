@@ -414,6 +414,35 @@ for (const featureRel of [
   }
 }
 
+// 15. 页面目录收敛：旧 pages/ 与 lib/route-loaders.ts 已删除，页面入口唯一归属 features/ 与 applications/chat
+if (fs.existsSync(path.join(ROOT, 'apps/frontend/src/pages'))) {
+  report(
+    'no-legacy-pages-dir',
+    path.join(ROOT, 'apps/frontend/src/pages'),
+    'apps/frontend/src/pages 已收敛至 features/ 与 applications/chat，禁止重新建立页面目录。',
+  );
+}
+if (fs.existsSync(path.join(ROOT, 'apps/frontend/src/lib/route-loaders.ts'))) {
+  report(
+    'no-legacy-pages-dir',
+    path.join(ROOT, 'apps/frontend/src/lib/route-loaders.ts'),
+    'Portal 路由加载器已归属 applications/chat/route-loaders.ts，禁止在 lib/ 保留旧实现。',
+  );
+}
+for (const rel of [
+  'apps/frontend/src/features/workflows/index.tsx',
+  'apps/frontend/src/features/human-tasks/index.tsx',
+  'apps/frontend/src/features/settings/index.tsx',
+  'apps/frontend/src/features/dashboard/index.tsx',
+  'apps/frontend/src/applications/chat/pages/AppsPortalPage.tsx',
+  'apps/frontend/src/applications/chat/pages/AppChatPage.tsx',
+  'apps/frontend/src/applications/chat/route-loaders.ts',
+]) {
+  if (!fs.existsSync(path.join(ROOT, rel))) {
+    report('no-legacy-pages-dir', path.join(ROOT, rel), `页面收敛缺少必要文件 ${rel}。`);
+  }
+}
+
 if (violations.length > 0) {
   console.error(`\n[lint:arch] 发现 ${violations.length} 项架构边界违规:\n`);
   for (const v of violations) {
