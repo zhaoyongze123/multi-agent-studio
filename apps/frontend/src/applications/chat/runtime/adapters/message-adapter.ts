@@ -4,14 +4,15 @@ import {
   normalizeMessageParts,
   readPersistedMessageQuote,
 } from '../../../../features/conversation/conversation-helpers';
+import { projectMessagePartsForRender } from '../../../../features/conversation/message-parts-projection';
 
-type ThreadAssistantContent = Exclude<
+export type ThreadAssistantContent = Exclude<
   Extract<ThreadMessageLike['content'], readonly unknown[]>[number],
   string
 >;
 
-function mapMessageStatus(m: MessageDto): ThreadMessageLike['status'] {
-  const status = typeof m.metadata?.status === 'string' ? m.metadata.status : 'completed';
+/** 后端消息状态到 assistant-ui 消息状态的统一映射（正式 Chat 与 Playground 共用）。 */
+export function mapMessageStatusFromString(status?: string): ThreadMessageLike['status'] {
   if (status === 'streaming') {
     return { type: 'running' };
   }
@@ -24,7 +25,10 @@ function mapMessageStatus(m: MessageDto): ThreadMessageLike['status'] {
   return { type: 'complete', reason: 'stop' };
 }
 
-function convertPartToContent(part: ConversationMessagePartDto): ThreadAssistantContent {
+/** 将领域 ConversationMessagePartDto 映射为 assistant-ui 内容分片（通用分片走上游类型，领域分片走 data renderer）。 */
+export function convertConversationPartToContent(
+  part: ConversationMessagePartDto,
+): ThreadAssistantContent {
   switch (part.kind) {
     case 'text':
       return { type: 'text', text: part.text };
@@ -59,7 +63,7 @@ function convertPartToContent(part: ConversationMessagePartDto): ThreadAssistant
 
 /**
  * 将后端结构化 MessageDto 有序投影为 assistant-ui ThreadMessageLike。
- * - 严格保留后端 parts[] 原始顺序与稳定 ID；
+ * - 通用与领域分片统一经业务投影层（工作流/工具去重、fallback 摘要去重、正文→产物→引用顺序）；
  * - 展示投影与业务复制文本（copy-text.ts）彻底分离。
  */
 export function convertStudioMessageToThreadMessage(m: MessageDto): ThreadMessageLike {
@@ -86,8 +90,10 @@ export function convertStudioMessageToThreadMessage(m: MessageDto): ThreadMessag
     };
   }
 
-  const rawParts = normalizeMessageParts(m);
-  const contentParts: ThreadAssistantContent[] = rawParts.map(convertPartToContent);
+  const rawParts = projectMessagePartsForRender(normalizeMessageParts(m), {
+    surface: 'business',
+  });
+  const contentParts: ThreadAssistantContent[] = rawParts.map(convertConversationPartToContent);
   if (contentParts.length === 0) {
     contentParts.push({ type: 'text', text: m.content || ' ' });
   }
@@ -96,7 +102,9 @@ export function convertStudioMessageToThreadMessage(m: MessageDto): ThreadMessag
     id: m.id,
     role: 'assistant',
     content: contentParts,
-    status: mapMessageStatus(m),
+    status: mapMessageStatusFromString(
+      typeof m.metadata?.status === 'string' ? m.metadata.status : 'completed',
+    ),
     createdAt: new Date(m.createdAt),
   };
 }
