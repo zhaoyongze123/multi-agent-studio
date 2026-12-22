@@ -2,10 +2,9 @@ import { createContext, memo, useContext } from 'react';
 import {
   MessagePrimitive,
   useAuiState,
-  type TextMessagePartProps,
   type ToolCallMessagePartProps,
 } from '@assistant-ui/react';
-import { AlertTriangle, LoaderCircleIcon, Paperclip } from 'lucide-react';
+import { LoaderCircleIcon, Paperclip } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   resolveEntityStatusMeta,
@@ -16,31 +15,23 @@ import {
 } from '@studio/contracts';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
 import {
-  citationPartToSourceItem,
   detectClarificationPrompt,
-  filterReferencedCitations,
   formatToolDisplayName,
   type SourceCitationItem,
 } from '@/components/blocks/ai-elements/chat-utils';
 import { ClarificationPromptCard } from '@/components/blocks/ai-elements/ClarificationPromptCard';
-import { MarkdownContent } from '@/components/blocks/ai-elements/MarkdownContent';
 import { MessageActionBar } from '@/components/blocks/ai-elements/MessageActionBar';
+import {
+  MessageErrorPartBlock,
+  MessageImagePartBlock,
+  MessageTextPartBlock,
+  MessageToolPartBlock,
+} from '@/components/blocks/ai-elements/MessagePartBlocks';
 import { ResourceReferenceStrip } from '@/components/blocks/ai-elements/ResourceReferenceChip';
-import { ToolActivityGroup } from '@/components/blocks/ai-elements/ToolCallCard';
-import { AttachmentItem } from '@/components/composite/AttachmentItem';
 import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  MorphingDialog,
-  MorphingDialogClose,
-  MorphingDialogContainer,
-  MorphingDialogContent,
-  MorphingDialogImage,
-  MorphingDialogTitle,
-  MorphingDialogTrigger,
-} from '@/components/ui/upstream/motion-primitives/morphing-dialog';
 import {
   Trace,
   TraceDescription,
@@ -49,21 +40,30 @@ import {
   TraceTitle,
 } from '@/components/ui/upstream/trace';
 import { extractBusinessCopyText } from '@/features/conversation/AgentReportCard';
+import { ArtifactDeliverableGroup } from '@/features/conversation/activity/ArtifactDeliverableGroup';
 import { BusinessResultCard } from '@/features/conversation/activity/BusinessResultCard';
 import {
   normalizeMessageParts,
   readMessageDurationMs,
   readMessageFeedback,
 } from '@/features/conversation/conversation-helpers';
+import {
+  collectVisibleCitations,
+  projectMessagePartsForRender,
+  shouldHideStructuredResultHeadline,
+} from '@/features/conversation/message-parts-projection';
 import { AgentReportCard } from '@/features/conversation/AgentReportCard';
 import { SuggestedFollowups } from '@/features/conversation/SuggestedFollowups';
 import { useElapsedSeconds } from '@/hooks/useElapsedTimer';
 import { useRunData } from '@/hooks/useRunStream';
 import { StudioMessageContext, type StudioMessageContextValue } from './MessageContext';
 
+type ArtifactPart = Extract<ConversationMessagePartDto, { kind: 'artifact' }>;
+
 interface ActiveAssistantMeta {
   msg: MessageDto;
   normalizedParts: ConversationMessagePartDto[];
+  artifactParts: ArtifactPart[];
   ctx: StudioMessageContextValue;
   linkedRunId: string | null;
   resolvedDsl: WorkflowDSL | null;
@@ -103,20 +103,6 @@ function LiveStatusWithElapsed({
   );
 }
 
-const StudioTextPart = memo(function StudioTextPart({ text }: TextMessagePartProps) {
-  const meta = useContext(ActiveAssistantContext);
-  if (!text.trim()) return null;
-  return (
-    <div data-aui-quote-selectable="true" className="select-text">
-      <MarkdownContent
-        content={text}
-        variant="chat"
-        isAnimating={meta?.isStreaming ?? false}
-      />
-    </div>
-  );
-});
-
 const StudioToolPart = memo(function StudioToolPart(part: ToolCallMessagePartProps) {
   const meta = useContext(ActiveAssistantContext);
   const rawTool = meta?.normalizedParts.find(
@@ -131,65 +117,20 @@ const StudioToolPart = memo(function StudioToolPart(part: ToolCallMessagePartPro
         ? 'completed'
         : 'running';
   return (
-    <ToolActivityGroup
-      tools={[
-        {
-          callId: part.toolCallId,
-          toolName: part.toolName,
-          status,
-          summary: rawTool?.summary,
-          error: rawTool?.error,
-          durationMs: rawTool?.durationMs,
-          args: (rawTool?.args ?? part.args) as Record<string, unknown>,
-          result: rawTool?.result ?? part.result,
-        },
-      ]}
+    <MessageToolPartBlock
+      part={part}
       mode="business"
+      rawTool={{
+        callId: part.toolCallId,
+        toolName: part.toolName,
+        status,
+        summary: rawTool?.summary,
+        error: rawTool?.error,
+        durationMs: rawTool?.durationMs,
+        args: (rawTool?.args ?? part.args) as Record<string, unknown>,
+        result: rawTool?.result ?? part.result,
+      }}
     />
-  );
-});
-
-const StudioImagePart = memo(function StudioImagePart({
-  image,
-  alt,
-}: {
-  image: string;
-  alt?: string;
-}) {
-  const title = alt ?? '图片预览';
-  return (
-    <figure className="inline-block max-w-full space-y-1">
-      <MorphingDialog
-        transition={{
-          type: 'spring',
-          bounce: 0.05,
-          duration: 0.3,
-        }}
-      >
-        <MorphingDialogTrigger className="block overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--card)] transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
-          <MorphingDialogImage
-            src={image}
-            alt={title}
-            className="max-h-64 max-w-full object-contain"
-          />
-        </MorphingDialogTrigger>
-        <MorphingDialogContainer>
-          <MorphingDialogContent className="relative flex max-h-[90vh] max-w-3xl flex-col rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-xl">
-            <MorphingDialogTitle className="pr-8 text-sm font-semibold text-[var(--foreground)]">
-              {title}
-            </MorphingDialogTitle>
-            <div className="mt-3 min-h-0 flex-1 overflow-auto">
-              <MorphingDialogImage
-                src={image}
-                alt={title}
-                className="mx-auto max-h-[75vh] max-w-full rounded-md object-contain"
-              />
-            </div>
-            <MorphingDialogClose />
-          </MorphingDialogContent>
-        </MorphingDialogContainer>
-      </MorphingDialog>
-    </figure>
   );
 });
 
@@ -238,6 +179,7 @@ const StudioDataPart = memo(function StudioDataPart({
         output={part.output}
         dsl={resolvedDsl}
         runId={targetRunId}
+        hideHeadline={shouldHideStructuredResultHeadline(meta.normalizedParts)}
         onSelectArtifact={(art) => ctx.onSelectArtifact(art, art.runId || targetRunId)}
         onDownloadArtifact={(art) => ctx.onDownloadArtifact(art, art.runId || targetRunId)}
         onSelectCitation={meta.onSelectCitation}
@@ -270,41 +212,19 @@ const StudioDataPart = memo(function StudioDataPart({
 
   if (name === 'artifact' && part.kind === 'artifact') {
     const targetRunId = part.runId ?? linkedRunId ?? '';
-    const ref: ArtifactRefDto = {
-      artifactId: part.artifactId,
-      runId: targetRunId,
-      nodeId: '',
-      attempt: 1,
-      name: part.name,
-      mimeType: part.mimeType,
-      sizeBytes: part.sizeBytes,
-      version: part.version,
-    };
+    if (meta.artifactParts[0]?.artifactId !== part.artifactId) return null;
     return (
-      <div onClick={(e) => e.stopPropagation()}>
-        <AttachmentItem
-          name={part.name}
-          mimeType={part.mimeType}
-          sizeBytes={part.sizeBytes}
-          version={part.version}
-          data-testid={`result-artifact-${part.artifactId}`}
-          onPreview={() => ctx.onSelectArtifact(ref, targetRunId)}
-          onDownload={() => ctx.onDownloadArtifact(ref, targetRunId)}
-        />
-      </div>
+      <ArtifactDeliverableGroup
+        artifacts={meta.artifactParts}
+        fallbackRunId={targetRunId}
+        onSelectArtifact={(art, runId) => ctx.onSelectArtifact(art, runId || targetRunId)}
+        onDownloadArtifact={(art, runId) => ctx.onDownloadArtifact(art, runId || targetRunId)}
+      />
     );
   }
 
   if (name === 'error' && part.kind === 'error') {
-    return (
-      <div className="flex items-start gap-2 rounded-lg border border-[var(--destructive)]/40 bg-[var(--destructive)]/10 p-3 text-xs text-[var(--destructive)]">
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="font-medium">{part.message}</div>
-          {part.code && <div className="font-mono text-[11px] opacity-80">{part.code}</div>}
-        </div>
-      </div>
-    );
+    return <MessageErrorPartBlock message={part.message} code={part.code} />;
   }
 
   // citation parts are aggregated in ResourceReferenceStrip at the bottom of the message
@@ -331,7 +251,13 @@ const StudioAssistantMessageInner = memo(function StudioAssistantMessageInner({
     null;
 
   const isLastAssistant = msgId === ctx.lastAssistantMessageId;
-  const normalizedParts = normalizeMessageParts(msg, resolvedDsl?.meta.name);
+  const normalizedParts = projectMessagePartsForRender(
+    normalizeMessageParts(msg, resolvedDsl?.meta.name),
+    { surface: 'business' },
+  );
+  const artifactParts = normalizedParts.filter(
+    (p): p is Extract<ConversationMessagePartDto, { kind: 'artifact' }> => p.kind === 'artifact',
+  );
   const status = typeof msg.metadata?.status === 'string' ? msg.metadata.status : 'completed';
   const isStreaming = status === 'streaming';
   const isWakeup = msg.metadata?.kind === 'wakeup_summary';
@@ -370,18 +296,7 @@ const StudioAssistantMessageInner = memo(function StudioAssistantMessageInner({
       ? [textPartsText, businessCopy].filter(Boolean).join('\n\n')
       : businessCopy || textPartsText || msg.content;
 
-  const citationItems = normalizedParts
-    .filter(
-      (p): p is Extract<ConversationMessagePartDto, { kind: 'citation' }> => p.kind === 'citation',
-    )
-    .map((p, idx) => citationPartToSourceItem(p, idx + 1));
-  const referencedCitations = filterReferencedCitations(
-    normalizedParts
-      .filter((p): p is Extract<ConversationMessagePartDto, { kind: 'text' }> => p.kind === 'text')
-      .map((p) => p.text),
-    citationItems,
-  );
-  const visibleCitations = referencedCitations.length > 0 ? referencedCitations : citationItems;
+  const visibleCitations = collectVisibleCitations(normalizedParts, { surface: 'business' });
 
   const hasStructuredResultPart = normalizedParts.some((p) => p.kind === 'structured_result');
   const needsLegacyResultFallback =
@@ -438,6 +353,7 @@ const StudioAssistantMessageInner = memo(function StudioAssistantMessageInner({
       value={{
         msg,
         normalizedParts,
+        artifactParts,
         ctx,
         linkedRunId,
         resolvedDsl,
@@ -498,13 +414,13 @@ const StudioAssistantMessageInner = memo(function StudioAssistantMessageInner({
           <MessagePrimitive.Parts>
             {({ part }) => {
               if (part.type === 'text') {
-                return <StudioTextPart {...part} />;
+                return <MessageTextPartBlock text={part.text} isStreaming={isStreaming} />;
               }
               if (part.type === 'tool-call') {
                 return <StudioToolPart {...part} />;
               }
               if (part.type === 'image') {
-                return <StudioImagePart image={part.image} />;
+                return <MessageImagePartBlock image={part.image} />;
               }
               if (part.type === 'data') {
                 return <StudioDataPart name={part.name} data={part.data} />;

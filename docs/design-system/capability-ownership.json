@@ -35,7 +35,7 @@
       "packages": ["@assistant-ui/react"],
       "assetIds": ["assistant-ui-react", "assistant-ui-elements"],
       "responsibility": "完整 Chat 子系统的唯一 ChatRuntimeProvider、ThreadList、StudioThread、StudioUserMessage、StudioAssistantMessage（MessagePrimitive.Parts 有序扩展）、通用附件与滚动交互。",
-      "allowedCustomCode": ["applications/chat/runtime/StudioRuntimeAssembly.tsx 唯一 ExternalStoreRuntime/AssistantRuntimeProvider 共享装配入口", "applications/chat/runtime/ChatRuntimeProvider.tsx 正式对话领域 Provider（独立 Adapter 与后端契约）", "features/sandbox/SandboxPlaygroundPage.tsx 调试场景通过共享装配接入独立 Adapter/SSE 与独立消息数据", "applications/chat/runtime/adapters/*（message/thread/attachment/command/event-projector）", "官方 Thread / MessagePrimitive.Parts 扩展插槽（Text / tools / data）", "引用快照到 ContextReference 的映射与已发送引用定位薄适配", "来源引用定位与推荐追问的领域适配及执行确认流程"],
+      "allowedCustomCode": ["applications/chat/runtime/StudioRuntimeAssembly.tsx 唯一 ExternalStoreRuntime/AssistantRuntimeProvider 共享装配入口", "applications/chat/runtime/ChatRuntimeProvider.tsx 正式对话领域 Provider（独立 Adapter 与后端契约）", "features/sandbox/SandboxPlaygroundPage.tsx 调试场景通过共享装配接入独立 Adapter/SSE 与独立消息数据", "applications/chat/runtime/adapters/*（message/thread/attachment/command/event-projector）", "features/conversation/message-parts-projection.ts 统一业务投影（工作流/工具去重、fallback 摘要去重、正文→产物→引用顺序、来源汇聚、结构化标题去重）", "components/blocks/ai-elements/MessagePartBlocks.tsx 通用消息分片呈现（text/image/error/tool-call）", "官方 Thread / MessagePrimitive.Parts 扩展插槽（Text / tools / data）", "引用快照到 ContextReference 的映射与已发送引用定位薄适配", "来源引用定位与推荐追问的领域适配及执行确认流程"],
       "forbiddenCustomCode": ["第二套通用 Chat runtime", "重复实现已提供的 Composer/Thread/Message/滚动交互", "自研引用状态管理或通用划选工具栏"]
     },
     {

@@ -31,7 +31,11 @@ import { loadDraftText, saveDraftText } from '@/components/blocks/ai-elements/ch
 import { ConnectionStatusBanner } from '@/components/blocks/ai-elements/ConnectionStatusBanner';
 import { MarkdownContent } from '@/components/blocks/ai-elements/MarkdownContent';
 import { MessageActionBar } from '@/components/blocks/ai-elements/MessageActionBar';
-import { MessagePartRenderer } from '@/components/blocks/ai-elements/MessagePartRenderer';
+import {
+  MessageErrorPartBlock,
+  MessageTextPartBlock,
+  MessageToolPartBlock,
+} from '@/components/blocks/ai-elements/MessagePartBlocks';
 import {
   ToolCallList,
   type UnifiedToolCallItem,
@@ -59,6 +63,7 @@ import {
   type PlaygroundStreamEvent,
   type PlaygroundToolTraceDto,
 } from './api';
+import { convertPlaygroundMessageToThreadMessage } from './playground-message-adapter';
 import { usePlaygroundStream } from './usePlaygroundStream';
 
 function toDiagnosticToolItems(traces: PlaygroundToolTraceDto[]): UnifiedToolCallItem[] {
@@ -72,40 +77,6 @@ function toDiagnosticToolItems(traces: PlaygroundToolTraceDto[]): UnifiedToolCal
     result: t.result,
     error: t.error,
   }));
-}
-
-function toPlaygroundMessageParts(msg: PlaygroundMessageDto): ConversationMessagePartDto[] {
-  const parts: ConversationMessagePartDto[] = [];
-  for (const t of msg.toolTraces ?? []) {
-    parts.push({
-      kind: 'tool_call',
-      callId: t.callId,
-      toolName: t.toolName,
-      status: t.status,
-      durationMs: t.durationMs,
-      connectorId: t.connectorId,
-      args: t.args,
-      result: t.result,
-      error: t.error,
-    });
-  }
-  if (msg.error) {
-    parts.push({
-      kind: 'error',
-      id: `err_${msg.id}`,
-      message: msg.error,
-      recoverable: true,
-    });
-  }
-  if (msg.content.trim()) {
-    parts.push({
-      kind: 'text',
-      id: `txt_${msg.id}`,
-      phase: 'reply',
-      text: msg.content,
-    });
-  }
-  return parts;
 }
 
 interface PlaygroundChatContextValue {
@@ -152,7 +123,9 @@ function PlaygroundAssistantMessageRow() {
 
   const isStreaming = msg.status === 'streaming';
   const isLast = ctx.lastAssistantMessageId === msg.id;
-  const unifiedParts = toPlaygroundMessageParts(msg);
+  const toolTraceByCallId = new Map((msg.toolTraces ?? []).map((trace) => [trace.callId, trace]));
+  const hasStructuredParts =
+    (msg.toolTraces?.length ?? 0) > 0 || Boolean(msg.error) || msg.content.trim().length > 0;
 
   return (
     <MessagePrimitive.Root
@@ -191,13 +164,51 @@ function PlaygroundAssistantMessageRow() {
           </span>
         </div>
 
-        {unifiedParts.length > 0 ? (
-          <MessagePartRenderer
-            parts={unifiedParts}
-            surface="debug"
-            isStreaming={isStreaming}
-            onRetryError={() => ctx.onRegenerate(msg.id)}
-          />
+        {hasStructuredParts ? (
+          <MessagePrimitive.Parts>
+            {({ part }) => {
+              if (part.type === 'text') {
+                return <MessageTextPartBlock text={part.text} isStreaming={isStreaming} />;
+              }
+              if (part.type === 'tool-call') {
+                const trace = toolTraceByCallId.get(part.toolCallId);
+                return (
+                  <MessageToolPartBlock
+                    part={part}
+                    mode="diagnostic"
+                    rawTool={
+                      trace
+                        ? {
+                            callId: trace.callId,
+                            toolName: trace.toolName,
+                            status: trace.status,
+                            durationMs: trace.durationMs,
+                            connectorId: trace.connectorId,
+                            args: trace.args,
+                            result: trace.result,
+                            error: trace.error,
+                          }
+                        : undefined
+                    }
+                  />
+                );
+              }
+              if (part.type === 'data' && part.name === 'error') {
+                const data = part.data as unknown as ConversationMessagePartDto;
+                if (data.kind === 'error') {
+                  return (
+                    <MessageErrorPartBlock
+                      message={data.message}
+                      code={data.code}
+                      recoverable={data.recoverable}
+                      onRetry={() => ctx.onRegenerate(msg.id)}
+                    />
+                  );
+                }
+              }
+              return null;
+            }}
+          </MessagePrimitive.Parts>
         ) : (
           isStreaming && (
             <div className="flex items-center gap-2 text-xs text-[var(--muted-foreground)]">
@@ -522,12 +533,7 @@ export function SandboxPlaygroundPage() {
   const runtime = useStudioExternalStoreRuntime<PlaygroundMessageDto>({
     isRunning: sending || isStreaming,
     messages,
-    convertMessage: (m) => ({
-      id: m.id,
-      role: m.role,
-      content: [{ type: 'text', text: m.content || ' ' }],
-      createdAt: new Date(m.createdAt),
-    }),
+    convertMessage: convertPlaygroundMessageToThreadMessage,
     onNew: async (append) => {
       await sendMessageText(extractAppendText(append.content));
     },
