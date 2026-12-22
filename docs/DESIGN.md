@@ -8,7 +8,7 @@ Content First / Flat by Default / Progressive Disclosure：普通文本、工具
 - 语义 token（index.css / lib/motion.ts）；浅深色一致、清晰焦点、可访问名称、键盘导航、文本对比；图标动作有 Tooltip，不以 hover 作为唯一入口。
 - 页面标题简洁，无解释性填充；Loading/Empty/Error/403 分离，后台刷新失败保留真实旧数据并提示过时；不展示内部 ID、异常堆栈、假成功、假指标。
 - 管理端 AppShell、用户端 PortalShell 共用 UserAccountMenu（左下角、主题与按角色切换入口）；侧栏折叠居中、长标题截断、菜单可达；禁重复历史列表/顶部主题开关。
-- 管理列表优先复用 DataTable、RHF/Zod、官方 Dialog/Sheet；流程按角色/状态操作，删除冲突显示 409 原因并引导归档；用户管理服务端确保最后 active admin 不被禁用。
+- 管理列表优先复用 DataTable、RHF/Zod、官方 Dialog/Sheet；DataTable 默认将筛选/排序/分页同步到 URL，服务端分页使用 `serverPagination`，移动端卡片行操作保证键盘可达与触控尺寸；流程按角色/状态操作，删除冲突显示 409 原因并引导归档；用户管理服务端确保最后 active admin 不被禁用。
 - Dashboard 是待办/发布流程/最近运行入口，不是运维 BI。仅真实快照、统计口径与时间；不伪造 ROI/成功率，发布流程导航填参不直接执行，最近运行按真实版本；超过分页上限的精确统计依赖服务端聚合。
 - Studio 共享 DSL/React Flow/ELK 四模式，节点编辑/变量引用通过领域命令和 schema；回放不可写入、执行状态不可伪造。人审提交一次、待处理/错误/结果清晰；文件按 MIME 预览/下载、权限失败真实展示。
 
