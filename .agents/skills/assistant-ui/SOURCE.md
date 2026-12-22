@@ -11,5 +11,9 @@
   - `.agents/skills/assistant-ui-elements/` (`elements`)
   - `.agents/skills/assistant-ui-setup/` (`setup`)
   - `.agents/skills/assistant-ui-markdown/` (`markdown`)
+  - `.agents/skills/assistant-ui-streaming/` (`streaming`)
+  - `.agents/skills/assistant-ui-thread-list/` (`thread-list`)
+  - `.agents/skills/assistant-ui-tools/` (`tools`)
+  - `.agents/skills/assistant-ui-update/` (`update`)
 
 Update only via deliberate version review alongside `@assistant-ui/react` compatibility verification.

@@ -90,7 +90,7 @@
         "features/conversation/adapters/agent-trace-adapter.ts",
         "features/conversation/activity/RunActivityTimeline.tsx",
         "components/blocks/ai-elements/ToolCallCard.tsx",
-        "features/conversation/MessageRows.tsx",
+        "applications/chat/extensions/message/StudioAssistantMessage.tsx",
         "features/conversation/extensions/ComposerModelExtra.tsx",
         "TaskProgressList",
         "AttachmentChips",
@@ -107,7 +107,7 @@
       "status": "active",
       "consumers": [
         "components/ui/resizable.tsx",
-        "ConversationWorkspace",
+        "applications/chat/ChatApplication.tsx",
         "StudioPage",
         "LiveExecutionPage",
         "ReplayPage"
@@ -174,13 +174,13 @@
       "strategy": "npm-package",
       "status": "active",
       "consumers": [
-        "features/conversation/ConversationWorkspace.tsx",
+        "applications/chat/ChatApplication.tsx",
         "features/conversation/SelectionToolbar.tsx",
         "components/ui/upstream/assistant-ui/elements/thread.aui.tsx",
         "components/layout/PortalShell.tsx",
-        "features/conversation/adapters/message-adapter.ts",
-        "features/conversation/adapters/thread-list-adapter.ts",
-        "features/conversation/MessageRows.tsx"
+        "applications/chat/runtime/adapters/message-adapter.ts",
+        "applications/chat/runtime/adapters/thread-adapter.ts",
+        "applications/chat/extensions/message/StudioAssistantMessage.tsx"
       ],
       "retiredCustom": [
         "components/blocks/ai-elements/MessageScroller.tsx",
@@ -250,9 +250,9 @@
         "lib/motion.ts",
         "MessageActionBar",
         "SelectionToolbar",
-        "ConversationWorkspace extensions",
+        "applications/chat/extensions/*",
         "TabbedSideWorkspace",
-        "ConversationWorkspace",
+        "applications/chat/ChatApplication.tsx",
         "SuggestedFollowups",
         "PortalShell",
         "AppsPortalPage",
@@ -283,7 +283,7 @@
       "strategy": "verbatim-upstream-registry",
       "status": "active",
       "consumers": [
-        "features/conversation/ConversationWorkspace.tsx",
+        "applications/chat/ChatApplication.tsx",
         "components/layout/PortalShell.tsx",
         "components/ui/upstream/assistant-ui/*"
       ]

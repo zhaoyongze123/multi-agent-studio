@@ -28,6 +28,9 @@ test.describe('Responsive 6-Viewport Acceptance Matrix', () => {
         () => document.documentElement.scrollWidth > window.innerWidth,
       );
       expect(hasOverflowLight, `${vp.name} light overflow`).toBe(false);
+      if (vp.name === 'iphone' || vp.name === 'tablet-portrait') {
+        await page.screenshot({ path: `tests/e2e/screenshots/chat-${vp.name}-light.png` });
+      }
 
       await page.evaluate(() => document.documentElement.classList.add('dark'));
       await page.waitForTimeout(100);
@@ -35,6 +38,9 @@ test.describe('Responsive 6-Viewport Acceptance Matrix', () => {
         () => document.documentElement.scrollWidth > window.innerWidth,
       );
       expect(hasOverflowDark, `${vp.name} dark overflow`).toBe(false);
+      if (vp.name === 'iphone' || vp.name === 'tablet-portrait') {
+        await page.screenshot({ path: `tests/e2e/screenshots/chat-${vp.name}-dark.png` });
+      }
       await page.evaluate(() => document.documentElement.classList.remove('dark'));
 
       expect(consoleErrors).toEqual([]);
@@ -70,6 +76,7 @@ test.describe('Responsive 6-Viewport Acceptance Matrix', () => {
 
     // Mobile should NOT auto-hijack the conversation with fullscreen workspace
     await expect(page.getByTestId('execution-side-panel')).toBeHidden();
+    await page.screenshot({ path: 'tests/e2e/screenshots/chat-iphone-active-light.png' });
 
     // Tap more actions -> official Vaul Drawer opens
     const moreBtn = page.getByTestId('msg-action-more').first();

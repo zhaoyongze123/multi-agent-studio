@@ -136,7 +136,7 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
               <SidebarGroupLabel>历史会话</SidebarGroupLabel>
               {!collapsed && (
                 <SidebarGroupContent>
-                  <div className="px-1 py-0.5 [&_[data-slot='aui_thread-list-new']]:hidden">
+                  <div className="studio-thread-list-no-new px-1 py-0.5">
                     <ThreadList />
                   </div>
                 </SidebarGroupContent>

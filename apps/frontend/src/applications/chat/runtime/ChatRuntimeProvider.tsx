@@ -139,6 +139,7 @@ export function ChatRuntimeProvider({
   const workflowListenersRef = useRef(
     new Set<(info: { runId: string; workflowName?: string }) => void>(),
   );
+  const syncedFollowupMsgIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     setActiveConvId(initialConvId ?? null);
@@ -183,6 +184,31 @@ export function ChatRuntimeProvider({
   });
 
   const messages = useMemo(() => detailQuery.data?.messages ?? [], [detailQuery.data?.messages]);
+
+  useEffect(() => {
+    const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant');
+    if (!activeConvId || !lastAssistant || lastAssistant.metadata?.status === 'streaming') {
+      return;
+    }
+    if (Array.isArray(lastAssistant.suggestedFollowups) && lastAssistant.suggestedFollowups.length > 0) {
+      syncedFollowupMsgIdsRef.current.add(lastAssistant.id);
+      return;
+    }
+    if (syncedFollowupMsgIdsRef.current.has(lastAssistant.id)) {
+      return;
+    }
+    const t1 = setTimeout(() => {
+      void queryClient.invalidateQueries({ queryKey: ['conversation', activeConvId] });
+    }, 600);
+    const t2 = setTimeout(() => {
+      syncedFollowupMsgIdsRef.current.add(lastAssistant.id);
+      void queryClient.invalidateQueries({ queryKey: ['conversation', activeConvId] });
+    }, 2000);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [activeConvId, messages, queryClient]);
   const conversationAttachments = useMemo(
     () => detailQuery.data?.attachments ?? [],
     [detailQuery.data?.attachments],

@@ -379,6 +379,10 @@
   padding-top: env(safe-area-inset-top, 0px);
 }
 
+.studio-thread-list-no-new [data-slot="aui_thread-list-new"] {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .edge-flowing,
   .chat-stage-enter,
