@@ -1,0 +1,28 @@
+{
+  "name": "@studio/native-agent-poc",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "poc:all": "tsx src/run-all.ts",
+    "poc:basic": "tsx src/scenarios/01-basic-sandbox.ts",
+    "poc:capabilities": "tsx src/scenarios/02-capabilities-and-skills.ts",
+    "poc:tools": "tsx src/scenarios/03-sandbox-with-function-tools.ts",
+    "poc:agents-as-tools": "tsx src/scenarios/04-agents-as-tools.ts",
+    "poc:resume": "tsx src/scenarios/05-resume-and-snapshot.ts",
+    "poc:session": "tsx src/scenarios/06-multi-turn-session.ts",
+    "poc:docker": "tsx src/scenarios/07-docker-sandbox.ts",
+    "poc:stream": "tsx src/scenarios/08-stream-events-and-abort.ts",
+    "poc:artifacts": "tsx src/scenarios/09-multi-agent-artifacts.ts"
+  },
+  "dependencies": {
+    "@openai/agents-core": "0.23.2",
+    "@openai/agents-openai": "0.23.2",
+    "openai": "^7.76.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.3"
+  }
+}

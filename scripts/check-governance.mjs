@@ -57,7 +57,13 @@ const required = [
   'docs/adr/0006-isolated-agent-sdk-runtime.md',
   'docs/adr/0007-main-agent-conversation-orchestration.md',
   'docs/adr/0008-upstream-chat-application-architecture.md',
-  'docs/adr/0009-agent-first-engineering-knowledge.md'
+  'docs/adr/0009-agent-first-engineering-knowledge.md',
+  'docs/upstream/openai-agents-sdk/SOURCE.md',
+  'docs/upstream/openai-agents-sdk/CAPABILITIES.md',
+  'docs/upstream/openai-agents-sdk/API-MAPPING.md',
+  'docs/upstream/openai-agents-sdk/ARCHITECTURE.md',
+  'docs/upstream/openai-agents-sdk/VERIFICATION.md',
+  'examples/native-agent-poc/README.md'
 ];
 const errors = [];
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');

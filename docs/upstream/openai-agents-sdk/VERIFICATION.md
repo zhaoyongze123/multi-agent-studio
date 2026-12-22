@@ -1,0 +1,29 @@
+# OpenAI Agents SDK v0.23.2 实测验证证据
+
+> 职责：汇总 `examples/native-agent-poc` 全部 9 个实测场景（POC-A、POC-B、POC-C）在真实 `deepseek-flash` 模型与真实 Docker 沙箱下的可复现运行证据。
+
+- **验证基准**：`@openai/agents-core@0.23.2` + `@openai/agents-openai@0.23.2`
+- **验证模型**：`deepseek-flash`（`https://api.deepseek.com`，非思考模式）
+- **验证容器镜像**：`python:3.14-slim`（`DockerSandboxClient`，`networkMode: 'none'`）
+- **验证日期**：2026-12-22
+- **PoC 入口**：[examples/native-agent-poc/README.md](../../../examples/native-agent-poc/README.md)
+
+## 实测矩阵（9 / 9 通过）
+
+| 场景 ID | 验证范围 | 状态 | 实测耗时 | 关键观测证据 |
+|---|---|---|---|---|
+| `01-basic-sandbox` | `SandboxAgent` + `Manifest` + `filesystem()` / `shell()` | PASS | 4655ms | 生成 `outputs/summary.json` 并校验数值与 SHA-256；`Capabilities.default()` 探针通过 |
+| `02-capabilities-and-skills` | `skills()` + `localDirLazySkillSource` + 脚本执行 | PASS | 7033ms | 触发 `load_skill` 与 `exec_command` 运行 `calc_tax.py`，产出含 `audit_rule_version: "2026-Q4"` 的 `audit.json` |
+| `03-sandbox-with-function-tools` | 沙箱能力与业务 `tool()` 共存 | PASS | 3132ms | `lookup_exchange_rate` 与沙箱文件工具协同生成 `outputs/cny_invoice.json` |
+| `04-agents-as-tools` | Coordinator + 两个隔离子 `SandboxAgent`（`asTool()`） | PASS | 11145ms | 两个子 Agent 拥有独立 `workspaceRootPath`，协作输出完整统计 |
+| `05-resume-and-snapshot` | Snapshot + 状态序列化 + `resume()` | PASS | 3440ms | 销毁 Turn 1 会话后通过 `deserializeSessionState` + `resume` 续写 `checkpoint.txt` |
+| `06-multi-turn-session` | `MemorySession` 多轮上下文恢复 | PASS | 3003ms | 持久化 9 条结构化历史，第二轮无需重复即找回 `AUDIT-TOKEN-9472` |
+| `07-docker-sandbox` | `DockerSandboxClient` 隔离与 `Uint8Array` 回读 | PASS | 16896ms | `networkMode: 'none'` 容器产出 `outputs/docker_ok.txt`（24B，SHA-256 已校验） |
+| `08-stream-events-and-abort` | 结构化流式事件与 `AbortSignal` 取消 | PASS | 1282ms | 捕获 `raw_model_stream_event`（76 条）与 `run_item_stream_event`，`AbortSignal` 正常中断 |
+| `09-multi-agent-artifacts` | **POC-C**：双 Docker 容器二进制原件传递与 ACL | PASS | 22360ms | 容器 A（`d6ef516ff559`）产出 `.json`/`.csv`/`.xlsx`（1639B）并销毁；未授权 Agent C 被拒绝；容器 B（`3098f9e99199`）注入后 3 个文件 SHA-256 逐字节一致，并衍生 `report.md` 与 `report.pdf`（1210B） |
+
+## 复现命令
+
+```bash
+pnpm --filter @studio/native-agent-poc poc:all
+```
