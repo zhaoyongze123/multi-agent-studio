@@ -165,8 +165,35 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       name TEXT NOT NULL,
       description TEXT NOT NULL,
       source TEXT NOT NULL,
+      provider TEXT,
+      model_id TEXT,
+      system_prompt TEXT,
+      sandbox_config_json JSONB,
+      skills_json JSONB,
+      status TEXT DEFAULT 'published',
+      version INTEGER DEFAULT 1,
       capabilities JSONB NOT NULL,
       endpoint_url TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    ALTER TABLE agent_registry ADD COLUMN IF NOT EXISTS provider TEXT;
+    ALTER TABLE agent_registry ADD COLUMN IF NOT EXISTS model_id TEXT;
+    ALTER TABLE agent_registry ADD COLUMN IF NOT EXISTS system_prompt TEXT;
+    ALTER TABLE agent_registry ADD COLUMN IF NOT EXISTS sandbox_config_json JSONB;
+    ALTER TABLE agent_registry ADD COLUMN IF NOT EXISTS skills_json JSONB;
+    ALTER TABLE agent_registry ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'published';
+    ALTER TABLE agent_registry ADD COLUMN IF NOT EXISTS version INTEGER DEFAULT 1;
+
+    CREATE TABLE IF NOT EXISTS conversation_wakeups (
+      wakeup_key TEXT PRIMARY KEY,
+      conversation_id TEXT NOT NULL,
+      run_id TEXT NOT NULL,
+      event_type TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'processing',
+      message_id TEXT,
+      attempts INTEGER NOT NULL DEFAULT 1,
+      last_error TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 

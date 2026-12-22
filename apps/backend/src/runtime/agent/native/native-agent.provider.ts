@@ -1,10 +1,12 @@
 import crypto from 'node:crypto';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { Runner, type Model } from '@openai/agents-core';
+import type { Entry } from '@openai/agents-core/sandbox';
 import { Ajv } from 'ajv';
 import { eq } from 'drizzle-orm';
 import type {
   AgentAdapter,
+  AgentArtifactPayload,
   AgentDescriptor,
   AgentInvocationRequest,
   AgentInvocationResult,
@@ -16,12 +18,17 @@ import type { StudioDb } from '../../../db/client.js';
 import { agentRegistry } from '../../../db/schema.js';
 import { STUDIO_DB } from '../../../modules/studio.tokens.js';
 import { NativeAgentFactory } from './agent-factory.js';
+import { NativeArtifactService } from './artifact-storage.service.js';
+import { NativeCapabilityAssembler } from './capability-assembler.js';
 import {
   classifyRuntimeError,
   extractUsageMetrics,
   pumpAgentStreamEvents,
 } from './event-adapter.js';
 import { NativeModelAdapter } from './model-adapter.js';
+import { NativeSandboxManager, type ManagedSandboxHandle } from './sandbox-manager.js';
+import type { NativeSandboxMode } from './sandbox-policy.js';
+import { NativeSessionStateStore } from './session-store.js';
 
 function buildStructuredOutputPrompt(
   request: AgentInvocationRequest,
@@ -83,6 +90,11 @@ function validateOutputSchema(
 export interface NativeInvokeOptions {
   modelOverride?: Model;
   modelNameOverride?: string;
+  sandboxMode?: NativeSandboxMode;
+  enableFilesystem?: boolean;
+  enableShell?: boolean;
+  skillDirectories?: string[];
+  allowedDownstreamAgents?: string[];
 }
 
 @Injectable()
@@ -95,6 +107,10 @@ export class NativeAgentProvider implements AgentAdapter {
     private readonly modelAdapter: NativeModelAdapter,
     private readonly agentFactory: NativeAgentFactory,
     @Optional() @Inject(STUDIO_DB) private readonly db?: StudioDb,
+    @Optional() private readonly sandboxManager?: NativeSandboxManager,
+    @Optional() private readonly sessionStore?: NativeSessionStateStore,
+    @Optional() private readonly capabilityAssembler?: NativeCapabilityAssembler,
+    @Optional() private readonly artifactService?: NativeArtifactService,
   ) {}
 
   async cancelRunTasks(runId: string): Promise<void> {
@@ -118,6 +134,8 @@ export class NativeAgentProvider implements AgentAdapter {
       source: 'native',
       capabilities: Array.isArray(row.capabilities) ? (row.capabilities as string[]) : [],
       streaming: true,
+      ...(row.modelId ? { model: row.modelId } : {}),
+      ...(row.systemPrompt ? { systemPrompt: row.systemPrompt } : {}),
     }));
   }
 
@@ -138,6 +156,7 @@ export class NativeAgentProvider implements AgentAdapter {
 
     const timeoutMs = Math.max(1_000, request.timeoutMs || 120_000);
     const signal = AbortSignal.any([runController.signal, AbortSignal.timeout(timeoutMs)]);
+    let sandboxHandle: ManagedSandboxHandle | undefined;
 
     try {
       await onEvent?.({ type: 'accepted', taskId, contextId });
@@ -151,12 +170,69 @@ export class NativeAgentProvider implements AgentAdapter {
           }
         : this.modelAdapter.resolveModel();
 
+      const useSandbox = Boolean(
+        this.sandboxManager &&
+          (options?.sandboxMode ||
+            options?.enableFilesystem ||
+            options?.enableShell ||
+            (options?.skillDirectories && options.skillDirectories.length > 0)),
+      );
+
+      let extraEntries: Record<string, Entry> | undefined;
+      const parentArtifactIds: string[] = [];
+
+      if (useSandbox && this.sandboxManager) {
+        const artifactIds = request.artifacts
+          .map((a) => a.artifactId)
+          .filter((id): id is string => typeof id === 'string' && id.length > 0);
+        if (artifactIds.length > 0 && this.artifactService) {
+          const built = await this.artifactService.buildManifestInputs(
+            artifactIds,
+            request.agentId,
+            'inputs',
+          );
+          extraEntries = built.entries;
+          parentArtifactIds.push(...built.records.map((r) => r.id));
+        }
+
+        const textInputs: Record<string, string | Uint8Array> = {};
+        for (const art of request.artifacts) {
+          if (!art.artifactId && art.content) {
+            textInputs[`inputs/${art.name}`] = art.content;
+          }
+        }
+
+        sandboxHandle = await this.sandboxManager.createSession({
+          runId: request.runId,
+          inputs: textInputs,
+          ...(extraEntries ? { extraEntries } : {}),
+          ...(options?.sandboxMode ? { mode: options.sandboxMode } : {}),
+        });
+      }
+
+      const assembled = this.capabilityAssembler?.assemble({
+        enableFilesystem: options?.enableFilesystem ?? useSandbox,
+        enableShell: options?.enableShell ?? useSandbox,
+        ...(options?.skillDirectories ? { skillDirectories: options.skillDirectories } : {}),
+      });
+
       const agent = this.agentFactory.createAgent({
         name: request.agentId,
         instructions: buildStructuredOutputPrompt(request),
         model: resolved.model,
         modelSettings: resolved.modelSettings,
+        ...(useSandbox && assembled?.capabilities.length
+          ? { capabilities: assembled.capabilities }
+          : {}),
+        ...(assembled?.outputGuardrails.length
+          ? { outputGuardrails: assembled.outputGuardrails }
+          : {}),
       });
+
+      const sdkSession =
+        request.sessionCode && this.sessionStore
+          ? this.sessionStore.createSessionHandle(request.sessionCode)
+          : undefined;
 
       const runner = new Runner({ tracingDisabled: true, traceIncludeSensitiveData: false });
       const userPrompt = [
@@ -172,6 +248,15 @@ export class NativeAgentProvider implements AgentAdapter {
         stream: true,
         maxTurns: 8,
         signal,
+        ...(sdkSession ? { session: sdkSession } : {}),
+        ...(sandboxHandle
+          ? {
+              sandbox: {
+                client: sandboxHandle.client,
+                session: sandboxHandle.session,
+              },
+            }
+          : {}),
       });
 
       const { visibleText } = await pumpAgentStreamEvents(stream, onEvent);
@@ -183,6 +268,64 @@ export class NativeAgentProvider implements AgentAdapter {
       const output = parseJsonOutput(rawText);
       validateOutputSchema(this.ajv, output, request.outputSchema);
 
+      const producedArtifacts: AgentArtifactPayload[] = [];
+      if (sandboxHandle && this.sandboxManager && this.artifactService && sandboxHandle.session.listDir) {
+        const dirEntries = await sandboxHandle.session
+          .listDir({ path: 'outputs' })
+          .catch(() => []);
+        const filesToExport = dirEntries
+          .filter((entry) => entry.type === 'file')
+          .map((entry) => ({
+            path: `outputs/${entry.name}`,
+            mimeType: entry.name.endsWith('.json')
+              ? 'application/json'
+              : entry.name.endsWith('.pdf')
+                ? 'application/pdf'
+                : entry.name.endsWith('.xlsx')
+                  ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+                  : 'text/markdown',
+          }));
+
+        if (filesToExport.length > 0) {
+          const registered = await this.artifactService.exportFromSandbox(
+            this.sandboxManager,
+            sandboxHandle.session,
+            filesToExport,
+            {
+              runId: request.runId,
+              nodeId: request.nodeId,
+              attempt: request.attempt,
+              sourceAgentId: request.agentId,
+              allowedAgentIds: ['portal-user', ...(options?.allowedDownstreamAgents ?? [])],
+              ...(parentArtifactIds.length > 0 ? { parentArtifactIds } : {}),
+            },
+          );
+          for (const rec of registered) {
+            const payload: AgentArtifactPayload = {
+              artifactId: rec.id,
+              name: rec.name,
+              mimeType: rec.mimeType,
+              content: `[binary:${rec.mimeType}:${rec.sizeBytes}B]`,
+              version: rec.version,
+            };
+            producedArtifacts.push(payload);
+            await onEvent?.({ type: 'artifact', artifact: payload });
+          }
+        }
+      }
+
+      if (sandboxHandle && this.sessionStore && request.sessionCode) {
+        await this.sessionStore
+          .saveState({
+            sessionCode: request.sessionCode,
+            agentId: request.agentId,
+            backendId: sandboxHandle.mode,
+            serializedStateJson: sandboxHandle.session.state as unknown as Record<string, unknown>,
+            status: 'completed',
+          })
+          .catch(() => undefined);
+      }
+
       const usage = extractUsageMetrics(stream.rawResponses, resolved.modelName);
       await onEvent?.({ type: 'status', state: 'completed' });
 
@@ -191,7 +334,7 @@ export class NativeAgentProvider implements AgentAdapter {
         contextId,
         output,
         rawText,
-        artifacts: [],
+        artifacts: producedArtifacts,
         ...(usage ? { usage } : {}),
       };
     } catch (error) {
@@ -202,6 +345,9 @@ export class NativeAgentProvider implements AgentAdapter {
       });
       throw classifyRuntimeError(error, signal, timeoutMs, request.agentId);
     } finally {
+      if (sandboxHandle && this.sandboxManager) {
+        await this.sandboxManager.closeSession(sandboxHandle.sessionId).catch(() => undefined);
+      }
       set.delete(runController);
       if (set.size === 0) {
         this.activeControllersByRun.delete(request.runId);

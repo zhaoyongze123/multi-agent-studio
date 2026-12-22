@@ -3,8 +3,10 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
   Inject,
   Injectable,
+  InternalServerErrorException,
   NotFoundException,
   Optional,
 } from '@nestjs/common';
@@ -41,6 +43,7 @@ import {
   type MainAgentToolExecutor,
 } from '@studio/agent-protocol';
 import { resolveAgentProviderMode } from '../adapters/provider-config.js';
+import { AgentInvocationCancelledError } from '../adapters/a2a-agent.adapter.js';
 import { TestMainAgentAdapter } from '../adapters/test-main-agent.adapter.js';
 import { WorkbenchMainAgentAdapter } from '../adapters/workbench-main-agent.adapter.js';
 import { NativeMainAgentAdapter } from '../runtime/agent/native/index.js';
@@ -49,6 +52,7 @@ import type { StudioDb } from '../db/client.js';
 import {
   artifacts,
   attachments,
+  conversationWakeups,
   conversations,
   executionSnapshots,
   messages,
@@ -285,10 +289,9 @@ export class ConversationsService {
     }
     if (
       this.nativeMainAgentAdapter &&
+      process.env.NATIVE_AGENT_RUNTIME !== 'false' &&
       process.env.DISABLE_LLM_BUSINESS_AGENTS !== 'true' &&
-      (process.env.NATIVE_AGENT_RUNTIME === 'true'
-        ? Boolean(process.env.DEEPSEEK_API_KEY?.trim() || hasResolvedModel)
-        : hasResolvedModel && process.env.NATIVE_AGENT_RUNTIME !== 'false')
+      Boolean(process.env.DEEPSEEK_API_KEY?.trim() || hasResolvedModel)
     ) {
       return this.nativeMainAgentAdapter;
     }
@@ -378,7 +381,53 @@ export class ConversationsService {
       this.activeTurns.delete(conversationId);
       return { ok: true, cancelled: true };
     }
-    return { ok: true, cancelled: false };
+    // 清理异常遗留或进程重启后的孤儿 streaming 消息，避免前端永久卡在「正在思考」
+    const orphaned = await this.db
+      .select()
+      .from(messages)
+      .where(
+        and(
+          eq(messages.conversationId, conversationId),
+          eq(messages.role, 'assistant'),
+          sql`${messages.metadata}->>'status' = 'streaming'`,
+        ),
+      );
+    if (orphaned.length === 0) {
+      return { ok: true, cancelled: false };
+    }
+    for (const row of orphaned) {
+      const meta = (row.metadata as Record<string, unknown> | null) ?? {};
+      const nextText = row.content.trim() || '已停止生成。';
+      const rawParts = Array.isArray(meta.parts)
+        ? [...(meta.parts as ConversationMessagePartDto[])]
+        : [];
+      if (rawParts[0] && rawParts[0].kind === 'text') {
+        rawParts[0] = { ...rawParts[0], text: nextText };
+      } else if (rawParts.length === 0) {
+        rawParts.push({ kind: 'text', id: `part_reply_${row.id}`, text: nextText });
+      }
+      const [updated] = await this.db
+        .update(messages)
+        .set({
+          content: nextText,
+          metadata: {
+            ...meta,
+            status: 'completed',
+            cancelled: true,
+            parts: rawParts,
+          },
+        })
+        .where(eq(messages.id, row.id))
+        .returning();
+      if (updated) {
+        this.emitConversationEvent(conversationId, {
+          type: 'message.completed',
+          conversationId,
+          message: toMessageDto(updated),
+        });
+      }
+    }
+    return { ok: true, cancelled: true };
   }
 
   private createToolExecutor(
@@ -1436,27 +1485,6 @@ export class ConversationsService {
       message: toMessageDto(initialAssistant!),
     });
 
-    const [historyRows, capabilities, tools, runDigests] = await Promise.all([
-      this.db
-        .select()
-        .from(messages)
-        .where(eq(messages.conversationId, conversationId))
-        .orderBy(asc(messages.createdAt)),
-      this.workflowToolAdapter.resolveApplicationCapabilities(app.id),
-      this.workflowToolAdapter.compileToolsForApplication(app.id),
-      this.workflowToolAdapter.buildRunDigests(conversationId),
-    ]);
-
-    const toolPolicy: ToolExecutionPolicy = intentPolicy === 'read_only' ? 'read_only' : 'full';
-    const { executor, getStartedRun } = this.createToolExecutor(
-      app.id,
-      conversationId,
-      capabilities,
-      actor,
-      attachmentContexts,
-      toolPolicy,
-    );
-
     const controller = new AbortController();
     this.activeTurns.set(conversationId, controller);
     const parts: ConversationMessagePartDto[] = [{ kind: 'text', id: partId, text: '' }];
@@ -1464,13 +1492,46 @@ export class ConversationsService {
     let resolvedSessionCode = conv.mainAgentSessionCode ?? null;
     let interactionRequired = false;
     let modelGeneratedFollowups: string[] | undefined;
-
-    const resolvedModel =
-      resolveAgentProviderMode() === 'sandbox'
-        ? await this.modelsService.resolveRuntimeModel(parsed.data.modelOptions).catch(() => null)
-        : null;
+    let getStartedRun:
+      | (() => {
+          runId: string;
+          workflowId: string;
+          workflowVersionId: string;
+          workflowName: string;
+          callId: string;
+          toolName: string;
+        } | null)
+      | undefined;
 
     try {
+      const [historyRows, capabilities, tools, runDigests] = await Promise.all([
+        this.db
+          .select()
+          .from(messages)
+          .where(eq(messages.conversationId, conversationId))
+          .orderBy(asc(messages.createdAt)),
+        this.workflowToolAdapter.resolveApplicationCapabilities(app.id),
+        this.workflowToolAdapter.compileToolsForApplication(app.id),
+        this.workflowToolAdapter.buildRunDigests(conversationId),
+      ]);
+
+      const toolPolicy: ToolExecutionPolicy = intentPolicy === 'read_only' ? 'read_only' : 'full';
+      const toolExec = this.createToolExecutor(
+        app.id,
+        conversationId,
+        capabilities,
+        actor,
+        attachmentContexts,
+        toolPolicy,
+      );
+      const { executor } = toolExec;
+      getStartedRun = toolExec.getStartedRun;
+
+      const resolvedModel =
+        resolveAgentProviderMode() === 'sandbox'
+          ? await this.modelsService.resolveRuntimeModel(parsed.data.modelOptions).catch(() => null)
+          : null;
+
       const adapter = this.resolveMainAgentAdapter(Boolean(resolvedModel));
       const result = await adapter.runTurn(
         {
@@ -1584,11 +1645,59 @@ export class ConversationsService {
       if (result.followups !== undefined) {
         modelGeneratedFollowups = result.followups;
       }
+    } catch (error) {
+      const isCancelled =
+        error instanceof AgentInvocationCancelledError || controller.signal.aborted;
+      const errMsg = error instanceof Error ? error.message : String(error);
+      const nextText = isCancelled
+        ? finalText.trim() || '已停止生成。'
+        : finalText.trim()
+          ? `${finalText}\n\n[生成中断：${errMsg}]`
+          : `生成失败：${errMsg}`;
+      const textPart = parts[0];
+      if (textPart && textPart.kind === 'text') {
+        textPart.text = nextText;
+      }
+      const [failedAssistant] = await this.db
+        .update(messages)
+        .set({
+          content: nextText,
+          runId: null,
+          metadata: {
+            status: isCancelled ? 'completed' : 'failed',
+            applicationId: app.id,
+            replyToMessageId: userMsgId,
+            ...(clientRequestId ? { clientRequestId } : {}),
+            ...(isCancelled ? { cancelled: true } : { error: errMsg }),
+            parts,
+          },
+        })
+        .where(eq(messages.id, assistantMsgId))
+        .returning();
+
+      const assistantMsgDto = toMessageDto(failedAssistant!);
+      this.emitConversationEvent(conversationId, {
+        type: 'message.completed',
+        conversationId,
+        message: assistantMsgDto,
+      });
+
+      if (isCancelled) {
+        return {
+          userMessage: userMsgDto,
+          assistantMessage: assistantMsgDto,
+          run: null,
+        };
+      }
+
+      throw error instanceof HttpException
+        ? error
+        : new InternalServerErrorException(errMsg);
     } finally {
       this.activeTurns.delete(conversationId);
     }
 
-    const startedRun = getStartedRun();
+    const startedRun = getStartedRun?.() ?? null;
     if (startedRun) {
       const wfPart: Extract<ConversationMessagePartDto, { kind: 'workflow_call' }> = {
         kind: 'workflow_call',
@@ -1617,7 +1726,7 @@ export class ConversationsService {
             id: `${assistantMsgId}_m_${idx + 1}`,
             label: text.slice(0, 60),
             prompt: text,
-            intent: 'explain' as const,
+            intent: 'ask' as const,
           }))
         : undefined;
 
@@ -1799,6 +1908,39 @@ export class ConversationsService {
         return;
       }
 
+      const [claimed] = await this.db
+        .insert(conversationWakeups)
+        .values({
+          wakeupKey: payload.wakeupKey,
+          conversationId,
+          runId: payload.runId,
+          eventType: payload.eventType,
+          status: 'processing',
+          attempts: 1,
+          updatedAt: new Date(),
+        })
+        .onConflictDoNothing()
+        .returning({ wakeupKey: conversationWakeups.wakeupKey });
+
+      if (!claimed) {
+        const [existingRow] = await this.db
+          .select()
+          .from(conversationWakeups)
+          .where(eq(conversationWakeups.wakeupKey, payload.wakeupKey))
+          .limit(1);
+        if (!existingRow || existingRow.status !== 'failed') {
+          return;
+        }
+        await this.db
+          .update(conversationWakeups)
+          .set({
+            status: 'processing',
+            attempts: existingRow.attempts + 1,
+            updatedAt: new Date(),
+          })
+          .where(eq(conversationWakeups.wakeupKey, payload.wakeupKey));
+      }
+
       const [conv] = await this.db
         .select()
         .from(conversations)
@@ -1961,6 +2103,14 @@ export class ConversationsService {
           .returning();
 
         if (updated) {
+          await this.db
+            .update(conversationWakeups)
+            .set({
+              status: 'completed',
+              messageId: summaryMsgId,
+              updatedAt: new Date(),
+            })
+            .where(eq(conversationWakeups.wakeupKey, payload.wakeupKey));
           this.emitConversationEvent(conversationId, {
             type: 'message.completed',
             conversationId,
@@ -1976,7 +2126,16 @@ export class ConversationsService {
             citations,
           });
         }
-      } catch {
+      } catch (err) {
+        await this.db
+          .update(conversationWakeups)
+          .set({
+            status: 'failed',
+            lastError: err instanceof Error ? err.message : String(err),
+            updatedAt: new Date(),
+          })
+          .where(eq(conversationWakeups.wakeupKey, payload.wakeupKey))
+          .catch(() => undefined);
         const [failed] = await this.db
           .update(messages)
           .set({

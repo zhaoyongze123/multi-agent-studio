@@ -42,3 +42,9 @@ pnpm --filter @studio/native-agent-poc poc:all
   - `native-artifacts.controller.test.ts`（下载/元数据权限校验）
   - `multi-agent-orchestrator.test.ts`（`asTool()` 自主多 Agent 协作）
 - **真实模型冒烟**：`NativeMainAgentAdapter.runTurn` 在 `deepseek-flash` 上触发 `start_workflow_demo` 工具并返回真实 Token 统计（`totalTokens: 1061`）。
+
+## 生产主链路与边界实测（v1.0 收口）
+
+- **POC-D 故障恢复与幂等**：`fault-recovery.test.ts` 验证模型执行崩溃后自动回收沙箱、外部写副作用分级恢复策略及跨沙箱二进制原件注入。
+- **真实 MCP 联调**：`mcp-integration.test.ts` 启动本地 Streamable HTTP MCP Server，验证 `MCPServerStreamableHttp` 工具发现（`tools/list`）、`tools/call` 与连接关闭。
+- **真实 PG + DBOS 集成与 Playwright E2E**：在开启 Native Runtime 下通过 `pnpm test:integration`（4 文件 / 25 测试）与 `pnpm test:e2e`。

@@ -13,8 +13,8 @@ import { createBackendCompressionMiddleware } from './common/compression.middlew
 import { ensureSchema } from './db/bootstrap.js';
 import { createDbPool, createDrizzle } from './db/client.js';
 import { ConversationsService } from './modules/conversations.service.js';
+import { AgentProviderRouter } from './runtime/agent/agent-provider.router.js';
 import {
-  NativeAgentProvider,
   NativeArtifactService,
   NativeSandboxManager,
 } from './runtime/agent/native/index.js';
@@ -74,10 +74,8 @@ export async function startBackend(options?: {
     agentAdapter:
       resolveAgentProviderMode() === 'workbench'
         ? app.get(WorkbenchAgentAdapter)
-        : process.env.NATIVE_AGENT_RUNTIME === 'true' &&
-            process.env.DISABLE_LLM_BUSINESS_AGENTS !== 'true' &&
-            !options?.a2aBaseUrl
-          ? app.get(NativeAgentProvider)
+        : process.env.DISABLE_LLM_BUSINESS_AGENTS !== 'true' && !options?.a2aBaseUrl
+          ? app.get(AgentProviderRouter)
           : app.get(A2AAgentAdapter),
     nativeArtifactService: app.get(NativeArtifactService),
     nativeSandboxManager: app.get(NativeSandboxManager),

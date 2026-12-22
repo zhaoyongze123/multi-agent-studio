@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
+import type { RequestWithActor } from '../common/actor.guard.js';
 import { NativeArtifactService } from '../runtime/agent/native/artifact-storage.service.js';
 import { NativeArtifactsController } from './native-artifacts.controller.js';
 
@@ -42,6 +43,34 @@ describe('NativeArtifactsController', () => {
       await expect(controller.getMetadata(restricted.id)).rejects.toBeInstanceOf(
         ForbiddenException,
       );
+
+      // End user without ACL is forbidden
+      await expect(
+        controller.getMetadata(restricted.id, {
+          actor: {
+            userId: 'user_other',
+            displayName: 'Other',
+            email: '',
+            role: 'end_user',
+            status: 'active',
+            mode: 'dev',
+          },
+        } as RequestWithActor),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+
+      // Privileged admin can access portal-user artifact
+      const adminMeta = await controller.getMetadata(allowed.id, {
+        actor: {
+          userId: 'admin_1',
+          displayName: 'Admin',
+          email: '',
+          role: 'admin',
+          status: 'active',
+          mode: 'dev',
+        },
+      } as RequestWithActor);
+      expect(adminMeta.id).toBe(allowed.id);
+
       await expect(controller.getMetadata('art_missing')).rejects.toBeInstanceOf(
         NotFoundException,
       );

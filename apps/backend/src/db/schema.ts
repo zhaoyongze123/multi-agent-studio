@@ -225,8 +225,28 @@ export const agentRegistry = pgTable('agent_registry', {
   name: text('name').notNull(),
   description: text('description').notNull(),
   source: text('source').notNull(),
+  provider: text('provider'), // 'native' | 'workbench' | 'a2a'
+  modelId: text('model_id'),
+  systemPrompt: text('system_prompt'),
+  sandboxConfigJson: jsonb('sandbox_config_json').$type<Record<string, unknown> | null>(),
+  skillsJson: jsonb('skills_json').$type<string[] | null>(),
+  status: text('status').default('published'),
+  version: integer('version').default(1),
   capabilities: jsonb('capabilities').notNull(),
   endpointUrl: text('endpoint_url'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const conversationWakeups = pgTable('conversation_wakeups', {
+  wakeupKey: text('wakeup_key').primaryKey(),
+  conversationId: text('conversation_id').notNull(),
+  runId: text('run_id').notNull(),
+  eventType: text('event_type').notNull(),
+  status: text('status').notNull().default('processing'), // processing | completed | failed
+  messageId: text('message_id'),
+  attempts: integer('attempts').notNull().default(1),
+  lastError: text('last_error'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
 

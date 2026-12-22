@@ -203,11 +203,31 @@ export class NativeMainAgentAdapter implements MainAgentAdapter {
       tools: sdkTools,
     });
 
-    const historyItems: AgentInputItem[] = request.history
-      .filter((msg) => msg.role !== 'system')
-      .map((msg) =>
-        msg.role === 'assistant' ? assistant(msg.content) : user(msg.content),
-      );
+    const imageAttachments = (request.attachments ?? []).filter((a) => Boolean(a.imageDataUrl));
+    const nonSystemHistory = request.history.filter((msg) => msg.role !== 'system');
+    let lastUserIdx = -1;
+    for (let i = nonSystemHistory.length - 1; i >= 0; i -= 1) {
+      if (nonSystemHistory[i]?.role === 'user') {
+        lastUserIdx = i;
+        break;
+      }
+    }
+
+    const historyItems: AgentInputItem[] = nonSystemHistory.map((msg, idx) => {
+      if (msg.role === 'assistant') {
+        return assistant(msg.content);
+      }
+      if (idx === lastUserIdx && imageAttachments.length > 0) {
+        return user([
+          { type: 'input_text', text: msg.content },
+          ...imageAttachments.map((att) => ({
+            type: 'input_image' as const,
+            image: att.imageDataUrl!,
+          })),
+        ]);
+      }
+      return user(msg.content);
+    });
 
     if (request.trigger === 'workflow_wakeup' && request.wakeupContext) {
       historyItems.push(
