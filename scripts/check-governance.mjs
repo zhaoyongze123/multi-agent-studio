@@ -16,6 +16,7 @@ const required = [
   '.github/PULL_REQUEST_TEMPLATE.md',
   '.github/workflows/ci.yml',
   'scripts/check-pr-governance.mjs',
+  'scripts/check-data-governance.mjs',
   'apps/frontend/components.json',
   '.agents/skills/upstream-reuse/SKILL.md',
   '.agents/skills/documentation-maintenance/SKILL.md',
@@ -43,6 +44,7 @@ const required = [
   'docs/DESIGN.md',
   'docs/CONTRACTS.md',
   'docs/QUALITY.md',
+  'docs/DATA_GOVERNANCE.md',
   'docs/OPERATIONS.md',
   'docs/contracts/core-contracts.md',
   'docs/contracts/execution-reliability.md',
@@ -121,7 +123,8 @@ for (const file of checkedFiles) {
 
 const rootRules = read('AGENTS.md');
 for (const ref of ['docs/PRODUCT.md', 'docs/ARCHITECTURE.md', 'docs/DEVELOPMENT.md',
-  'docs/DESIGN.md', 'docs/CONTRACTS.md', 'docs/QUALITY.md', 'docs/OPERATIONS.md', 'docs/README.md']) {
+  'docs/DESIGN.md', 'docs/CONTRACTS.md', 'docs/QUALITY.md', 'docs/DATA_GOVERNANCE.md',
+  'docs/OPERATIONS.md', 'docs/README.md']) {
   if (!rootRules.includes(ref)) errors.push('Root rules must index ' + ref);
 }
 if (rootRules.split('\n').length > 100) errors.push('Root AGENTS.md exceeds 100 lines; route detailed knowledge to docs');
@@ -170,6 +173,9 @@ for (const field of ['上游方案', '锁定版本', '旧实现', '独立架构'
   if (!pullRequestTemplate.includes(field)) {
     errors.push('PR template missing reuse evidence field: ' + field);
   }
+}
+if (!pullRequestTemplate.includes('数据真实性')) {
+  errors.push('PR template missing mandatory data authenticity / demo-data governance confirmation.');
 }
 
 const ciWorkflow = read('.github/workflows/ci.yml');

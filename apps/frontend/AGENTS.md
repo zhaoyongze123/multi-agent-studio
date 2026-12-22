@@ -6,4 +6,5 @@
 - **六大薄 Adapter**：`MessageAdapter`（保持原始分片顺序、展示与复制投影分离）、`ThreadAdapter`、`AttachmentAdapter`、`CommandAdapter`、`EventProjector`、`RunAdapter`。聊天回合取消与后台 Workflow Run 生命周期严格解耦。
 - **技术栈归属**：TanStack Query 管服务端数据；Zustand 仅管跨组件共享 UI；React Flow / ELK 管图与布局；Streamdown 管 Markdown；AI Elements 仅局部 Trace/Tool；shadcn/ui + Radix 管基础控件；TanStack Table + RHF/Zod 管管理端表格表单；Motion 遵循 `motion-design` Skill。
 - **边界与保护**：`pages → features → 共享组件/hooks/lib`；严禁修改 `components/ui/upstream/*` 受保护源码；后端未支持能力（原位编辑、消息分支、归档）直接隐藏 UI。
+- **数据真实性**：页面仅基于真实接口数据渲染，无数据显示规范 Empty State；禁止硬编码示例列表、Mock 回退或默认填充业务内容；Storybook/测试数据仅存在于 `.stories.tsx`/`.test.ts` 等测试资产中。规则见 [DATA_GOVERNANCE](../../docs/DATA_GOVERNANCE.md)。
 - **验收**：执行 `pnpm lint:design`、`pnpm lint:governance`、单测及真实浏览器多视口（1440×900 / 768×1024 / 390×844）E2E 验收；不把源码引入等同功能完成。

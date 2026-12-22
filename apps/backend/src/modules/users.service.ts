@@ -36,6 +36,8 @@ export class UsersService implements OnModuleInit {
   constructor(@Inject(STUDIO_DB) private readonly db: StudioDb) {}
 
   async onModuleInit(): Promise<void> {
+    // 本地开发/隔离测试身份，仅非生产环境初始化；生产用户由 Workbench 委托身份提供，禁止写入演示账号。
+    if (process.env.NODE_ENV === 'production') return;
     await this.db
       .insert(users)
       .values([
@@ -47,7 +49,7 @@ export class UsersService implements OnModuleInit {
           status: 'active',
         },
         {
-          id: 'demo-end-user',
+          id: 'local-end-user',
           displayName: '业务专员',
           email: 'user@studio.local',
           role: 'end_user',

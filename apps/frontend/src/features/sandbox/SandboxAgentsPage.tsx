@@ -144,13 +144,11 @@ export function SandboxAgentsPage() {
     setName('');
     setSummary('');
     setDescription('');
-    setAvatar({ kind: 'preset', presetIcon: 'sparkles', colorTone: 'blue' });
-    setCategory('专业智能体');
+    setAvatar(null);
+    setCategory('');
     setTagsText('');
     setModelConfigId(defaultModel);
-    setSystemPrompt(
-      '你是企业多智能体协作平台中的专业智能体。请严格基于已授权工具获取的事实信息分析问题，给出结构化、可执行的中文结论。',
-    );
+    setSystemPrompt('');
     setSkillIds([]);
     setConnectorIds([]);
     setAllowedToolNames([]);

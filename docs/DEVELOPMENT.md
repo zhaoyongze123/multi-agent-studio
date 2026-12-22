@@ -36,6 +36,10 @@
 - Tailwind 4 使用官方 @source 扫描依赖产物（如 Streamdown），登记 tailwindIntegration；lint:design 检查来源、目录和存在的构建产物工具类；禁高特异后代选择器覆盖上游 Markdown 内部结构。
 - UI 上游复用先在 Storybook 原样运行官方示例，再接入真实数据，核对官方 demo / 本地 Storybook / 实际业务三层行为和视觉。
 
+## 数据真实性与演示数据治理
+
+业务页面只读取真实后端接口与持久化数据，空数据展示规范 Empty State；禁止硬编码示例列表、Mock 回退或默认填充业务内容。系统初始化、演示数据与测试资产必须分类管理：演示数据（预设应用/工作流、Sandbox 示例模型与 Skill）只能显式按需加载（`pnpm seed:demo` 或对应 seed 接口），且仅限非生产 Sandbox 环境；生产禁止 Sandbox、演示种子与本地开发身份。测试、Storybook 与 Sandbox 测试资产保留在独立目录/隔离服务中，不得混入生产业务逻辑。存量清理只允许本地库并先确认数据归属。完整分类与门禁见 [DATA_GOVERNANCE](DATA_GOVERNANCE.md)。
+
 ## 标准开发流程与验收标准
 
 Issue 定义产品/失败/权限边界 → 复用审查（层级、路径、owner、上游版本、选择）→ 契约/适配/淘汰设计 → 实现 → 测试与真实用户路径 → PR 独立审查。

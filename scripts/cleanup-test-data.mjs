@@ -7,25 +7,16 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT_DIR = path.resolve(import.meta.dirname, '..');
 
-// 与 packages/workflow-dsl/src/presets 中的正式种子保持一致，清理时必须保留。
-export const SEED_APPLICATION_IDS = [
-  'app_outbound_calc',
-  'app_requirement_review',
-  'app_business_insight',
-];
-export const SEED_WORKFLOW_IDS = [
-  'wf_outbound_calc_maintenance',
-  'wf_requirement_review_design',
-  'wf_business_insight_brief',
-];
-
 const COUNT_KEYS = [
   'applications',
   'workflows',
   'conversations',
   'workflowRuns',
   'artifacts',
+  'humanTasks',
   'sessionBindings',
+  'sandboxModels',
+  'sandboxSkills',
   'testAgents',
 ];
 
@@ -35,8 +26,11 @@ const COUNT_LABELS = {
   conversations: '对话',
   workflowRuns: '运行',
   artifacts: '产物',
+  humanTasks: '人审任务',
   sessionBindings: '会话绑定',
-  testAgents: 'E2E Agent',
+  sandboxModels: 'Sandbox 模型',
+  sandboxSkills: 'Sandbox Skill',
+  testAgents: '测试 Agent',
 };
 
 function loadEnv() {
@@ -97,8 +91,11 @@ SELECT json_build_object(
   'conversations', (SELECT count(*) FROM conversations),
   'workflowRuns', (SELECT count(*) FROM workflow_runs),
   'artifacts', (SELECT count(*) FROM artifacts),
+  'humanTasks', (SELECT count(*) FROM human_tasks),
   'sessionBindings', (SELECT count(*) FROM session_bindings),
-  'testAgents', (SELECT count(*) FROM agent_registry WHERE agent_id LIKE 'e2e-%')
+  'sandboxModels', (SELECT count(*) FROM sandbox_models),
+  'sandboxSkills', (SELECT count(*) FROM sandbox_skills),
+  'testAgents', (SELECT count(*) FROM agent_registry WHERE agent_id LIKE 'e2e-%' OR source IN ('a2a-test', 'native'))
 )::text;
 `;
   return JSON.parse(runPsql(dbUrl, sql));
@@ -135,11 +132,17 @@ BEGIN;
 DELETE FROM session_bindings
  WHERE created_at >= ${ts}::timestamptz
     OR locked_by_run_id IN (SELECT id FROM workflow_runs WHERE started_at >= ${ts}::timestamptz);
+DELETE FROM conversation_wakeups WHERE created_at >= ${ts}::timestamptz;
+DELETE FROM sdk_session_items WHERE created_at >= ${ts}::timestamptz;
+DELETE FROM sandbox_session_states WHERE updated_at >= ${ts}::timestamptz;
+DELETE FROM sandbox_playground_sessions WHERE updated_at >= ${ts}::timestamptz;
 DELETE FROM conversations WHERE created_at >= ${ts}::timestamptz;
 DELETE FROM workflow_runs WHERE started_at >= ${ts}::timestamptz;
 DELETE FROM applications WHERE created_at >= ${ts}::timestamptz;
 DELETE FROM workflows WHERE created_at >= ${ts}::timestamptz;
-DELETE FROM agent_registry WHERE agent_id LIKE 'e2e-%';
+DELETE FROM agent_registry
+ WHERE agent_id LIKE 'e2e-%'
+    OR updated_at >= ${ts}::timestamptz;
 COMMIT;
 `,
   );
@@ -148,24 +151,30 @@ COMMIT;
 }
 
 /**
- * 清空本地验收/演示残留数据，只保留正式种子应用与流程。
- * 用于 pnpm env:clean，在本地环境接受 Playwright / 手工验收后使用。
+ * 清空本地验收/演示残留数据，包括演示预设应用、工作流与 Sandbox 示例配置。
+ * 演示数据均为显式按需加载，清空后可通过 pnpm seed:demo 重新导入；仅允许本地数据库。
+ * 保留系统必要初始化数据（本地开发身份、模型供应商配置与数据库 schema）。
  */
 export function resetAcceptanceData() {
   const dbUrl = resolveLocalDatabaseUrl();
   const before = readCounts(dbUrl);
-  const seedApps = SEED_APPLICATION_IDS.map(quoteSqlLiteral).join(', ');
-  const seedWorkflows = SEED_WORKFLOW_IDS.map(quoteSqlLiteral).join(', ');
   runPsql(
     dbUrl,
     `
 BEGIN;
 DELETE FROM session_bindings;
+DELETE FROM conversation_wakeups;
+DELETE FROM sdk_session_items;
+DELETE FROM sandbox_session_states;
+DELETE FROM sandbox_playground_sessions;
 DELETE FROM conversations;
 DELETE FROM workflow_runs;
-DELETE FROM applications WHERE id NOT IN (${seedApps});
-DELETE FROM workflows WHERE id NOT IN (${seedWorkflows});
-DELETE FROM agent_registry WHERE agent_id LIKE 'e2e-%';
+DELETE FROM applications;
+DELETE FROM workflows;
+DELETE FROM agent_registry WHERE agent_id LIKE 'e2e-%' OR source IN ('a2a-test', 'native');
+DELETE FROM sandbox_models;
+DELETE FROM sandbox_skills;
+DELETE FROM users WHERE id = 'demo-end-user';
 COMMIT;
 `,
   );
@@ -178,7 +187,7 @@ export function formatCleanupSummary(label, result) {
     COUNT_KEYS.map((key) => `${COUNT_LABELS[key]} ${counts[key] ?? 0}`).join(' / ');
   const modeLabel =
     result.mode === 'all'
-      ? '清理全部验收残留（保留种子应用/流程）'
+      ? '清空全部验收/演示数据（可用 pnpm seed:demo 显式重新导入）'
       : `清理 ${result.since} 之后新增数据`;
   return [
     `[${label}] 模式: ${modeLabel}`,
@@ -193,7 +202,7 @@ function usage() {
   node scripts/cleanup-test-data.mjs --since <ISO 时间>
 
 说明:
-  --all              清理本地全部验收残留（对话/运行/产物/测试应用与流程），保留正式种子应用与流程
+  --all              清空本地全部验收/演示数据（应用、流程、对话、运行、产物、Sandbox 示例配置等），保留系统初始化数据
   --since <ISO>      仅清理指定时间之后新增的数据（Playwright global teardown 使用）`);
 }
 

@@ -50,6 +50,10 @@ for (const [title, section] of [
   }
 }
 
+if (!body.includes('数据真实性')) {
+  errors.push('PR body must confirm data authenticity / demo-data governance (数据真实性).');
+}
+
 const reuseRows = tableRows(reuse).slice(1);
 if (!reuseRows.length) {
   errors.push('复用审查 must contain at least one completed capability row.');

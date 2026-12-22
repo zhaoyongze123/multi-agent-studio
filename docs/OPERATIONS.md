@@ -19,7 +19,9 @@ pnpm test:e2e
 | A2A Sandbox 测试服务 | http://127.0.0.1:4100 |
 | PostgreSQL | 127.0.0.1:5432 |
 
-`pnpm env:stop/restart/logs/health` 管理演示环境；`pnpm dev:frontend`、`pnpm dev:backend`、`pnpm dev:test-agent` 可独立调试；`pnpm env:clean` 仅用于本地演示数据库，数据清理前核对环境与范围，不在生产运行。E2E 全局 setup/teardown 使用隔离测试数据；不将运行产物提交 Git。
+`pnpm env:stop/restart/logs/health` 管理演示环境；`pnpm dev:frontend`、`pnpm dev:backend`、`pnpm dev:test-agent` 可独立调试；`pnpm env:clean` 仅用于本地数据库，清空验收/演示残留（含演示预设与 Sandbox 示例配置），数据清理前核对环境与范围，不在生产运行。E2E 全局 setup/teardown 使用隔离测试数据；不将运行产物提交 Git。
+
+演示数据必须显式按需加载：`pnpm seed:demo` 调用 `POST /api/applications/demo-seed` 与 `POST /api/sandbox/demo-seed`，仅允许非生产且 `AGENT_PROVIDER=sandbox`；服务启动与读取接口不会自动写入演示数据，空库页面展示 Empty State。`NODE_ENV=production` 时禁止 Sandbox、演示种子、本地开发身份与自动清理；数据分类与边界见 [DATA_GOVERNANCE](DATA_GOVERNANCE.md)。
 
 ## Provider 与部署
 

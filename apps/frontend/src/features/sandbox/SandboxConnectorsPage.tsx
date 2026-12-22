@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Plug, ShieldAlert, ShieldCheck, Wrench } from 'lucide-react';
+import { EmptyState } from '@/components/composite/EmptyState';
 import { ErrorState } from '@/components/composite/ErrorState';
 import { FormDrawer } from '@/components/composite/FormDrawer';
 import { StatusBadge } from '@/components/composite/StatusBadge';
@@ -37,6 +38,12 @@ export function SandboxConnectorsPage() {
         </div>
       ) : (
         <div className="space-y-4">
+          {connectors.length === 0 && (
+            <EmptyState
+              title="暂无可用连接器"
+              description="当前 Sandbox 环境未发现连接器配置。"
+            />
+          )}
           {connectors.map((conn) => (
             <Card key={conn.id} data-testid={`sandbox-connector-${conn.id}`}>
               <CardHeader className="pb-3">
