@@ -25,6 +25,7 @@ import { DocumentParserService } from './modules/document-parser.service.js';
 import { HumanTasksController } from './modules/human-tasks.controller.js';
 import { ModelsController } from './modules/models.controller.js';
 import { ModelsService } from './modules/models.service.js';
+import { NativeArtifactsController } from './modules/native-artifacts.controller.js';
 import { RunsController } from './modules/runs.controller.js';
 import { RunsService } from './modules/runs.service.js';
 import { SandboxController } from './modules/sandbox.controller.js';
@@ -76,6 +77,7 @@ export class AppModule {
         ModelsController,
         UsersController,
         WorkbenchActionsController,
+        NativeArtifactsController,
       ],
       providers: [
         DashboardService,
