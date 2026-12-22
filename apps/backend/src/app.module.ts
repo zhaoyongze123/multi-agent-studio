@@ -43,6 +43,7 @@ import { WorkflowsController } from './modules/workflows.controller.js';
 import {
   NativeAgentFactory,
   NativeAgentProvider,
+  NativeCapabilityAssembler,
   NativeMainAgentAdapter,
   NativeModelAdapter,
   NativeSandboxManager,
@@ -86,6 +87,7 @@ export class AppModule {
         TestMainAgentAdapter,
         NativeModelAdapter,
         NativeAgentFactory,
+        NativeCapabilityAssembler,
         NativeAgentProvider,
         NativeMainAgentAdapter,
         NativeSandboxManager,
@@ -135,6 +137,7 @@ export class AppModule {
         TestMainAgentAdapter,
         NativeModelAdapter,
         NativeAgentFactory,
+        NativeCapabilityAssembler,
         NativeAgentProvider,
         NativeMainAgentAdapter,
         NativeSandboxManager,

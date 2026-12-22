@@ -1,5 +1,11 @@
 export { NativeAgentFactory, type CreateNativeAgentSpec, type WrappedToolCallRecord } from './agent-factory.js';
 export {
+  createSecretLeakOutputGuardrail,
+  NativeCapabilityAssembler,
+  type AgentCapabilityProfile,
+  type AssembledCapabilities,
+} from './capability-assembler.js';
+export {
   classifyRuntimeError,
   extractUsageMetrics,
   pumpAgentStreamEvents,

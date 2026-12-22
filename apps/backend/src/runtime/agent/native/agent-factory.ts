@@ -2,9 +2,12 @@ import { Injectable } from '@nestjs/common';
 import {
   Agent,
   tool,
+  type InputGuardrail,
   type JsonSchemaDefinition,
+  type MCPServer,
   type Model,
   type ModelSettings,
+  type OutputGuardrail,
   type Tool,
 } from '@openai/agents-core';
 import { SandboxAgent, type Capability, type ManifestInput } from '@openai/agents-core/sandbox';
@@ -21,6 +24,9 @@ export interface CreateNativeAgentSpec {
   tools?: Tool<unknown>[];
   capabilities?: Capability[];
   defaultManifest?: ManifestInput;
+  mcpServers?: MCPServer[];
+  inputGuardrails?: InputGuardrail[];
+  outputGuardrails?: OutputGuardrail[];
 }
 
 export interface WrappedToolCallRecord {
@@ -43,6 +49,9 @@ export class NativeAgentFactory {
         ...(spec.tools ? { tools: spec.tools } : {}),
         ...(spec.capabilities ? { capabilities: spec.capabilities } : {}),
         ...(spec.defaultManifest ? { defaultManifest: spec.defaultManifest } : {}),
+        ...(spec.mcpServers ? { mcpServers: spec.mcpServers } : {}),
+        ...(spec.inputGuardrails ? { inputGuardrails: spec.inputGuardrails } : {}),
+        ...(spec.outputGuardrails ? { outputGuardrails: spec.outputGuardrails } : {}),
       });
     }
 
@@ -52,6 +61,9 @@ export class NativeAgentFactory {
       model: spec.model,
       ...(spec.modelSettings ? { modelSettings: spec.modelSettings } : {}),
       ...(spec.tools ? { tools: spec.tools } : {}),
+      ...(spec.mcpServers ? { mcpServers: spec.mcpServers } : {}),
+      ...(spec.inputGuardrails ? { inputGuardrails: spec.inputGuardrails } : {}),
+      ...(spec.outputGuardrails ? { outputGuardrails: spec.outputGuardrails } : {}),
     });
   }
 
