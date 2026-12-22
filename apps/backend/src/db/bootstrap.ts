@@ -100,6 +100,27 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
     CREATE UNIQUE INDEX IF NOT EXISTS session_scope_agent_idx
       ON session_bindings(scope_key, agent_id);
 
+    CREATE TABLE IF NOT EXISTS sdk_session_items (
+      id TEXT PRIMARY KEY,
+      session_code TEXT NOT NULL,
+      seq INTEGER NOT NULL,
+      item_json JSONB NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS sdk_session_items_code_seq_idx
+      ON sdk_session_items(session_code, seq);
+
+    CREATE TABLE IF NOT EXISTS sandbox_session_states (
+      session_code TEXT PRIMARY KEY,
+      agent_id TEXT NOT NULL,
+      backend_id TEXT NOT NULL,
+      serialized_state_json JSONB NOT NULL,
+      snapshot_id TEXT,
+      run_state_json JSONB,
+      status TEXT NOT NULL DEFAULT 'active',
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
     CREATE TABLE IF NOT EXISTS artifacts (
       id TEXT PRIMARY KEY,
       run_id TEXT NOT NULL REFERENCES workflow_runs(id) ON DELETE CASCADE,

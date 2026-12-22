@@ -148,6 +148,29 @@ export const sessionBindings = pgTable(
   (t) => [uniqueIndex('session_scope_agent_idx').on(t.scopeKey, t.agentId)],
 );
 
+export const sdkSessionItems = pgTable(
+  'sdk_session_items',
+  {
+    id: text('id').primaryKey(),
+    sessionCode: text('session_code').notNull(),
+    seq: integer('seq').notNull(),
+    itemJson: jsonb('item_json').$type<Record<string, unknown>>().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex('sdk_session_items_code_seq_idx').on(t.sessionCode, t.seq)],
+);
+
+export const sandboxSessionStates = pgTable('sandbox_session_states', {
+  sessionCode: text('session_code').primaryKey(),
+  agentId: text('agent_id').notNull(),
+  backendId: text('backend_id').notNull(),
+  serializedStateJson: jsonb('serialized_state_json').$type<Record<string, unknown>>().notNull(),
+  snapshotId: text('snapshot_id'),
+  runStateJson: jsonb('run_state_json').$type<Record<string, unknown> | null>(),
+  status: text('status').notNull().default('active'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
 export const artifacts = pgTable(
   'artifacts',
   {
