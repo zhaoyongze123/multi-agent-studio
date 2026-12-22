@@ -38,6 +38,18 @@ const CreateLlmAgentSchema = z.object({
   skills: z.array(z.string().trim().min(1).max(64)).max(32).optional(),
 });
 
+const CreateNativeAgentSchema = z.object({
+  agentId: z.string().trim().regex(/^[a-zA-Z0-9_-]{2,64}$/),
+  name: z.string().trim().min(1).max(120),
+  description: z.string().trim().max(1000).default(''),
+  provider: z.enum(['native', 'workbench', 'a2a']).default('native'),
+  modelId: z.string().trim().min(1).max(120).optional(),
+  systemPrompt: z.string().max(16000).optional(),
+  skills: z.array(z.string().trim().min(1).max(64)).max(32).optional(),
+  sandboxConfig: z.record(z.string(), z.unknown()).optional(),
+  capabilities: z.array(z.string()).default(['filesystem', 'shell']),
+});
+
 @Controller('api')
 export class AgentsController {
   constructor(
@@ -253,6 +265,61 @@ export class AgentsController {
         `Failed to delete LLM agent: ${err instanceof Error ? err.message : String(err)}`,
       );
     }
+    await this.db.delete(agentRegistry).where(eq(agentRegistry.agentId, agentId));
+    await this.db.delete(sessionBindings).where(eq(sessionBindings.agentId, agentId));
+    return { ok: true, deletedId: agentId };
+  }
+
+  @Post('agents/native')
+  @RequireRoles('designer', 'admin')
+  async upsertNativeAgent(@Body() rawBody: unknown) {
+    const parsed = CreateNativeAgentSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        message: 'Invalid Native agent definition',
+        issues: parsed.error.issues,
+      });
+    }
+    const body = parsed.data;
+    const now = new Date();
+    await this.db
+      .insert(agentRegistry)
+      .values({
+        agentId: body.agentId,
+        name: body.name,
+        description: body.description,
+        source: body.provider === 'native' ? 'native' : body.provider,
+        provider: body.provider,
+        modelId: body.modelId ?? null,
+        systemPrompt: body.systemPrompt ?? null,
+        sandboxConfigJson: body.sandboxConfig ?? null,
+        skillsJson: body.skills ?? [],
+        status: 'published',
+        version: 1,
+        capabilities: body.capabilities,
+        updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: agentRegistry.agentId,
+        set: {
+          name: body.name,
+          description: body.description,
+          source: body.provider === 'native' ? 'native' : body.provider,
+          provider: body.provider,
+          modelId: body.modelId ?? null,
+          systemPrompt: body.systemPrompt ?? null,
+          sandboxConfigJson: body.sandboxConfig ?? null,
+          skillsJson: body.skills ?? [],
+          capabilities: body.capabilities,
+          updatedAt: now,
+        },
+      });
+    return { ok: true, agentId: body.agentId, provider: body.provider };
+  }
+
+  @Delete('agents/native/:agentId')
+  @RequireRoles('designer', 'admin')
+  async deleteNativeAgent(@Param('agentId') agentId: string) {
     await this.db.delete(agentRegistry).where(eq(agentRegistry.agentId, agentId));
     await this.db.delete(sessionBindings).where(eq(sessionBindings.agentId, agentId));
     return { ok: true, deletedId: agentId };

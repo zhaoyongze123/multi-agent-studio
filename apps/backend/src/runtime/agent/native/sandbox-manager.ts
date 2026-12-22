@@ -14,6 +14,7 @@ import {
 } from '@openai/agents-core/sandbox/local';
 import {
   assertSafeWorkspaceRelativePath,
+  buildContainerSecurityLabels,
   resolveSandboxPolicy,
   scrubSensitiveEnv,
   type NativeSandboxMode,
@@ -110,6 +111,7 @@ export class NativeSandboxManager implements OnModuleDestroy {
             workspaceBaseDir: this.policy.workspaceBaseDir,
             image: this.policy.dockerImage,
             networkMode: this.policy.networkMode,
+            labels: buildContainerSecurityLabels(this.policy, options.runId),
             ...(snapshotSpec ? { snapshot: snapshotSpec } : {}),
           })
         : new UnixLocalSandboxClient({

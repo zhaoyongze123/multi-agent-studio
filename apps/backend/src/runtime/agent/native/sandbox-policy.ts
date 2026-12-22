@@ -11,11 +11,18 @@ export interface NativeSandboxPolicyConfig {
   maxOutputBytes: number;
   maxConcurrentSessions: number;
   workspaceBaseDir: string;
+  maxMemoryMb: number;
+  maxCpus: number;
+  pidsLimit: number;
+  runAsNonRoot: boolean;
 }
 
 const DEFAULT_MAX_OUTPUT_BYTES = 20 * 1024 * 1024;
 const DEFAULT_MAX_TIMEOUT_MS = 120_000;
 const DEFAULT_MAX_CONCURRENT_SESSIONS = 8;
+const DEFAULT_MAX_MEMORY_MB = 512;
+const DEFAULT_MAX_CPUS = 1;
+const DEFAULT_PIDS_LIMIT = 128;
 
 const SENSITIVE_ENV_PATTERNS = [
   /KEY$/i,
@@ -58,6 +65,24 @@ export function resolveSandboxPolicy(
     maxOutputBytes: DEFAULT_MAX_OUTPUT_BYTES,
     maxConcurrentSessions,
     workspaceBaseDir,
+    maxMemoryMb: DEFAULT_MAX_MEMORY_MB,
+    maxCpus: DEFAULT_MAX_CPUS,
+    pidsLimit: DEFAULT_PIDS_LIMIT,
+    runAsNonRoot: true,
+  };
+}
+
+export function buildContainerSecurityLabels(
+  policy: NativeSandboxPolicyConfig,
+  runId: string,
+): Record<string, string> {
+  return {
+    'studio.run_id': runId,
+    'studio.network_mode': policy.networkMode,
+    'studio.max_memory_mb': String(policy.maxMemoryMb),
+    'studio.max_cpus': String(policy.maxCpus),
+    'studio.pids_limit': String(policy.pidsLimit),
+    'studio.run_as_non_root': String(policy.runAsNonRoot),
   };
 }
 

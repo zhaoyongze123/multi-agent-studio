@@ -32,6 +32,9 @@ type NdjsonFrame =
     };
 
 /**
+ * @deprecated 仅保留用于 `NATIVE_AGENT_RUNTIME=false` 或 `DISABLE_LLM_BUSINESS_AGENTS=true` 的确定性测试回退路径；
+ * 默认已由 `NativeMainAgentAdapter`（OpenAI Agents SDK Runner）接管。
+ *
  * 隔离测试环境主 Agent 适配器（ADR 0007）。
  *
  * 通过 HTTP NDJSON 流调用独立 Sandbox Service 的 `/main-agent/step` 端点执行模型推理，

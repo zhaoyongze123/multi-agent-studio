@@ -41,6 +41,7 @@ import { WorkbenchActionContractService } from './modules/workbench-action-contr
 import { WorkbenchActionsController } from './modules/workbench-actions.controller.js';
 import { WorkflowToolAdapter } from './modules/workflow-tool.adapter.js';
 import { WorkflowsController } from './modules/workflows.controller.js';
+import { AgentProviderRouter } from './runtime/agent/agent-provider.router.js';
 import {
   NativeAgentFactory,
   NativeAgentProvider,
@@ -95,6 +96,7 @@ export class AppModule {
         NativeArtifactService,
         NativeCapabilityAssembler,
         NativeAgentProvider,
+        AgentProviderRouter,
         NativeMainAgentAdapter,
         NativeSandboxManager,
         NativeSessionStateStore,
@@ -147,6 +149,7 @@ export class AppModule {
         NativeArtifactService,
         NativeCapabilityAssembler,
         NativeAgentProvider,
+        AgentProviderRouter,
         NativeMainAgentAdapter,
         NativeSandboxManager,
         NativeSessionStateStore,

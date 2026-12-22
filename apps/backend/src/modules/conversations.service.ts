@@ -49,6 +49,7 @@ import type { StudioDb } from '../db/client.js';
 import {
   artifacts,
   attachments,
+  conversationWakeups,
   conversations,
   executionSnapshots,
   messages,
@@ -285,10 +286,9 @@ export class ConversationsService {
     }
     if (
       this.nativeMainAgentAdapter &&
+      process.env.NATIVE_AGENT_RUNTIME !== 'false' &&
       process.env.DISABLE_LLM_BUSINESS_AGENTS !== 'true' &&
-      (process.env.NATIVE_AGENT_RUNTIME === 'true'
-        ? Boolean(process.env.DEEPSEEK_API_KEY?.trim() || hasResolvedModel)
-        : hasResolvedModel && process.env.NATIVE_AGENT_RUNTIME !== 'false')
+      Boolean(process.env.DEEPSEEK_API_KEY?.trim() || hasResolvedModel)
     ) {
       return this.nativeMainAgentAdapter;
     }
@@ -1799,6 +1799,39 @@ export class ConversationsService {
         return;
       }
 
+      const [claimed] = await this.db
+        .insert(conversationWakeups)
+        .values({
+          wakeupKey: payload.wakeupKey,
+          conversationId,
+          runId: payload.runId,
+          eventType: payload.eventType,
+          status: 'processing',
+          attempts: 1,
+          updatedAt: new Date(),
+        })
+        .onConflictDoNothing()
+        .returning({ wakeupKey: conversationWakeups.wakeupKey });
+
+      if (!claimed) {
+        const [existingRow] = await this.db
+          .select()
+          .from(conversationWakeups)
+          .where(eq(conversationWakeups.wakeupKey, payload.wakeupKey))
+          .limit(1);
+        if (!existingRow || existingRow.status !== 'failed') {
+          return;
+        }
+        await this.db
+          .update(conversationWakeups)
+          .set({
+            status: 'processing',
+            attempts: existingRow.attempts + 1,
+            updatedAt: new Date(),
+          })
+          .where(eq(conversationWakeups.wakeupKey, payload.wakeupKey));
+      }
+
       const [conv] = await this.db
         .select()
         .from(conversations)
@@ -1961,6 +1994,14 @@ export class ConversationsService {
           .returning();
 
         if (updated) {
+          await this.db
+            .update(conversationWakeups)
+            .set({
+              status: 'completed',
+              messageId: summaryMsgId,
+              updatedAt: new Date(),
+            })
+            .where(eq(conversationWakeups.wakeupKey, payload.wakeupKey));
           this.emitConversationEvent(conversationId, {
             type: 'message.completed',
             conversationId,
@@ -1976,7 +2017,16 @@ export class ConversationsService {
             citations,
           });
         }
-      } catch {
+      } catch (err) {
+        await this.db
+          .update(conversationWakeups)
+          .set({
+            status: 'failed',
+            lastError: err instanceof Error ? err.message : String(err),
+            updatedAt: new Date(),
+          })
+          .where(eq(conversationWakeups.wakeupKey, payload.wakeupKey))
+          .catch(() => undefined);
         const [failed] = await this.db
           .update(messages)
           .set({
