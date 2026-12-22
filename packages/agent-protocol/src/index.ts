@@ -110,7 +110,6 @@ export {
   AgentAvatarSchema,
   AgentProviderModeSchema,
   buildProviderCapabilities,
-  composeAgentInstructionsWithSkills,
   CreateSandboxAgentSchema,
   CreateSandboxModelSchema,
   CreateSandboxSkillSchema,

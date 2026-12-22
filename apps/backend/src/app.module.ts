@@ -28,6 +28,7 @@ import { NativeArtifactsController } from './modules/native-artifacts.controller
 import { RunsController } from './modules/runs.controller.js';
 import { RunsService } from './modules/runs.service.js';
 import { SandboxController } from './modules/sandbox.controller.js';
+import { SandboxService } from './modules/sandbox.service.js';
 import {
   EXTERNAL_ACTION_PUBLISHER,
   INBOUND_ACTION_VERIFIER,
@@ -113,6 +114,7 @@ export class AppModule {
         },
         WorkbenchActionContractService,
         ConversationsService,
+        SandboxService,
         UsersService,
         { provide: STUDIO_DB, useValue: options.db },
         { provide: STUDIO_PG_POOL, useValue: options.pool },

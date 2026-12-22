@@ -1,22 +1,22 @@
 import {
-  All,
-  BadGatewayException,
+  Body,
   ConflictException,
   Controller,
-  HttpException,
+  Delete,
+  Get,
+  HttpCode,
   Inject,
-  Req,
-  Res,
+  Param,
+  Patch,
+  Post,
+  Put,
 } from '@nestjs/common';
-import type { Request, Response } from 'express';
 import { and, eq, ne } from 'drizzle-orm';
-import {
-  assertSandboxProviderEnabled,
-  resolveSandboxServiceBaseUrl,
-} from '../adapters/provider-config.js';
+import { assertSandboxProviderEnabled } from '../adapters/provider-config.js';
 import { RequireRoles } from '../common/roles.decorator.js';
 import type { StudioDb } from '../db/client.js';
 import { applications, workflows } from '../db/schema.js';
+import { SandboxService } from './sandbox.service.js';
 import { STUDIO_DB } from './studio.tokens.js';
 
 interface WorkflowNodeLike {
@@ -48,19 +48,18 @@ function collectAgentRefsFromDsl(dsl: unknown): Set<string> {
 }
 
 /**
- * 独立 Agent Sandbox 服务端网关代理：
+ * 原生 Agent Sandbox 服务端控制器（PostgreSQL + Native Agent Runtime）：
  * - 当 `AGENT_PROVIDER=workbench` 时，服务端直接返回 403，彻底禁用 Sandbox 管理与调试接口。
- * - 当 `AGENT_PROVIDER=sandbox` 时，仅允许 designer/admin 转发至独立部署的 Sandbox 服务。
- * - 生产后端绝不存储或维护第二套 Sandbox 配置状态，保持单一数据源在独立 Sandbox 服务中。
+ * - 当 `AGENT_PROVIDER=sandbox` 时，仅允许 designer/admin 操作存储在 PostgreSQL 中的配置与会话。
  */
 @Controller('api/sandbox')
+@RequireRoles('designer', 'admin')
 export class SandboxController {
-  constructor(@Inject(STUDIO_DB) private readonly db: StudioDb) {}
+  constructor(
+    @Inject(STUDIO_DB) private readonly db: StudioDb,
+    private readonly sandboxService: SandboxService,
+  ) {}
 
-  /**
-   * 停用/归档/删除前检查 Studio 侧引用（未归档工作流草稿与未归档应用主 Agent），
-   * 被引用时返回 409 冲突保护，避免线上工作流或应用出现悬空引用。
-   */
   private async assertAgentNotReferenced(agentId: string, action: string): Promise<void> {
     const [wfRows, appRows] = await Promise.all([
       this.db
@@ -88,81 +87,185 @@ export class SandboxController {
     }
   }
 
-  @All('*path')
-  @RequireRoles('designer', 'admin')
-  async proxySandbox(@Req() req: Request, @Res() res: Response): Promise<void> {
+  // --- Models ---
+  @Get('models')
+  async listModels() {
     assertSandboxProviderEnabled();
-    const method = req.method.toUpperCase();
-    const lifecycleMatch =
-      /^\/api\/sandbox\/agents\/([^/]+)\/(disable|archive)$/.exec(req.originalUrl.split('?')[0] ?? '');
-    const deleteMatch = /^\/api\/sandbox\/agents\/([^/]+)$/.exec(req.originalUrl.split('?')[0] ?? '');
-    if (lifecycleMatch && method === 'POST') {
-      await this.assertAgentNotReferenced(
-        decodeURIComponent(lifecycleMatch[1]!),
-        lifecycleMatch[2] === 'disable' ? '停用' : '归档',
-      );
-    } else if (deleteMatch && method === 'DELETE') {
-      await this.assertAgentNotReferenced(decodeURIComponent(deleteMatch[1]!), '删除');
-    }
-    const baseUrl = resolveSandboxServiceBaseUrl();
-    const suffix = req.originalUrl.replace(/^\/api\/sandbox/, '/sandbox');
-    const targetUrl = `${baseUrl}${suffix}`;
+    return this.sandboxService.listModels();
+  }
 
-    const headers: Record<string, string> = {};
-    if (typeof req.headers['content-type'] === 'string') {
-      headers['content-type'] = req.headers['content-type'];
-    }
-    const token = process.env.AGENT_TEST_SERVICE_TOKEN?.trim();
-    if (token) {
-      headers['x-internal-service-token'] = token;
-    }
+  @Post('models')
+  async createModel(@Body() body: unknown) {
+    assertSandboxProviderEnabled();
+    const model = await this.sandboxService.createModel(body);
+    return { model };
+  }
 
-    const hasBody = method !== 'GET' && method !== 'HEAD';
-    let upstream: globalThis.Response;
-    try {
-      upstream = await fetch(targetUrl, {
-        method,
-        headers,
-        body: hasBody && req.body !== undefined ? JSON.stringify(req.body) : undefined,
-      });
-    } catch (err) {
-      throw new BadGatewayException(
-        `Sandbox service unreachable: ${err instanceof Error ? err.message : String(err)}`,
-      );
-    }
+  @Patch('models/:id')
+  async updateModel(@Param('id') id: string, @Body() body: unknown) {
+    assertSandboxProviderEnabled();
+    const model = await this.sandboxService.updateModel(id, body);
+    return { model };
+  }
 
-    const contentType = upstream.headers.get('content-type') ?? 'application/json';
-    if (contentType.includes('text/event-stream') && upstream.body) {
-      res.status(upstream.status);
-      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-      res.setHeader('Cache-Control', 'no-cache, no-transform');
-      res.setHeader('Connection', 'keep-alive');
-      const reader = upstream.body.getReader();
-      req.on('close', () => {
-        void reader.cancel();
-      });
-      try {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          res.write(Buffer.from(value));
-        }
-      } finally {
-        res.end();
-      }
-      return;
-    }
+  @Delete('models/:id')
+  async deleteModel(@Param('id') id: string) {
+    assertSandboxProviderEnabled();
+    return this.sandboxService.deleteModel(id);
+  }
 
-    const text = await upstream.text();
-    if (!upstream.ok) {
-      let payload: unknown = text;
-      try {
-        payload = JSON.parse(text);
-      } catch {
-        // Keep raw text payload
-      }
-      throw new HttpException(payload as string | Record<string, unknown>, upstream.status);
-    }
-    res.status(upstream.status).type(contentType).send(text);
+  // --- Skills ---
+  @Get('skills')
+  async listSkills() {
+    assertSandboxProviderEnabled();
+    const skills = await this.sandboxService.listSkills();
+    return { skills };
+  }
+
+  @Post('skills')
+  async createSkill(@Body() body: unknown) {
+    assertSandboxProviderEnabled();
+    const skill = await this.sandboxService.createSkill(body);
+    return { skill };
+  }
+
+  @Patch('skills/:id')
+  async updateSkill(@Param('id') id: string, @Body() body: unknown) {
+    assertSandboxProviderEnabled();
+    const skill = await this.sandboxService.updateSkill(id, body);
+    return { skill };
+  }
+
+  @Delete('skills/:id')
+  async deleteSkill(@Param('id') id: string) {
+    assertSandboxProviderEnabled();
+    return this.sandboxService.deleteSkill(id);
+  }
+
+  // --- Connectors ---
+  @Get('connectors')
+  listConnectors() {
+    assertSandboxProviderEnabled();
+    return { connectors: this.sandboxService.listConnectors() };
+  }
+
+  // --- Agents ---
+  @Get('agents')
+  async listAgents() {
+    assertSandboxProviderEnabled();
+    const agents = await this.sandboxService.listAgents();
+    return { agents };
+  }
+
+  @Get('agents/:id')
+  async getAgent(@Param('id') id: string) {
+    assertSandboxProviderEnabled();
+    const agent = await this.sandboxService.getAgent(id);
+    return { agent };
+  }
+
+  @Post('agents')
+  async createAgent(@Body() body: unknown) {
+    assertSandboxProviderEnabled();
+    const agent = await this.sandboxService.createAgent(body);
+    return { agent };
+  }
+
+  @Patch('agents/:id')
+  async patchAgent(@Param('id') id: string, @Body() body: unknown) {
+    assertSandboxProviderEnabled();
+    const agent = await this.sandboxService.updateAgent(id, body);
+    return { agent };
+  }
+
+  @Put('agents/:id')
+  async putAgent(@Param('id') id: string, @Body() body: unknown) {
+    assertSandboxProviderEnabled();
+    const agent = await this.sandboxService.updateAgent(id, body);
+    return { agent };
+  }
+
+  @Post('agents/:id/publish')
+  @HttpCode(200)
+  async publishAgent(@Param('id') id: string, @Body() body: unknown) {
+    assertSandboxProviderEnabled();
+    const agent = await this.sandboxService.publishAgent(id, body);
+    return { agent };
+  }
+
+  @Post('agents/:id/disable')
+  @HttpCode(200)
+  async disableAgent(@Param('id') id: string) {
+    assertSandboxProviderEnabled();
+    await this.assertAgentNotReferenced(id, '停用');
+    const agent = await this.sandboxService.setAgentLifecycle(id, 'disable');
+    return { agent };
+  }
+
+  @Post('agents/:id/archive')
+  @HttpCode(200)
+  async archiveAgent(@Param('id') id: string) {
+    assertSandboxProviderEnabled();
+    await this.assertAgentNotReferenced(id, '归档');
+    const agent = await this.sandboxService.setAgentLifecycle(id, 'archive');
+    return { agent };
+  }
+
+  @Post('agents/:id/restore')
+  @HttpCode(200)
+  async restoreAgent(@Param('id') id: string) {
+    assertSandboxProviderEnabled();
+    const agent = await this.sandboxService.setAgentLifecycle(id, 'restore');
+    return { agent };
+  }
+
+  @Delete('agents/:id')
+  async deleteAgent(@Param('id') id: string) {
+    assertSandboxProviderEnabled();
+    await this.assertAgentNotReferenced(id, '删除');
+    return this.sandboxService.deleteAgent(id);
+  }
+
+  // --- Playground ---
+  @Get('playground/sessions')
+  async listSessions() {
+    assertSandboxProviderEnabled();
+    const sessions = await this.sandboxService.listSessions();
+    return { sessions };
+  }
+
+  @Post('playground/sessions')
+  async createSession(@Body() body: { agentId?: unknown }) {
+    assertSandboxProviderEnabled();
+    const agentId = typeof body?.agentId === 'string' ? body.agentId.trim() : '';
+    const session = await this.sandboxService.createSession(agentId);
+    return { session };
+  }
+
+  @Get('playground/sessions/:id')
+  async getSession(@Param('id') id: string) {
+    assertSandboxProviderEnabled();
+    const session = await this.sandboxService.getSession(id);
+    return { session };
+  }
+
+  @Delete('playground/sessions/:id')
+  async deleteSession(@Param('id') id: string) {
+    assertSandboxProviderEnabled();
+    return this.sandboxService.deleteSession(id);
+  }
+
+  @Post('playground/sessions/:id/cancel')
+  @HttpCode(200)
+  async cancelSession(@Param('id') id: string) {
+    assertSandboxProviderEnabled();
+    return this.sandboxService.cancelSession(id);
+  }
+
+  @Post('playground/sessions/:id/messages')
+  @HttpCode(200)
+  async sendMessage(@Param('id') id: string, @Body() body: { content?: unknown }) {
+    assertSandboxProviderEnabled();
+    return this.sandboxService.sendPlaygroundMessage(id, body?.content);
   }
 }
