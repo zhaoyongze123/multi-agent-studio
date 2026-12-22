@@ -117,4 +117,79 @@ describe('NativeMainAgentAdapter', () => {
     expect(events.some((e) => e.type === 'tool_call_resolved')).toBe(true);
     expect(events.some((e) => e.type === 'text_delta')).toBe(true);
   });
+
+  it('passes multimodal input_image items on the last user message when imageDataUrl is provided', async () => {
+    const capturedInputs: unknown[] = [];
+    const visionModel: Model = {
+      async getResponse(): Promise<ModelResponse> {
+        throw new Error('stream expected');
+      },
+      async *getStreamedResponse(req: ModelRequest): AsyncIterable<StreamEvent> {
+        capturedInputs.push(req.input);
+        yield { type: 'output_text_delta', delta: '这是一张菜单图片。' };
+        yield {
+          type: 'response_done',
+          response: {
+            id: 'resp_vision_1',
+            usage: new Usage({ inputTokens: 50, outputTokens: 10, totalTokens: 60 }),
+            output: [
+              {
+                type: 'message',
+                role: 'assistant',
+                status: 'completed',
+                content: [{ type: 'output_text', text: '这是一张菜单图片。' }],
+              },
+            ],
+          },
+        };
+      },
+    };
+
+    const adapter = new NativeMainAgentAdapter(new NativeModelAdapter(), new NativeAgentFactory());
+    const result = await adapter.runTurn(
+      {
+        idempotencyKey: 'turn_img_1',
+        conversationId: 'conv_img_1',
+        agentRef: 'main-agent',
+        systemInstruction: '你是图像识别助手',
+        history: [{ role: 'user', content: '请识别这张菜单图片' }],
+        runDigests: [],
+        tools: [],
+        attachments: [
+          {
+            id: 'att_img_1',
+            name: 'menu.jpg',
+            mimeType: 'image/jpeg',
+            sizeBytes: 128,
+            previewText: '[二进制文件: menu.jpg]',
+            imageDataUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
+          },
+        ],
+        trigger: 'user_message',
+      },
+      {
+        async execute() {
+          return { result: {} };
+        },
+      },
+      undefined,
+      undefined,
+      { modelOverride: visionModel, modelNameOverride: 'mock-vision' },
+    );
+
+    expect(result.finalText).toBe('这是一张菜单图片。');
+    expect(capturedInputs).toHaveLength(1);
+    const inputList = capturedInputs[0] as Array<{
+      role?: string;
+      content?: Array<{ type?: string; image?: string; text?: string }>;
+    }>;
+    const lastUser = inputList.find((item) => item.role === 'user');
+    expect(Array.isArray(lastUser?.content)).toBe(true);
+    expect(lastUser?.content?.some((c) => c.type === 'input_text' && c.text === '请识别这张菜单图片')).toBe(true);
+    expect(
+      lastUser?.content?.some(
+        (c) => c.type === 'input_image' && c.image === 'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
+      ),
+    ).toBe(true);
+  });
 });

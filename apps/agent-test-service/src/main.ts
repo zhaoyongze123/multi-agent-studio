@@ -134,7 +134,7 @@ export function createTestAgentApp(
   const sdkRuntime = runtime === 'agents-sdk' ? new AgentSdkRuntime(mockSystems) : undefined;
   const registry = new Map<string, RegisteredAgentEntry>();
 
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '15mb' }));
 
   const sdkDefaultModel = process.env.DEEPSEEK_MODEL?.trim() || 'deepseek-flash';
   const registerLlmAgent = (
