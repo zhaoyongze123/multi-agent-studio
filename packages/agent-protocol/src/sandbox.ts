@@ -293,22 +293,6 @@ export interface SandboxAgentExecutionSnapshot {
 }
 
 /**
- * 将 Agent 基础角色指令与真实加载的 Markdown Skills 拼接成最终推理指令。
- */
-export function composeAgentInstructionsWithSkills(
-  systemPrompt: string,
-  loadedSkills: readonly SandboxSkillDto[],
-): string {
-  const base = systemPrompt.trim();
-  if (loadedSkills.length === 0) return base;
-  const skillBlocks = loadedSkills.map(
-    (skill) =>
-      `### Skill: ${skill.name} (${skill.version})\n${skill.description ? `> ${skill.description}\n\n` : ''}${skill.content.trim()}`,
-  );
-  return `${base}\n\n## 已加载业务技能规范（Skills）\n请严格遵循以下技能规范开展分析、判断与工具调用：\n\n${skillBlocks.join('\n\n---\n\n')}`;
-}
-
-/**
  * 7. Playground 轻量调试会话模型（仅用于单 Agent 调试上下文，不建设独立会话管理系统）
  */
 export const PlaygroundToolTraceSchema = z.object({

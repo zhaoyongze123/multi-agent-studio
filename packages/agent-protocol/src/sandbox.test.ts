@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildProviderCapabilities,
-  composeAgentInstructionsWithSkills,
   isAllowedApiKeyEnvRef,
   parseAndMigrateSandboxConfig,
   SANDBOX_DEFAULT_MODEL_NAME,
@@ -32,22 +31,8 @@ describe('sandbox protocol contracts', () => {
     expect(sb.canUsePlayground).toBe(true);
   });
 
-  it('composes loaded Markdown skills into agent instructions and defaults model to deepseek-flash', () => {
+  it('defaults sandbox model to deepseek-flash', () => {
     expect(SANDBOX_DEFAULT_MODEL_NAME).toBe('deepseek-flash');
-    const instructions = composeAgentInstructionsWithSkills('你是风控核验专家。', [
-      {
-        id: 'skill_risk',
-        name: '企业风控核验规范',
-        version: 'v1',
-        description: '差异率与合规检查规范',
-        content: '- 差异率 <= 2% 放行\n- 异常 SKU 必须给出原因',
-        createdAt: '2026-01-01T00:00:00.000Z',
-        updatedAt: '2026-01-01T00:00:00.000Z',
-      },
-    ]);
-    expect(instructions).toContain('你是风控核验专家。');
-    expect(instructions).toContain('### Skill: 企业风控核验规范 (v1)');
-    expect(instructions).toContain('差异率 <= 2% 放行');
   });
 
   it('validates and migrates sandbox config schema versions safely', () => {

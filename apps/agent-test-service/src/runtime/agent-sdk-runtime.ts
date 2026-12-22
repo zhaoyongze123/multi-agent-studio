@@ -9,7 +9,6 @@ import {
 } from '@openai/agents-core';
 import { OpenAIChatCompletionsModel } from '@openai/agents-openai';
 import {
-  composeAgentInstructionsWithSkills,
   ProtocolStreamSanitizer,
   sanitizeProtocolText,
   type AgentStreamEvent,
@@ -321,10 +320,16 @@ export class AgentSdkRuntime {
       fetch: createSafeModelFetch(),
     });
     const model = new CheckedChatModel(client, config.model, request.onEvent);
-    const instructions = composeAgentInstructionsWithSkills(
-      config.systemPrompt,
-      request.loadedSkills ?? [],
-    );
+    const loadedSkills = request.loadedSkills ?? [];
+    const instructions =
+      loadedSkills.length === 0
+        ? config.systemPrompt.trim()
+        : `${config.systemPrompt.trim()}\n\n## 已加载业务技能规范（Skills）\n${loadedSkills
+            .map(
+              (skill) =>
+                `### Skill: ${skill.name} (${skill.version})\n${skill.description ? `> ${skill.description}\n\n` : ''}${skill.content.trim()}`,
+            )
+            .join('\n\n---\n\n')}`;
     const agent = new Agent({
       name: config.agentId,
       instructions,

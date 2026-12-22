@@ -197,6 +197,25 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
+    CREATE TABLE IF NOT EXISTS sandbox_models (
+      id TEXT PRIMARY KEY,
+      data_json JSONB NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS sandbox_skills (
+      id TEXT PRIMARY KEY,
+      data_json JSONB NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS sandbox_playground_sessions (
+      id TEXT PRIMARY KEY,
+      agent_id TEXT NOT NULL,
+      data_json JSONB NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
     ALTER TABLE workflow_runs ADD COLUMN IF NOT EXISTS application_id TEXT;
     ALTER TABLE workflow_runs ADD COLUMN IF NOT EXISTS conversation_id TEXT;
     ALTER TABLE workflow_runs ADD COLUMN IF NOT EXISTS triggered_by_message_id TEXT;

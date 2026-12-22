@@ -9,6 +9,11 @@ import {
   timestamp,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
+import type {
+  PlaygroundSessionDto,
+  SandboxModelConfigDto,
+  SandboxSkillDto,
+} from '@studio/agent-protocol';
 
 export const workflows = pgTable(
   'workflows',
@@ -398,5 +403,24 @@ export const modelDefinitions = pgTable('model_definitions', {
   source: text('source').notNull().default('sandbox'),
   discovered: boolean('discovered').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const sandboxModels = pgTable('sandbox_models', {
+  id: text('id').primaryKey(),
+  dataJson: jsonb('data_json').$type<SandboxModelConfigDto>().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const sandboxSkills = pgTable('sandbox_skills', {
+  id: text('id').primaryKey(),
+  dataJson: jsonb('data_json').$type<SandboxSkillDto>().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const sandboxPlaygroundSessions = pgTable('sandbox_playground_sessions', {
+  id: text('id').primaryKey(),
+  agentId: text('agent_id').notNull(),
+  dataJson: jsonb('data_json').$type<PlaygroundSessionDto>().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
