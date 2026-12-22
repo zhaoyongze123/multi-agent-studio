@@ -7,7 +7,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, inArray, sql } from 'drizzle-orm';
 import {
   ContextReferenceSchema,
   CreateConversationRequestSchema,
@@ -473,13 +473,20 @@ export class ConversationsService {
     actor?: RequestActor,
   ): Promise<ConversationDto[]> {
     await this.applicationsService.getById(applicationId);
+    const hasFormalMessages = exists(
+      this.db
+        .select({ one: sql`1` })
+        .from(messages)
+        .where(eq(messages.conversationId, conversations.id)),
+    );
     const whereClause =
       actor?.role === 'end_user'
         ? and(
             eq(conversations.applicationId, applicationId),
             eq(conversations.createdBy, actor.userId),
+            hasFormalMessages,
           )
-        : eq(conversations.applicationId, applicationId);
+        : and(eq(conversations.applicationId, applicationId), hasFormalMessages);
     const rows = await this.db
       .select()
       .from(conversations)

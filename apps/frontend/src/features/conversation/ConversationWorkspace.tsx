@@ -42,6 +42,7 @@ import {
   ConnectionStatusBanner,
   type ChatConnectionState,
 } from '@/components/blocks/ai-elements/ConnectionStatusBanner';
+import { saveComposerDraft } from '@/components/blocks/ai-elements/chat-utils';
 import { type MessageFeedbackRating } from '@/components/blocks/ai-elements/MessageActionBar';
 import { IconActionButton } from '@/components/composite/IconActionButton';
 import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
@@ -249,23 +250,13 @@ function ConversationWorkspaceInner({
   }, [application.name, application.suggestedPrompts]);
 
   useEffect(() => {
-    if (initialConversationId) {
-      setActiveConvId(initialConversationId);
+    const nextId = initialConversationId ?? null;
+    setActiveConvId(nextId);
+    if (!nextId) {
+      setLiveRunId(null);
+      setInspectedRunId(null);
     }
   }, [initialConversationId]);
-
-  const conversationsQuery = useQuery({
-    queryKey: ['conversations', application.id],
-    queryFn: () => studioApi.listConversations(application.id),
-  });
-
-  const conversationList = conversationsQuery.data?.conversations ?? [];
-
-  useEffect(() => {
-    if (!activeConvId && conversationList[0]) {
-      setActiveConvId(conversationList[0].id);
-    }
-  }, [activeConvId, conversationList]);
 
   const detailQuery = useQuery({
     queryKey: ['conversation', activeConvId],
@@ -567,47 +558,58 @@ function ConversationWorkspaceInner({
       queryClient.setQueryData<{ conversations: ConversationDto[] }>(
         ['conversations', application.id],
         (old) => {
-          if (!old) return old;
-          const idx = old.conversations.findIndex((c) => c.id === targetConvId);
-          if (idx < 0) return old;
+          const list = old?.conversations ?? [];
+          const existing = list.find((c) => c.id === targetConvId) ?? pendingCreatedConvRef.current;
+          if (!existing || existing.id !== targetConvId) return old;
           const updated: ConversationDto = {
-            ...old.conversations[idx]!,
+            ...existing,
             updatedAt: res.assistantMessage.createdAt,
           };
-          const rest = old.conversations.filter((c) => c.id !== targetConvId);
+          const rest = list.filter((c) => c.id !== targetConvId);
           return { conversations: [updated, ...rest] };
         },
       );
+      if (pendingCreatedConvRef.current?.id === targetConvId) {
+        pendingCreatedConvRef.current = null;
+      }
     },
     [application.id, queryClient],
   );
 
+  const activeConvIdRef = useRef<string | null>(activeConvId);
+  activeConvIdRef.current = activeConvId;
+  const pendingCreateConvRef = useRef<Promise<string> | null>(null);
+  const pendingCreatedConvRef = useRef<ConversationDto | null>(null);
+
   const ensureConversationId = useCallback(
     async (titleHint?: string): Promise<string> => {
-      if (activeConvId) return activeConvId;
-      const created = await studioApi.createConversation(application.id, {
-        title: titleHint ? titleHint.slice(0, 40) : '新对话',
-      });
-      queryClient.setQueryData<{ conversations: ConversationDto[] }>(
-        ['conversations', application.id],
-        (old) => {
-          const list = old?.conversations ?? [];
-          if (list.some((c) => c.id === created.id)) return old;
-          return { conversations: [created, ...list] };
-        },
-      );
-      queryClient.setQueryData<{
-        conversation: ConversationDto;
-        messages: MessageDto[];
-        attachments: AttachmentRefDto[];
-      }>(['conversation', created.id], (old) =>
-        old ?? { conversation: created, messages: [], attachments: [] },
-      );
-      setActiveConvId(created.id);
-      onConversationChange?.(created.id);
-      return created.id;
+      if (activeConvIdRef.current) return activeConvIdRef.current;
+      if (pendingCreateConvRef.current) return pendingCreateConvRef.current;
+      const promise = (async () => {
+        const created = await studioApi.createConversation(application.id, {
+          title: titleHint ? titleHint.slice(0, 40) : '新对话',
+        });
+        pendingCreatedConvRef.current = created;
+        queryClient.setQueryData<{
+          conversation: ConversationDto;
+          messages: MessageDto[];
+          attachments: AttachmentRefDto[];
+        }>(['conversation', created.id], (old) =>
+          old ?? { conversation: created, messages: [], attachments: [] },
+        );
+        activeConvIdRef.current = created.id;
+        setActiveConvId(created.id);
+        onConversationChange?.(created.id);
+        return created.id;
+      })();
+      pendingCreateConvRef.current = promise;
+      try {
+        return await promise;
+      } finally {
+        pendingCreateConvRef.current = null;
+      }
     },
-    [activeConvId, application.id, onConversationChange, queryClient],
+    [application.id, onConversationChange, queryClient],
   );
 
   const attachmentAdapter = useMemo<AttachmentAdapter>(
@@ -754,6 +756,11 @@ function ConversationWorkspaceInner({
             ? { references: [buildQuoteReference(quote)], intent: 'ask' as MessageIntent }
             : {}),
         });
+        // 消息正式提交成功后清理对应草稿（含新建对话临时草稿与当前会话草稿）
+        saveComposerDraft(`new:${application.id}`, { text: '' });
+        if (activeConvIdRef.current) {
+          saveComposerDraft(`conv:${activeConvIdRef.current}`, { text: '' });
+        }
       } catch (err) {
         const failedFiles = (append.attachments ?? [])
           .map((att) => att.file)
@@ -1428,8 +1435,7 @@ function ConversationWorkspaceInner({
 
           {(() => {
             const isLoadingThread =
-              (conversationsQuery.isLoading && !activeConvId) ||
-              (Boolean(activeConvId) && detailQuery.isLoading && messages.length === 0);
+              Boolean(activeConvId) && detailQuery.isLoading && messages.length === 0;
             const isWelcomeState = !isLoadingThread && messages.length === 0;
             const welcomeDesc =
               application.welcomeMessage ||

@@ -119,27 +119,10 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
     [filteredConversations],
   );
 
-  async function handleNewChat() {
+  function handleNewChat() {
     if (!activeAppId) return;
-    const created = await studioApi.createConversation(activeAppId, { title: '新对话' });
-    queryClient.setQueryData<{ conversations: ConversationDto[] }>(
-      ['conversations', activeAppId],
-      (old) => {
-        const list = old?.conversations ?? [];
-        if (list.some((c) => c.id === created.id)) return old;
-        return { conversations: [created, ...list] };
-      },
-    );
-    queryClient.setQueryData<{
-      conversation: ConversationDto;
-      messages: MessageDto[];
-      attachments: AttachmentRefDto[];
-    }>(['conversation', created.id], {
-      conversation: created,
-      messages: [],
-      attachments: [],
-    });
-    navigate(`/apps/${activeAppId}/chat/${created.id}`);
+    // 延迟创建会话：点击「新建对话」仅切回空白待发送状态，不调用后端接口、不生成 ID、不写入历史列表
+    navigate(`/apps/${activeAppId}/chat`);
     closeMobileSheet();
   }
 

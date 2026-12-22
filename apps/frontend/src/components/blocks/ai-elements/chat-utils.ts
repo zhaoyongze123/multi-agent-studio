@@ -321,10 +321,25 @@ export function groupConversationsByTime(
   conversations: ConversationDto[],
   now: Date = new Date(),
 ): ConversationTimeGroup[] {
+  // 按统一本地日历日计算边界（避免 DST 切换或单纯减去 24h 导致的跨天归属偏差）
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const msPerDay = 24 * 60 * 60 * 1000;
-  const startOfYesterday = startOfToday - msPerDay;
-  const startOfLast7d = startOfToday - 7 * msPerDay;
+  const startOfYesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime();
+  const startOfLast7d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7).getTime();
+
+  // 按 Conversation ID 去重，保留最近有效活动时间（或置顶态），保证每个会话仅归属一个分组
+  const dedupedMap = new Map<string, ConversationDto>();
+  for (const conv of conversations) {
+    const existing = dedupedMap.get(conv.id);
+    if (!existing) {
+      dedupedMap.set(conv.id, conv);
+      continue;
+    }
+    const existingTs = new Date(existing.updatedAt || existing.createdAt).getTime();
+    const nextTs = new Date(conv.updatedAt || conv.createdAt).getTime();
+    if (nextTs >= existingTs || (conv.pinned && !existing.pinned)) {
+      dedupedMap.set(conv.id, conv);
+    }
+  }
 
   const buckets: Record<ConversationTimeGroup['key'], ConversationDto[]> = {
     pinned: [],
@@ -334,7 +349,7 @@ export function groupConversationsByTime(
     older: [],
   };
 
-  for (const conv of conversations) {
+  for (const conv of dedupedMap.values()) {
     if (conv.pinned) {
       buckets.pinned.push(conv);
       continue;
@@ -351,6 +366,10 @@ export function groupConversationsByTime(
     }
   }
 
+  const sortByActivityDesc = (a: ConversationDto, b: ConversationDto) =>
+    new Date(b.updatedAt || b.createdAt).getTime() -
+    new Date(a.updatedAt || a.createdAt).getTime();
+
   const order: Array<{ key: ConversationTimeGroup['key']; label: string }> = [
     { key: 'pinned', label: '置顶' },
     { key: 'today', label: '今天' },
@@ -364,7 +383,7 @@ export function groupConversationsByTime(
     .map((entry) => ({
       key: entry.key,
       label: entry.label,
-      items: buckets[entry.key],
+      items: [...buckets[entry.key]].sort(sortByActivityDesc),
     }));
 }
 

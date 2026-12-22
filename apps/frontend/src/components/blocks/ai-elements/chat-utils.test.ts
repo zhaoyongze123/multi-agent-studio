@@ -50,6 +50,25 @@ describe('chat-utils', () => {
     expect(groups[4]?.items.map((c) => c.id)).toEqual(['c_old']);
   });
 
+  it('deduplicates conversations by id, enforces single-bucket membership, and handles local cross-day boundaries', () => {
+    const now = new Date(2026, 5, 15, 0, 10, 0); // Local 2026-06-15 00:10:00
+    const justBeforeMidnight = new Date(2026, 5, 14, 23, 59, 59).toISOString();
+    const justAfterMidnight = new Date(2026, 5, 15, 0, 0, 1).toISOString();
+    const earlierToday = new Date(2026, 5, 15, 0, 0, 0).toISOString();
+
+    const items: ConversationDto[] = [
+      makeConv('c_dup', earlierToday, false),
+      makeConv('c_dup', justAfterMidnight, false),
+      makeConv('c_yest_edge', justBeforeMidnight, false),
+    ];
+
+    const groups = groupConversationsByTime(items, now);
+    expect(groups.map((g) => g.key)).toEqual(['today', 'yesterday']);
+    expect(groups[0]?.items.map((c) => c.id)).toEqual(['c_dup']);
+    expect(groups[0]?.items[0]?.updatedAt).toBe(justAfterMidnight);
+    expect(groups[1]?.items.map((c) => c.id)).toEqual(['c_yest_edge']);
+  });
+
   it('extracts prioritized KPI metrics and assigns warning tone for elevated discrepancy rate', () => {
     const kpis = extractKpiMetrics([
       {
