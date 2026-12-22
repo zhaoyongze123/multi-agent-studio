@@ -250,7 +250,7 @@ function TopologyTabPane({
       aria-hidden={!isActive || undefined}
       className={cn(
         'absolute inset-0 h-full w-full',
-        !isActive && 'pointer-events-none invisible',
+        !isActive && 'pointer-events-none invisible opacity-0',
       )}
     >
       {!tabRunId ? (
@@ -616,7 +616,7 @@ export function TabbedSideWorkspace({
             aria-hidden={activeTab.kind !== 'topology' || undefined}
             className={cn(
               'absolute inset-0 overflow-hidden',
-              activeTab.kind !== 'topology' && 'pointer-events-none invisible',
+              activeTab.kind !== 'topology' && 'pointer-events-none invisible opacity-0',
             )}
           >
             {mergedTabs
@@ -640,7 +640,10 @@ export function TabbedSideWorkspace({
         <TransitionPanel
           activeKey={activeTab.id}
           transition={MOTION_TRANSITION.normal}
-          className={cn('h-full w-full overflow-hidden', activeTab.kind === 'topology' && 'hidden')}
+          className={cn(
+            'relative z-10 h-full w-full overflow-hidden bg-[var(--card)]',
+            activeTab.kind === 'topology' && 'hidden',
+          )}
         >
         {activeTab.kind === 'overview' && (
           <TaskOverviewPanel

@@ -347,15 +347,7 @@ export function MessagePartRenderer({
   const orderedNodes =
     effectiveMode === 'business'
       ? [
-          ...renderedNodes.filter(
-            (n) => n.kind === 'tool_group' || (n.kind === 'part' && n.part.kind === 'workflow_call'),
-          ),
-          ...renderedNodes.filter(
-            (n) =>
-              n.kind === 'part' &&
-              n.part.kind !== 'workflow_call' &&
-              n.part.kind !== 'artifact',
-          ),
+          ...renderedNodes.filter((n) => !(n.kind === 'part' && n.part.kind === 'artifact')),
           ...renderedNodes.filter((n) => n.kind === 'part' && n.part.kind === 'artifact'),
         ]
       : renderedNodes;
