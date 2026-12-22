@@ -12,6 +12,7 @@
 | [QUALITY](QUALITY.md) | 安全、测试、验收及门禁 | 风险、门禁、验收流程变化 |
 | [OPERATIONS](OPERATIONS.md) | 本地启动、部署、故障处理 | 命令/运行环境变化 |
 | [资产登记](design-system/asset-registry.json) / [能力归属](design-system/capability-ownership.json) | 机器可读的上游来源、哈希与唯一 owner | 资产/能力归属变化 |
+| [OpenAI Agents SDK 治理](upstream/openai-agents-sdk/SOURCE.md) | 锁定 SDK 版本、原生能力清单、L1/L2/L3 映射与 PoC 实测证据 | SDK 版本或 Runtime 能力变化 |
 
 [ADR](adr/) 是历史决策，不是当前操作指南。按变更主题查阅：0001 技术基线、0002 复用、0003 分层治理、0004 双端、0005 assistant-ui、0006 隔离 Agent SDK、0007 主 Agent、0008 聊天应用模板、[0009 Agent-first 工程知识](adr/0009-agent-first-engineering-knowledge.md)。旧 ADR 中的计划/版本为当时记录，当前事实以实现及本目录为准。
 

@@ -12,3 +12,4 @@ playwright-report/
 tests/e2e/screenshots/
 storybook-static/
 .data/
+examples/native-agent-poc/poc-report.json
