@@ -46,6 +46,7 @@ import { AgentProviderRouter } from './runtime/agent/agent-provider.router.js';
 import {
   NativeAgentFactory,
   NativeAgentProvider,
+  NativeAgentRuntimeService,
   NativeArtifactService,
   NativeCapabilityAssembler,
   NativeMainAgentAdapter,
@@ -97,6 +98,7 @@ export class AppModule {
         NativeArtifactService,
         NativeCapabilityAssembler,
         NativeMcpConnectorRegistry,
+        NativeAgentRuntimeService,
         NativeAgentProvider,
         AgentProviderRouter,
         NativeMainAgentAdapter,
@@ -155,6 +157,7 @@ export class AppModule {
         NativeArtifactService,
         NativeCapabilityAssembler,
         NativeMcpConnectorRegistry,
+        NativeAgentRuntimeService,
         NativeAgentProvider,
         AgentProviderRouter,
         NativeMainAgentAdapter,

@@ -41,6 +41,7 @@ import {
   type MainAgentAdapter,
   type MainAgentAttachmentContext,
   type MainAgentToolExecutor,
+  type MainAgentTurnResult,
 } from '@studio/agent-protocol';
 import { resolveAgentProviderMode } from '../adapters/provider-config.js';
 import { AgentInvocationCancelledError } from '../adapters/a2a-agent.adapter.js';
@@ -288,6 +289,43 @@ export class ConversationsService {
       return this.workbenchMainAgentAdapter;
     }
     return this.nativeMainAgentAdapter;
+  }
+
+  /** 将主 Agent 在隔离工作区 outputs/ 真实生成的交付文件登记为助手消息附件 */
+  private async persistAssistantOutputs(
+    conversationId: string,
+    messageId: string,
+    outputs: NonNullable<MainAgentTurnResult['outputs']>,
+  ): Promise<AttachmentRefDto[]> {
+    const persisted: AttachmentRefDto[] = [];
+    for (const output of outputs) {
+      const id = `att_${crypto.randomUUID().slice(0, 12)}`;
+      const contentBase64 = output.contentBase64 ?? null;
+      const contentText = output.contentText ?? '';
+      const sizeBytes =
+        output.sizeBytes > 0
+          ? output.sizeBytes
+          : contentBase64
+            ? Buffer.from(contentBase64, 'base64').byteLength
+            : Buffer.byteLength(contentText, 'utf8');
+      const [inserted] = await this.db
+        .insert(attachments)
+        .values({
+          id,
+          conversationId,
+          messageId,
+          name: output.name,
+          mimeType: output.mimeType || 'application/octet-stream',
+          sizeBytes,
+          contentText,
+          contentBase64,
+          parseStatus: 'pending',
+          uploadedBy: 'assistant',
+        })
+        .returning();
+      if (inserted) persisted.push(toAttachmentDto(inserted));
+    }
+    return persisted;
   }
 
   private buildSystemInstruction(app: {
@@ -1194,9 +1232,15 @@ export class ConversationsService {
       .where(
         and(
           eq(attachments.conversationId, conversationId),
-          eq(attachments.messageId, userMsgId),
+          inArray(attachments.messageId, [userMsgId, assistantMsgId]),
         ),
       );
+    const userAttachmentDtos = boundAttachmentRows
+      .filter((row) => row.messageId === userMsgId)
+      .map(toAttachmentPreviewDto);
+    const assistantAttachmentDtos = boundAttachmentRows
+      .filter((row) => row.messageId === assistantMsgId)
+      .map(toAttachmentPreviewDto);
     let run: {
       runId: string;
       workflowId?: string;
@@ -1221,8 +1265,8 @@ export class ConversationsService {
       };
     }
     return {
-      userMessage: toMessageDto(userRow, boundAttachmentRows.map(toAttachmentPreviewDto)),
-      assistantMessage: toMessageDto(assistantRow),
+      userMessage: toMessageDto(userRow, userAttachmentDtos),
+      assistantMessage: toMessageDto(assistantRow, assistantAttachmentDtos),
       run,
     };
   }
@@ -1484,6 +1528,7 @@ export class ConversationsService {
     let resolvedSessionCode = conv.mainAgentSessionCode ?? null;
     let interactionRequired = false;
     let modelGeneratedFollowups: string[] | undefined;
+    let producedOutputAttachments: AttachmentRefDto[] = [];
     let getStartedRun:
       | (() => {
           runId: string;
@@ -1566,6 +1611,18 @@ export class ConversationsService {
               }
             : {}),
           trigger: 'user_message',
+          ...(pendingAttachmentRows.length > 0
+            ? {
+                nativeContext: {
+                  workspaceInputs: pendingAttachmentRows.map((row) => ({
+                    name: row.name,
+                    ...(row.contentBase64
+                      ? { contentBase64: row.contentBase64 }
+                      : { contentText: row.contentText }),
+                  })),
+                },
+              }
+            : {}),
         },
         executor,
         async (ev) => {
@@ -1636,6 +1693,13 @@ export class ConversationsService {
       }
       if (result.followups !== undefined) {
         modelGeneratedFollowups = result.followups;
+      }
+      if (result.outputs && result.outputs.length > 0) {
+        producedOutputAttachments = await this.persistAssistantOutputs(
+          conversationId,
+          assistantMsgId,
+          result.outputs,
+        );
       }
     } catch (error) {
       const isCancelled =
@@ -1760,7 +1824,7 @@ export class ConversationsService {
       })
       .where(eq(conversations.id, conversationId));
 
-    const assistantMsgDto = toMessageDto(updatedAssistant!);
+    const assistantMsgDto = toMessageDto(updatedAssistant!, producedOutputAttachments);
     this.emitConversationEvent(conversationId, {
       type: 'message.completed',
       conversationId,

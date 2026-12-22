@@ -187,13 +187,29 @@ requireIncludes(
 );
 requireIncludes(
   'apps/backend/src/modules/sandbox.service.ts',
-  ['connectorRegistry', 'createServersForAgent', 'withConnectedMcpServers'],
-  'Playground 真实 Connector 执行接线',
+  ['NativeAgentRuntimeService', 'resolveRuntime', 'runtime.runAgent'],
+  'Playground 复用统一 Native 运行时',
+);
+requireIncludes(
+  'apps/backend/src/runtime/agent/native/native-agent-runtime.service.ts',
+  [
+    'resolveAgent',
+    'resolveModel',
+    'composeInstructions',
+    'createServersForAgent',
+    'withConnectedMcpServers',
+  ],
+  '统一 Native Agent 配置解析与共享执行器',
 );
 requireIncludes(
   'apps/backend/src/runtime/agent/native/native-agent.provider.ts',
-  ['connectorRegistry', 'exportWorkspaceArtifacts', 'sandboxModels', 'createServersForAgent'],
-  'Native Provider 真实模型/Skill/Connector 接线',
+  ['NativeAgentRuntimeService', 'resolveRuntime', 'exportWorkspaceArtifacts', 'runtime.runAgent'],
+  'Native Provider 复用统一运行时并导出工作区产物',
+);
+requireIncludes(
+  'apps/backend/src/runtime/agent/native/native-main-agent.adapter.ts',
+  ['NativeAgentRuntimeService', 'resolveAgent', 'materializeWorkspaceInputs', 'listWorkspaceOutputs'],
+  '主 Agent 统一配置加载、工作区输入与产物回传',
 );
 requireIncludes(
   'apps/backend/src/runtime/agent/native/mcp-connector.registry.ts',

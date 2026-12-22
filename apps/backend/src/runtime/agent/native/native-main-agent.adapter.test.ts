@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { NativeAgentFactory } from './agent-factory.js';
 import { NativeModelAdapter } from './model-adapter.js';
 import { NativeMainAgentAdapter } from './native-main-agent.adapter.js';
+import type { NativeAgentRuntimeService } from './native-agent-runtime.service.js';
 
 function createToolCallingMainModel(): Model {
   let turn = 0;
@@ -191,5 +192,169 @@ describe('NativeMainAgentAdapter', () => {
         (c) => c.type === 'input_image' && c.image === 'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
       ),
     ).toBe(true);
+  });
+
+  it('loads unified agent config, runs MCP-capable runtime, and returns workspace outputs', async () => {
+    const captured: Array<Record<string, unknown>> = [];
+    const agentConfig = {
+      agentId: 'agent_chief_coordinator',
+      name: '主 Agent · 任务协调',
+      description: '协调',
+      systemPrompt: '你是统一配置的主 Agent。',
+      modelConfigId: 'model_deepseek_chat',
+      skillIds: ['skill_task_coordination'],
+      connectorIds: ['conn_office_tools'],
+      allowedToolNames: ['create_chart'],
+      skills: [],
+      status: 'published',
+      version: 1,
+      assetKind: 'system' as const,
+      hasToolAccess: true,
+    };
+    const runtime = {
+      resolveAgent: async (agentId: string) =>
+        agentId === 'agent_chief_coordinator' ? agentConfig : null,
+      resolveWorkspace: (namespace: string, id: string) => `/tmp/${namespace}/${id}`,
+      composeInstructions: (
+        agent: typeof agentConfig,
+        options: { workspaceDir?: string; extraInstructions?: string[] },
+      ) => [agent.systemPrompt, ...(options.extraInstructions ?? [])].join('\n\n'),
+      materializeWorkspaceInputs: async () => [],
+      runAgent: async (params: Record<string, unknown>) => {
+        captured.push(params);
+        return {
+          runStream: { finalOutput: '已生成报告。', rawResponses: [] },
+          pumped: { visibleText: '已生成报告。' },
+        };
+      },
+      listWorkspaceOutputs: async () => [
+        { name: 'report.md', mimeType: 'text/markdown', sizeBytes: 4, bytes: Buffer.from('# hi') },
+        { name: 'chart.png', mimeType: 'image/png', sizeBytes: 2, bytes: Buffer.from([1, 2]) },
+      ],
+    } as unknown as NativeAgentRuntimeService;
+
+    const adapter = new NativeMainAgentAdapter(
+      new NativeModelAdapter(),
+      new NativeAgentFactory(),
+      runtime,
+    );
+    const result = await adapter.runTurn(
+      {
+        idempotencyKey: 'turn:conv_u:msg_1',
+        conversationId: 'conv_u',
+        agentRef: 'agent_chief_coordinator',
+        systemInstruction: '你是应用主 Agent。',
+        history: [{ role: 'user', content: '帮我生成报告' }],
+        runDigests: [],
+        tools: [],
+        trigger: 'user_message',
+        resolvedModel: {
+          modelId: 'deepseek-chat',
+          baseUrl: 'https://api.deepseek.com',
+          apiKey: 'test-key',
+        },
+      },
+      {
+        async execute() {
+          return { result: {} };
+        },
+      },
+    );
+
+    expect(result.finalText).toBe('已生成报告。');
+    expect(captured).toHaveLength(1);
+    const params = captured[0] as {
+      agent: { hasToolAccess: boolean; connectorIds: string[] };
+      instructions: string;
+      tools: unknown[];
+    };
+    expect(params.agent.hasToolAccess).toBe(true);
+    expect(params.agent.connectorIds).toEqual(['conn_office_tools']);
+    expect(params.instructions).toContain('你是统一配置的主 Agent。');
+    expect(params.instructions).toContain('你是应用主 Agent。');
+    expect(result.outputs).toEqual([
+      { name: 'report.md', mimeType: 'text/markdown', sizeBytes: 4, contentText: '# hi' },
+      {
+        name: 'chart.png',
+        mimeType: 'image/png',
+        sizeBytes: 2,
+        contentBase64: Buffer.from([1, 2]).toString('base64'),
+      },
+    ]);
+  });
+
+  it('disables MCP tools for read-only intents while keeping unified agent instructions', async () => {
+    const captured: Array<Record<string, unknown>> = [];
+    const agentConfig = {
+      agentId: 'agent_chief_coordinator',
+      name: '主 Agent · 任务协调',
+      description: '协调',
+      systemPrompt: '你是统一配置的主 Agent。',
+      modelConfigId: 'model_deepseek_chat',
+      skillIds: [],
+      connectorIds: ['conn_office_tools'],
+      allowedToolNames: ['create_chart'],
+      skills: [],
+      status: 'published',
+      version: 1,
+      assetKind: 'system' as const,
+      hasToolAccess: true,
+    };
+    const runtime = {
+      resolveAgent: async () => agentConfig,
+      resolveWorkspace: (namespace: string, id: string) => `/tmp/${namespace}/${id}`,
+      composeInstructions: (
+        agent: typeof agentConfig,
+        options: { workspaceDir?: string; extraInstructions?: string[] },
+      ) => [agent.systemPrompt, ...(options.extraInstructions ?? [])].join('\n\n'),
+      materializeWorkspaceInputs: async () => [],
+      runAgent: async (params: Record<string, unknown>) => {
+        captured.push(params);
+        return {
+          runStream: { finalOutput: '这是只读总结。', rawResponses: [] },
+          pumped: { visibleText: '这是只读总结。' },
+        };
+      },
+      listWorkspaceOutputs: async () => [],
+    } as unknown as NativeAgentRuntimeService;
+
+    const adapter = new NativeMainAgentAdapter(
+      new NativeModelAdapter(),
+      new NativeAgentFactory(),
+      runtime,
+    );
+    const result = await adapter.runTurn(
+      {
+        idempotencyKey: 'turn:conv_ro:msg_1',
+        conversationId: 'conv_ro',
+        agentRef: 'agent_chief_coordinator',
+        systemInstruction: '你是应用主 Agent。',
+        history: [{ role: 'user', content: '帮我总结' }],
+        runDigests: [],
+        tools: [],
+        intent: 'summarize',
+        trigger: 'user_message',
+        resolvedModel: {
+          modelId: 'deepseek-chat',
+          baseUrl: 'https://api.deepseek.com',
+          apiKey: 'test-key',
+        },
+      },
+      {
+        async execute() {
+          return { result: {} };
+        },
+      },
+    );
+
+    expect(result.finalText).toBe('这是只读总结。');
+    const params = captured[0] as {
+      agent: { hasToolAccess: boolean; connectorIds: string[]; allowedToolNames: string[] };
+      instructions: string;
+    };
+    expect(params.agent.hasToolAccess).toBe(false);
+    expect(params.agent.connectorIds).toEqual([]);
+    expect(params.agent.allowedToolNames).toEqual([]);
+    expect(params.instructions).toContain('你是统一配置的主 Agent。');
   });
 });

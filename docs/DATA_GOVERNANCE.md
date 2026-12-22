@@ -26,8 +26,9 @@
 5. **真实工具权限与授权**：Agent 的 `connectorIds` 与 `allowedToolNames` 必须显式声明；运行时通过 MCP toolFilter 与调用前二次 allowlist 校验执行授权，并记录真实工具调用轨迹。
 6. **密钥不落库明文**：模型 API Key 仅通过环境变量引用（如 `DEEPSEEK_API_KEY`），Connector 环境变量支持 `${ENV_VAR}` 引用；数据库只保存引用名或非敏感配置。
 7. **文件与网络安全边界**：Agent 工作区按 run/node 隔离，只允许访问当前工作区；`fetch_url` / `search_web` 执行 SSRF 防护（禁止本机、私网与凭据 URL），重定向逐跳校验；HTTP 请求优先使用系统 `curl` 以适配代理环境，并通过已校验 IP 固定目标。
-8. **真实产物交付**：Workflow 产物必须来自 Agent 工作区真实文件（`NativeArtifactService` 落库 blob），下载接口返回完整原始字节；禁止返回截断预览或占位文本冒充产物。
+8. **真实产物交付**：Workflow 产物必须来自 Agent 工作区真实文件（`NativeArtifactService` 落库 blob），下载接口返回完整原始字节；主 Agent 在工作区 `outputs/` 生成的交付文件由会话服务登记为助手消息附件并支持下载；禁止返回截断预览或占位文本冒充产物。
 9. **生产环境边界**：`NODE_ENV=production` 时禁止 Sandbox 模式、本地开发身份与本地自动清理；测试 Fixture 初始化脚本仅用于隔离测试环境。
+10. **统一 Agent 配置与执行链路**：同一个 Agent 无论作为应用对话主 Agent、工作流节点 Agent 还是 Playground 调试对象，都必须由 `NativeAgentRuntimeService` 从同一份注册表配置加载系统提示词、Skills、MCP Connectors、工具授权与工作区，并经同一执行器完成 MCP 建连、能力装配与 Runner 执行；各入口只提供运行上下文差异（应用附加指令、结构化输出约束、会话历史、工作区输入/产物）。对话入口的模型始终以用户当前选择的模型为准，Agent 绑定的 `modelConfigId` 仅用于工作流节点、Playground 与未显式传入对话模型的场景。禁止在单个入口内另起一套能力装配或工具过滤逻辑。
 
 ## 当前清单
 
