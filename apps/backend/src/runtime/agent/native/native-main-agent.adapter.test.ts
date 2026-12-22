@@ -222,6 +222,26 @@ describe('NativeMainAgentAdapter', () => {
       materializeWorkspaceInputs: async () => [],
       runAgent: async (params: Record<string, unknown>) => {
         captured.push(params);
+        const onToolStart = params.onToolStart as
+          | ((trace: Record<string, unknown>) => Promise<void>)
+          | undefined;
+        const onToolTrace = params.onToolTrace as
+          | ((trace: Record<string, unknown>) => Promise<void>)
+          | undefined;
+        await onToolStart?.({
+          callId: 'call_office_1',
+          toolName: 'create_chart',
+          connectorId: 'conn_office_tools',
+          args: { type: 'bar' },
+        });
+        await onToolTrace?.({
+          callId: 'call_office_1',
+          toolName: 'create_chart',
+          connectorId: 'conn_office_tools',
+          args: { type: 'bar' },
+          status: 'completed',
+          result: 'chart.png',
+        });
         return {
           runStream: { finalOutput: '已生成报告。', rawResponses: [] },
           pumped: { visibleText: '已生成报告。' },
@@ -238,6 +258,7 @@ describe('NativeMainAgentAdapter', () => {
       new NativeAgentFactory(),
       runtime,
     );
+    const streamEvents: Array<{ type: string; callId?: string }> = [];
     const result = await adapter.runTurn(
       {
         idempotencyKey: 'turn:conv_u:msg_1',
@@ -259,9 +280,20 @@ describe('NativeMainAgentAdapter', () => {
           return { result: {} };
         },
       },
+      async (event) => {
+        streamEvents.push(event as { type: string; callId?: string });
+      },
     );
 
     expect(result.finalText).toBe('已生成报告。');
+    expect(
+      streamEvents
+        .filter((e) => e.type === 'tool_call_requested' || e.type === 'tool_call_resolved')
+        .map((e) => `${e.type}:${e.callId ?? ''}`),
+    ).toEqual([
+      'tool_call_requested:call_office_1',
+      'tool_call_resolved:call_office_1',
+    ]);
     expect(captured).toHaveLength(1);
     const params = captured[0] as {
       agent: { hasToolAccess: boolean; connectorIds: string[] };

@@ -272,6 +272,12 @@ export class NativeMcpConnectorRegistry {
     allowedToolNames: readonly string[] | undefined,
     context: Record<string, string>,
     onToolTrace?: (trace: PlaygroundToolTraceDto) => void,
+    onToolStart?: (trace: {
+      callId: string;
+      toolName: string;
+      connectorId: string;
+      args: Record<string, unknown>;
+    }) => void,
   ): MCPServer {
     const toolFilter =
       allowedToolNames !== undefined ? { allowedToolNames: [...allowedToolNames] } : undefined;
@@ -308,7 +314,7 @@ export class NativeMcpConnectorRegistry {
       });
     }
 
-    if (!onToolTrace) return server;
+    if (!onToolTrace && !onToolStart) return server;
 
     // 在 MCP Server 调用边界记录真实工具执行轨迹，并做二次 allowlist 防护（fail closed）。
     const originalCallToolResult = server.callToolResult?.bind(server);
@@ -323,11 +329,18 @@ export class NativeMcpConnectorRegistry {
       if (allowedToolNames !== undefined && !allowedToolNames.includes(toolName)) {
         throw new Error(`工具 ${toolName} 未被当前 Agent 授权`);
       }
-      const callId = `call_${++seq}_${Date.now().toString(36)}`;
+      // callId 携带 connectorId，避免多 Connector 并行调用时同毫秒碰撞导致轨迹错配
+      const callId = `call_${spec.id}_${++seq}_${Date.now().toString(36)}`;
       const startedAt = Date.now();
+      onToolStart?.({
+        callId,
+        toolName,
+        connectorId: spec.id,
+        args: (args ?? {}) as Record<string, unknown>,
+      });
       try {
         const result = await originalCallToolResult(toolName, args, meta, callOptions);
-        onToolTrace({
+        onToolTrace?.({
           callId,
           toolName,
           connectorId: spec.id,
@@ -338,7 +351,7 @@ export class NativeMcpConnectorRegistry {
         });
         return result;
       } catch (error) {
-        onToolTrace({
+        onToolTrace?.({
           callId,
           toolName,
           connectorId: spec.id,
@@ -411,6 +424,12 @@ export class NativeMcpConnectorRegistry {
     workspaceDir: string;
     context?: Record<string, string>;
     onToolTrace?: (trace: PlaygroundToolTraceDto) => void;
+    onToolStart?: (trace: {
+      callId: string;
+      toolName: string;
+      connectorId: string;
+      args: Record<string, unknown>;
+    }) => void;
   }): Promise<MCPServer[]> {
     const ids = Array.from(new Set(params.connectorIds.map((id) => id.trim()).filter(Boolean)));
     if (ids.length === 0) return [];
@@ -426,7 +445,14 @@ export class NativeMcpConnectorRegistry {
       if (!spec) {
         throw new Error(`未知或未授权的 Connector: ${id}`);
       }
-      return this.buildServer(spec, params.workspaceDir, allowed, context, params.onToolTrace);
+      return this.buildServer(
+        spec,
+        params.workspaceDir,
+        allowed,
+        context,
+        params.onToolTrace,
+        params.onToolStart,
+      );
     });
   }
 

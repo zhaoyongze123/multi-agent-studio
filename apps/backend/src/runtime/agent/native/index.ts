@@ -37,6 +37,7 @@ export {
   listWorkspaceFilesRecursive,
   NativeAgentRuntimeService,
   type ComposeNativeInstructionsOptions,
+  type NativeToolStartTrace,
   type NativeWorkspaceInput,
   type NativeWorkspaceOutputFile,
   type ResolvedNativeAgentConfig,

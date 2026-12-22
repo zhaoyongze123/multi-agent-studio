@@ -320,6 +320,15 @@ export class NativeMainAgentAdapter implements MainAgentAdapter {
             STUDIO_AGENT_ID: effectiveAgent.agentId,
             STUDIO_TURN_ID: request.idempotencyKey,
           },
+          onToolStart: async (trace) => {
+            // 工具开始即写入 parts，保证 running 状态与真实调用时序
+            await onEvent?.({
+              type: 'tool_call_requested',
+              callId: trace.callId,
+              toolName: trace.toolName,
+              args: trace.args,
+            });
+          },
           onToolTrace: async (trace) => {
             // 将真实 MCP 工具调用轨迹写入对话消息 parts，便于前端展示执行过程
             await onEvent?.({
