@@ -1,0 +1,24 @@
+# 工程知识地图
+
+本目录是仓库内当前工程知识入口。根 [AGENTS.md](../AGENTS.md) 负责指令路由；README 面向使用者；代码、manifest/lockfile、共享 Schema 和测试负责可执行事实；文档解释不可由代码直接回答的产品/架构/治理规则。阅读时只选任务相关项。
+
+| 文档 | 唯一职责 | 何时更新 |
+|---|---|---|
+| [PRODUCT](PRODUCT.md) | 产品范围、用户任务、权限、资源生命周期 | 产品/角色/状态流变更 |
+| [ARCHITECTURE](ARCHITECTURE.md) | 目录、技术栈、系统及能力边界、当前实现入口 | 架构/依赖/模块变化 |
+| [DEVELOPMENT](DEVELOPMENT.md) | 全仓整体开源复用、开发与协作方式 | 开发流程、复用策略变化 |
+| [DESIGN](DESIGN.md) | 产品交互、视觉、响应式、动效 | UI 契约变化 |
+| [CONTRACTS](CONTRACTS.md) | 领域契约索引；复杂规则按需下钻 | 共享契约或外部平台边界变化 |
+| [QUALITY](QUALITY.md) | 安全、测试、验收及门禁 | 风险、门禁、验收流程变化 |
+| [OPERATIONS](OPERATIONS.md) | 本地启动、部署、故障处理 | 命令/运行环境变化 |
+| [资产登记](design-system/asset-registry.json) / [能力归属](design-system/capability-ownership.json) | 机器可读的上游来源、哈希与唯一 owner | 资产/能力归属变化 |
+
+[ADR](adr/) 是历史决策，不是当前操作指南。按变更主题查阅：0001 技术基线、0002 复用、0003 分层治理、0004 双端、0005 assistant-ui、0006 隔离 Agent SDK、0007 主 Agent、0008 聊天应用模板、[0009 Agent-first 工程知识](adr/0009-agent-first-engineering-knowledge.md)。旧 ADR 中的计划/版本为当时记录，当前事实以实现及本目录为准。
+
+## 通用模板如何维护
+
+- 每份文档只回答一个稳定问题，开头说明职责；事实附真实源码/命令/测试入口，要求和已验证状态分开。不要重复 lockfile、接口类型、测试结果和代码说明。
+- 先定位权威文档再改最小章节。历史调研、阶段计划、截图和 CI 记录留在 Issue/PR 与 Git 历史，不为每个任务生成长期 Markdown。
+- 新文档必须有明确阅读触发、唯一职责及维护条件，并从此索引或契约索引可达；无消费者或被取代就删除。安全、领域契约、历史决策不随意删除。重大决策用 ADR（背景、选项、决定、后果、状态）。
+- 新项目可复用本目录布局、AGENTS、Skills、门禁与 PR 流程；项目专属产品/契约/技术栈须重新填写，不照搬本项目事实，不机械增加层次。
+- 依据：[AGENTS.md 开放格式](https://agents.md/)、[Codex 指令层级](https://developers.openai.com/codex/guides/agents-md)、[OpenAI Harness Engineering](https://openai.com/index/harness-engineering/)、[Agent Skills 规范](https://agentskills.io/specification)、[Diátaxis](https://diataxis.fr/)。借鉴分层上下文、渐进式加载、面向任务的知识分类；不要求引入新的文档平台或依赖。

@@ -8,7 +8,7 @@
 
 ## 采纳状态说明
 
-- **已采纳 / 推荐（12 个）**：已完成 MIT 源码适配并落地于 `apps/frontend/src/components/motion-primitives/`，配备 Storybook 交互示例，可直接复用。
+- **已采纳 / 推荐（12 个）**：已完成 MIT 源码适配并落地于 `apps/frontend/src/components/ui/upstream/motion-primitives/`，配备 Storybook 交互示例，可直接复用。
 - **候选（8 个）**：符合生产力型企业工作台定位，但当前尚无业务强需求；仅在明确需要时按复用审查流程引入，**禁止预先搬运源码**。
 - **限制使用（13 个）**：属于强表现型、指针跟随、3D 倾斜或营销展示类效果；**严禁用于高密度管理页、审批列表、聊天消息流**，仅限特定产品入口/展示页经审查后使用。
 
@@ -22,7 +22,7 @@
 - **交互行为与实现原理**：通过 `AnimatePresence` + `motion.div` 的 `layoutId`（项目适配版增加独立的 `AnimatedBackgroundIndicator`，支持直接嵌入现有受控按钮，无需克隆子节点），使选中态背景在同组目标间连续滑动。
 - **适用场景**：导航菜单、工作区 Tabs、分段模式切换、单选列表选中态。
 - **不适用场景**：独立操作按钮、非同级/跨区域元素、需要多选的交互。
-- **官方文档与源码来源**：[Animated Background](https://motion-primitives.com/docs/animated-background) · 本地 `apps/frontend/src/components/motion-primitives/animated-background.tsx`（上游 `ibelick/motion-primitives@120f64f6ca`）
+- **官方文档与源码来源**：[Animated Background](https://motion-primitives.com/docs/animated-background) · 本地 `apps/frontend/src/components/ui/upstream/motion-primitives/animated-background.tsx`（上游 `ibelick/motion-primitives@120f64f6ca`）
 - **推荐参数与配置**：`transition={MOTION_TRANSITION.layout}`（`bounce: 0.08, duration: 0.22`）；每个独立分组传入唯一 `layoutGroupId`。
 - **性能与无障碍约束**：仅触发单元素 FLIP 几何变换，不引发整页重排；快速连点可随时中断转向；键盘 `Tab`/`Enter` 切换正常。
 - **与现有组件体系兼容**：与 shadcn `Tabs`、自定义按钮组及 `PortalShell` 兼容；选中态与 Hover 态色值需语义区分。
@@ -34,7 +34,7 @@
 - **交互行为与实现原理**：通过共享 `layoutId` 串联 `MorphingDialogTrigger` 与 `MorphingDialogContent`（以及内部 `Title` / `Subtitle` / `Image`），在 `MotionConfig` + `AnimatePresence mode="sync"` 下完成原位形态展开，支持点击遮罩与 `Escape` 关闭。
 - **适用场景**：产物全屏预览、模板卡片详情展开、图片/报告放大查看。
 - **不适用场景**：常规确认弹窗、表单提交弹窗（此类继续使用 `shadcn/ui Dialog`）。
-- **官方文档与源码来源**：[Morphing Dialog](https://motion-primitives.com/docs/morphing-dialog) · 本地 `apps/frontend/src/components/motion-primitives/morphing-dialog.tsx`
+- **官方文档与源码来源**：[Morphing Dialog](https://motion-primitives.com/docs/morphing-dialog) · 本地 `apps/frontend/src/components/ui/upstream/motion-primitives/morphing-dialog.tsx`
 - **推荐参数与配置**：`transition={MOTION_TRANSITION.morph}`（`stiffness: 320, damping: 30, mass: 0.9`）；长正文描述可设 `disableLayoutAnimation` 避免文字拉伸变形。
 - **性能与无障碍约束**：必须保证遮罩点击与 `Escape` 键即时关闭；关闭后恢复触发点可读性；大段文本避免参与 `layoutId` 缩放。
 - **与现有组件体系兼容**：内部自持弹窗态与滚动锁，**不嵌套**在 Radix `Dialog` 内部。
@@ -46,7 +46,7 @@
 - **交互行为与实现原理**：`MorphingPopoverTrigger` 与 `MorphingPopoverContent` 共享 `layoutId`，结合 `useClickOutside` 与 `Escape` 监听实现触发器到浮层的平滑变形。
 - **适用场景**：来源引用芯片速览、轻量快捷面板、紧凑工具栏扩展。
 - **不适用场景**：复杂表单、需要防遮挡碰撞定位的常规下拉菜单（此类继续使用 Radix `Popover` / `DropdownMenu`）。
-- **官方文档与源码来源**：[Morphing Popover](https://motion-primitives.com/docs/morphing-popover) · 本地 `apps/frontend/src/components/motion-primitives/morphing-popover.tsx`
+- **官方文档与源码来源**：[Morphing Popover](https://motion-primitives.com/docs/morphing-popover) · 本地 `apps/frontend/src/components/ui/upstream/motion-primitives/morphing-popover.tsx`
 - **推荐参数与配置**：`transition={MOTION_TRANSITION.morph}`；受控模式传入 `open` + `onOpenChange`。
 - **性能与无障碍约束**：支持 `Escape` 关闭与点击外部收起；避免在高频滚动列表内部大量挂载。
 - **与现有组件体系兼容**：与 `ResourceReferenceChip` 及紧凑按钮兼容；需注意容器 `overflow` 不应裁剪展开浮层。
@@ -58,7 +58,7 @@
 - **交互行为与实现原理**：基于 `AnimatePresence initial={false}` 驱动 `DisclosureContent` 显隐，支持受控/非受控状态及自定义 `variants`。
 - **适用场景**：`ToolCallCard` 详情折叠、思考过程摘要展开、侧边栏高级配置折叠。
 - **不适用场景**：多组互斥手风琴（可评估候选 `Accordion` `MP-013`）或需保持 DOM 常驻的复杂编辑器。
-- **官方文档与源码来源**：[Disclosure](https://motion-primitives.com/docs/disclosure) · 本地 `apps/frontend/src/components/motion-primitives/disclosure.tsx`
+- **官方文档与源码来源**：[Disclosure](https://motion-primitives.com/docs/disclosure) · 本地 `apps/frontend/src/components/ui/upstream/motion-primitives/disclosure.tsx`
 - **推荐参数与配置**：`transition={MOTION_TRANSITION.disclosure}`（`0.2s standard`）；建议内部仅做 `opacity + scaleY/y` 或轻量高度过渡，避免超长列表卡顿。
 - **性能与无障碍约束**：Trigger 需保留 `aria-expanded`；快速连续点击折叠应立即反转。
 - **与现有组件体系兼容**：与 `shadcn/ui Button`、`ToolActivityGroup` 完美兼容。
@@ -70,7 +70,7 @@
 - **交互行为与实现原理**：接收 `activeKey`（或索引）与 `variants`，通过 `AnimatePresence initial={false} mode="popLayout"` 协调退出与进入过渡。
 - **适用场景**：`TabbedSideWorkspace` 面板切换、多步骤表单向导、详情抽屉视图切换。
 - **不适用场景**：包含重型实例（如 React Flow 画布、CodeMirror 编辑器）且不能卸载重建的面板（重型实例应保持挂载并用 CSS 显隐）。
-- **官方文档与源码来源**：[Transition Panel](https://motion-primitives.com/docs/transition-panel) · 本地 `apps/frontend/src/components/motion-primitives/transition-panel.tsx`
+- **官方文档与源码来源**：[Transition Panel](https://motion-primitives.com/docs/transition-panel) · 本地 `apps/frontend/src/components/ui/upstream/motion-primitives/transition-panel.tsx`
 - **推荐参数与配置**：`transition={MOTION_TRANSITION.normal}`，配合 `MOTION_VARIANTS.fadeSlideX` 或轻度 `y: 4` 位移。
 - **性能与无障碍约束**：使用 `popLayout` 避免切换瞬间容器高度塌陷；切换后不抢夺焦点。
 - **与现有组件体系兼容**：常与 `AnimatedBackgroundIndicator` (`MP-001`) 组合形成完整的 Tab 指示器 + 内容区联动。
@@ -82,7 +82,7 @@
 - **交互行为与实现原理**：父容器配置 `staggerChildren`，自动为子元素注入 `variants`（支持 `fade` / `slide` / `scale` / `blur-slide` 等预设）。
 - **适用场景**：空会话欢迎页推荐提示卡（不超过 6 个）、首页能力入口卡、少量结构化步骤卡首次展示。
 - **不适用场景**：长列表、表格行、实时追加的对话消息或日志条目（会造成视觉延迟与滚动卡顿）。
-- **官方文档与源码来源**：[Animated Group](https://motion-primitives.com/docs/animated-group) · 本地 `apps/frontend/src/components/motion-primitives/animated-group.tsx`
+- **官方文档与源码来源**：[Animated Group](https://motion-primitives.com/docs/animated-group) · 本地 `apps/frontend/src/components/ui/upstream/motion-primitives/animated-group.tsx`
 - **推荐参数与配置**：`staggerChildren={MOTION_STAGGER.normal}`（`0.05s`），`preset="blur-slide"` 或 `"slide"`。
 - **性能与无障碍约束**：子项数量 ≤ 6；禁止在每次流式 chunk 到达时重新触发。
 - **与现有组件体系兼容**：可直接包裹 `shadcn/ui Card` 或提示词按钮。
@@ -94,7 +94,7 @@
 - **交互行为与实现原理**：将文本按 `word` / `char` / `line` 拆分，配合 `AnimatePresence mode="popLayout"` 和错峰 `variants` 执行入场。
 - **适用场景**：空会话欢迎页标题与副标题（`per="line"` 或 `per="word"`）。
 - **不适用场景**：**严禁用于 AI 流式回复正文**（正文由 `Streamdown` 负责）、高密度列表文本、频繁更新的状态标签。
-- **官方文档与源码来源**：[Text Effect](https://motion-primitives.com/docs/text-effect) · 本地 `apps/frontend/src/components/motion-primitives/text-effect.tsx`
+- **官方文档与源码来源**：[Text Effect](https://motion-primitives.com/docs/text-effect) · 本地 `apps/frontend/src/components/ui/upstream/motion-primitives/text-effect.tsx`
 - **推荐参数与配置**：中文长句推荐 `per="line"` + `preset="fade-in-blur"`，避免 `per="char"` 拆分过多 DOM 节点。
 - **性能与无障碍约束**：长文本按 `char` 拆分会生成大量 `<span>`，影响性能与屏幕阅读器，中文场景优先 `per="line"`。
 - **与现有组件体系兼容**：不能包裹在 `Streamdown` 内部。
@@ -106,7 +106,7 @@
 - **交互行为与实现原理**：`React.memo` 封装的流光文本组件，通过线性渐变背景位移（`backgroundPosition`）提示活跃执行状态。
 - **适用场景**：主 Agent 思考态（“正在分析业务数据…”）、流式工具调用中提示。
 - **不适用场景**：**终态（已完成/失败/取消）必须立即移除**；禁止用于普通静态标题或装饰性文本。
-- **官方文档与源码来源**：[Text Shimmer](https://motion-primitives.com/docs/text-shimmer) · 本地 `apps/frontend/src/components/motion-primitives/text-shimmer.tsx`
+- **官方文档与源码来源**：[Text Shimmer](https://motion-primitives.com/docs/text-shimmer) · 本地 `apps/frontend/src/components/ui/upstream/motion-primitives/text-shimmer.tsx`
 - **推荐参数与配置**：`duration={1.8}`–`2.2`（克制节奏），色值严格映射语义 Token（禁止硬编码颜色）。
 - **性能与无障碍约束**：仅在 `isStreaming` / `running` 时渲染；`reducedMotion` 下退化为静态高对比文本。
 - **与现有组件体系兼容**：常与 `TextMorph` (`MP-009`) 和 `SlidingNumber` (`MP-010`) 组合使用。
@@ -118,7 +118,7 @@
 - **交互行为与实现原理**：对文本字符建立稳定 ID，通过 `AnimatePresence mode="popLayout"` 与 `layoutId` 平滑过渡公共与变更字符。
 - **适用场景**：Agent 运行阶段状态标签、按钮状态切换（如“发送”/“停止”或短状态词）。
 - **不适用场景**：长段落文本、高频 token 流、需要频繁自动换行的多行文本。
-- **官方文档与源码来源**：[Text Morph](https://motion-primitives.com/docs/text-morph) · 本地 `apps/frontend/src/components/motion-primitives/text-morph.tsx`
+- **官方文档与源码来源**：[Text Morph](https://motion-primitives.com/docs/text-morph) · 本地 `apps/frontend/src/components/ui/upstream/motion-primitives/text-morph.tsx`
 - **推荐参数与配置**：默认使用 `MOTION_TRANSITION.normal`；外层建议保留稳定对齐避免周围按钮抖动。
 - **性能与无障碍约束**：仅用于 ≤ 20 字的短状态词；状态变化频率应低于 2Hz。
 - **与现有组件体系兼容**：可嵌入 `RunActivityTimeline` 状态栏或按钮标签。
@@ -130,7 +130,7 @@
 - **交互行为与实现原理**：拆分数位并结合 `useSpring` + `useTransform` 驱动每位数字纵向滚动，支持小数与补零。
 - **适用场景**：实时运行计时器（`12s`）、任务完成计数、轻量指标卡数字变化。
 - **不适用场景**：高频毫秒级计时器、大表格批量数字列（会增加大量 MotionValue 订阅）。
-- **官方文档与源码来源**：[Sliding Number](https://motion-primitives.com/docs/sliding-number) · 本地 `apps/frontend/src/components/motion-primitives/sliding-number.tsx`
+- **官方文档与源码来源**：[Sliding Number](https://motion-primitives.com/docs/sliding-number) · 本地 `apps/frontend/src/components/ui/upstream/motion-primitives/sliding-number.tsx`
 - **推荐参数与配置**：外层容器必须加 `font-mono tabular-nums`，保证数字等宽不晃动。
 - **性能与无障碍约束**：基于 `MotionValue` 驱动，不触发整行重排；`reducedMotion` 下直接显示目标数字。
 - **与现有组件体系兼容**：可与 `useElapsedTimer` 配合用于状态栏。
@@ -142,7 +142,7 @@
 - **交互行为与实现原理**：使用 `useScroll({ container: containerRef })` 监听容器滚动进度，经 `useSpring` 平滑后映射为 `scaleX` 进度条。
 - **适用场景**：`TabbedSideWorkspace` 或产物预览器的长文档顶部吸顶进度条。
 - **不适用场景**：短内容容器（无滚动条时不应显示）、聊天主消息流（已有自动贴底与回到底部按钮）。
-- **官方文档与源码来源**：[Scroll Progress](https://motion-primitives.com/docs/scroll-progress) · 本地 `apps/frontend/src/components/motion-primitives/scroll-progress.tsx`
+- **官方文档与源码来源**：[Scroll Progress](https://motion-primitives.com/docs/scroll-progress) · 本地 `apps/frontend/src/components/ui/upstream/motion-primitives/scroll-progress.tsx`
 - **推荐参数与配置**：传入局部滚动容器 `containerRef` 与 `springOptions={MOTION_SPRING.pointer}`，使用 `scaleX`（GPU 合成）。
 - **性能与无障碍约束**：`useScroll` + `useSpring` 全程运行在 `MotionValue` 上，零 React 重渲染。
 - **与现有组件体系兼容**：与 `ArtifactViewer` / `FilePreviewRenderer` 滚动容器兼容。
@@ -154,7 +154,7 @@
 - **交互行为与实现原理**：通过沿圆角容器边缘运行的渐变光带（`offsetPath` / CSS 轨迹）标示活跃边界。
 - **适用场景**：运行中（`running`）的 Agent 节点卡片、活跃子任务容器。
 - **不适用场景**：**严禁用于静态卡片、已完成节点或普通输入框装饰**；终态必须立即卸载。
-- **官方文档与源码来源**：[Border Trail](https://motion-primitives.com/docs/border-trail) · 本地 `apps/frontend/src/components/motion-primitives/border-trail.tsx`
+- **官方文档与源码来源**：[Border Trail](https://motion-primitives.com/docs/border-trail) · 本地 `apps/frontend/src/components/ui/upstream/motion-primitives/border-trail.tsx`
 - **推荐参数与配置**：`size={60}`，色值使用语义 `--running` / `--primary` Token；仅在 `status === 'running'` 时挂载。
 - **性能与无障碍约束**：同时运行数量建议 ≤ 3 个，避免多条持续动画抢占注意力；`reducedMotion` 下改为静态高亮边框。
 - **与现有组件体系兼容**：与 React Flow 自定义节点及 `RunActivityTimeline` 兼容。
@@ -172,7 +172,7 @@
 | **MP-014** | **AnimatedNumber** | Continuous Value Transition | 仪表盘大字指标从 0 或旧值平滑过渡到新值 | `useSpring` + `useTransform` 驱动 `motion.span` 文本 | 适用：Dashboard 统计数字；不适用：高频计时器（优先用 `SlidingNumber`） | 需配合 `tabular-nums` 防布局抖动 | [Animated Number](https://motion-primitives.com/docs/animated-number) |
 | **MP-015** | **Dialog**（基础版） | Coordinated Overlay | 通用对话框需要自定义 spring 进入退出 | `AnimatePresence` + `motion` + `Variants` | 适用：无特殊要求时**不引入**，本项目已有 `shadcn/ui Dialog` 与 `MorphingDialog` | **原则上不引入**，避免与 `shadcn/ui Dialog` 职责重叠 | [Dialog](https://motion-primitives.com/docs/dialog) |
 | **MP-016** | **InView** | Viewport Entrance | 长页面/报告区块进入视口时按需显现 | `useInView` + `motion` + `Variants` | 适用：独立介绍页或长报告懒显现；不适用：聊天消息流与高频工作台 | 需设 `once: true` 避免反复回弹 | [In View](https://motion-primitives.com/docs/in-view) |
-| **MP-017** | **ProgressiveBlur**（已引入） | Scroll & Edge Affordance | 滚动区域边缘生硬截断，缺乏可继续滚动暗示 | `HTMLMotionProps` + CSS `backdropFilter` / `maskImage` 渐变层 | 适用：横向芯片栏、长列表底部/顶部渐隐；不适用：纯文本阅读区遮挡正文 | 已适配 `components/motion-primitives/progressive-blur.tsx`（`pointer-events-none`） | [Progressive Blur](https://motion-primitives.com/docs/progressive-blur) |
+| **MP-017** | **ProgressiveBlur**（已引入） | Scroll & Edge Affordance | 滚动区域边缘生硬截断，缺乏可继续滚动暗示 | `HTMLMotionProps` + CSS `backdropFilter` / `maskImage` 渐变层 | 适用：横向芯片栏、长列表底部/顶部渐隐；不适用：纯文本阅读区遮挡正文 | 已适配 `components/ui/upstream/motion-primitives/progressive-blur.tsx`（`pointer-events-none`） | [Progressive Blur](https://motion-primitives.com/docs/progressive-blur) |
 | **MP-018** | **TextLoop** | Semantic State Transition | 等待态多句状态提示轮播（如“正在检索… / 正在校验…”） | `AnimatePresence` 定时循环切换子项 | 适用：真实多阶段等待提示；不适用：伪造进度或静态文案 | 仅限真实等待态，终态立即卸载 | [Text Loop](https://motion-primitives.com/docs/text-loop) |
 | **MP-019** | **ToolbarDynamic** | Adaptive Toolbar | 搜索栏与操作工具栏在有限空间内原位切换宽度 | `motion` + `MotionConfig` 协调容器尺寸与内容切换 | 适用：画布顶部浮动工具栏、紧凑筛选条；不适用：固定主导航 | 需验证键盘 Tab 顺序与焦点不丢失 | [Toolbar Dynamic](https://motion-primitives.com/docs/toolbar-dynamic) |
 | **MP-020** | **ToolbarExpandable** | Adaptive Toolbar | 紧凑工具栏点击图标原地展开对应面板 | `AnimatePresence` + `motion` + `MotionConfig` | 适用：Studio 画布控制栏、调试浮窗；不适用：常规顶部页头 | 展开后需支持 `Escape` 与外部点击收起 | [Toolbar Expandable](https://motion-primitives.com/docs/toolbar-expandable) |

@@ -2,7 +2,7 @@
 
 - **状态**：已定版（阶段 0 架构基线，按阶段 1–4 增量实施）
 - **日期**：2026-12-18
-- **关联**：[ADR 0004](./0004-dual-portal-and-conversation-domain.md)、[ADR 0005](./0005-assistant-ui-and-message-parts.md)、[ADR 0006](./0006-isolated-agent-sdk-runtime.md)、[Workbench 平台接口边界](../contracts/workbench-platform-gaps.md)、[增量架构设计](../architecture/conversation-orchestration-design.md)
+- **关联**：[ADR 0004](./0004-dual-portal-and-conversation-domain.md)、[ADR 0005](./0005-assistant-ui-and-message-parts.md)、[ADR 0006](./0006-isolated-agent-sdk-runtime.md)、[Workbench 平台接口边界](../contracts/workbench-platform-gaps.md)、[增量架构设计](https://github.com/zhaoyongze123/multi-agent-studio/blob/04691ae2d7c7dbe13c7a5cdc0ad711c1d4fb5f4b/docs/architecture/conversation-orchestration-design.md)
 
 ## 背景
 
