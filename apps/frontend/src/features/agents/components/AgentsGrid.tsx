@@ -5,6 +5,7 @@ import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { getAgentSourceLabel } from '../provider-boundary';
 
 interface AgentsGridProps {
   agents: AgentItem[];
@@ -72,7 +73,11 @@ export function AgentsGrid({ agents, isLoading, provider, onSelect }: AgentsGrid
                   </div>
                 </div>
               </div>
-              <StatusBadge status="connected" label={ag.source} className="shrink-0" />
+              <StatusBadge
+                status="connected"
+                label={getAgentSourceLabel(ag.source)}
+                className="shrink-0"
+              />
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2.5 text-xs">

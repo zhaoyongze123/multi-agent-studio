@@ -68,4 +68,10 @@
 - 通用数据表格：[DataTable](../apps/frontend/src/components/composite/DataTable.tsx) 统一承载 TanStack Table 状态；客户端模式默认将筛选/排序/分页同步到 URL（`dt_*` 参数，可用 `urlStateKey` / `syncUrl` 调整），并支持 `serverPagination` 服务端分页模式；移动端卡片视图支持键盘操作与最小触控尺寸的行操作按钮。
 - 巨型页面已按业务域拆分为独立 feature 模块：[features/applications](../apps/frontend/src/features/applications)（编辑器状态、表格、版本管理与 5 个 Tab 表单，保存与发布的 payload 组装统一由 adapters 收敛）、[features/models](../apps/frontend/src/features/models)、[features/agents](../apps/frontend/src/features/agents)、[features/sandbox/agents](../apps/frontend/src/features/sandbox/agents)、[features/sandbox/models](../apps/frontend/src/features/sandbox/models)、[features/sandbox/skills](../apps/frontend/src/features/sandbox/skills)；页面入口只负责组装，旧 `pages/` 单文件实现已删除。
 
+## Native 资产与 Provider 边界（ADR 0011）
+
+- 入口保持独立：Agent 目录（`/agents`）只读发现当前 Provider 的 Agent（Native / Workbench / A2A / Sandbox 缓存）；`/sandbox/agents`、`/sandbox/models`、`/sandbox/skills`、`/sandbox/connectors` 管理可编辑资产；`/models` 为模型 Provider / 定义中心，与 Sandbox 运行模型配置分属不同后端契约。
+- 后端契约核查：Native 系统资产通过 `/api/sandbox/*` 与 `/api/agents/native` 以 `assetKind: "system"` 安装，与用户资产共用 Sandbox 管理 API；`GET /api/agents` 按 Provider 模式返回 Workbench 或 Sandbox（Native / 缓存）只读发现结果。后端统一资产管理契约就绪前不合并入口、不伪造统一接口。
+- 管理端对系统内置资产展示「系统内置」标识并禁用编辑/删除（后端同时强制拒绝删除）；系统设置页只展示真实连接状态与运行信息，不承载工程实现说明。
+
 当前代码和目标边界存在差距时在 Issue 追踪；Workbench 权限/真实远端能力、跨实例恢复与生产就绪不可从测试替代推断。

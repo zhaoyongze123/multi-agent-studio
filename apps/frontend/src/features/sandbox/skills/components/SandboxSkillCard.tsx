@@ -3,6 +3,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import type { SandboxSkillDto } from '../api';
+import { getAssetKindLabel, isSystemAsset } from '../../asset-kind';
 
 interface SandboxSkillCardProps {
   skill: SandboxSkillDto;
@@ -12,6 +13,8 @@ interface SandboxSkillCardProps {
 }
 
 export function SandboxSkillCard({ skill, onPreview, onEdit, onDelete }: SandboxSkillCardProps) {
+  const systemAsset = isSystemAsset(skill);
+  const readonlyHint = systemAsset ? '系统内置资产在管理端只读' : undefined;
   return (
     <Card data-testid={`sandbox-skill-card-${skill.id}`}>
       <CardHeader className="pb-2">
@@ -21,6 +24,7 @@ export function SandboxSkillCard({ skill, onPreview, onEdit, onDelete }: Sandbox
               <FileText className="h-4 w-4 shrink-0 text-[var(--primary)]" />
               <span className="truncate">{skill.name}</span>
               <Badge variant="primary">{skill.version}</Badge>
+              {systemAsset && <Badge variant="info">{getAssetKindLabel(skill.assetKind)}</Badge>}
             </div>
             <div className="mt-1 font-mono text-[11px] font-normal text-[var(--muted-foreground)]">
               {skill.id}
@@ -41,6 +45,8 @@ export function SandboxSkillCard({ skill, onPreview, onEdit, onDelete }: Sandbox
               variant="ghost"
               size="sm"
               className="h-7 px-2 text-xs"
+              disabled={systemAsset}
+              title={readonlyHint}
               onClick={() => onEdit(skill)}
             >
               <Pencil className="h-3.5 w-3.5" />
@@ -50,6 +56,8 @@ export function SandboxSkillCard({ skill, onPreview, onEdit, onDelete }: Sandbox
               variant="ghost"
               size="sm"
               className="h-7 px-2 text-xs text-[var(--destructive)] hover:text-[var(--destructive)]"
+              disabled={systemAsset}
+              title={readonlyHint}
               onClick={() => onDelete(skill)}
             >
               <Trash2 className="h-3.5 w-3.5" />

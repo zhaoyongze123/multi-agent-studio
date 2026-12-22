@@ -4,7 +4,9 @@ import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
 import type { SandboxAgentConfigDto } from '../../api';
+import { getAssetKindLabel, isSystemAsset } from '../../asset-kind';
 import { resolveAgentStatus } from '../adapters';
 import { useSandboxAgents } from './SandboxAgentsProvider';
 
@@ -15,6 +17,8 @@ export function AgentCard({ agent }: { agent: SandboxAgentConfigDto }) {
   const model = modelMap.get(agent.modelConfigId);
   const st = resolveAgentStatus(agent);
   const ver = agent.publishedVersion ?? agent.version ?? 1;
+  const systemAsset = isSystemAsset(agent);
+  const readonlyHint = systemAsset ? '系统内置资产在管理端只读' : undefined;
 
   return (
     <Card data-testid={`sandbox-agent-card-${agent.id}`} className="flex flex-col">
@@ -43,6 +47,7 @@ export function AgentCard({ agent }: { agent: SandboxAgentConfigDto }) {
             </div>
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1">
+            {systemAsset && <Badge variant="info">{getAssetKindLabel(agent.assetKind)}</Badge>}
             <StatusBadge status={st} />
             {agent.hasUnpublishedChanges && (
               <span className="text-[10px] font-medium text-[var(--warning)]">有未发布变更</span>
@@ -77,6 +82,8 @@ export function AgentCard({ agent }: { agent: SandboxAgentConfigDto }) {
               size="sm"
               data-testid={`sandbox-edit-agent-${agent.id}`}
               className="h-7 gap-1 px-2 text-xs"
+              disabled={systemAsset}
+              title={readonlyHint}
               onClick={() => openEdit(agent)}
             >
               <Pencil className="h-3.5 w-3.5" />
@@ -88,7 +95,8 @@ export function AgentCard({ agent }: { agent: SandboxAgentConfigDto }) {
                 variant="ghost"
                 size="sm"
                 data-testid={`sandbox-disable-agent-${agent.id}`}
-                disabled={lifecycleBusy}
+                disabled={systemAsset || lifecycleBusy}
+                title={readonlyHint}
                 className="h-7 px-2 text-xs"
                 onClick={() => void handleLifecycle(agent, 'disable')}
               >
@@ -99,7 +107,8 @@ export function AgentCard({ agent }: { agent: SandboxAgentConfigDto }) {
                 type="button"
                 variant="ghost"
                 size="sm"
-                disabled={lifecycleBusy}
+                disabled={systemAsset || lifecycleBusy}
+                title={readonlyHint}
                 className="h-7 px-2 text-xs"
                 onClick={() => void handleLifecycle(agent, 'restore')}
               >
@@ -111,6 +120,8 @@ export function AgentCard({ agent }: { agent: SandboxAgentConfigDto }) {
               variant="ghost"
               size="sm"
               aria-label={`删除 ${agent.name}`}
+              disabled={systemAsset}
+              title={readonlyHint}
               className="h-7 px-2 text-xs text-[var(--destructive)] hover:text-[var(--destructive)]"
               onClick={() => setDeleteTarget(agent)}
             >

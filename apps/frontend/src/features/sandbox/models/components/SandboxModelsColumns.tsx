@@ -5,6 +5,7 @@ import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { SandboxModelConfigViewDto } from '../api';
+import { getAssetKindLabel, isSystemAsset } from '../../asset-kind';
 
 interface UseSandboxModelsColumnsOptions {
   onEdit: (model: SandboxModelConfigViewDto) => void;
@@ -25,6 +26,9 @@ export function useSandboxModelsColumns({
             <div className="flex items-center gap-2 font-medium text-[var(--foreground)]">
               <Cpu className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
               <span>{row.original.name}</span>
+              {isSystemAsset(row.original) && (
+                <Badge variant="info">{getAssetKindLabel(row.original.assetKind)}</Badge>
+              )}
             </div>
             <div className="mt-0.5 font-mono text-[11px] text-[var(--muted-foreground)]">
               {row.original.id}
@@ -75,30 +79,38 @@ export function useSandboxModelsColumns({
       {
         id: 'actions',
         header: '操作',
-        cell: ({ row }) => (
-          <div className="flex items-center gap-1.5">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-7 gap-1 px-2 text-xs"
-              onClick={() => onEdit(row.original)}
-            >
-              <Pencil className="h-3.5 w-3.5" />
-              编辑
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-7 gap-1 px-2 text-xs text-[var(--destructive)] hover:text-[var(--destructive)]"
-              onClick={() => onDelete(row.original)}
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              删除
-            </Button>
-          </div>
-        ),
+        cell: ({ row }) => {
+          const systemAsset = isSystemAsset(row.original);
+          const readonlyHint = systemAsset ? '系统内置资产在管理端只读' : undefined;
+          return (
+            <div className="flex items-center gap-1.5">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 gap-1 px-2 text-xs"
+                disabled={systemAsset}
+                title={readonlyHint}
+                onClick={() => onEdit(row.original)}
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                编辑
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 gap-1 px-2 text-xs text-[var(--destructive)] hover:text-[var(--destructive)]"
+                disabled={systemAsset}
+                title={readonlyHint}
+                onClick={() => onDelete(row.original)}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                删除
+              </Button>
+            </div>
+          );
+        },
       },
     ],
     [onEdit, onDelete],
