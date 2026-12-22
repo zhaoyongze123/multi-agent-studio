@@ -220,6 +220,40 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
     ALTER TABLE attachments ADD COLUMN IF NOT EXISTS content_base64 TEXT;
+    ALTER TABLE attachments ADD COLUMN IF NOT EXISTS parse_status TEXT NOT NULL DEFAULT 'pending';
+    ALTER TABLE attachments ADD COLUMN IF NOT EXISTS parsed_cache_json JSONB;
+
+    CREATE TABLE IF NOT EXISTS model_providers (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      protocol TEXT NOT NULL DEFAULT 'openai-compatible',
+      base_url TEXT NOT NULL,
+      api_key_env_ref TEXT NOT NULL DEFAULT 'DEEPSEEK_API_KEY',
+      api_key_encrypted TEXT,
+      enabled BOOLEAN NOT NULL DEFAULT TRUE,
+      status TEXT NOT NULL DEFAULT 'untested',
+      last_tested_at TIMESTAMPTZ,
+      last_error TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS model_definitions (
+      id TEXT PRIMARY KEY,
+      provider_id TEXT NOT NULL REFERENCES model_providers(id) ON DELETE CASCADE,
+      model_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      brand TEXT NOT NULL DEFAULT 'custom',
+      context_window INTEGER NOT NULL DEFAULT 65536,
+      capabilities_json JSONB NOT NULL,
+      default_params_json JSONB,
+      enabled BOOLEAN NOT NULL DEFAULT TRUE,
+      is_default BOOLEAN NOT NULL DEFAULT FALSE,
+      source TEXT NOT NULL DEFAULT 'sandbox',
+      discovered BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
 
     CREATE TABLE IF NOT EXISTS avatar_assets (
       id TEXT PRIMARY KEY,

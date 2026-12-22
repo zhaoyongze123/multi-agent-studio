@@ -12,6 +12,7 @@ export const routeLoaders = {
   replay: () => import('@/pages/ReplayPage.tsx'),
   inbox: () => import('@/pages/InboxPage.tsx'),
   agents: () => import('@/pages/AgentsPage.tsx'),
+  models: () => import('@/pages/ModelsManagementPage.tsx'),
   users: () => import('@/pages/UsersPage.tsx'),
   settings: () => import('@/pages/SettingsPage.tsx'),
   appsPortal: () => import('@/pages/AppsPortalPage.tsx'),
@@ -38,6 +39,7 @@ export function prefetchRoutePath(path: string): void {
   else if (path.startsWith('/replay/')) loader = routeLoaders.replay;
   else if (path === '/inbox') loader = routeLoaders.inbox;
   else if (path === '/agents') loader = routeLoaders.agents;
+  else if (path === '/models') loader = routeLoaders.models;
   else if (path === '/users') loader = routeLoaders.users;
   else if (path === '/settings') loader = routeLoaders.settings;
   else if (path === '/apps') loader = routeLoaders.appsPortal;

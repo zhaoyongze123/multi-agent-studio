@@ -41,6 +41,9 @@ const InboxPage = lazy(() =>
 const AgentsPage = lazy(() =>
   routeLoaders.agents().then((m) => ({ default: m.AgentsPage })),
 );
+const ModelsManagementPage = lazy(() =>
+  routeLoaders.models().then((m) => ({ default: m.ModelsManagementPage })),
+);
 const UsersPage = lazy(() =>
   routeLoaders.users().then((m) => ({ default: m.UsersPage })),
 );
@@ -147,6 +150,7 @@ export function App() {
               <Route path="/replay/:runId" element={<ReplayPage />} />
               <Route path="/inbox" element={<InboxPage />} />
               <Route path="/agents" element={<AgentsPage />} />
+              <Route path="/models" element={<ModelsManagementPage />} />
               <Route path="/users" element={<AdminOnlyUsersRoute />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/sandbox" element={<Navigate to="/sandbox/agents" replace />} />

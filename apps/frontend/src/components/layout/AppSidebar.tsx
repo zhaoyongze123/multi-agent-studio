@@ -73,6 +73,7 @@ const NAV_GROUPS: NavGroup[] = [
       { to: '/applications', label: '应用管理', icon: AppWindow },
       { to: '/workflows', label: '流程中心', icon: WorkflowIcon },
       { to: '/agents', label: 'Agent 目录', icon: Bot },
+      { to: '/models', label: '模型管理', icon: Cpu },
     ],
   },
   {

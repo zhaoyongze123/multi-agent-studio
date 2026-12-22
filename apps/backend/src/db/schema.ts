@@ -301,6 +301,8 @@ export const attachments = pgTable(
     sizeBytes: integer('size_bytes').notNull().default(0),
     contentText: text('content_text').notNull().default(''),
     contentBase64: text('content_base64'),
+    parseStatus: text('parse_status').notNull().default('pending'),
+    parsedCacheJson: jsonb('parsed_cache_json').$type<Record<string, unknown> | null>(),
     uploadedBy: text('uploaded_by').notNull().default('system'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
@@ -313,4 +315,40 @@ export const avatarAssets = pgTable('avatar_assets', {
   dataBase64: text('data_base64').notNull(),
   sizeBytes: integer('size_bytes').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const modelProviders = pgTable('model_providers', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  protocol: text('protocol').notNull().default('openai-compatible'),
+  baseUrl: text('base_url').notNull(),
+  apiKeyEnvRef: text('api_key_env_ref').notNull().default('DEEPSEEK_API_KEY'),
+  apiKeyEncrypted: text('api_key_encrypted'),
+  enabled: boolean('enabled').notNull().default(true),
+  status: text('status').notNull().default('untested'),
+  lastTestedAt: timestamp('last_tested_at', { withTimezone: true }),
+  lastError: text('last_error'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const modelDefinitions = pgTable('model_definitions', {
+  id: text('id').primaryKey(),
+  providerId: text('provider_id')
+    .notNull()
+    .references(() => modelProviders.id, { onDelete: 'cascade' }),
+  modelId: text('model_id').notNull(),
+  name: text('name').notNull(),
+  brand: text('brand').notNull().default('custom'),
+  contextWindow: integer('context_window').notNull().default(65536),
+  capabilitiesJson: jsonb('capabilities_json')
+    .$type<{ vision: boolean; tools: boolean; reasoning: boolean; structuredOutput: boolean }>()
+    .notNull(),
+  defaultParamsJson: jsonb('default_params_json').$type<Record<string, unknown> | null>(),
+  enabled: boolean('enabled').notNull().default(true),
+  isDefault: boolean('is_default').notNull().default(false),
+  source: text('source').notNull().default('sandbox'),
+  discovered: boolean('discovered').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });

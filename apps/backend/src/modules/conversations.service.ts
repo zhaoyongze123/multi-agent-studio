@@ -418,6 +418,16 @@ export class ConversationsService {
                 ...(typeof rawPageRange.end === 'number' ? { end: rawPageRange.end } : {}),
               }
             : undefined;
+          const isFullRead = !pageRange || (pageRange.start === undefined && pageRange.end === undefined);
+          if (isFullRead && row.parseStatus === 'completed' && row.parsedCacheJson) {
+            return {
+              result: {
+                attachmentId: row.id,
+                ...row.parsedCacheJson,
+                cached: true,
+              },
+            };
+          }
           const parsed = await this.documentParser.parseAttachment({
             filename: row.name,
             mimeType: row.mimeType,
@@ -425,6 +435,25 @@ export class ConversationsService {
             contentBase64: row.contentBase64,
             pageRange,
           });
+          if (isFullRead && parsed.parseStatus === 'completed') {
+            await this.db
+              .update(attachments)
+              .set({
+                parseStatus: parsed.parseStatus,
+                parsedCacheJson: {
+                  filename: parsed.filename,
+                  mimeType: parsed.mimeType,
+                  sizeBytes: row.sizeBytes,
+                  parseStatus: parsed.parseStatus,
+                  modality: parsed.modality,
+                  ...(parsed.pageCount !== undefined ? { pageCount: parsed.pageCount } : {}),
+                  content: parsed.content,
+                  tables: parsed.tables,
+                  warnings: parsed.warnings,
+                },
+              })
+              .where(eq(attachments.id, row.id));
+          }
           if (parsed.modality === 'image') {
             return {
               result: {

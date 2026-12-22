@@ -6,6 +6,8 @@ import type {
   ConversationDto,
   CreateApplicationRequest,
   CreateConversationRequest,
+  CreateModelDefinitionRequest,
+  CreateModelProviderRequest,
   CreateUserRequest,
   CurrentUserDto,
   ExecutionEvent,
@@ -13,11 +15,16 @@ import type {
   MessageDto,
   MessageFeedbackRequest,
   ModelDefinitionDto,
+  ModelPlaygroundRequest,
+  ModelPlaygroundResponse,
+  ModelProviderDto,
   ResourceAvatarDto,
   RunSnapshot,
   SendMessageRequest,
   UpdateApplicationRequest,
   UpdateConversationRequest,
+  UpdateModelDefinitionRequest,
+  UpdateModelProviderRequest,
   UpdateUserRequest,
   UploadAttachmentRequest,
   UserDto,
@@ -358,8 +365,53 @@ export const studioApi = {
       `/api/conversations/${conversationId}/cancel-turn`,
       { method: 'POST' },
     ),
-  listModels: () =>
-    fetchJson<{ mode: 'sandbox' | 'workbench'; models: ModelDefinitionDto[] }>('/api/models'),
+  listModels: (includeDisabled = false) =>
+    fetchJson<{ mode: 'sandbox' | 'workbench'; models: ModelDefinitionDto[] }>(
+      `/api/models${includeDisabled ? '?includeDisabled=true' : ''}`,
+    ),
+  listModelProviders: () =>
+    fetchJson<{ mode: 'sandbox' | 'workbench'; providers: ModelProviderDto[] }>(
+      '/api/models/providers',
+    ),
+  createModelProvider: (payload: CreateModelProviderRequest) =>
+    fetchJson<{ provider: ModelProviderDto }>('/api/models/providers', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateModelProvider: (id: string, payload: UpdateModelProviderRequest) =>
+    fetchJson<{ provider: ModelProviderDto }>(`/api/models/providers/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  deleteModelProvider: (id: string) =>
+    fetchJson<{ ok: boolean }>(`/api/models/providers/${id}`, { method: 'DELETE' }),
+  testModelProvider: (id: string) =>
+    fetchJson<{ ok: boolean; provider: ModelProviderDto; discoveredCount?: number; message: string }>(
+      `/api/models/providers/${id}/test`,
+      { method: 'POST' },
+    ),
+  syncModelProvider: (id: string) =>
+    fetchJson<{ ok: boolean; syncedCount: number; models: ModelDefinitionDto[]; message: string }>(
+      `/api/models/providers/${id}/sync`,
+      { method: 'POST' },
+    ),
+  createModel: (payload: CreateModelDefinitionRequest) =>
+    fetchJson<{ model: ModelDefinitionDto }>('/api/models', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateModel: (id: string, payload: UpdateModelDefinitionRequest) =>
+    fetchJson<{ model: ModelDefinitionDto }>(`/api/models/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  deleteModel: (id: string) =>
+    fetchJson<{ ok: boolean }>(`/api/models/${id}`, { method: 'DELETE' }),
+  runModelPlayground: (payload: ModelPlaygroundRequest) =>
+    fetchJson<ModelPlaygroundResponse>('/api/models/playground', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   testModel: (modelId: string) =>
     fetchJson<{ ok: boolean; modelId: string; source: 'sandbox' | 'workbench'; message: string }>(
       '/api/models/test',
