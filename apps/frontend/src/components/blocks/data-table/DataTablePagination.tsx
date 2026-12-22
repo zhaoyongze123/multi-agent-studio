@@ -12,13 +12,21 @@ import {
 
 interface DataTablePaginationProps<TData> {
   table: Table<TData>;
+  /** 服务端分页模式下的总记录数（客户端模式默认取筛选后的行数） */
+  totalRows?: number;
+  /** 服务端分页模式下的总页数 */
+  pageCount?: number;
 }
 
-export function DataTablePagination<TData>({ table }: DataTablePaginationProps<TData>) {
-  const total = table.getFilteredRowModel().rows.length;
+export function DataTablePagination<TData>({
+  table,
+  totalRows,
+  pageCount: pageCountProp,
+}: DataTablePaginationProps<TData>) {
+  const total = totalRows ?? table.getFilteredRowModel().rows.length;
   const pageIndex = table.getState().pagination.pageIndex;
   const pageSize = table.getState().pagination.pageSize;
-  const pageCount = Math.max(1, table.getPageCount());
+  const pageCount = Math.max(1, pageCountProp ?? table.getPageCount());
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--muted-foreground)]">

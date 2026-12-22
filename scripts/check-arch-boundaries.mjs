@@ -260,6 +260,31 @@ if (
   );
 }
 
+// 11. 通用表格状态引擎唯一归属 DataTable：URL 驱动状态与服务端分页模式不得回退
+const dataTableOwnerFile = path.join(ROOT, 'apps/frontend/src/components/composite/DataTable.tsx');
+if (fs.existsSync(dataTableOwnerFile)) {
+  const content = fs.readFileSync(dataTableOwnerFile, 'utf8');
+  if (!content.includes('useDataTableUrlState') || !content.includes('serverPagination')) {
+    report(
+      'datatable-url-and-server-state',
+      dataTableOwnerFile,
+      'DataTable 必须保留 URL 驱动筛选/排序/分页与服务端分页模式，禁止回退为页面各自管理表格状态。',
+    );
+  }
+}
+for (const file of frontendFiles) {
+  const rel = path.relative(ROOT, file).split(path.sep).join('/');
+  if (rel === 'apps/frontend/src/components/composite/DataTable.tsx') continue;
+  if (/\.(test|stories)\.(ts|tsx)$/.test(rel)) continue;
+  if (/useReactTable\s*\(/.test(fs.readFileSync(file, 'utf8'))) {
+    report(
+      'single-datatable-engine',
+      file,
+      '通用表格状态引擎唯一归属 components/composite/DataTable.tsx，页面只提供数据、Columns 与业务操作。',
+    );
+  }
+}
+
 if (violations.length > 0) {
   console.error(`\n[lint:arch] 发现 ${violations.length} 项架构边界违规:\n`);
   for (const v of violations) {
