@@ -72,7 +72,7 @@ test('Portal supervisor group keeps planned member order and exact invocation in
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/apps/${app}/chat`);
   await page.getByTestId('new-conversation-btn').click();
-  await expect(page).toHaveURL(new RegExp('/apps/' + app + '/chat$'), { timeout: 10_000 });
+  await expect(page).toHaveURL(new RegExp('/apps/' + app + '/chat/conv_'), { timeout: 10_000 });
   await chatInput(page).fill(
     '请对订单核验模块执行两个专业成员的并行核验：核验订单创建接口的幂等性以及异常退款状态流转是否合规，信息已完整无需再确认请直接启动协作流程。',
   );

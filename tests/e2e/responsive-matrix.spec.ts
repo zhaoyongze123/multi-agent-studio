@@ -58,7 +58,7 @@ test.describe('Responsive 6-Viewport Acceptance Matrix', () => {
     await page.getByTestId('sidebar-trigger').first().click();
     await expect(page.getByTestId('new-conversation-btn')).toBeVisible({ timeout: 10_000 });
     await page.getByTestId('new-conversation-btn').click();
-    await expect(page).toHaveURL(/\/apps\/app_outbound_calc\/chat$/, { timeout: 10_000 });
+    await expect(page).toHaveURL(/\/apps\/app_outbound_calc\/chat\/conv_/, { timeout: 10_000 });
 
     // 2. Composer font size >= 16px on mobile to prevent iOS auto-zoom
     const inputFontSize = await chatInput(page).evaluate((el) => {

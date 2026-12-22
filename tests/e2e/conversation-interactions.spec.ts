@@ -48,8 +48,8 @@ async function openFreshConversation(page: Page): Promise<void> {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(APP_CHAT_URL);
   await page.getByTestId('new-conversation-btn').click();
-  // 延迟创建会话：点击「新建对话」切回空白待发送状态，首次发送时才创建 conv_
-  await expect(page).toHaveURL(new RegExp(`${APP_CHAT_URL}$`), { timeout: 10_000 });
+  // 预热创建：点击「新建对话」即预建（或复用）唯一空会话并进入，SSE 提前连接
+  await expect(page).toHaveURL(new RegExp(`${APP_CHAT_URL}/conv_`), { timeout: 10_000 });
   await expect(page.getByTestId('chat-welcome-screen')).toBeVisible({ timeout: 15_000 });
 }
 
@@ -796,4 +796,47 @@ test('执行类推荐追问必须经过确认：点击不直接发送、取消�
   expect(capturedBody?.confirmed).toBe(true);
   await page.unroute(`**/api/conversations/${convId}/messages`);
   await page.unroute(`**/api/conversations/${convId}`);
+});
+
+test('新对话预热：复用唯一空会话、图片附件输入框预览、发送后立即显示消息不空白', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(APP_CHAT_URL);
+
+  // 进入新会话态即预热创建唯一空会话
+  await expect(page).toHaveURL(new RegExp(`${APP_CHAT_URL}/conv_`), { timeout: 15_000 });
+  const prewarmedUrl = page.url();
+
+  // 重复点击「新建对话」复用同一个空会话，不产生多个空对话
+  await page.getByTestId('new-conversation-btn').click();
+  await page.waitForTimeout(800);
+  expect(page.url()).toBe(prewarmedUrl);
+
+  // 图片附件按官方 Attachment.type='image' 契约渲染输入框预览
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
+    'base64',
+  );
+  const [fileChooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    chatAddAttachmentBtn(page).click(),
+  ]);
+  await fileChooser.setFiles([{ name: 'preview.png', mimeType: 'image/png', buffer: png }]);
+  await expect(page.locator('.aui-composer-root img[src^="blob:"]').first()).toBeVisible({
+    timeout: 5_000,
+  });
+
+  // 发送后立即展示用户消息与助手占位（乐观消息 + 预热 SSE），不出现空白等待
+  await chatInput(page).fill('这张图片里有什么？');
+  await chatSendBtn(page).click();
+  await expect(page.locator('[data-message-id]')).toHaveCount(2, { timeout: 2_000 });
+  await expect(page.locator('[data-message-id]').first()).toContainText('这张图片里有什么？');
+
+  // 等待回合完成，最终为后端真实消息且不残留乐观消息
+  await waitForAssistantReply(page, 1);
+  const ids = await page
+    .locator('[data-message-id]')
+    .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-message-id') ?? ''));
+  expect(ids.every((id) => id.startsWith('msg_'))).toBe(true);
 });

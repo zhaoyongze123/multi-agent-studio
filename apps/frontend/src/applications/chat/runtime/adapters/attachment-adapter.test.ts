@@ -29,14 +29,31 @@ describe('createStudioAttachmentAdapter.add', () => {
     expect(toastError).toHaveBeenCalledWith(expect.stringContaining('暂不支持该文件格式'));
   });
 
-  it('accepts a small image and waits for composer send', async () => {
+  it('accepts a small image and marks it as image type for official preview', async () => {
     const file = new File(['x'], 'small.png', { type: 'image/png' });
 
     const pending = (await adapter.add({ file } as never)) as PendingAttachment;
 
     expect(pending.name).toBe('small.png');
+    expect(pending.type).toBe('image');
     expect(pending.file).toBe(file);
     expect(pending.status).toEqual({ type: 'requires-action', reason: 'composer-send' });
     expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it('detects image attachments by extension when MIME is empty', async () => {
+    const file = new File(['x'], 'photo.JPG', { type: '' });
+
+    const pending = (await adapter.add({ file } as never)) as PendingAttachment;
+
+    expect(pending.type).toBe('image');
+  });
+
+  it('marks non-image documents as document type', async () => {
+    const file = new File(['# notes'], 'notes.md', { type: 'text/markdown' });
+
+    const pending = (await adapter.add({ file } as never)) as PendingAttachment;
+
+    expect(pending.type).toBe('document');
   });
 });

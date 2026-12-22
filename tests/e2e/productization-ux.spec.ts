@@ -102,7 +102,7 @@ test('Productization UX: Draft round-trip, Historical vs Live isolation, Full Co
 
   // Switch to fresh draft state via new-conversation-btn and verify draft is isolated (empty)
   await page.getByTestId('new-conversation-btn').click();
-  await expect(page).toHaveURL(/\/apps\/app_outbound_calc\/chat$/, { timeout: 10_000 });
+  await expect(page).toHaveURL(/\/apps\/app_outbound_calc\/chat\/conv_/, { timeout: 10_000 });
   await expect(input).toHaveValue('');
 
   // Switch back to conv 1 and verify multiline draft is restored
@@ -110,9 +110,9 @@ test('Productization UX: Draft round-trip, Historical vs Live isolation, Full Co
   await expect(page).toHaveURL(new RegExp(`${conv1Id}$`), { timeout: 10_000 });
   await expect(input).toHaveValue('草稿 A 第一行\n草稿 A 第二行');
 
-  // Create second conversation via new-conversation-btn + first message send (lazy creation)
+  // Create second conversation via new-conversation-btn (prewarmed empty conversation) + first message send
   await page.getByTestId('new-conversation-btn').click();
-  await expect(page).toHaveURL(/\/apps\/app_outbound_calc\/chat$/, { timeout: 10_000 });
+  await expect(page).toHaveURL(/\/apps\/app_outbound_calc\/chat\/conv_/, { timeout: 10_000 });
   await expect(input).toHaveValue('', { timeout: 5_000 });
   await expect(async () => {
     await input.fill('请核算出库批次 BATCH-2026-001，businessRule=差异率<=2%');

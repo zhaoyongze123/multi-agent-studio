@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { AttachmentRefDto, ConversationDto, ConversationStreamEvent, MessageDto } from '@studio/contracts';
 import type { ChatConnectionState } from '@/components/blocks/ai-elements/ConnectionStatusBanner';
+import { reconcileIncomingMessage } from '@/applications/chat/runtime/adapters/command-adapter';
 import { readMessageParts } from '../conversation-helpers';
 
 export interface UseConversationStreamOptions {
@@ -182,10 +183,7 @@ export function useConversationStream({
         flushPendingDeltas();
 
         if (event.type === 'message.created') {
-          updateCache((prev) => {
-            if (prev.some((m) => m.id === event.message.id)) return prev;
-            return [...prev, event.message];
-          });
+          updateCache((prev) => reconcileIncomingMessage(prev, event.message));
         } else if (event.type === 'message.updated') {
           if (
             Array.isArray(event.message.suggestedFollowups) &&
@@ -195,11 +193,7 @@ export function useConversationStream({
             clearTimeout(followupSyncTimer);
             followupSyncTimer = null;
           }
-          updateCache((prev) =>
-            prev.some((m) => m.id === event.message.id)
-              ? prev.map((m) => (m.id === event.message.id ? event.message : m))
-              : [...prev, event.message],
-          );
+          updateCache((prev) => reconcileIncomingMessage(prev, event.message));
         } else if (event.type === 'message.tool_call') {
           updateCache((prev) =>
             prev.map((m) => {
@@ -240,11 +234,7 @@ export function useConversationStream({
             workflowName: event.workflowName,
           });
         } else if (event.type === 'message.completed') {
-          updateCache((prev) =>
-            prev.some((m) => m.id === event.message.id)
-              ? prev.map((m) => (m.id === event.message.id ? event.message : m))
-              : [...prev, event.message],
-          );
+          updateCache((prev) => reconcileIncomingMessage(prev, event.message));
           void queryClient.invalidateQueries({ queryKey: ['conversations', applicationId] });
           void queryClient.invalidateQueries({ queryKey: ['conversation', convId] });
           if (

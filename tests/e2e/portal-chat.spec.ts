@@ -21,10 +21,10 @@ test('Admin /applications -> End-User Portal /apps -> Attachment Upload -> Tabbe
   await page.screenshot({ path: 'tests/e2e/screenshots/portal-apps-desktop.png' });
   await appCard.getByRole('link', { name: '进入对话' }).click();
 
-  // 3. Enter fresh draft state, upload real attachment in Composer, and send task message (lazy-creates conversation)
+  // 3. Enter prewarmed fresh conversation, upload real attachment in Composer, and send task message
   await expect(page).toHaveURL(/\/apps\/app_outbound_calc\/chat/);
   await page.getByTestId('new-conversation-btn').click();
-  await expect(page).toHaveURL(/\/apps\/app_outbound_calc\/chat$/, { timeout: 10_000 });
+  await expect(page).toHaveURL(/\/apps\/app_outbound_calc\/chat\/conv_/, { timeout: 10_000 });
   const [fileChooser] = await Promise.all([
     page.waitForEvent('filechooser'),
     chatAddAttachmentBtn(page).click(),

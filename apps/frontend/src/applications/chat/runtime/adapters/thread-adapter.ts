@@ -2,6 +2,7 @@ import type { ExternalStoreThreadListAdapter } from '@assistant-ui/react';
 import type { QueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import type { AttachmentRefDto, ConversationDto, MessageDto } from '@studio/contracts';
+import { clearDraftConversationId } from '@/features/conversation/draft-conversation';
 import { studioApi } from '@/lib/api';
 
 export function createStudioThreadListAdapter(params: {
@@ -12,6 +13,8 @@ export function createStudioThreadListAdapter(params: {
   queryClient: QueryClient;
   navigate: (to: string, options?: { replace?: boolean }) => void;
   onAfterNavigate?: () => void;
+  /** 预热创建/复用唯一空会话后进入新对话，由 Runtime 层提供 */
+  onNewThread?: () => void;
 }): ExternalStoreThreadListAdapter {
   const {
     appId,
@@ -21,6 +24,7 @@ export function createStudioThreadListAdapter(params: {
     queryClient,
     navigate,
     onAfterNavigate,
+    onNewThread,
   } = params;
 
   return {
@@ -33,6 +37,10 @@ export function createStudioThreadListAdapter(params: {
       createdAt: new Date(c.updatedAt),
     })),
     onSwitchToNewThread: () => {
+      if (onNewThread) {
+        onNewThread();
+        return;
+      }
       navigate(`/apps/${appId}/chat`);
       onAfterNavigate?.();
     },
@@ -62,6 +70,7 @@ export function createStudioThreadListAdapter(params: {
     },
     onDelete: async (threadId: string) => {
       await studioApi.deleteConversation(threadId);
+      clearDraftConversationId(appId, threadId);
       queryClient.setQueryData<{ conversations: ConversationDto[] }>(
         ['conversations', appId],
         (old) =>

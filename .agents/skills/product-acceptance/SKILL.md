@@ -8,7 +8,7 @@ description: Verify real product equivalence, multi-viewport responsiveness (des
 
 ## 验收门禁
 
-1. **核心功能等价**：会话（延迟创建/切换/重命名/删除/刷新恢复）、消息（发送/流式/停止/失败恢复）、草稿恢复、多 Agent 协作（串行/并行/Supervisor）、按 Run 打开拓扑、人审（挂起/审批/拒绝/恢复）、产物预览/下载、反向唤醒、重试幂等、断线重连。
+1. **核心功能等价**：会话（预热创建与单空会话复用/切换/重命名/删除/刷新恢复）、消息（发送/流式/停止/失败恢复）、草稿恢复、多 Agent 协作（串行/并行/Supervisor）、按 Run 打开拓扑、人审（挂起/审批/拒绝/恢复）、产物预览/下载、反向唤醒、重试幂等、断线重连。
 2. **多视口响应式矩阵**：
    - 桌面 `1440×900`、平板 `768×1024`、手机 `390×844`（必要时加 `320px`/`375px`）。
    - **零页面级横向溢出**（`document.documentElement.scrollWidth <= clientWidth`）。
