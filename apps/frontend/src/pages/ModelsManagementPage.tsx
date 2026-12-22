@@ -69,8 +69,8 @@ export function ModelsManagementPage() {
   const [deleteProvTarget, setDeleteProvTarget] = useState<ModelProviderDto | null>(null);
   const [provName, setProvName] = useState('');
   const [provProtocol, setProvProtocol] = useState<ModelProviderProtocol>('openai-compatible');
-  const [provBaseUrl, setProvBaseUrl] = useState('https://api.deepseek.com');
-  const [provEnvRef, setProvEnvRef] = useState('DEEPSEEK_API_KEY');
+  const [provBaseUrl, setProvBaseUrl] = useState('');
+  const [provEnvRef, setProvEnvRef] = useState('');
   const [provApiKey, setProvApiKey] = useState('');
   const [provSaving, setProvSaving] = useState(false);
   const [testingProvId, setTestingProvId] = useState<string | null>(null);
@@ -90,8 +90,8 @@ export function ModelsManagementPage() {
 
   // Playground state
   const [pgModelId, setPgModelId] = useState('');
-  const [pgSystemPrompt, setPgSystemPrompt] = useState('你是一个专业、严谨的 AI 助手。');
-  const [pgPrompt, setPgPrompt] = useState('请用一句话说明什么是多智能体协作。');
+  const [pgSystemPrompt, setPgSystemPrompt] = useState('');
+  const [pgPrompt, setPgPrompt] = useState('');
   const [pgTemp, setPgTemp] = useState('0.3');
   const [pgMaxTokens, setPgMaxTokens] = useState('1024');
   const [pgReasoning, setPgReasoning] = useState<ReasoningEffort>('medium');
@@ -118,8 +118,8 @@ export function ModelsManagementPage() {
     setEditingProv(null);
     setProvName('');
     setProvProtocol('openai-compatible');
-    setProvBaseUrl('https://api.openai.com/v1');
-    setProvEnvRef('OPENAI_API_KEY');
+    setProvBaseUrl('');
+    setProvEnvRef('');
     setProvApiKey('');
     setProvDialogOpen(true);
   }
@@ -569,6 +569,7 @@ export function ModelsManagementPage() {
                   onChange={(e) => setPgSystemPrompt(e.target.value)}
                   rows={3}
                   className="text-xs"
+                  placeholder="可选：设定模型角色与输出约束"
                 />
               </div>
 
@@ -580,6 +581,7 @@ export function ModelsManagementPage() {
                   rows={3}
                   data-testid="playground-prompt-input"
                   className="text-xs"
+                  placeholder="输入要发送给模型的测试指令"
                 />
               </div>
 

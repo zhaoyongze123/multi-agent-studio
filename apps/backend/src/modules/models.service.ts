@@ -26,6 +26,10 @@ import { modelDefinitions, modelProviders } from '../db/schema.js';
 import { AttachmentService, toOpenAiChatContentParts } from './attachment.service.js';
 import { STUDIO_DB } from './studio.tokens.js';
 
+/**
+ * 系统默认模型供应商模板（真实厂商端点，非演示业务数据）。
+ * 仅在 Sandbox 模式下、供应商表为空时初始化；模型清单不再自动写入，由用户手动配置或从供应商 API 同步。
+ */
 const DEFAULT_PROVIDERS = [
   {
     id: 'prov_deepseek',
@@ -55,102 +59,6 @@ const DEFAULT_PROVIDERS = [
     status: 'untested',
   },
 ] as const;
-
-const SANDBOX_MODEL_CATALOG: ModelDefinitionDto[] = [
-  {
-    id: 'deepseek-chat',
-    providerId: 'prov_deepseek',
-    providerName: 'DeepSeek',
-    brand: 'deepseek',
-    name: 'DeepSeek V3 (Chat)',
-    contextWindow: 65536,
-    capabilities: {
-      vision: false,
-      tools: true,
-      reasoning: false,
-      structuredOutput: true,
-    },
-    defaultParams: {
-      temperature: 0.3,
-      maxTokens: 4096,
-    },
-    source: 'sandbox',
-    configured: true,
-    enabled: true,
-    isDefault: true,
-    discovered: false,
-  },
-  {
-    id: 'deepseek-reasoner',
-    providerId: 'prov_deepseek',
-    providerName: 'DeepSeek',
-    brand: 'deepseek',
-    name: 'DeepSeek R1 (Reasoner)',
-    contextWindow: 65536,
-    capabilities: {
-      vision: false,
-      tools: true,
-      reasoning: true,
-      structuredOutput: true,
-    },
-    defaultParams: {
-      reasoningEffort: 'medium',
-      maxTokens: 8192,
-    },
-    source: 'sandbox',
-    configured: true,
-    enabled: true,
-    isDefault: false,
-    discovered: false,
-  },
-  {
-    id: 'gpt-4o',
-    providerId: 'prov_openai',
-    providerName: 'OpenAI',
-    brand: 'openai',
-    name: 'GPT-4o (Vision)',
-    contextWindow: 128000,
-    capabilities: {
-      vision: true,
-      tools: true,
-      reasoning: true,
-      structuredOutput: true,
-    },
-    defaultParams: {
-      temperature: 0.2,
-      reasoningEffort: 'medium',
-      maxTokens: 4096,
-    },
-    source: 'sandbox',
-    configured: false,
-    enabled: true,
-    isDefault: false,
-    discovered: false,
-  },
-  {
-    id: 'qwen-vl-max',
-    providerId: 'prov_qwen',
-    providerName: 'Qwen (DashScope)',
-    brand: 'qwen',
-    name: 'Qwen-VL-Max (Multimodal)',
-    contextWindow: 32768,
-    capabilities: {
-      vision: true,
-      tools: true,
-      reasoning: false,
-      structuredOutput: true,
-    },
-    defaultParams: {
-      temperature: 0.2,
-      maxTokens: 4096,
-    },
-    source: 'sandbox',
-    configured: false,
-    enabled: true,
-    isDefault: false,
-    discovered: false,
-  },
-];
 
 function resolveEnvApiKey(envRef: string): string | null {
   const val = process.env[envRef]?.trim();
@@ -201,7 +109,7 @@ export class ModelsService {
     @Optional() private readonly attachmentService?: AttachmentService,
   ) {}
 
-  private async ensureSeeded(): Promise<void> {
+  private async ensureDefaultProviders(): Promise<void> {
     if (!this.db || this.seeded) return;
     if (!this.seedPromise) {
       this.seedPromise = (async () => {
@@ -222,25 +130,6 @@ export class ModelsService {
                 apiKeyEnvRef: p.apiKeyEnvRef,
                 enabled: p.enabled,
                 status: hasKey ? 'connected' : p.status,
-              })
-              .onConflictDoNothing();
-          }
-          for (const m of SANDBOX_MODEL_CATALOG) {
-            await this.db!
-              .insert(modelDefinitions)
-              .values({
-                id: m.id,
-                providerId: m.providerId,
-                modelId: m.id,
-                name: m.name,
-                brand: m.brand,
-                contextWindow: m.contextWindow,
-                capabilitiesJson: m.capabilities,
-                defaultParamsJson: m.defaultParams ?? null,
-                enabled: m.enabled,
-                isDefault: m.isDefault,
-                source: m.source,
-                discovered: m.discovered,
               })
               .onConflictDoNothing();
           }
@@ -290,7 +179,7 @@ export class ModelsService {
         })),
       };
     }
-    await this.ensureSeeded();
+    await this.ensureDefaultProviders();
     const rows = await this.db
       .select()
       .from(modelProviders)
@@ -303,7 +192,7 @@ export class ModelsService {
 
   async createProvider(input: CreateModelProviderRequest): Promise<ModelProviderDto> {
     if (!this.db) throw new Error('Database not available');
-    await this.ensureSeeded();
+    await this.ensureDefaultProviders();
     let safeBaseUrl: string;
     try {
       safeBaseUrl = await validateSafeModelBaseUrl(input.baseUrl);
@@ -334,7 +223,7 @@ export class ModelsService {
 
   async updateProvider(id: string, input: UpdateModelProviderRequest): Promise<ModelProviderDto> {
     if (!this.db) throw new Error('Database not available');
-    await this.ensureSeeded();
+    await this.ensureDefaultProviders();
     const [existing] = await this.db
       .select()
       .from(modelProviders)
@@ -372,7 +261,7 @@ export class ModelsService {
 
   async deleteProvider(id: string): Promise<{ ok: true }> {
     if (!this.db) throw new Error('Database not available');
-    await this.ensureSeeded();
+    await this.ensureDefaultProviders();
     const deleted = await this.db
       .delete(modelProviders)
       .where(eq(modelProviders.id, id))
@@ -393,7 +282,7 @@ export class ModelsService {
     message: string;
   }> {
     if (!this.db) throw new Error('Database not available');
-    await this.ensureSeeded();
+    await this.ensureDefaultProviders();
     const [row] = await this.db
       .select()
       .from(modelProviders)
@@ -469,7 +358,7 @@ export class ModelsService {
     message: string;
   }> {
     if (!this.db) throw new Error('Database not available');
-    await this.ensureSeeded();
+    await this.ensureDefaultProviders();
     const [row] = await this.db
       .select()
       .from(modelProviders)
@@ -611,19 +500,11 @@ export class ModelsService {
     }
 
     if (!this.db) {
-      const models: ModelDefinitionDto[] = SANDBOX_MODEL_CATALOG.map((m) => ({
-        ...m,
-        configured:
-          m.providerId === 'prov_deepseek'
-            ? true
-            : m.providerId === 'prov_openai'
-              ? Boolean(resolveEnvApiKey('OPENAI_API_KEY'))
-              : Boolean(resolveEnvApiKey('DASHSCOPE_API_KEY') || resolveEnvApiKey('QWEN_API_KEY')),
-      }));
-      return { mode: 'sandbox', models };
+      // 无数据库时返回空列表，由调用方/页面展示 Empty State；禁止回退到硬编码示例模型目录。
+      return { mode: 'sandbox', models: [] };
     }
 
-    await this.ensureSeeded();
+    await this.ensureDefaultProviders();
     const provRows = await this.db.select().from(modelProviders);
     const provMap = new Map(provRows.map((p) => [p.id, p]));
     const modelRows = await this.db
@@ -658,7 +539,7 @@ export class ModelsService {
 
   async createModel(input: CreateModelDefinitionRequest): Promise<ModelDefinitionDto> {
     if (!this.db) throw new Error('Database not available');
-    await this.ensureSeeded();
+    await this.ensureDefaultProviders();
     const [prov] = await this.db
       .select()
       .from(modelProviders)
@@ -699,7 +580,7 @@ export class ModelsService {
 
   async updateModel(id: string, input: UpdateModelDefinitionRequest): Promise<ModelDefinitionDto> {
     if (!this.db) throw new Error('Database not available');
-    await this.ensureSeeded();
+    await this.ensureDefaultProviders();
     const [existing] = await this.db
       .select()
       .from(modelDefinitions)
@@ -730,7 +611,7 @@ export class ModelsService {
 
   async deleteModel(id: string): Promise<{ ok: true }> {
     if (!this.db) throw new Error('Database not available');
-    await this.ensureSeeded();
+    await this.ensureDefaultProviders();
     const deleted = await this.db
       .delete(modelDefinitions)
       .where(eq(modelDefinitions.id, id))
@@ -862,7 +743,7 @@ export class ModelsService {
       };
     }
 
-    let baseUrl = 'https://api.deepseek.com';
+    let baseUrl = (process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com').trim();
     let secret: string | null = resolveEnvApiKey('DEEPSEEK_API_KEY');
     if (this.db) {
       const [prov] = await this.db

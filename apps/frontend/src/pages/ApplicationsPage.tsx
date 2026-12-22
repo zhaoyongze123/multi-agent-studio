@@ -721,7 +721,7 @@ export function ApplicationsPage() {
                   data-testid="app-name-input"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="例如：出库数据计算与维护助手"
+                  placeholder="例如：合同审核与风险提示助手"
                 />
               </div>
               <div className="space-y-1.5">
@@ -770,7 +770,7 @@ export function ApplicationsPage() {
                 id="app-tags"
                 value={tagsText}
                 onChange={(e) => setTagsText(e.target.value)}
-                placeholder="例如：出库核算, 自动审批, 返工复核"
+                placeholder="例如：合同审核, 自动审批, 返工复核"
               />
             </div>
           </TabsContent>
@@ -897,7 +897,7 @@ export function ApplicationsPage() {
                                 [wf.id]: { ...prev[wf.id], toolAlias: e.target.value },
                               }))
                             }
-                            placeholder="工具别名（英文标识，如 start_outbound_calc）"
+                            placeholder="工具别名（英文标识，如 start_contract_review）"
                             className="h-7 font-mono text-[11px]"
                             data-testid={`app-tool-alias-${wf.id}`}
                           />

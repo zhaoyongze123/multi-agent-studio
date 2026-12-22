@@ -18,6 +18,7 @@ import {
 } from '@studio/contracts';
 import { ALL_PRESET_APP_SEEDS } from '@studio/workflow-dsl';
 import type { RequestActor } from '../common/actor.guard.js';
+import { assertDemoDataAllowed } from '../common/demo-data.js';
 import type { StudioDb } from '../db/client.js';
 import { applicationCapabilities, applications, workflows, workflowVersions } from '../db/schema.js';
 import { STUDIO_DB } from './studio.tokens.js';
@@ -116,9 +117,10 @@ export class ApplicationsService {
 
   /**
    * 显式导入演示预设（工作流 + 已发布版本 + 示例应用）。
-   * 仅由初始化命令或测试显式调用，正式服务启动时不再自动写入业务预设。
+   * 仅由初始化命令或测试显式调用；生产环境与 Workbench 正式模式一律拒绝。
    */
   async seedDemoPresets(): Promise<{ seeded: string[] }> {
+    assertDemoDataAllowed();
     const seeded: string[] = [];
     for (const preset of ALL_PRESET_APP_SEEDS) {
       const wf = preset.workflow;

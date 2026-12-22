@@ -84,16 +84,24 @@ function createInMemorySandboxDb() {
 }
 
 describe('SandboxService (PostgreSQL + Native Agent Runtime)', () => {
-  it('seeds default models and skills and creates/publishes native agents into agent_registry', async () => {
+  it('stays empty until explicit demo seed, then creates/publishes native agents into agent_registry', async () => {
     const { dbMock, agents } = createInMemorySandboxDb();
     const service = new SandboxService(dbMock);
 
-    const { models } = await service.listModels();
-    expect(models.length).toBeGreaterThanOrEqual(2);
-    expect(models.some((m) => m.id === 'model_deepseek_flash')).toBe(true);
+    // 读取接口不再自动填充示例数据，空库由页面展示 Empty State
+    expect((await service.listModels()).models).toEqual([]);
+    expect(await service.listSkills()).toEqual([]);
 
+    const seeded = await service.seedDemoData();
+    expect(seeded.seededModels).toHaveLength(2);
+    expect(seeded.seededSkills).toHaveLength(2);
+    // 重复导入保持幂等
+    expect(await service.seedDemoData()).toEqual({ seededModels: [], seededSkills: [] });
+
+    const { models } = await service.listModels();
+    expect(models.some((m) => m.id === 'model_deepseek_flash')).toBe(true);
     const skills = await service.listSkills();
-    expect(skills.length).toBeGreaterThanOrEqual(2);
+    expect(skills.some((s) => s.id === 'skill_outbound_calc')).toBe(true);
 
     const draft = await service.createAgent({
       id: 'agent_native_pg_1',

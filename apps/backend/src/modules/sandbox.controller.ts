@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { and, eq, ne } from 'drizzle-orm';
 import { assertSandboxProviderEnabled } from '../adapters/provider-config.js';
+import { assertDemoDataAllowed } from '../common/demo-data.js';
 import { RequireRoles } from '../common/roles.decorator.js';
 import type { StudioDb } from '../db/client.js';
 import { applications, workflows } from '../db/schema.js';
@@ -85,6 +86,15 @@ export class SandboxController {
         references,
       });
     }
+  }
+
+  // --- 显式演示数据（非生产 Sandbox 环境按需加载，读取接口不自动填充） ---
+  @Post('demo-seed')
+  @RequireRoles('admin')
+  async seedDemoData() {
+    assertSandboxProviderEnabled();
+    assertDemoDataAllowed();
+    return this.sandboxService.seedDemoData();
   }
 
   // --- Models ---

@@ -21,8 +21,6 @@ import {
 } from '@/components/ui/select';
 import { sandboxApi, type SandboxModelConfigViewDto } from './api';
 
-const PRESET_MODELS = ['deepseek-flash', 'deepseek-chat', 'deepseek-reasoner'];
-
 export function SandboxModelsPage() {
   const queryClient = useQueryClient();
   const modelsQuery = useQuery({
@@ -38,25 +36,22 @@ export function SandboxModelsPage() {
 
   const [name, setName] = useState('');
   const [provider, setProvider] = useState<'deepseek' | 'openai-compatible'>('deepseek');
-  const [baseUrl, setBaseUrl] = useState('https://api.deepseek.com');
-  const [modelName, setModelName] = useState('deepseek-flash');
-  const [apiKeyEnvRef, setApiKeyEnvRef] = useState('DEEPSEEK_API_KEY');
+  const [baseUrl, setBaseUrl] = useState('');
+  const [modelName, setModelName] = useState('');
+  const [apiKeyEnvRef, setApiKeyEnvRef] = useState('');
   const [temperature, setTemperature] = useState('0.2');
   const [maxTokens, setMaxTokens] = useState('2048');
 
-  const allowedEnvRefs = modelsQuery.data?.allowedApiKeyEnvRefs ?? [
-    'DEEPSEEK_API_KEY',
-    'OPENAI_API_KEY',
-    'SANDBOX_MODEL_API_KEY',
-  ];
+  // 环境变量白名单以服务端返回为准，前端不维护硬编码回退。
+  const allowedEnvRefs = modelsQuery.data?.allowedApiKeyEnvRefs ?? [];
 
   function openCreate() {
     setEditing(null);
     setName('');
     setProvider('deepseek');
-    setBaseUrl('https://api.deepseek.com');
-    setModelName('deepseek-flash');
-    setApiKeyEnvRef(allowedEnvRefs[0] ?? 'DEEPSEEK_API_KEY');
+    setBaseUrl('');
+    setModelName('');
+    setApiKeyEnvRef(allowedEnvRefs[0] ?? '');
     setTemperature('0.2');
     setMaxTokens('2048');
     setDialogOpen(true);
@@ -241,7 +236,7 @@ export function SandboxModelsPage() {
         searchable
         searchPlaceholder="搜索模型配置名称或模型标识..."
         emptyTitle="暂无模型配置"
-        emptyDescription="创建一个可复用的模型配置（默认推荐 deepseek-flash）供 Sandbox Agent 引用。"
+        emptyDescription="创建一个可复用的模型配置供 Sandbox Agent 引用。"
       />
 
       <FormDialog
@@ -295,22 +290,8 @@ export function SandboxModelsPage() {
               data-testid="sandbox-model-id-input"
               value={modelName}
               onChange={(e) => setModelName(e.target.value)}
-              placeholder="deepseek-flash"
+              placeholder="例如：deepseek-chat"
             />
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              {PRESET_MODELS.map((preset) => (
-                <Button
-                  key={preset}
-                  type="button"
-                  variant={modelName === preset ? 'default' : 'outline'}
-                  size="sm"
-                  className="h-6 px-2 font-mono text-[11px]"
-                  onClick={() => setModelName(preset)}
-                >
-                  {preset}
-                </Button>
-              ))}
-            </div>
           </div>
 
           <div className="space-y-1.5">

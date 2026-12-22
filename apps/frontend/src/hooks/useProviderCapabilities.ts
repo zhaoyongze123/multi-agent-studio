@@ -14,8 +14,7 @@ const DEFAULT_CAPABILITIES: ProviderCapabilitiesDto = {
   supportsActionPublish: true,
   supportsRemoteCancel: false,
   supportsToolStream: false,
-  allowedApiKeyEnvRefs: ['DEEPSEEK_API_KEY', 'OPENAI_API_KEY', 'SANDBOX_MODEL_API_KEY'],
-  defaultModel: 'deepseek-flash',
+  allowedApiKeyEnvRefs: [],
 };
 
 /**
@@ -37,7 +36,7 @@ export function useProviderCapabilities() {
     sandboxEnabled: capabilities.sandboxEnabled,
     sandboxEditable: capabilities.canManageAgents,
     workbenchReady: capabilities.workbenchReady,
-    defaultModel: capabilities.defaultModel ?? 'deepseek-flash',
+    defaultModel: capabilities.defaultModel ?? '',
     isLoading: query.isLoading,
     isError: query.isError,
     refetch: query.refetch,

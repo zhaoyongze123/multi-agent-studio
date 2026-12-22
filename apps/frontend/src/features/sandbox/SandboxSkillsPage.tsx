@@ -42,7 +42,7 @@ export function SandboxSkillsPage() {
     setName('');
     setVersion('v1');
     setDescription('');
-    setContent('### 执行规范\n\n1. 先调用授权业务工具核查真实数据，禁止臆测。\n2. 结论需包含明确指标、异常定位和可执行建议。');
+    setContent('');
     setDialogOpen(true);
   }
 

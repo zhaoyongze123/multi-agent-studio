@@ -18,7 +18,7 @@
 | 新功能、重构、开源集成 | [DEVELOPMENT](docs/DEVELOPMENT.md) | `upstream-reuse` / `upstream-integration` |
 | 前端、Chat、Adapter、动效 | [DESIGN](docs/DESIGN.md) + [frontend AGENTS](apps/frontend/AGENTS.md) | `assistant-ui*` / `adapter-design` / `motion-design` |
 | 后端、DSL、消息与执行 | [CONTRACTS](docs/CONTRACTS.md) + [backend AGENTS](apps/backend/AGENTS.md) / [packages AGENTS](packages/AGENTS.md) | `adapter-design` |
-| 验收、清理、文档维护 | [QUALITY](docs/QUALITY.md) + [docs index](docs/README.md) | `product-acceptance` / `code-cleanup` / `documentation-maintenance` |
+| 验收、清理、文档维护 | [QUALITY](docs/QUALITY.md) + [DATA_GOVERNANCE](docs/DATA_GOVERNANCE.md) + [docs index](docs/README.md) | `product-acceptance` / `code-cleanup` / `documentation-maintenance` |
 | 环境、部署 | [OPERATIONS](docs/OPERATIONS.md) | — |
 
 测试服务另读 [agent-test-service AGENTS](apps/agent-test-service/AGENTS.md)。局部规则不能放宽全仓红线。
@@ -36,6 +36,8 @@
 - `packages/*` 纯同构 ESM；禁止 `apps` 相互直接 import；通用引擎和页面不得硬编码客户或测试 ID。
 - DBOS 确定性执行、tsc 不 bundle；外部 I/O 封装持久化 step，逻辑 operation key 跨技术重试稳定。
 - 后端是业务事实源；SSE 真实事件、严格 `seq` 去重/补偿；未验证授权 fail closed；后端缺口功能不前端伪造。
+- 真实数据驱动：业务页面只基于真实接口与持久化数据渲染，空数据展示 Empty State；禁止硬编码演示/Mock 填充界面。
+- 演示与测试数据独立管理、显式按需加载（`pnpm seed:demo`，仅非生产 Sandbox）；生产禁止演示种子、Sandbox 与自动填充；测试/Storybook/Sandbox 资产不得混入生产业务逻辑。
 - 不提交凭证、客户数据或运行产物；不跳过或删除失败测试以弱化门禁。
 
 ## 交付与审查

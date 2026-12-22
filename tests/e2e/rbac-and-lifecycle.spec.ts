@@ -7,7 +7,7 @@ test('Workflow safe delete lifecycle + Admin /users + end_user 403 boundary', as
   await page.goto('/users');
   await expect(page.getByRole('heading', { name: '用户与权限' })).toBeVisible();
   await expect(page.getByText('local-dev-user')).toBeVisible();
-  await expect(page.getByText('demo-end-user')).toBeVisible();
+  await expect(page.getByText('local-end-user')).toBeVisible();
   await page.screenshot({ path: 'tests/e2e/screenshots/admin-users.png' });
 
   // 2. WorkflowsPage: create blank draft workflow then safely delete via ConfirmDialog

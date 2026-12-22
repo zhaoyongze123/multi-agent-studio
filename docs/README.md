@@ -10,6 +10,7 @@
 | [DESIGN](DESIGN.md) | 产品交互、视觉、响应式、动效 | UI 契约变化 |
 | [CONTRACTS](CONTRACTS.md) | 领域契约索引；复杂规则按需下钻 | 共享契约或外部平台边界变化 |
 | [QUALITY](QUALITY.md) | 安全、测试、验收及门禁 | 风险、门禁、验收流程变化 |
+| [DATA_GOVERNANCE](DATA_GOVERNANCE.md) | 系统初始化 / 演示数据 / 测试资产分类、环境隔离与显式加载 | 种子、演示数据、测试资产或清理策略变化 |
 | [OPERATIONS](OPERATIONS.md) | 本地启动、部署、故障处理 | 命令/运行环境变化 |
 | [资产登记](design-system/asset-registry.json) / [能力归属](design-system/capability-ownership.json) | 机器可读的上游来源、哈希与唯一 owner | 资产/能力归属变化 |
 | [OpenAI Agents SDK 治理](upstream/openai-agents-sdk/SOURCE.md) | 锁定 SDK 版本、原生能力清单、L1/L2/L3 映射与 PoC 实测证据 | SDK 版本或 Runtime 能力变化 |

@@ -18,6 +18,8 @@ pnpm env:health
 pnpm check:all
 ```
 
+演示数据不随服务启动自动写入，需显式执行 `pnpm seed:demo` 按需导入（仅非生产 Sandbox 环境）；无真实数据时页面展示 Empty State。数据分类与治理规则见 [DATA_GOVERNANCE](docs/DATA_GOVERNANCE.md)。
+
 [工程知识地图](docs/README.md) · [产品](docs/PRODUCT.md) · [架构](docs/ARCHITECTURE.md) · [开发/部署](docs/OPERATIONS.md) · [Agent 开发入口](AGENTS.md)
 
 开发遵循 Application-first / Upstream-first：优先复用完整成熟系统或子系统，领域适配、真实验收及淘汰重复实现。

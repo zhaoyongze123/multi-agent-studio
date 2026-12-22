@@ -125,7 +125,7 @@ export function SettingsPage() {
                           <div className="font-medium">Agent Provider 运行模式</div>
                           <div className="text-[11px] text-[var(--muted-foreground)]">
                             {status.providerCapabilities.sandboxEnabled
-                              ? `Sandbox 测试模式（默认模型 ${status.providerCapabilities.defaultModel ?? 'deepseek-flash'}，管理入口已开启）`
+                              ? `Sandbox 测试模式（默认模型 ${status.providerCapabilities.defaultModel || '未配置'}，管理入口已开启）`
                               : 'Workbench 正式模式（Sandbox 管理接口与页面已在服务端隔离禁用）'}
                           </div>
                         </div>
