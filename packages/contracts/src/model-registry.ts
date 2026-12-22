@@ -117,6 +117,7 @@ export const ModelPlaygroundRequestSchema = z.object({
   temperature: z.number().min(0).max(2).optional(),
   maxTokens: z.number().int().positive().max(32768).optional(),
   reasoningEffort: ReasoningEffortSchema.optional(),
+  attachmentIds: z.array(z.string().min(1)).max(10).optional(),
 });
 export type ModelPlaygroundRequest = z.infer<typeof ModelPlaygroundRequestSchema>;
 
@@ -125,6 +126,7 @@ export interface ModelPlaygroundResponse {
   modelId: string;
   providerName: string;
   content: string;
+  reasoningContent?: string;
   ttftMs: number | null;
   durationMs: number;
   usage: {

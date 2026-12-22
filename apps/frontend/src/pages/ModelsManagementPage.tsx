@@ -622,9 +622,21 @@ export function ModelsManagementPage() {
                 </div>
                 {pgResult ? (
                   pgResult.ok ? (
-                    <pre className="whitespace-pre-wrap text-sm leading-relaxed text-[var(--foreground)]">
-                      {pgResult.content}
-                    </pre>
+                    <div className="space-y-3">
+                      {pgResult.reasoningContent && (
+                        <details className="rounded-lg border border-[var(--border)] bg-[var(--muted)]/40 p-3 text-xs text-[var(--muted-foreground)]">
+                          <summary className="cursor-pointer font-medium text-[var(--foreground)]">
+                            思考过程
+                          </summary>
+                          <pre className="mt-2 whitespace-pre-wrap leading-relaxed">
+                            {pgResult.reasoningContent}
+                          </pre>
+                        </details>
+                      )}
+                      <pre className="whitespace-pre-wrap text-sm leading-relaxed text-[var(--foreground)]">
+                        {pgResult.content}
+                      </pre>
+                    </div>
                   ) : (
                     <div className="rounded-lg border border-[var(--destructive)]/40 bg-[var(--destructive)]/10 p-3 text-xs text-[var(--destructive)]">
                       {pgResult.error || '调用失败'}

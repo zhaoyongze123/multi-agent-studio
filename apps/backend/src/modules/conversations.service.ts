@@ -57,6 +57,7 @@ import {
 import { EventStoreService } from '../runtime/event-store.service.js';
 import type { ConversationWakeupPayload } from '../runtime/runtime-bridge.js';
 import { ApplicationsService } from './applications.service.js';
+import { AttachmentService } from './attachment.service.js';
 import { buildRunCitations } from './conversation-citations.js';
 import { buildSuggestedFollowups } from './conversation-followups.js';
 import { DocumentParserService } from './document-parser.service.js';
@@ -269,7 +270,12 @@ export class ConversationsService {
     private readonly workbenchMainAgentAdapter: WorkbenchMainAgentAdapter,
     @Optional() private readonly documentParser: DocumentParserService = new DocumentParserService(),
     @Optional() private readonly modelsService: ModelsService = new ModelsService(),
-  ) {}
+    @Optional() private readonly attachmentService?: AttachmentService,
+  ) {
+    if (!this.attachmentService) {
+      this.attachmentService = new AttachmentService(this.db, this.documentParser);
+    }
+  }
 
   private resolveMainAgentAdapter(): MainAgentAdapter {
     return resolveAgentProviderMode() === 'sandbox'
@@ -395,19 +401,6 @@ export class ConversationsService {
         if (toolName === 'read_attachment') {
           const attachmentId = typeof args.attachmentId === 'string' ? args.attachmentId : '';
           if (!attachmentId) return { result: { error: 'attachmentId is required' } };
-          const [row] = await this.db
-            .select()
-            .from(attachments)
-            .where(
-              and(
-                eq(attachments.id, attachmentId),
-                eq(attachments.conversationId, conversationId),
-              ),
-            )
-            .limit(1);
-          if (!row) {
-            return { result: { error: `Attachment ${attachmentId} not found in this conversation` } };
-          }
           const rawPageRange =
             args.pageRange && typeof args.pageRange === 'object'
               ? (args.pageRange as { start?: unknown; end?: unknown })
@@ -418,66 +411,41 @@ export class ConversationsService {
                 ...(typeof rawPageRange.end === 'number' ? { end: rawPageRange.end } : {}),
               }
             : undefined;
-          const isFullRead = !pageRange || (pageRange.start === undefined && pageRange.end === undefined);
-          if (isFullRead && row.parseStatus === 'completed' && row.parsedCacheJson) {
-            return {
-              result: {
-                attachmentId: row.id,
-                ...row.parsedCacheJson,
-                cached: true,
-              },
-            };
-          }
-          const parsed = await this.documentParser.parseAttachment({
-            filename: row.name,
-            mimeType: row.mimeType,
-            contentText: row.contentText,
-            contentBase64: row.contentBase64,
+          const parsed = await this.attachmentService!.parseOrGetCached({
+            attachmentId,
+            conversationId,
             pageRange,
           });
-          if (isFullRead && parsed.parseStatus === 'completed') {
-            await this.db
-              .update(attachments)
-              .set({
-                parseStatus: parsed.parseStatus,
-                parsedCacheJson: {
-                  filename: parsed.filename,
-                  mimeType: parsed.mimeType,
-                  sizeBytes: row.sizeBytes,
-                  parseStatus: parsed.parseStatus,
-                  modality: parsed.modality,
-                  ...(parsed.pageCount !== undefined ? { pageCount: parsed.pageCount } : {}),
-                  content: parsed.content,
-                  tables: parsed.tables,
-                  warnings: parsed.warnings,
-                },
-              })
-              .where(eq(attachments.id, row.id));
+          if ('error' in parsed) {
+            return { result: { error: parsed.error } };
           }
           if (parsed.modality === 'image') {
             return {
               result: {
-                attachmentId: row.id,
+                attachmentId: parsed.attachmentId,
                 filename: parsed.filename,
                 mimeType: parsed.mimeType,
-                sizeBytes: row.sizeBytes,
+                sizeBytes: parsed.sizeBytes,
                 parseStatus: parsed.parseStatus,
                 modality: 'image',
+                cached: parsed.cached,
                 note: '图片内容由多模态视觉模型直接理解；若当前所选模型不支持视觉，请切换至支持视觉的模型或提供文字描述。',
               },
             };
           }
           return {
             result: {
-              attachmentId: row.id,
+              attachmentId: parsed.attachmentId,
               filename: parsed.filename,
               mimeType: parsed.mimeType,
-              sizeBytes: row.sizeBytes,
+              sizeBytes: parsed.sizeBytes,
               parseStatus: parsed.parseStatus,
               ...(parsed.pageCount !== undefined ? { pageCount: parsed.pageCount } : {}),
               content: parsed.content,
               tables: parsed.tables,
               warnings: parsed.warnings,
+              cached: parsed.cached,
+              parserVersion: parsed.parserVersion,
             },
           };
         }

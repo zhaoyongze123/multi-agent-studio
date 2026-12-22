@@ -16,6 +16,7 @@ import type {
 import { resolveAgentProviderMode, resolveSandboxServiceBaseUrl } from '../adapters/provider-config.js';
 import type { StudioDb } from '../db/client.js';
 import { modelDefinitions, modelProviders } from '../db/schema.js';
+import { AttachmentService } from './attachment.service.js';
 import { STUDIO_DB } from './studio.tokens.js';
 
 const DEFAULT_PROVIDERS = [
@@ -188,7 +189,10 @@ export class ModelsService {
   private seeded = false;
   private seedPromise: Promise<void> | null = null;
 
-  constructor(@Optional() @Inject(STUDIO_DB) private readonly db?: StudioDb) {}
+  constructor(
+    @Optional() @Inject(STUDIO_DB) private readonly db?: StudioDb,
+    @Optional() private readonly attachmentService?: AttachmentService,
+  ) {}
 
   private async ensureSeeded(): Promise<void> {
     if (!this.db || this.seeded) return;
@@ -773,11 +777,29 @@ export class ModelsService {
     }
 
     const endpoint = normalizeChatEndpoint(baseUrl);
+    let userContent: string | Array<Record<string, unknown>> = input.prompt;
+    if (input.attachmentIds?.length && this.attachmentService) {
+      const ctx = await this.attachmentService.buildModelContextForAttachments({
+        attachmentIds: input.attachmentIds,
+        capabilities: model.capabilities,
+        enableVision: model.capabilities.vision,
+      });
+      if (ctx.contentParts.some((p) => p.type === 'image_url')) {
+        userContent = [{ type: 'text', text: input.prompt }, ...ctx.contentParts];
+      } else if (ctx.contentParts.length > 0) {
+        const textContext = ctx.contentParts
+          .filter((p): p is { type: 'text'; text: string } => p.type === 'text')
+          .map((p) => p.text)
+          .join('\n\n');
+        userContent = `${input.prompt}\n\n${textContext}`;
+      }
+    }
+
     const messages = [
       ...(input.systemPrompt?.trim()
         ? [{ role: 'system', content: input.systemPrompt.trim() }]
         : []),
-      { role: 'user', content: input.prompt },
+      { role: 'user', content: userContent },
     ];
 
     try {
@@ -790,14 +812,18 @@ export class ModelsService {
         body: JSON.stringify({
           model: model.id,
           messages,
-          stream: false,
+          stream: true,
+          stream_options: { include_usage: true },
           ...(typeof input.temperature === 'number' ? { temperature: input.temperature } : {}),
           ...(typeof input.maxTokens === 'number' ? { max_tokens: input.maxTokens } : {}),
+          ...(input.reasoningEffort && model.capabilities.reasoning
+            ? { reasoning_effort: input.reasoningEffort }
+            : {}),
         }),
-        signal: AbortSignal.timeout(30_000),
+        signal: AbortSignal.timeout(45_000),
       });
-      const durationMs = Date.now() - startedAt;
       if (!res.ok) {
+        const durationMs = Date.now() - startedAt;
         const errBody = await res.text().catch(() => '');
         return {
           ok: false,
@@ -810,28 +836,89 @@ export class ModelsService {
           error: `HTTP ${res.status}: ${errBody.slice(0, 300)}`,
         };
       }
-      const json = (await res.json()) as {
-        choices?: Array<{ message?: { content?: string } }>;
-        usage?: {
-          prompt_tokens?: number;
-          completion_tokens?: number;
-          total_tokens?: number;
+
+      if (!res.body) {
+        const durationMs = Date.now() - startedAt;
+        return {
+          ok: false,
+          modelId: model.id,
+          providerName: model.providerName,
+          content: '',
+          ttftMs: null,
+          durationMs,
+          usage: null,
+          error: '流式响应体为空',
         };
-      };
-      const content = json.choices?.[0]?.message?.content ?? '';
-      const usage = json.usage
-        ? {
-            promptTokens: json.usage.prompt_tokens ?? 0,
-            completionTokens: json.usage.completion_tokens ?? 0,
-            totalTokens: json.usage.total_tokens ?? 0,
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let content = '';
+      let reasoningContent = '';
+      let ttftMs: number | null = null;
+      let usage: ModelPlaygroundResponse['usage'] = null;
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? '';
+
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (!line.startsWith('data:')) continue;
+          const payload = line.slice(5).trim();
+          if (!payload || payload === '[DONE]') continue;
+          try {
+            const chunk = JSON.parse(payload) as {
+              choices?: Array<{
+                delta?: {
+                  content?: string | null;
+                  reasoning_content?: string | null;
+                };
+              }>;
+              usage?: {
+                prompt_tokens?: number;
+                completion_tokens?: number;
+                total_tokens?: number;
+              } | null;
+            };
+            const delta = chunk.choices?.[0]?.delta;
+            if (delta?.reasoning_content) {
+              if (ttftMs === null) {
+                ttftMs = Date.now() - startedAt;
+              }
+              reasoningContent += delta.reasoning_content;
+            }
+            if (delta?.content) {
+              if (ttftMs === null) {
+                ttftMs = Date.now() - startedAt;
+              }
+              content += delta.content;
+            }
+            if (chunk.usage) {
+              usage = {
+                promptTokens: chunk.usage.prompt_tokens ?? 0,
+                completionTokens: chunk.usage.completion_tokens ?? 0,
+                totalTokens: chunk.usage.total_tokens ?? 0,
+              };
+            }
+          } catch {
+            // 忽略非 JSON 心跳或分片异常行
           }
-        : null;
+        }
+      }
+
+      const durationMs = Date.now() - startedAt;
       return {
         ok: true,
         modelId: model.id,
         providerName: model.providerName,
         content,
-        ttftMs: durationMs,
+        ...(reasoningContent ? { reasoningContent } : {}),
+        ttftMs,
         durationMs,
         usage,
       };

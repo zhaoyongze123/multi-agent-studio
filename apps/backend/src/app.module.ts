@@ -16,6 +16,7 @@ import { AgentsController } from './modules/agents.controller.js';
 import { ApplicationsController } from './modules/applications.controller.js';
 import { ApplicationsService } from './modules/applications.service.js';
 import { AssetsController } from './modules/assets.controller.js';
+import { AttachmentService } from './modules/attachment.service.js';
 import { ConversationsController } from './modules/conversations.controller.js';
 import { ConversationsService } from './modules/conversations.service.js';
 import { DashboardController } from './modules/dashboard.controller.js';
@@ -69,6 +70,7 @@ export class AppModule {
       providers: [
         DashboardService,
         DocumentParserService,
+        AttachmentService,
         ModelsService,
         RunsService,
         ApplicationsService,
