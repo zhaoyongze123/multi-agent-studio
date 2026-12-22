@@ -161,28 +161,34 @@ const UserMessageBody = memo(function UserMessageBody({
         // 用户消息不作为引用来源（不能引用自己），且不参与划选引用
         data-aui-quote-selectable="false"
       >
-        <div className="max-w-[88%] break-words rounded-2xl bg-[var(--muted)] px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap text-[var(--foreground)] [overflow-wrap:anywhere] sm:max-w-[78%] sm:px-4 sm:py-2.5">
-          <MessagePrimitive.Quote>
-            {({ text, messageId: sourceMessageId }) => (
-              <SentQuoteBlock
-                text={text}
-                sourceMessageId={sourceMessageId}
-                onLocate={onLocateMessage}
-                className="mb-1.5"
-              />
+        {(msg.content.trim().length > 0 || Boolean(msg.references?.some((r) => r.kind === 'message'))) && (
+          <div className="max-w-[88%] break-words rounded-2xl bg-[var(--muted)] px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap text-[var(--foreground)] [overflow-wrap:anywhere] sm:max-w-[78%] sm:px-4 sm:py-2.5">
+            <MessagePrimitive.Quote>
+              {({ text, messageId: sourceMessageId }) => (
+                <SentQuoteBlock
+                  text={text}
+                  sourceMessageId={sourceMessageId}
+                  onLocate={onLocateMessage}
+                  className="mb-1.5"
+                />
+              )}
+            </MessagePrimitive.Quote>
+            {msg.content.trim().length > 0 && (
+              <>
+                <div className={cn(isLong && !expanded && 'line-clamp-6')}>{msg.content}</div>
+                {isLong && (
+                  <button
+                    type="button"
+                    onClick={() => setExpanded((v) => !v)}
+                    className="mt-1 text-[11px] font-medium text-[var(--primary)] hover:underline"
+                  >
+                    {expanded ? '收起' : '展开全部'}
+                  </button>
+                )}
+              </>
             )}
-          </MessagePrimitive.Quote>
-          <div className={cn(isLong && !expanded && 'line-clamp-6')}>{msg.content}</div>
-          {isLong && (
-            <button
-              type="button"
-              onClick={() => setExpanded((v) => !v)}
-              className="mt-1 text-[11px] font-medium text-[var(--primary)] hover:underline"
-            >
-              {expanded ? '收起' : '展开全部'}
-            </button>
-          )}
-        </div>
+          </div>
+        )}
         {msg.attachments.length > 0 && (
           <AttachmentChips
             items={msg.attachments}

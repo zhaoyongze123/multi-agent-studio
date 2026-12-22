@@ -461,21 +461,29 @@ export const ConversationStreamEventSchema = z.discriminatedUnion('type', [
 
 export type ConversationStreamEvent = z.infer<typeof ConversationStreamEventSchema>;
 
-export const SendMessageRequestSchema = z.object({
-  content: z.string().min(1).max(10000),
-  input: z.record(z.unknown()).optional(),
-  attachmentIds: z.array(z.string().min(1)).max(20).optional(),
-  /** 消息引用（消息片段、产物、执行记录、附件）；与结构化 input 独立，不触发直接启动工作流 */
-  references: z.array(ContextReferenceSchema).max(MAX_CONTEXT_REFERENCES).optional(),
-  /** 操作意图；缺省为普通对话 ask */
-  intent: MessageIntentSchema.optional(),
-  /** 执行类意图（execute）的用户明确确认标记；未确认的执行请求由服务端拒绝 */
-  confirmed: z.boolean().optional(),
-  /** 客户端幂等键：同一逻辑请求重复提交不重复写入消息或启动任务 */
-  clientRequestId: z.string().min(6).max(120).optional(),
-  /** 运行时模型选择与推理/多模态参数 */
-  modelOptions: ModelRuntimeOptionsSchema.optional(),
-});
+export const SendMessageRequestSchema = z
+  .object({
+    content: z.string().max(10000).default(''),
+    input: z.record(z.unknown()).optional(),
+    attachmentIds: z.array(z.string().min(1)).max(20).optional(),
+    /** 消息引用（消息片段、产物、执行记录、附件）；与结构化 input 独立，不触发直接启动工作流 */
+    references: z.array(ContextReferenceSchema).max(MAX_CONTEXT_REFERENCES).optional(),
+    /** 操作意图；缺省为普通对话 ask */
+    intent: MessageIntentSchema.optional(),
+    /** 执行类意图（execute）的用户明确确认标记；未确认的执行请求由服务端拒绝 */
+    confirmed: z.boolean().optional(),
+    /** 客户端幂等键：同一逻辑请求重复提交不重复写入消息或启动任务 */
+    clientRequestId: z.string().min(6).max(120).optional(),
+    /** 运行时模型选择与推理/多模态参数 */
+    modelOptions: ModelRuntimeOptionsSchema.optional(),
+  })
+  .refine(
+    (v) => v.content.trim().length > 0 || (v.attachmentIds !== undefined && v.attachmentIds.length > 0),
+    {
+      message: '请输入消息内容或至少添加一个附件',
+      path: ['content'],
+    },
+  );
 
 export type SendMessageRequest = z.infer<typeof SendMessageRequestSchema>;
 

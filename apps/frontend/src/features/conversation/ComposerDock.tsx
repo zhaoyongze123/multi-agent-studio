@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   AttachmentPrimitive,
@@ -42,7 +42,7 @@ import { TextShimmer } from '@/components/ui/upstream/motion-primitives/text-shi
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useVisualViewportKeyboardOffset } from '@/hooks/useViewportMode';
-import { MOTION_TRANSITION, MOTION_VARIANTS } from '@/lib/motion';
+import { MOTION_VARIANTS } from '@/lib/motion';
 import type { ConversationQuote } from './conversation-helpers';
 
 export interface ComposerDraft {
@@ -68,19 +68,32 @@ function ComposerAttachmentItem({ attachmentId }: { attachmentId: string }) {
   const attMime = att?.contentType ?? att?.file?.type;
   const attFile = att?.file;
   const isImage = isImageFile(attName, attMime);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const previewUrl = useMemo(() => {
+    if (!isImage || !attFile) return null;
+    return URL.createObjectURL(attFile);
+  }, [isImage, attFile]);
+  const [imgLoaded, setImgLoaded] = useState(false);
 
   useEffect(() => {
-    if (!isImage || !attFile) {
-      setPreviewUrl(null);
+    if (!previewUrl) {
+      setImgLoaded(false);
       return;
     }
-    const url = URL.createObjectURL(attFile);
-    setPreviewUrl(url);
+    setImgLoaded(false);
+    const img = new window.Image();
+    img.src = previewUrl;
+    if (img.complete) {
+      setImgLoaded(true);
+    } else {
+      img.onload = () => setImgLoaded(true);
+      img.onerror = () => setImgLoaded(true);
+    }
     return () => {
-      URL.revokeObjectURL(url);
+      img.onload = null;
+      img.onerror = null;
+      URL.revokeObjectURL(previewUrl);
     };
-  }, [isImage, attFile]);
+  }, [previewUrl]);
 
   const formatLabel = inferFileFormatLabel(attName, attMime) ?? '文件';
   const sizeLabel = attFile?.size ? formatFileSize(attFile.size) : null;
@@ -88,25 +101,24 @@ function ComposerAttachmentItem({ attachmentId }: { attachmentId: string }) {
   return (
     <AttachmentPrimitive.Root asChild>
       <motion.div
-        layout
-        initial={{ opacity: 0, scale: 0.92 }}
+        initial={{ opacity: 0, scale: 0.96 }}
         animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.92 }}
-        transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+        exit={{ opacity: 0, scale: 0.96 }}
+        transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
         data-testid={`composer-attachment-${attachmentId}`}
-        className="group relative inline-flex items-center"
+        className="group relative inline-flex items-center pt-1 pr-1"
       >
         {isImage && previewUrl ? (
           <div className="relative" onClick={(e) => e.preventDefault()}>
             <MorphingDialog transition={{ type: 'spring', bounce: 0.05, duration: 0.25 }}>
               <MorphingDialogTrigger
                 style={{ borderRadius: '10px' }}
-                className="block overflow-hidden border border-[var(--border)] bg-[var(--muted)]/40 transition-colors hover:border-[var(--primary)]/50"
+                className={`block h-14 w-14 overflow-hidden border border-[var(--border)] bg-[var(--muted)]/40 transition-colors hover:border-[var(--primary)]/50 ${imgLoaded ? '' : 'animate-pulse'}`}
               >
                 <MorphingDialogImage
                   src={previewUrl}
                   alt={attName}
-                  className="h-14 w-14 object-cover"
+                  className={`h-14 w-14 object-cover transition-opacity duration-200 ${imgLoaded ? 'opacity-100' : 'opacity-0'}`}
                 />
               </MorphingDialogTrigger>
               <MorphingDialogContainer>
@@ -428,9 +440,9 @@ export function ComposerDock({
           </div>
         )}
 
-        <motion.div layout transition={MOTION_TRANSITION.normal}>
+        <div>
           <ComposerPrimitive.Root className="rounded-xl border border-[var(--border)] bg-[var(--card)] px-2.5 py-1.5 shadow-xs transition-all duration-150 focus-within:border-[var(--primary)]/45 focus-within:ring-2 focus-within:ring-[var(--ring)]/20 sm:rounded-2xl sm:px-3">
-          <motion.div layout transition={MOTION_TRANSITION.fast}>
+          <div>
             <ComposerPrimitive.Quote
               data-testid="composer-quote-preview"
               className="mb-1.5 flex items-start justify-between gap-2 rounded-lg border-l-2 border-[var(--primary)]/70 bg-[var(--muted)]/60 px-2.5 py-1.5"
@@ -451,22 +463,18 @@ export function ComposerDock({
                 <X className="h-3.5 w-3.5" />
               </ComposerPrimitive.QuoteDismiss>
             </ComposerPrimitive.Quote>
-          </motion.div>
+          </div>
 
           <ComposerPrimitive.AttachmentDropzone className="space-y-1 rounded-xl transition-colors data-[dragging=true]:bg-[var(--primary)]/[0.04]">
-            <motion.div
-              layout
-              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-              className="flex flex-wrap gap-1.5 empty:hidden"
-            >
+            <div className="flex flex-wrap gap-1.5 empty:hidden">
               <ComposerPrimitive.Attachments>
                 {({ attachment }) => (
                   <ComposerAttachmentItem key={attachment.id} attachmentId={attachment.id} />
                 )}
               </ComposerPrimitive.Attachments>
-            </motion.div>
+            </div>
 
-            <motion.div layout="position" className="relative">
+            <div className="relative">
               {ghostSuffix && normalizedPrediction && (
                 <div
                   aria-hidden="true"
@@ -523,12 +531,9 @@ export function ComposerDock({
                 }}
                 className="relative z-10 min-h-[34px] max-h-36 w-full resize-none border-0 bg-transparent px-0.5 py-1 text-base leading-snug text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:py-0.5 sm:text-sm"
               />
-            </motion.div>
+            </div>
 
-            <motion.div
-              layout="position"
-              className="flex items-center justify-between gap-2 pt-1"
-            >
+            <div className="flex items-center justify-between gap-2 pt-1">
               <div className="flex items-center gap-1">
                 <ComposerPrimitive.AddAttachment asChild>
                   <Button
@@ -720,10 +725,10 @@ export function ComposerDock({
                   </Magnetic>
                 </ThreadPrimitive.If>
               </div>
-            </motion.div>
+            </div>
           </ComposerPrimitive.AttachmentDropzone>
         </ComposerPrimitive.Root>
-        </motion.div>
+        </div>
       </div>
     </div>
   );

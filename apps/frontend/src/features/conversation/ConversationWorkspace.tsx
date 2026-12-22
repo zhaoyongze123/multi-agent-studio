@@ -48,7 +48,7 @@ import { type MessageFeedbackRating } from '@/components/blocks/ai-elements/Mess
 import { IconActionButton } from '@/components/composite/IconActionButton';
 import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
 import { StatusBadge } from '@/components/composite/StatusBadge';
-import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { AnimatedBackground } from '@/components/ui/upstream/motion-primitives/animated-background';
 import { ProgressiveBlur } from '@/components/ui/upstream/motion-primitives/progressive-blur';
 import { Spotlight } from '@/components/ui/upstream/motion-primitives/spotlight';
@@ -112,6 +112,41 @@ const TabbedSideWorkspace = lazy(() =>
 );
 
 import type { WorkspaceTab } from './TabbedSideWorkspace';
+
+const MODEL_OPTIONS_STORAGE_KEY = 'studio.chat.modelOptions.v1';
+
+function loadSavedModelOptions(): ModelRuntimeOptionsDto {
+  try {
+    const raw = localStorage.getItem(MODEL_OPTIONS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const next: ModelRuntimeOptionsDto = {};
+    if (typeof parsed.modelId === 'string' && parsed.modelId.trim()) {
+      next.modelId = parsed.modelId.trim();
+    }
+    if (
+      parsed.reasoningEffort === 'low' ||
+      parsed.reasoningEffort === 'medium' ||
+      parsed.reasoningEffort === 'high'
+    ) {
+      next.reasoningEffort = parsed.reasoningEffort;
+    }
+    if (typeof parsed.enableVision === 'boolean') {
+      next.enableVision = parsed.enableVision;
+    }
+    return next;
+  } catch {
+    return {};
+  }
+}
+
+function saveModelOptions(next: ModelRuntimeOptionsDto): void {
+  try {
+    localStorage.setItem(MODEL_OPTIONS_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // 忽略隐私模式或存储配额异常
+  }
+}
 
 function buildTopologyTab(
   runId: string,
@@ -189,13 +224,36 @@ function ConversationWorkspaceInner({
   }, [panelOpen]);
 
   const [sending, setSending] = useState(false);
-  const [modelOptions, setModelOptions] = useState<ModelRuntimeOptionsDto>({});
+  const [modelOptions, setModelOptionsState] = useState<ModelRuntimeOptionsDto>(loadSavedModelOptions);
+  const modelOptionsRef = useRef<ModelRuntimeOptionsDto>(modelOptions);
+  modelOptionsRef.current = modelOptions;
+  const handleModelOptionsChange = useCallback((next: ModelRuntimeOptionsDto) => {
+    setModelOptionsState(next);
+    saveModelOptions(next);
+  }, []);
   const modelsQuery = useQuery({
     queryKey: ['models'],
     queryFn: () => studioApi.listModels(),
     staleTime: 60_000,
   });
   const availableModels = modelsQuery.data?.models ?? [];
+
+  useEffect(() => {
+    if (!modelsQuery.isFetched || availableModels.length === 0) return;
+    const currentId = modelOptionsRef.current.modelId;
+    if (currentId && !availableModels.some((m) => m.id === currentId)) {
+      const fallback = availableModels.find((m) => m.isDefault) ?? availableModels[0];
+      if (fallback) {
+        const next: ModelRuntimeOptionsDto = {
+          modelId: fallback.id,
+          reasoningEffort: fallback.defaultParams?.reasoningEffort ?? 'medium',
+          enableVision: fallback.capabilities.vision,
+        };
+        setModelOptionsState(next);
+        saveModelOptions(next);
+      }
+    }
+  }, [modelsQuery.isFetched, availableModels]);
   const [pendingExecuteFollowup, setPendingExecuteFollowup] = useState<SuggestedFollowup | null>(
     null,
   );
@@ -753,13 +811,13 @@ function ConversationWorkspaceInner({
         .map((p) => p.text)
         .join('\n')
         .trim();
-      if (!text || sendingRef.current || isMainAgentStreaming) return;
+      const attachmentIds = (append.attachments ?? []).map((att) => att.id).filter(Boolean);
+      if ((!text && attachmentIds.length === 0) || sendingRef.current || isMainAgentStreaming) return;
       // 引用由 assistant-ui Composer 原生 quote 状态带入 AppendMessage.metadata.custom.quote
       const quote = readAppendQuote(append);
       sendingRef.current = true;
       setSending(true);
       try {
-        const attachmentIds = (append.attachments ?? []).map((att) => att.id).filter(Boolean);
         await submitConversationMessage({
           content: text,
           attachmentIds,
@@ -975,7 +1033,7 @@ function ConversationWorkspaceInner({
           : {}),
         ...(payload.intent ? { intent: payload.intent } : {}),
         ...(payload.confirmed ? { confirmed: true } : {}),
-        ...(modelOptions.modelId ? { modelOptions } : {}),
+        ...(modelOptionsRef.current.modelId ? { modelOptions: modelOptionsRef.current } : {}),
         clientRequestId: createClientRequestId(),
       });
       if (res.run?.runId) {
@@ -1447,8 +1505,11 @@ function ConversationWorkspaceInner({
 
           {(() => {
             const isLoadingThread =
-              Boolean(activeConvId) && detailQuery.isLoading && messages.length === 0;
-            const isWelcomeState = !isLoadingThread && messages.length === 0;
+              Boolean(activeConvId) &&
+              (detailQuery.isLoading || (!detailQuery.isFetched && messages.length === 0));
+            const isWelcomeState = !activeConvId
+              ? messages.length === 0
+              : !isLoadingThread && messages.length === 0;
             const welcomeDesc =
               application.welcomeMessage ||
               application.summary ||
@@ -1472,14 +1533,13 @@ function ConversationWorkspaceInner({
               activeFollowups.find((f) => f.intent !== 'execute')?.prompt ?? null;
 
             return (
-              <LayoutGroup id="chat-workspace-stage">
-                <div
-                  className={cn(
-                    'flex min-h-0 flex-1 flex-col',
-                    isWelcomeState ? 'justify-center overflow-y-auto px-3 py-6 sm:px-4' : '',
-                  )}
-                >
-                  <AnimatePresence mode="popLayout" initial={false}>
+              <div
+                className={cn(
+                  'flex min-h-0 flex-1 flex-col',
+                  isWelcomeState ? 'justify-center overflow-y-auto px-3 py-6 sm:px-4' : '',
+                )}
+              >
+                <AnimatePresence mode="wait" initial={false}>
                     {isWelcomeState ? (
                       <motion.div
                         key="chat-welcome-hero"
@@ -1613,9 +1673,7 @@ function ConversationWorkspaceInner({
 
                   <MessageSelectionToolbar />
 
-                  <motion.div
-                    layout
-                    transition={{ type: 'spring', stiffness: 300, damping: 32 }}
+                  <div
                     className={cn(
                       'w-full shrink-0',
                       isWelcomeState ? 'mx-auto max-w-2xl' : 'mx-auto max-w-3xl',
@@ -1630,7 +1688,7 @@ function ConversationWorkspaceInner({
                       predictiveSuggestion={predictivePrompt}
                       models={availableModels}
                       modelOptions={modelOptions}
-                      onModelOptionsChange={setModelOptions}
+                      onModelOptionsChange={handleModelOptionsChange}
                       sending={sending}
                       isMainAgentStreaming={isMainAgentStreaming}
                       isRunActive={isRunActive}
@@ -1641,9 +1699,8 @@ function ConversationWorkspaceInner({
                       onRegisterRestoreDraft={registerRestoreDraft}
                       onRegisterQuoteAction={registerQuoteAction}
                     />
-                  </motion.div>
+                  </div>
                 </div>
-              </LayoutGroup>
             );
           })()}
         </ThreadPrimitive.Root>

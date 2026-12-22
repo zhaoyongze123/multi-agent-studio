@@ -103,6 +103,8 @@ describe('conversation reference contracts', () => {
       }).success,
     ).toBe(false);
     expect(SendMessageRequestSchema.safeParse({ content: 'x', intent: 'unknown' }).success).toBe(false);
+    expect(SendMessageRequestSchema.safeParse({ content: '', attachmentIds: ['att_1'] }).success).toBe(true);
+    expect(SendMessageRequestSchema.safeParse({ content: '   ' }).success).toBe(false);
   });
 
   it('keeps historical messages without references/intent readable', () => {

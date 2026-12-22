@@ -1464,7 +1464,13 @@ export class ConversationsService {
           systemInstruction: this.buildSystemInstruction(app),
           history: historyRows
             .filter((r) => r.id !== assistantMsgId && (r.role === 'user' || r.role === 'assistant'))
-            .map((r) => ({ role: r.role as 'user' | 'assistant', content: r.content })),
+            .map((r) => ({
+              role: r.role as 'user' | 'assistant',
+              content:
+                r.role === 'user' && !r.content.trim()
+                  ? '请结合我上传的附件内容进行分析并回复。'
+                  : r.content,
+            })),
           runDigests,
           tools: [...tools, READ_ATTACHMENT_TOOL],
           attachments: attachmentContexts,
