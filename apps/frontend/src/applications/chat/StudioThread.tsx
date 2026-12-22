@@ -28,6 +28,12 @@ export interface StudioThreadComponents {
 export interface StudioThreadProps {
   components?: StudioThreadComponents;
   autoFocus?: boolean;
+  allowAttachments?: boolean;
+  placeholder?: string;
+  disabled?: boolean;
+  inputTestId?: string;
+  sendButtonTestId?: string;
+  cancelButtonTestId?: string;
 }
 
 const ThreadComponentsContext = createContext<StudioThreadComponents>({});
@@ -105,7 +111,23 @@ const StudioScrollToBottom: FC = () => (
   </ThreadPrimitive.ScrollToBottom>
 );
 
-const StudioComposer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
+const StudioComposer: FC<{
+  autoFocus: boolean;
+  allowAttachments: boolean;
+  placeholder: string;
+  disabled: boolean;
+  inputTestId?: string;
+  sendButtonTestId?: string;
+  cancelButtonTestId?: string;
+}> = ({
+  autoFocus,
+  allowAttachments,
+  placeholder,
+  disabled,
+  inputTestId,
+  sendButtonTestId,
+  cancelButtonTestId,
+}) => {
   const { ComposerExtra } = useContext(ThreadComponentsContext);
   const slotCtx = useContext(ChatSlotContext);
   const aui = useAui();
@@ -143,7 +165,7 @@ const StudioComposer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
           className="border-foreground/10 focus-within:border-foreground/25 data-[dragging=true]:border-ring flex w-full cursor-text flex-col gap-2 rounded-(--composer-radius) border bg-(--composer-bg) p-(--composer-padding) transition-[border-color] data-[dragging=true]:border-dashed"
         >
           <StudioComposerQuotePreview />
-          <ComposerAttachments />
+          {allowAttachments ? <ComposerAttachments /> : null}
           <div className="relative w-full">
             {ghostSuggestion && (
               <div
@@ -162,10 +184,12 @@ const StudioComposer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
               </div>
             )}
             <ComposerPrimitive.Input
-              placeholder={ghostSuggestion ? '' : '发送消息...'}
-              className="aui-composer-input caret-primary placeholder:text-muted-foreground/60 relative z-10 max-h-48 min-h-10 w-full resize-none bg-transparent px-2.5 py-1 text-base leading-6 outline-none"
+              placeholder={ghostSuggestion ? '' : placeholder}
+              className="aui-composer-input caret-primary placeholder:text-muted-foreground/60 relative z-10 max-h-48 min-h-10 w-full resize-none bg-transparent px-2.5 py-1 text-base leading-6 outline-none disabled:opacity-50"
               rows={1}
               autoFocus={autoFocus}
+              disabled={disabled}
+              data-testid={inputTestId}
               enterKeyHint="send"
               aria-label="Message input"
               onKeyDown={(e) => {
@@ -184,7 +208,7 @@ const StudioComposer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
           </div>
           <div className="aui-composer-action-wrapper relative flex items-center justify-between">
             <div className="aui-composer-action-start flex items-center gap-1.5">
-              <ComposerAddAttachment />
+              {allowAttachments ? <ComposerAddAttachment /> : null}
               {ComposerExtra ? <ComposerExtra /> : null}
             </div>
             <div className="flex items-center gap-1.5">
@@ -203,6 +227,7 @@ const StudioComposer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
                     size="icon"
                     className="aui-composer-send size-7 rounded-full"
                     aria-label="Send message"
+                    data-testid={sendButtonTestId}
                   >
                     <ArrowUpIcon className="aui-composer-send-icon size-4" />
                   </TooltipIconButton>
@@ -221,6 +246,7 @@ const StudioComposer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
                     size="icon"
                     className="aui-composer-cancel size-7 rounded-full"
                     aria-label={isSending ? 'Cancel sending' : 'Stop generating'}
+                    data-testid={cancelButtonTestId}
                   >
                     <SquareIcon className="aui-composer-cancel-icon size-3.5 fill-current" />
                   </Button>
@@ -249,6 +275,12 @@ const StudioThreadMessage: FC = () => {
 export const StudioThread: FC<StudioThreadProps> = ({
   components = {},
   autoFocus = true,
+  allowAttachments = true,
+  placeholder = '发送消息...',
+  disabled = false,
+  inputTestId,
+  sendButtonTestId,
+  cancelButtonTestId,
 }) => {
   const isEmpty = useAuiState(isNewChatView);
   const { Welcome = DefaultWelcome } = components;
@@ -299,7 +331,15 @@ export const StudioThread: FC<StudioThreadProps> = ({
               )}
             >
               <StudioScrollToBottom />
-              <StudioComposer autoFocus={autoFocus} />
+              <StudioComposer
+                autoFocus={autoFocus}
+                allowAttachments={allowAttachments}
+                placeholder={placeholder}
+                disabled={disabled}
+                inputTestId={inputTestId}
+                sendButtonTestId={sendButtonTestId}
+                cancelButtonTestId={cancelButtonTestId}
+              />
             </ThreadPrimitive.ViewportFooter>
           </div>
         </ThreadPrimitive.Viewport>

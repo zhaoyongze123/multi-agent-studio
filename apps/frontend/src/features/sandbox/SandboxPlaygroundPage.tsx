@@ -9,29 +9,25 @@ import {
 } from 'react';
 import {
   AssistantRuntimeProvider,
-  ComposerPrimitive,
   MessagePrimitive,
-  ThreadPrimitive,
   useAui,
   useAuiState,
   useExternalStoreRuntime,
 } from '@assistant-ui/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowDown,
   BookOpen,
   Bot,
   Cpu,
   Loader2,
   Plus,
   RotateCcw,
-  Send,
-  Square,
   Wrench,
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import type { ConversationMessagePartDto, ResourceAvatarDto } from '@studio/contracts';
+import { StudioThread } from '@/applications/chat/StudioThread';
 import { loadDraftText, saveDraftText } from '@/components/blocks/ai-elements/chat-utils';
 import { ConnectionStatusBanner } from '@/components/blocks/ai-elements/ConnectionStatusBanner';
 import { MarkdownContent } from '@/components/blocks/ai-elements/MarkdownContent';
@@ -116,6 +112,8 @@ function toPlaygroundMessageParts(msg: PlaygroundMessageDto): ConversationMessag
 interface PlaygroundChatContextValue {
   agentName: string;
   agentAvatar?: ResourceAvatarDto | null;
+  welcomeDescription?: string;
+  welcomePrompts: string[];
   messageById: Map<string, PlaygroundMessageDto>;
   lastAssistantMessageId: string | null;
   isBusy: boolean;
@@ -225,22 +223,15 @@ function PlaygroundAssistantMessageRow() {
   );
 }
 
-function PlaygroundEmptyPrompts({
-  agentName,
-  agentAvatar,
-  description,
-  prompts,
-}: {
-  agentName: string;
-  agentAvatar?: ResourceAvatarDto | null;
-  description?: string;
-  prompts: string[];
-}) {
+function PlaygroundWelcome() {
+  const ctx = useContext(PlaygroundChatContext);
   const aui = useAui();
+  const agentName = ctx?.agentName ?? 'Agent Playground';
+  const prompts = ctx?.welcomePrompts ?? [];
   return (
     <div className="mx-auto flex max-w-xl flex-col items-center justify-center gap-3 py-12 text-center">
       <ResourceAvatar
-        avatar={agentAvatar}
+        avatar={ctx?.agentAvatar}
         name={agentName}
         fallbackIcon="sparkles"
         size="xl"
@@ -248,7 +239,7 @@ function PlaygroundEmptyPrompts({
       <div className="space-y-1">
         <div className="text-sm font-medium text-[var(--foreground)]">{agentName}</div>
         <p className="text-xs text-[var(--muted-foreground)]">
-          {description ||
+          {ctx?.welcomeDescription ||
             '在此直接测试单个 Agent 的系统提示词、Markdown Skills 加载与授权工具调用。'}
         </p>
       </div>
@@ -270,17 +261,11 @@ function PlaygroundEmptyPrompts({
   );
 }
 
-function PlaygroundComposerDock({
+function PlaygroundDraftSync({
   agentId,
-  creatingSession,
-  sending,
-  isStreaming,
   onRegisterRestoreDraft,
 }: {
   agentId: string;
-  creatingSession: boolean;
-  sending: boolean;
-  isStreaming: boolean;
   onRegisterRestoreDraft: (fn: (text: string) => void) => void;
 }) {
   const aui = useAui();
@@ -311,72 +296,11 @@ function PlaygroundComposerDock({
     }
   }, [aui, draftKey]);
 
-  const inputRef = useRef<HTMLTextAreaElement | null>(null);
-
   useEffect(() => {
     saveDraftText(draftKey, composerText);
   }, [draftKey, composerText]);
 
-  useEffect(() => {
-    const el = inputRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
-  }, [composerText]);
-
-  const canSend = composerText.trim().length > 0 && !creatingSession && !sending && !isStreaming;
-
-  return (
-    <div className="shrink-0 border-t border-[var(--border)] bg-[var(--card)] px-3 py-2 sm:px-5 sm:py-2.5">
-      <div className="mx-auto w-full max-w-3xl">
-        <ComposerPrimitive.Root className="rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 shadow-xs transition-colors focus-within:border-[var(--primary)]/50 sm:rounded-2xl">
-          <ComposerPrimitive.Input
-            ref={inputRef}
-            data-testid="playground-input"
-            rows={1}
-            disabled={creatingSession || sending || isStreaming}
-            placeholder="输入测试消息（Enter 发送，Shift+Enter 换行）..."
-            className="min-h-[34px] max-h-40 w-full resize-none border-0 bg-transparent px-0.5 py-1 text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none disabled:opacity-50"
-          />
-          <div className="flex items-center justify-between gap-2 border-t border-[var(--border)]/60 pt-1.5">
-            <span className="text-[11px] text-[var(--muted-foreground)]">
-              Enter 发送 · Shift+Enter 换行
-            </span>
-            <div className="flex items-center gap-1.5">
-              <ThreadPrimitive.If running>
-                <ComposerPrimitive.Cancel asChild>
-                  <Button
-                    type="button"
-                    variant="destructive"
-                    size="sm"
-                    data-testid="playground-stop-btn"
-                    className="h-7 gap-1 rounded-lg px-3 text-xs"
-                  >
-                    <Square className="h-3 w-3" />
-                    停止
-                  </Button>
-                </ComposerPrimitive.Cancel>
-              </ThreadPrimitive.If>
-              <ThreadPrimitive.If running={false}>
-                <ComposerPrimitive.Send asChild>
-                  <Button
-                    type="submit"
-                    size="sm"
-                    data-testid="playground-send-btn"
-                    disabled={!canSend}
-                    className="h-7 gap-1 rounded-lg px-3 text-xs"
-                  >
-                    <Send className="h-3 w-3" />
-                    发送
-                  </Button>
-                </ComposerPrimitive.Send>
-              </ThreadPrimitive.If>
-            </div>
-          </div>
-        </ComposerPrimitive.Root>
-      </div>
-    </div>
-  );
+  return null;
 }
 
 export function SandboxPlaygroundPage() {
@@ -637,6 +561,15 @@ export function SandboxPlaygroundPage() {
     () => ({
       agentName: session?.agentName ?? selectedAgent?.name ?? 'Sandbox Agent',
       agentAvatar: selectedAgent?.avatar ?? null,
+      welcomeDescription:
+        selectedAgent?.welcomeMessage || selectedAgent?.summary || selectedAgent?.description,
+      welcomePrompts: selectedAgent?.suggestedPrompts?.length
+        ? selectedAgent.suggestedPrompts
+        : [
+            '请核对批次 BATCH-2026-001 的出库实发与开票差异',
+            '请查询 BATCH-2026-002 是否符合出库合规策略',
+            '请简要介绍你的职责与当前可用工具',
+          ],
       messageById,
       lastAssistantMessageId,
       isBusy: sending || isStreaming,
@@ -646,6 +579,10 @@ export function SandboxPlaygroundPage() {
       session?.agentName,
       selectedAgent?.name,
       selectedAgent?.avatar,
+      selectedAgent?.welcomeMessage,
+      selectedAgent?.summary,
+      selectedAgent?.description,
+      selectedAgent?.suggestedPrompts,
       messageById,
       lastAssistantMessageId,
       sending,
@@ -754,66 +691,34 @@ export function SandboxPlaygroundPage() {
 
       {/* Main Split Workspace */}
       <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden lg:grid-cols-12">
-        {/* Left: Unified assistant-ui Thread & Composer */}
+        {/* Left: Unified StudioThread & Playground Runtime */}
         <div className="flex min-h-0 flex-col overflow-hidden border-r border-[var(--border)] lg:col-span-8">
           <PlaygroundChatContext.Provider value={chatContextValue}>
             <AssistantRuntimeProvider runtime={runtime}>
-              <ThreadPrimitive.Root className="flex min-h-0 flex-1 flex-col">
-                <ConnectionStatusBanner
-                  state={streamState.connectionState}
-                  onReconnect={streamState.retry}
+              <PlaygroundDraftSync
+                agentId={selectedAgentId || 'default'}
+                onRegisterRestoreDraft={registerRestoreDraft}
+              />
+              <ConnectionStatusBanner
+                state={streamState.connectionState}
+                onReconnect={streamState.retry}
+              />
+              <div className="min-h-0 flex-1">
+                <StudioThread
+                  autoFocus={false}
+                  allowAttachments={false}
+                  disabled={creatingSession || sending || isStreaming}
+                  placeholder="输入测试消息..."
+                  inputTestId="playground-input"
+                  sendButtonTestId="playground-send-btn"
+                  cancelButtonTestId="playground-stop-btn"
+                  components={{
+                    Welcome: PlaygroundWelcome,
+                    UserMessage: PlaygroundUserMessageRow,
+                    AssistantMessage: PlaygroundAssistantMessageRow,
+                  }}
                 />
-
-                <div className="relative min-h-0 flex-1">
-                  <ThreadPrimitive.Viewport className="h-full overflow-y-auto px-5 py-5">
-                    <div className="mx-auto flex w-full max-w-3xl flex-col space-y-5">
-                      {messages.length === 0 ? (
-                        <PlaygroundEmptyPrompts
-                          agentName={selectedAgent?.name ?? 'Agent Playground'}
-                          agentAvatar={selectedAgent?.avatar}
-                          description={selectedAgent?.welcomeMessage || selectedAgent?.summary || selectedAgent?.description}
-                          prompts={
-                            selectedAgent?.suggestedPrompts?.length
-                              ? selectedAgent.suggestedPrompts
-                              : [
-                                  '请核对批次 BATCH-2026-001 的出库实发与开票差异',
-                                  '请查询 BATCH-2026-002 是否符合出库合规策略',
-                                  '请简要介绍你的职责与当前可用工具',
-                                ]
-                          }
-                        />
-                      ) : (
-                        <ThreadPrimitive.Messages
-                          components={{
-                            UserMessage: PlaygroundUserMessageRow,
-                            AssistantMessage: PlaygroundAssistantMessageRow,
-                          }}
-                        />
-                      )}
-                    </div>
-                  </ThreadPrimitive.Viewport>
-
-                  <ThreadPrimitive.ScrollToBottom asChild>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      aria-label="回到底部"
-                      className="absolute bottom-3 left-1/2 h-8 w-8 -translate-x-1/2 rounded-full bg-[var(--card)] shadow-sm disabled:hidden"
-                    >
-                      <ArrowDown className="h-4 w-4" />
-                    </Button>
-                  </ThreadPrimitive.ScrollToBottom>
-                </div>
-
-                <PlaygroundComposerDock
-                  agentId={selectedAgentId || 'default'}
-                  creatingSession={creatingSession}
-                  sending={sending}
-                  isStreaming={isStreaming}
-                  onRegisterRestoreDraft={registerRestoreDraft}
-                />
-              </ThreadPrimitive.Root>
+              </div>
             </AssistantRuntimeProvider>
           </PlaygroundChatContext.Provider>
         </div>

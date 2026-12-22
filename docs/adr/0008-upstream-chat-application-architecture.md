@@ -21,3 +21,7 @@ Multi-Agent Studio already integrates `@assistant-ui/react` (`useExternalStoreRu
    - `Streamdown`: Unified streaming Markdown rendering.
 5. **Upstream Governance**:
    - All verbatim upstream files in `apps/frontend/src/components/ui/upstream/` must be registered in `docs/design-system/asset-registry.json` (`assets` and `protectedUpstreamFiles`) with source URL, license, and SHA-256 checksum enforced by `pnpm lint:governance`.
+
+## Amendment (2026-12-22): Minimal Controlled `StudioThread` Adapter & Full-Site Unification
+- **Retain `StudioThread` as the minimal controlled chat adapter layer** (`apps/frontend/src/applications/chat/StudioThread.tsx`): Both `ChatApplication` and `SandboxPlaygroundPage` mount `StudioThread` instead of maintaining separate `ThreadPrimitive`/`ComposerPrimitive` implementations. `StudioThread` supplies only the three accepted UX capabilities absent from upstream `thread.aui.tsx` (`UserMessage` slot, Ghost Text `Tab`/`Esc` + localized placeholder, and quote draft preview / mobile 16px input), without absorbing domain business logic.
+- **Retain official `thread.aui.tsx` as the protected upstream baseline**: `apps/frontend/src/components/ui/upstream/assistant-ui/elements/thread.aui.tsx` remains verbatim and SHA-256 protected as the upstream reference baseline, and is not forced to be mounted directly where doing so would regress accepted UX contracts.
