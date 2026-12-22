@@ -106,7 +106,7 @@ function buildMainAgentInstructions(req: MainAgentTurnRequest): string {
     '1. 普通问候与概念解释直接自然回答，不启动工作流。',
     '2. 启动工作流前确认必填参数；若缺失则先向用户追问。',
     '3. 当需要执行业务流程时调用对应工具；异步返回 accepted 后简明告知用户。',
-    '4. 仅当不调用工具并直接输出最终中文回复时，可在回复末尾追加 `<!--FOLLOWUPS:["追问1","追问2"]-->`。',
+    '4. 当不调用工具并直接输出最终中文回复（包括普通问候、能力介绍与业务问答）时，必须在回复最末尾单独追加一行 `<!--FOLLOWUPS:["追问1","追问2"]-->`（提供 2–3 条简短具体的下一步建议；严禁在正文中提及该标记）。',
     digestBlock,
     attachmentBlock,
     referenceBlock,

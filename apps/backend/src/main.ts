@@ -74,7 +74,9 @@ export async function startBackend(options?: {
     agentAdapter:
       resolveAgentProviderMode() === 'workbench'
         ? app.get(WorkbenchAgentAdapter)
-        : process.env.NATIVE_AGENT_RUNTIME === 'true'
+        : process.env.NATIVE_AGENT_RUNTIME === 'true' &&
+            process.env.DISABLE_LLM_BUSINESS_AGENTS !== 'true' &&
+            !options?.a2aBaseUrl
           ? app.get(NativeAgentProvider)
           : app.get(A2AAgentAdapter),
     nativeArtifactService: app.get(NativeArtifactService),
