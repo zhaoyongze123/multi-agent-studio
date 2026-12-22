@@ -5,7 +5,7 @@
 ## 1. 必读文档索引与阅读顺序
 
 1. **产品、角色与生命周期（L6）**：`docs/product/product-spec.md`、`docs/product/entity-lifecycle.md`、`docs/product/user-roles.md`、`docs/design-system/product-design-contract.md`
-2. **页面级 UX 契约与六层设计系统（L1–L5）**：`docs/design-system/README.md`、`docs/design-system/motion-system.md`、`docs/design-system/interaction-patterns.md`、`docs/design-system/chat-ux-contract.md`、`docs/design-system/page-specs/app-shell.md`、`docs/design-system/page-specs/workflows.md`、`docs/design-system/page-specs/applications.md`、`docs/design-system/page-specs/portal-chat.md`、`docs/design-system/page-specs/users.md`、`docs/design-system/page-specs/dashboard.md`
+2. **页面级 UX 契约与六层设计系统（L1–L5）**：`docs/design-system/README.md`、`docs/design-system/motion-system.md`、`docs/design-system/interaction-patterns.md`、`docs/design-system/chat-ux-contract.md`、`docs/design-system/responsive-design-spec.md`、`docs/design-system/page-specs/app-shell.md`、`docs/design-system/page-specs/workflows.md`、`docs/design-system/page-specs/applications.md`、`docs/design-system/page-specs/portal-chat.md`、`docs/design-system/page-specs/users.md`、`docs/design-system/page-specs/dashboard.md`
 3. **前端复用与能力归属**：`docs/design-system/reuse-policy.md`、`docs/design-system/capability-ownership.json`、`docs/design-system/asset-registry.json`
 4. **系统与数据库架构**：`docs/architecture/system-architecture.md`、`docs/architecture/backend-architecture.md`、`docs/architecture/conversation-orchestration-design.md`
 5. **核心业务契约**：`docs/contracts/core-contracts.md`、`docs/contracts/workbench-platform-gaps.md`、`docs/contracts/execution-reliability.md`
@@ -63,6 +63,16 @@
 
 引入成熟方案后，必须将其用于真实产品路径，并删除或收敛被替代的重复实现。禁止“安装但不用”“只包一层名字”“新旧组件并存且职责重叠”。
 
+### 4.4 Upstream-first UI 工程规范与上游源码保护（强制）
+
+凡属 `shadcn/ui`、`shadcn/ui AI Elements`、`assistant-ui`、`Streamdown`、`Motion` 等成熟开源体系已提供的组件或交互 Pattern，必须按源码级上游优先流程执行：
+
+1. **获取官方完整源码与依赖**：直接从官方 registry/源码获取组件、Demo 组合、样式与状态处理，禁止仅凭文档摘要或截图重新实现。
+2. **保护上游原始文件**：上游原始组件存放于 `apps/frontend/src/components/ui/upstream/`，并在 `docs/design-system/asset-registry.json` 的 `protectedUpstreamFiles` 中登记上游 URL、许可证、允许偏差与 SHA-256 校验和；`pnpm lint:governance` 强制校验哈希一致性，默认禁止修改上游 DOM 结构、样式、间距与动效。
+3. **Storybook 原样复现**：接入真实业务数据前，必须在 Storybook 中使用官方示例数据原样复现官方 Demo 并核对视觉与交互一致性。
+4. **轻量业务适配层（L4 Adapters）**：仅在 `adapters/`（如 `features/conversation/adapters/agent-trace-adapter.ts`）编写可单测的纯数据/事件映射，禁止在业务侧为上游 Trace/Subagent 额外套壳 Card、重复 Border/Shadow、手写折叠容器或装饰性动效。
+5. **三层视觉对照验收**：涉及官方 Pattern 复用时，必须通过真实浏览器完成**官方 Demo / 本地 Storybook 原样复现 / 实际业务接入**三层视觉与交互对照，覆盖浅色/深色主题、键盘导航、Reduced Motion 与无横向溢出。全量迁移审计台账见 [frontend-consolidation-audit.md](docs/design-system/frontend-consolidation-audit.md)。
+
 ## 5. 模块边界与项目红线
 
 1. `packages/*` 保持纯 ESM 同构，严禁 `node:*`、DOM 或框架依赖。
@@ -83,7 +93,7 @@
 5. **三重产品与工程验收**：
    - **功能与权限闭环**：后端 RBAC 403 负例、实体生命周期（含删除依赖 409 冲突）通过真实 PostgreSQL 集成测试。
    - **UX 与设计门禁**：`pnpm lint:design` 零豁免通过，覆盖 Loading/Empty/Error/403/Human-in-the-loop 等适用状态。
-   - **浏览器与视觉验收**：Playwright 真实浏览器覆盖多视口（`1440x900` Light / `1024x768` Dark）、无横向溢出断言及关键页面截图核对。
+   - **浏览器与视觉验收**：Playwright 真实浏览器覆盖 6 视口响应式矩阵（`360x800`、`390x844`、`430x932`、`768x1024`、`1024x768`、`1440x900`，涵盖 Light / Dark 主题）、零横向溢出断言、移动端 Sheet/Drawer/全屏视图交互验证及关键页面截图核对（详见 [responsive-design-spec.md](docs/design-system/responsive-design-spec.md)）。
    - **四类产品质量审查（前端/产品变更强制）**：必须执行 Product / Design / UX / UI QA 四类审查，真实打开浏览器操作并读取实际截图验证（含展开/收起、长内容、空/错态及操作反馈克制性），不得仅凭源码推断、构建成功或 E2E 通过即判定产品体验合格。
    - **Frontend Design Governance**：遵循 `docs/design-system/chat-ux-contract.md` 的 Content First、Flat by Default、Progressive Disclosure 与 Pattern First；禁止为普通文本与工具调用记录默认套 Card 边框，连续运行时工具事件必须经展示层聚合（`ToolActivityGroup`）后渲染，禁止多层卡片嵌套。
 6. **独立审查**：PR 必须提供复用审查证据、测试证据和已知限制。审查者应独立检查实际 diff；开发者/开发 Agent 的自我声明不能替代独立审查。

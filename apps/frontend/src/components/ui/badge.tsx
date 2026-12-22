@@ -1,6 +1,5 @@
 import type * as React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
-import { TextMorph } from '../motion-primitives/text-morph.tsx';
 import { cn } from '../../lib/utils.ts';
 
 const badgeVariants = cva(
@@ -9,6 +8,8 @@ const badgeVariants = cva(
     variants: {
       variant: {
         default: 'bg-[var(--muted)] text-[var(--foreground)]',
+        secondary: 'bg-[var(--secondary)] text-[var(--secondary-foreground)]',
+        outline: 'border border-[var(--border)] bg-transparent text-[var(--foreground)]',
         primary: 'bg-[var(--accent)] text-[var(--primary)]',
         success:
           'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300',
@@ -26,19 +27,10 @@ const badgeVariants = cva(
 
 export interface BadgeProps
   extends React.HTMLAttributes<HTMLSpanElement>,
-    VariantProps<typeof badgeVariants> {
-  /** 为动态状态文字启用 TextMorph 平滑变形 */
-  morph?: boolean;
-}
+    VariantProps<typeof badgeVariants> {}
 
-export function Badge({ className, variant, morph = false, children, ...props }: BadgeProps) {
+export function Badge({ className, variant, ...props }: BadgeProps) {
   return (
-    <span className={cn(badgeVariants({ variant }), className)} {...props}>
-      {morph && typeof children === 'string' ? (
-        <TextMorph as="span">{children}</TextMorph>
-      ) : (
-        children
-      )}
-    </span>
+    <span data-slot="badge" className={cn(badgeVariants({ variant }), className)} {...props} />
   );
 }

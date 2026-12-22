@@ -65,6 +65,7 @@ import {
   useRunStream,
   type RunSnapshotQueryData,
 } from '@/hooks/useRunStream';
+import { useViewportMode } from '@/hooks/useViewportMode';
 import { studioApi } from '@/lib/api';
 import { CanvasWorkspaceProvider, useCanvasWorkspace } from '@/stores/runtime-store';
 import {
@@ -189,17 +190,11 @@ function ConversationWorkspaceInner({
   const [cancelling, setCancelling] = useState(false);
   const [convConnectionState, setConvConnectionState] = useState<ChatConnectionState>('idle');
   const [convReconnectSeq, setConvReconnectSeq] = useState(0);
-  const [isNarrowViewport, setIsNarrowViewport] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth < 1024 : false,
-  );
+  const viewportMode = useViewportMode();
+  const isNarrowViewport = viewportMode !== 'desktop';
+  const isNarrowViewportRef = useRef(isNarrowViewport);
+  isNarrowViewportRef.current = isNarrowViewport;
   const sendingRef = useRef(false);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const onResize = () => setIsNarrowViewport(window.innerWidth < 1024);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
   const composerRestoreRef = useRef<((draft: ComposerDraft) => void) | null>(null);
   const registerRestoreDraft = useCallback((fn: (draft: ComposerDraft) => void) => {
     composerRestoreRef.current = fn;
@@ -504,7 +499,9 @@ function ConversationWorkspaceInner({
           if (!inspectingOtherRun) {
             setInspectedRunId(runId);
             setActiveTabId(topoTab.id);
-            setPanelOpen(true);
+            if (!isNarrowViewportRef.current) {
+              setPanelOpen(true);
+            }
           }
         } else if (event.type === 'message.completed') {
           updateCache((prev) =>
@@ -980,7 +977,9 @@ function ConversationWorkspaceInner({
         if (!inspectingOtherRun) {
           setInspectedRunId(newRunId);
           setActiveTabId(topoTab.id);
-          setPanelOpen(true);
+          if (!isNarrowViewportRef.current) {
+            setPanelOpen(true);
+          }
         }
       }
       upsertSentMessagesCache(targetConvId, res);
@@ -1643,6 +1642,7 @@ function ConversationWorkspaceInner({
         tabs={tabs}
         activeTabId={activeTabId}
         maximized={maximized}
+        isFullscreenMobile={isNarrowViewport}
         onSelectTab={setActiveTabId}
         onCloseTab={handleCloseTab}
         onOpenNodeTab={(nodeId, label) =>
@@ -1758,14 +1758,23 @@ function ConversationWorkspaceInner({
         role={sideOverlayVisible ? 'region' : undefined}
         aria-label={sideOverlayVisible ? '侧边工作区' : undefined}
         tabIndex={sideOverlayVisible ? -1 : undefined}
-        style={{
-          width: !panelOpen ? '0%' : sideOverlayVisible ? '100%' : `${panelWidthPct}%`,
-        }}
+        style={
+          isNarrowViewport
+            ? undefined
+            : {
+                width: !panelOpen ? '0%' : sideOverlayVisible ? '100%' : `${panelWidthPct}%`,
+              }
+        }
         inert={!panelOpen || undefined}
         aria-hidden={!panelOpen || undefined}
         className={cn(
-          'relative flex h-full min-h-0 shrink-0 flex-col overflow-hidden outline-none',
-          !panelOpen && 'pointer-events-none invisible opacity-0',
+          'flex min-h-0 shrink-0 flex-col overflow-hidden outline-none',
+          isNarrowViewport
+            ? panelOpen
+              ? 'fixed inset-0 z-40 h-dvh w-full bg-[var(--card)] pt-safe pb-safe'
+              : 'pointer-events-none invisible fixed inset-0 z-40 h-dvh w-full opacity-0'
+            : 'relative h-full',
+          !panelOpen && !isNarrowViewport && 'pointer-events-none invisible opacity-0',
           !isDraggingPanel &&
             'transition-[width,opacity,visibility] duration-250 ease-[cubic-bezier(0.16,1,0.3,1)]',
         )}

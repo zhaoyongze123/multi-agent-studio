@@ -36,6 +36,7 @@
     "lucide-react": "^0.511.0",
     "motion": "^12.9.2",
     "pdfjs-dist": "^6.5.438",
+    "radix-ui": "^1.4.3",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-hook-form": "^7.56.4",
@@ -45,6 +46,7 @@
     "sonner": "^2.0.8",
     "streamdown": "^2.8.3",
     "tailwind-merge": "^3.3.0",
+    "vaul": "^1.1.2",
     "xlsx": "^0.18.5",
     "zustand": "^5.1.0"
   },

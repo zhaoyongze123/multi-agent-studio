@@ -14,6 +14,15 @@ import {
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from '@/components/ui/upstream/drawer';
+import { useViewportMode } from '@/hooks/useViewportMode';
 import { cn } from '@/lib/utils';
 import {
   formatDurationLabel,
@@ -90,6 +99,8 @@ export function MessageActionBar({
 }: MessageActionBarProps) {
   const [manualCopied, setManualCopied] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const viewportMode = useViewportMode();
+  const isMobile = viewportMode === 'mobile';
 
   const timeLabel = formatMessageTimestamp(createdAt);
   const durationLabel = formatDurationLabel(durationMs);
@@ -117,7 +128,7 @@ export function MessageActionBar({
   };
 
   const btnBase =
-    'inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-1.5 text-[11px] text-[var(--muted-foreground)] transition-colors duration-150 hover:bg-[var(--accent)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-40';
+    'inline-flex h-8 min-w-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 text-xs text-[var(--muted-foreground)] transition-colors duration-150 hover:bg-[var(--accent)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-40 md:h-6 md:min-w-0 md:px-1.5 md:text-[11px]';
 
   const hasOverflowActions = Boolean(
     exportText || onRegenerate || onResummarize || onRerun,
@@ -188,80 +199,162 @@ export function MessageActionBar({
         </div>
       ) : null}
 
-      {/* Overflow menu for secondary actions (desktop & mobile) */}
+      {/* Overflow menu: Popover on desktop/tablet, official Vaul Drawer bottom sheet on mobile */}
       {hasOverflowActions ? (
         <div>
-          <Popover open={menuOpen} onOpenChange={setMenuOpen}>
-            <PopoverTrigger asChild>
-              <button
-                type="button"
-                aria-label="更多消息操作"
-                title="更多操作"
-                data-testid="msg-action-more"
-                className={cn(btnBase, 'w-7 justify-center px-0')}
-              >
-                <MoreHorizontal className="h-3.5 w-3.5" />
-              </button>
-            </PopoverTrigger>
-            <PopoverContent align="start" className="w-40 p-1" role="menu">
-              {onRegenerate ? (
+          {isMobile ? (
+            <Drawer open={menuOpen} onOpenChange={setMenuOpen}>
+              <DrawerTrigger asChild>
                 <button
                   type="button"
-                  role="menuitem"
-                  disabled={regenerating}
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onRegenerate();
-                  }}
-                  className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-[var(--foreground)] hover:bg-[var(--accent)] disabled:opacity-40"
+                  aria-label="更多消息操作"
+                  title="更多操作"
+                  data-testid="msg-action-more"
+                  className={cn(btnBase, 'w-8 justify-center px-0')}
                 >
-                  <RotateCcw className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
-                  重新生成
+                  <MoreHorizontal className="h-4 w-4" />
                 </button>
-              ) : null}
-              {onResummarize ? (
+              </DrawerTrigger>
+              <DrawerContent data-testid="msg-action-drawer" className="pb-safe">
+                <DrawerHeader className="pb-2 text-left">
+                  <DrawerTitle className="text-sm">消息操作</DrawerTitle>
+                  <DrawerDescription className="text-xs">
+                    选择要对当前智能体回复执行的操作
+                  </DrawerDescription>
+                </DrawerHeader>
+                <div className="flex flex-col gap-1 px-3 pb-4" role="menu">
+                  {onRegenerate ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={regenerating}
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onRegenerate();
+                      }}
+                      className="flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-[var(--foreground)] hover:bg-[var(--accent)] disabled:opacity-40"
+                    >
+                      <RotateCcw className="h-4 w-4 text-[var(--muted-foreground)]" />
+                      重新生成
+                    </button>
+                  ) : null}
+                  {onResummarize ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={regenerating}
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onResummarize();
+                      }}
+                      className="flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-[var(--foreground)] hover:bg-[var(--accent)] disabled:opacity-40"
+                    >
+                      <RefreshCw className="h-4 w-4 text-[var(--muted-foreground)]" />
+                      重新汇总
+                    </button>
+                  ) : null}
+                  {onRerun ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={regenerating}
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onRerun();
+                      }}
+                      className="flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-[var(--foreground)] hover:bg-[var(--accent)] disabled:opacity-40"
+                    >
+                      <Play className="h-4 w-4 text-[var(--muted-foreground)]" />
+                      重新执行任务
+                    </button>
+                  ) : null}
+                  {exportText ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleExport}
+                      className="flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-[var(--foreground)] hover:bg-[var(--accent)]"
+                    >
+                      <Download className="h-4 w-4 text-[var(--muted-foreground)]" />
+                      导出 Markdown
+                    </button>
+                  ) : null}
+                </div>
+              </DrawerContent>
+            </Drawer>
+          ) : (
+            <Popover open={menuOpen} onOpenChange={setMenuOpen}>
+              <PopoverTrigger asChild>
                 <button
                   type="button"
-                  role="menuitem"
-                  disabled={regenerating}
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onResummarize();
-                  }}
-                  className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-[var(--foreground)] hover:bg-[var(--accent)] disabled:opacity-40"
+                  aria-label="更多消息操作"
+                  title="更多操作"
+                  data-testid="msg-action-more"
+                  className={cn(btnBase, 'w-7 justify-center px-0')}
                 >
-                  <RefreshCw className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
-                  重新汇总
+                  <MoreHorizontal className="h-3.5 w-3.5" />
                 </button>
-              ) : null}
-              {onRerun ? (
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={regenerating}
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onRerun();
-                  }}
-                  className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-[var(--foreground)] hover:bg-[var(--accent)] disabled:opacity-40"
-                >
-                  <Play className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
-                  重新执行任务
-                </button>
-              ) : null}
-              {exportText ? (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={handleExport}
-                  className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-[var(--foreground)] hover:bg-[var(--accent)]"
-                >
-                  <Download className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
-                  导出 Markdown
-                </button>
-              ) : null}
-            </PopoverContent>
-          </Popover>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-40 p-1" role="menu">
+                {onRegenerate ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={regenerating}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onRegenerate();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-[var(--foreground)] hover:bg-[var(--accent)] disabled:opacity-40"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
+                    重新生成
+                  </button>
+                ) : null}
+                {onResummarize ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={regenerating}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onResummarize();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-[var(--foreground)] hover:bg-[var(--accent)] disabled:opacity-40"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
+                    重新汇总
+                  </button>
+                ) : null}
+                {onRerun ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={regenerating}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onRerun();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-[var(--foreground)] hover:bg-[var(--accent)] disabled:opacity-40"
+                  >
+                    <Play className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
+                    重新执行任务
+                  </button>
+                ) : null}
+                {exportText ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleExport}
+                    className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-[var(--foreground)] hover:bg-[var(--accent)]"
+                  >
+                    <Download className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
+                    导出 Markdown
+                  </button>
+                ) : null}
+              </PopoverContent>
+            </Popover>
+          )}
         </div>
       ) : null}
     </>
@@ -280,13 +373,13 @@ export function MessageActionBar({
     return (
       <div className={cn('mt-2 flex flex-wrap items-center gap-1 pt-0.5', className)}>
         <ActionBarPrimitive.Root
-          // 所有消息都保留操作栏（非最后一条通过 opacity + hover 显示），时间元数据始终可见
+          // 桌面端非最后一条悬停显示，移动端始终可点击触达
           autohide="never"
           className={cn(
             'flex flex-wrap items-center gap-1 transition-opacity duration-150',
             alwaysVisible
-              ? 'opacity-75 hover:opacity-100 focus-within:opacity-100'
-              : 'opacity-0 group-hover/msg:opacity-100 focus-within:opacity-100',
+              ? 'opacity-90 hover:opacity-100 focus-within:opacity-100 md:opacity-75'
+              : 'opacity-100 md:opacity-0 md:group-hover/msg:opacity-100 focus-within:opacity-100',
           )}
         >
           {content}
@@ -302,8 +395,8 @@ export function MessageActionBar({
         className={cn(
           'flex flex-wrap items-center gap-1 transition-opacity duration-150',
           alwaysVisible
-            ? 'opacity-75 hover:opacity-100 focus-within:opacity-100'
-            : 'opacity-0 group-hover/msg:opacity-100 focus-within:opacity-100',
+            ? 'opacity-90 hover:opacity-100 focus-within:opacity-100 md:opacity-75'
+            : 'opacity-100 md:opacity-0 md:group-hover/msg:opacity-100 focus-within:opacity-100',
         )}
       >
         {content}

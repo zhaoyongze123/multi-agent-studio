@@ -102,7 +102,7 @@ const SANDBOX_NAV_GROUP: NavGroup = {
  */
 export function AppSidebar({ dark, onToggleDark }: AppSidebarProps) {
   const { pathname } = useLocation();
-  const { state, isMobile } = useSidebar();
+  const { state, isMobile, setOpenMobile } = useSidebar();
   const collapsed = state === 'collapsed' && !isMobile;
   const { canManageUsers } = useCurrentUser();
   const { sandboxEnabled } = useProviderCapabilities();
@@ -148,6 +148,9 @@ export function AppSidebar({ dark, onToggleDark }: AppSidebarProps) {
                             to={item.to}
                             end={item.end}
                             data-testid={testId}
+                            onClick={() => {
+                              if (isMobile) setOpenMobile(false);
+                            }}
                             onMouseEnter={() => prefetchRoutePath(item.to)}
                             onFocus={() => prefetchRoutePath(item.to)}
                             className="relative"

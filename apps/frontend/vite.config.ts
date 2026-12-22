@@ -9,6 +9,19 @@ export default defineConfig({
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),
     },
+    dedupe: ['react', 'react-dom'],
+  },
+  optimizeDeps: {
+    entries: ['index.html', 'src/pages/**/*.tsx'],
+    holdUntilCrawlEnd: true,
+    include: [
+      'react',
+      'react-dom',
+      'react-dom/client',
+      'react/jsx-runtime',
+      'react/jsx-dev-runtime',
+      'vaul',
+    ],
   },
   build: {
     target: 'es2022',

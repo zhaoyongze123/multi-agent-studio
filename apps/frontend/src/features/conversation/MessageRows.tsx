@@ -1,6 +1,6 @@
-import { createContext, memo, useContext, useEffect, useState } from 'react';
+import { createContext, memo, useContext, useState } from 'react';
 import { ActionBarPrimitive, MessagePrimitive, useAuiState } from '@assistant-ui/react';
-import { Check, Copy } from 'lucide-react';
+import { Check, Copy, LoaderCircleIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   sanitizeSuggestedFollowups,
@@ -29,7 +29,13 @@ import { ClarificationPromptCard } from '@/components/blocks/ai-elements/Clarifi
 import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Button } from '@/components/ui/button';
-import { ProcessingStatusLine } from '@/components/patterns';
+import {
+  Trace,
+  TraceDescription,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from '@/components/ui/upstream/trace';
 import { useElapsedSeconds } from '@/hooks/useElapsedTimer';
 import { useRunData } from '@/hooks/useRunStream';
 import type { AgentItem } from '@/lib/api';
@@ -186,8 +192,8 @@ const UserMessageBody = memo(function UserMessageBody({
             }}
           />
         )}
-        <div className="flex h-6 items-center gap-1.5 pr-0.5 text-[11px] tabular-nums text-[var(--muted-foreground)]">
-          <ActionBarPrimitive.Root className="opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100">
+        <div className="flex h-7 items-center gap-1.5 pr-0.5 text-[11px] tabular-nums text-[var(--muted-foreground)] md:h-6">
+          <ActionBarPrimitive.Root className="opacity-100 transition-opacity duration-150 md:opacity-0 md:group-hover:opacity-100 focus-within:opacity-100">
             <MessageCopyButton />
           </ActionBarPrimitive.Root>
           {timeLabel && <span title={fullTime}>{timeLabel}</span>}
@@ -228,14 +234,22 @@ function LiveStatusWithElapsed({
   finalDurationMs?: number | null;
 }) {
   const elapsed = useElapsedSeconds(startedAt, active, finalDurationMs);
+  if (!active) return null;
+  const elapsedText = elapsed.hasValue
+    ? elapsed.minutes > 0
+      ? `${elapsed.minutes}m${String(elapsed.seconds).padStart(2, '0')}s`
+      : `${elapsed.seconds}s`
+    : null;
   return (
-    <ProcessingStatusLine
-      data-testid="agent-live-status"
-      label={label}
-      detail={detail}
-      active={active}
-      elapsed={elapsed}
-    />
+    <Trace data-testid="agent-live-status">
+      <TraceLine status="running">
+        <TraceIcon>
+          <LoaderCircleIcon className="animate-spin motion-reduce:animate-none" />
+        </TraceIcon>
+        <TraceTitle>{detail ? `${label} · ${detail}` : label}</TraceTitle>
+        {elapsedText && <TraceDescription>{elapsedText}</TraceDescription>}
+      </TraceLine>
+    </Trace>
   );
 }
 
@@ -298,13 +312,6 @@ const AssistantMessageBody = memo(function AssistantMessageBody({
   const normalizedParts = normalizeMessageParts(msg, resolvedDsl?.meta.name);
   const status = typeof msg.metadata?.status === 'string' ? msg.metadata.status : 'completed';
   const isStreaming = status === 'streaming';
-  const [sawStreaming, setSawStreaming] = useState(isStreaming);
-
-  useEffect(() => {
-    if (isStreaming) {
-      setSawStreaming(true);
-    }
-  }, [isStreaming]);
 
   const isWakeup = msg.metadata?.kind === 'wakeup_summary';
   const feedback = readMessageFeedback(msg);
@@ -423,7 +430,7 @@ const AssistantMessageBody = memo(function AssistantMessageBody({
         </div>
       </div>
 
-      {(isStreaming || sawStreaming) && (() => {
+      {isStreaming && (() => {
         const runningTool = normalizedParts.find(
           (p): p is Extract<ConversationMessagePartDto, { kind: 'tool_call' }> =>
             p.kind === 'tool_call' && p.status === 'running',
@@ -431,16 +438,10 @@ const AssistantMessageBody = memo(function AssistantMessageBody({
         const hasVisibleText = normalizedParts.some(
           (p) => p.kind === 'text' && p.text.trim().length > 0,
         );
-        const stageLabel = isStreaming
-          ? runningTool
-            ? '正在调用工具'
-            : hasVisibleText
-              ? '正在生成回答'
-              : '正在思考'
-          : '已完成';
-        const stageDetail = runningTool
-          ? formatToolDisplayName(runningTool.toolName)
-          : '协同处理中...';
+        const hasWorkflowPart = normalizedParts.some((p) => p.kind === 'workflow_call');
+        if (hasVisibleText || hasWorkflowPart) return null;
+        const stageLabel = runningTool ? '正在调用工具' : '正在思考';
+        const stageDetail = runningTool ? formatToolDisplayName(runningTool.toolName) : '';
         return (
           <LiveStatusWithElapsed
             label={stageLabel}

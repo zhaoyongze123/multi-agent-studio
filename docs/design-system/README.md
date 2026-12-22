@@ -26,3 +26,4 @@
 ## 页面级 UX 契约
 [Dashboard / 概览首页](page-specs/dashboard.md) 细化 L5–L6 的逐元素设计、数据和验收，不新增治理层。
 [Chat Workspace 设计工程契约](chat-ux-contract.md) 定义 Chat 工作台的 4 类问题诊断法、Minimal Chrome、严格表面归属与 `lint:design` 静态防线。
+[响应式设计与移动端交互规范](responsive-design-spec.md) 定义桌面/平板/移动端独立交互模式、官方 `Drawer (vaul)` 与 `Sheet` 复用规则、P0–P3 优先级范围及 6 视口 Playwright 自动化验收门禁。

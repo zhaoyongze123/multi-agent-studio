@@ -21,6 +21,7 @@ import { renderAttachmentIcon } from '@/components/composite/AttachmentItem';
 import { loadComposerDraft, saveComposerDraft } from '@/components/blocks/ai-elements/chat-utils';
 import { TextShimmer } from '@/components/motion-primitives/text-shimmer';
 import { Button } from '@/components/ui/button';
+import { useVisualViewportKeyboardOffset } from '@/hooks/useViewportMode';
 import { MOTION_TRANSITION, MOTION_VARIANTS } from '@/lib/motion';
 import type { ConversationQuote } from './conversation-helpers';
 
@@ -243,9 +244,14 @@ export function ComposerDock({
   }, [draftScopeKey, aui]);
 
   const stopDisabled = cancelling || isCancellingState;
+  const keyboardOffset = useVisualViewportKeyboardOffset();
 
   return (
-    <div className="border-t border-[var(--border)] bg-[var(--background)] px-2.5 py-1.5 sm:px-4 sm:py-2">
+    <div
+      data-testid="composer-dock"
+      style={keyboardOffset > 0 ? { paddingBottom: `${keyboardOffset + 8}px` } : undefined}
+      className="border-t border-[var(--border)] bg-[var(--background)] px-2.5 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))] transition-[padding] duration-150 sm:px-4 sm:py-2"
+    >
       <div className="mx-auto w-full max-w-3xl space-y-1.5">
         <AnimatePresence initial={false}>
           {isRunActive && activeRunId && (
@@ -407,7 +413,7 @@ export function ComposerDock({
                       .catch(() => undefined);
                   }
                 }}
-                className="relative z-10 min-h-[30px] max-h-36 w-full resize-none border-0 bg-transparent px-0.5 py-0.5 text-sm leading-snug text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-[34px]"
+                className="relative z-10 min-h-[34px] max-h-36 w-full resize-none border-0 bg-transparent px-0.5 py-1 text-base leading-snug text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:py-0.5 sm:text-sm"
               />
             </motion.div>
 
@@ -425,7 +431,7 @@ export function ComposerDock({
                     data-testid="chat-add-attachment-btn"
                     aria-label="添加附件"
                     title="添加附件"
-                    className="h-7 w-7 text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                    className="h-9 w-9 text-[var(--muted-foreground)] hover:text-[var(--foreground)] sm:h-7 sm:w-7"
                   >
                     <Paperclip className="h-4 w-4" />
                   </Button>
@@ -442,7 +448,7 @@ export function ComposerDock({
                       data-testid="cancel-turn-btn"
                       aria-label="停止回复"
                       title="停止回复 (Esc)"
-                      className="h-7 w-7 shrink-0 rounded-full"
+                      className="h-9 w-9 shrink-0 rounded-full sm:h-7 sm:w-7"
                     >
                       <motion.span
                         initial={{ scale: 0.78, opacity: 0 }}
@@ -465,7 +471,7 @@ export function ComposerDock({
                       data-testid="chat-send-btn"
                       aria-label="发送"
                       title="发送 (Enter)"
-                      className="h-7 w-7 shrink-0 rounded-full"
+                      className="h-9 w-9 shrink-0 rounded-full sm:h-7 sm:w-7"
                     >
                       <motion.span
                         initial={{ scale: 0.78, opacity: 0 }}

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
@@ -15,6 +16,8 @@ const required = [
   'docs/design-system/motion-system.md', 'docs/design-system/acceptance-matrix.md',
   'docs/design-system/reuse-policy.md', 'docs/design-system/capability-ownership.json',
   'docs/design-system/theme-spec.md', 'docs/design-system/asset-registry.json',
+  'docs/design-system/frontend-consolidation-audit.md',
+  'docs/design-system/responsive-design-spec.md',
   'apps/frontend/components.json',
   'docs/design-system/domain-patterns/README.md',
   'docs/design-system/domain-patterns/graph-editor.md',
@@ -153,7 +156,8 @@ if (!errors.length) {
         const requiredCapabilities = [
           'server-state', 'shared-client-state', 'local-ui-state', 'chat-runtime',
           'ai-presentation', 'markdown', 'execution-stream', 'workflow-graph',
-          'graph-layout', 'base-ui', 'tables', 'forms', 'file-preview', 'domain-adapters',
+          'graph-layout', 'base-ui', 'tables', 'forms', 'file-preview',
+          'responsive-interaction', 'domain-adapters',
         ];
         const capabilityIds = new Set();
         for (const item of ownership.capabilities) {
@@ -177,6 +181,50 @@ if (!errors.length) {
         }
         for (const id of requiredCapabilities) {
           if (!capabilityIds.has(id)) errors.push('Missing required capability owner: ' + id);
+        }
+      }
+
+      // Verify SHA-256 checksums for all protected verbatim upstream UI files
+      const protectedEntries = registry.protectedUpstreamFiles ?? [];
+      if (!Array.isArray(protectedEntries) || protectedEntries.length === 0) {
+        errors.push('asset-registry.json must declare non-empty protectedUpstreamFiles for upstream source protection');
+      } else {
+        const registeredPaths = new Set();
+        for (const entry of protectedEntries) {
+          for (const key of ['path', 'assetId', 'upstreamUrl', 'license', 'sha256']) {
+            if (!entry[key]) {
+              errors.push(`protectedUpstreamFiles entry missing required field "${key}"`);
+            }
+          }
+          if (entry.assetId && !assetIds.has(entry.assetId)) {
+            errors.push(`protectedUpstreamFiles "${entry.path}" references unknown assetId "${entry.assetId}"`);
+          }
+          if (entry.path) {
+            registeredPaths.add(entry.path);
+            const abs = path.join(root, entry.path);
+            if (!fs.existsSync(abs)) {
+              errors.push(`Protected upstream file missing on disk: ${entry.path}`);
+            } else {
+              const actualHash = crypto.createHash('sha256').update(fs.readFileSync(abs)).digest('hex');
+              if (actualHash !== entry.sha256) {
+                errors.push(
+                  `Protected upstream file modified without registry approval: ${entry.path} ` +
+                    `(expected ${entry.sha256.slice(0, 12)}..., got ${actualHash.slice(0, 12)}...)`,
+                );
+              }
+            }
+          }
+        }
+
+        const upstreamDir = path.join(root, 'apps/frontend/src/components/ui/upstream');
+        if (fs.existsSync(upstreamDir)) {
+          for (const file of fs.readdirSync(upstreamDir)) {
+            if (!/\.(ts|tsx)$/.test(file) || /\.stories\.|\.test\./.test(file)) continue;
+            const rel = `apps/frontend/src/components/ui/upstream/${file}`;
+            if (!registeredPaths.has(rel)) {
+              errors.push(`Unregistered upstream file in protected directory: ${rel}`);
+            }
+          }
         }
       }
     }

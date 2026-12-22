@@ -55,7 +55,11 @@ interface WorkflowCanvasProps {
   onQuickAddNext?: (sourceNodeId: string, nextType: PaletteNodeType) => void;
 }
 
-function FocusViewportController() {
+function FocusViewportController({
+  containerRef,
+}: {
+  containerRef: React.RefObject<HTMLDivElement | null>;
+}) {
   const { fitView } = useReactFlow();
   const focus = useCanvasWorkspace((s) => s.focus);
 
@@ -69,6 +73,8 @@ function FocusViewportController() {
           : undefined;
     if (!targetNodeId) return;
     const timer = setTimeout(() => {
+      const el = containerRef.current;
+      if (!el || el.clientWidth < 60 || el.clientHeight < 60) return;
       void fitView({
         nodes: [{ id: targetNodeId }],
         duration: 250,
@@ -77,7 +83,7 @@ function FocusViewportController() {
       });
     }, 40);
     return () => clearTimeout(timer);
-  }, [focus, fitView]);
+  }, [containerRef, focus, fitView]);
 
   return null;
 }
@@ -98,12 +104,12 @@ function CompactAutoFit({
   useEffect(() => {
     if (userInteractedRef.current) return;
     const timer = setTimeout(() => {
-      if (!userInteractedRef.current) {
-        void fitView({ padding: 0.18, minZoom: 0.35, duration: 150 });
-      }
+      const el = containerRef.current;
+      if (userInteractedRef.current || !el || el.clientWidth < 60 || el.clientHeight < 60) return;
+      void fitView({ padding: 0.18, minZoom: 0.35, duration: 150 });
     }, 45);
     return () => clearTimeout(timer);
-  }, [fitView, layoutVersion, measuredKey, userInteractedRef]);
+  }, [containerRef, fitView, layoutVersion, measuredKey, userInteractedRef]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -112,8 +118,9 @@ function CompactAutoFit({
     const observer = new ResizeObserver(() => {
       if (userInteractedRef.current) return;
       if (timer) clearTimeout(timer);
+      if (el.clientWidth < 60 || el.clientHeight < 60) return;
       timer = setTimeout(() => {
-        if (!userInteractedRef.current) {
+        if (!userInteractedRef.current && el.clientWidth >= 60 && el.clientHeight >= 60) {
           void fitView({ padding: 0.18, minZoom: 0.35, duration: 120 });
         }
       }, 80);
@@ -162,6 +169,21 @@ export function WorkflowCanvas({
   const preserveRoutesOnceRef = useRef(false);
   const measuredDimensionsRef = useRef<Record<string, NodeDimension>>({});
   const [measuredKey, setMeasuredKey] = useState('');
+  const [containerReady, setContainerReady] = useState(false);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const updateReady = () => {
+      const ready = el.clientWidth >= 60 && el.clientHeight >= 60;
+      setContainerReady((prev) => (prev === ready ? prev : ready));
+    };
+    updateReady();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(updateReady);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   const topologyKey = useMemo(() => {
     const nodeSig = dsl.nodes
@@ -511,53 +533,55 @@ export function WorkflowCanvas({
           </Button>
         </div>
       )}
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
-        onNodesChange={rawOnNodesChange}
-        onEdgesChange={isDesign ? rawOnEdgesChange : undefined}
-        onDelete={isDesign ? handleAtomicDelete : undefined}
-        onNodeDragStop={handleNodeDragStop}
-        onConnect={onConnect}
-        onReconnect={isDesign ? onReconnect : undefined}
-        edgesReconnectable={isDesign}
-        nodesDraggable={isDesign}
-        nodesConnectable={isDesign}
-        onMoveStart={(_ev, _viewport) => {
-          if (_ev) userInteractedRef.current = true;
-        }}
-        onNodeClick={(_e, node) => {
-          setSelectedNodeId(node.id, snapshot?.runId);
-          onNodeSelect?.(node.id);
-        }}
-        onNodeDoubleClick={(_e, node) => {
-          onNodeDoubleClick?.(node.id);
-        }}
-        onEdgeClick={(_e, edge) => {
-          onEdgeSelect?.(edge.id);
-        }}
-        onPaneClick={() => setSelectedNodeId(null)}
-        proOptions={{ hideAttribution: true }}
-        minZoom={0.35}
-        maxZoom={1.5}
-        fitView
-        fitViewOptions={{ padding: compact ? 0.18 : 0.2, minZoom: 0.35 }}
-      >
-        <Background gap={20} size={1} />
-        <Controls showInteractive={!compact} />
-        {!compact && <MiniMap pannable zoomable />}
-        <FocusViewportController />
-        {compact && (
-          <CompactAutoFit
-            containerRef={containerRef}
-            layoutVersion={layoutVersion}
-            measuredKey={measuredKey}
-            userInteractedRef={userInteractedRef}
-          />
-        )}
-      </ReactFlow>
+      {containerReady ? (
+        <ReactFlow
+          nodes={nodes}
+          edges={edges}
+          nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
+          onNodesChange={rawOnNodesChange}
+          onEdgesChange={isDesign ? rawOnEdgesChange : undefined}
+          onDelete={isDesign ? handleAtomicDelete : undefined}
+          onNodeDragStop={handleNodeDragStop}
+          onConnect={onConnect}
+          onReconnect={isDesign ? onReconnect : undefined}
+          edgesReconnectable={isDesign}
+          nodesDraggable={isDesign}
+          nodesConnectable={isDesign}
+          onMoveStart={(_ev, _viewport) => {
+            if (_ev) userInteractedRef.current = true;
+          }}
+          onNodeClick={(_e, node) => {
+            setSelectedNodeId(node.id, snapshot?.runId);
+            onNodeSelect?.(node.id);
+          }}
+          onNodeDoubleClick={(_e, node) => {
+            onNodeDoubleClick?.(node.id);
+          }}
+          onEdgeClick={(_e, edge) => {
+            onEdgeSelect?.(edge.id);
+          }}
+          onPaneClick={() => setSelectedNodeId(null)}
+          proOptions={{ hideAttribution: true }}
+          minZoom={0.35}
+          maxZoom={1.5}
+          fitView
+          fitViewOptions={{ padding: compact ? 0.18 : 0.2, minZoom: 0.35 }}
+        >
+          <Background gap={20} size={1} />
+          <Controls showInteractive={!compact} />
+          {!compact && <MiniMap pannable zoomable />}
+          <FocusViewportController containerRef={containerRef} />
+          {compact && (
+            <CompactAutoFit
+              containerRef={containerRef}
+              layoutVersion={layoutVersion}
+              measuredKey={measuredKey}
+              userInteractedRef={userInteractedRef}
+            />
+          )}
+        </ReactFlow>
+      ) : null}
     </div>
   );
 }

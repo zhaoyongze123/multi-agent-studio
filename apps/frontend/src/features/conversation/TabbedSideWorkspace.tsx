@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  ArrowLeft,
   Bot,
   ChevronDown,
   Download,
@@ -113,6 +114,7 @@ export interface TabbedSideWorkspaceProps {
   tabs: WorkspaceTab[];
   activeTabId: string;
   maximized: boolean;
+  isFullscreenMobile?: boolean;
   onSelectTab: (tabId: string) => void;
   onCloseTab: (tabId: string) => void;
   onOpenNodeTab: (nodeId: string, label?: string) => void;
@@ -244,7 +246,13 @@ function TopologyTabPane({
   const topologyCanvasMode = isHistoricalTab || topologyIsTerminal ? 'replay' : 'live';
 
   return (
-    <div className={cn('h-full w-full', !isActive && 'hidden')}>
+    <div
+      aria-hidden={!isActive || undefined}
+      className={cn(
+        'absolute inset-0 h-full w-full',
+        !isActive && 'pointer-events-none invisible',
+      )}
+    >
       {!tabRunId ? (
         <div className="flex h-full items-center justify-center p-4">
           <EmptyState
@@ -329,6 +337,7 @@ export function TabbedSideWorkspace({
   tabs,
   activeTabId,
   maximized,
+  isFullscreenMobile = false,
   onSelectTab,
   onCloseTab,
   onOpenNodeTab,
@@ -447,10 +456,27 @@ export function TabbedSideWorkspace({
   return (
     <aside
       data-testid="execution-side-panel"
-      className="flex h-full min-h-0 flex-1 flex-col border-l border-[var(--border)] bg-[var(--card)]"
+      data-mobile-fullscreen={isFullscreenMobile ? 'true' : 'false'}
+      className={cn(
+        'flex h-full min-h-0 flex-1 flex-col bg-[var(--card)]',
+        !isFullscreenMobile && 'border-l border-[var(--border)]',
+      )}
     >
       {/* 顶部标签栏与工作区控制 */}
       <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--card)] px-2 py-1.5">
+        {isFullscreenMobile && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            data-testid="mobile-workspace-back-btn"
+            onClick={onClose}
+            className="h-9 shrink-0 gap-1 px-2 text-xs font-medium"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            返回
+          </Button>
+        )}
         <Tabs value={activeTab.id} onValueChange={handleSelectTab} className="min-w-0 flex-1">
           <TabsList
             aria-label="工作区标签页"
@@ -558,58 +584,64 @@ export function TabbedSideWorkspace({
           {tabRunId && !isHistoricalTab && connectionState === 'reconnecting' && (
             <span className="text-[11px] text-[var(--muted-foreground)]">重连中...</span>
           )}
-          <IconActionButton
-            data-testid="workspace-maximize-btn"
-            onClick={onToggleMaximize}
-            tooltip={maximized ? '还原工作区' : '最大化工作区'}
-            icon={
-              maximized ? (
-                <Minimize2 className="h-3.5 w-3.5" />
-              ) : (
-                <Maximize2 className="h-3.5 w-3.5" />
-              )
-            }
-          />
-          <IconActionButton
-            data-testid="workspace-close-btn"
-            onClick={onClose}
-            tooltip="收起侧边工作区"
-            icon={<X className="h-3.5 w-3.5" />}
-          />
+          {!isFullscreenMobile && (
+            <IconActionButton
+              data-testid="workspace-maximize-btn"
+              onClick={onToggleMaximize}
+              tooltip={maximized ? '还原工作区' : '最大化工作区'}
+              icon={
+                maximized ? (
+                  <Minimize2 className="h-3.5 w-3.5" />
+                ) : (
+                  <Maximize2 className="h-3.5 w-3.5" />
+                )
+              }
+            />
+          )}
+          {!isFullscreenMobile && (
+            <IconActionButton
+              data-testid="workspace-close-btn"
+              onClick={onClose}
+              tooltip="收起侧边工作区"
+              icon={<X className="h-3.5 w-3.5" />}
+            />
+          )}
         </div>
       </div>
 
-      {/* 保活层：已打开的执行拓扑画布在切换 Tab 时不卸载，保留缩放位置与节点选中状态 */}
-      {mergedTabs.some((t) => t.kind === 'topology') && (
-        <div
-          className={cn(
-            'min-h-0 flex-1 overflow-hidden',
-            activeTab.kind !== 'topology' && 'hidden',
-          )}
-        >
-          {mergedTabs
-            .filter((t): t is Extract<WorkspaceTab, { kind: 'topology' }> => t.kind === 'topology')
-            .map((topoTab) => (
-              <TopologyTabPane
-                key={topoTab.id}
-                tab={topoTab}
-                isActive={activeTab.id === topoTab.id}
-                liveRunId={liveRunId}
-                liveDsl={dsl}
-                streamError={streamError}
-                onRetryStream={onRetryStream}
-                onOpenNodeTab={onOpenNodeTab}
-              />
-            ))}
-        </div>
-      )}
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        {/* 保活层：已打开的执行拓扑画布在切换 Tab 时保留真实尺寸与挂载状态，避免 display:none 触发 React Flow 0x0 NaN */}
+        {mergedTabs.some((t) => t.kind === 'topology') && (
+          <div
+            aria-hidden={activeTab.kind !== 'topology' || undefined}
+            className={cn(
+              'absolute inset-0 overflow-hidden',
+              activeTab.kind !== 'topology' && 'pointer-events-none invisible',
+            )}
+          >
+            {mergedTabs
+              .filter((t): t is Extract<WorkspaceTab, { kind: 'topology' }> => t.kind === 'topology')
+              .map((topoTab) => (
+                <TopologyTabPane
+                  key={topoTab.id}
+                  tab={topoTab}
+                  isActive={activeTab.id === topoTab.id}
+                  liveRunId={liveRunId}
+                  liveDsl={dsl}
+                  streamError={streamError}
+                  onRetryStream={onRetryStream}
+                  onOpenNodeTab={onOpenNodeTab}
+                />
+              ))}
+          </div>
+        )}
 
-      {/* 标签页内容区（非拓扑画布使用 TransitionPanel 平滑切换） */}
-      <TransitionPanel
-        activeKey={activeTab.id}
-        transition={MOTION_TRANSITION.normal}
-        className={cn('min-h-0 flex-1 overflow-hidden', activeTab.kind === 'topology' && 'hidden')}
-      >
+        {/* 标签页内容区（非拓扑画布使用 TransitionPanel 平滑切换） */}
+        <TransitionPanel
+          activeKey={activeTab.id}
+          transition={MOTION_TRANSITION.normal}
+          className={cn('h-full w-full overflow-hidden', activeTab.kind === 'topology' && 'hidden')}
+        >
         {activeTab.kind === 'overview' && (
           <TaskOverviewPanel
             runId={runId}
@@ -807,7 +839,9 @@ export function TabbedSideWorkspace({
                     artifacts={sameNameVersions}
                     initialSelectedId={activeTab.artifactId}
                     locator={activeTab.locator}
-                    typographyVariant={maximized ? 'fullscreen-doc' : 'side-doc'}
+                    typographyVariant={
+                      maximized || isFullscreenMobile ? 'fullscreen-doc' : 'side-doc'
+                    }
                     onSaveNewVersion={handleSaveArtifactNewVersion}
                   />
                 );
@@ -820,10 +854,11 @@ export function TabbedSideWorkspace({
           <AttachmentPreviewPane
             conversationId={conversationId}
             attachmentId={activeTab.attachmentId}
-            typographyVariant={maximized ? 'fullscreen-doc' : 'side-doc'}
+            typographyVariant={maximized || isFullscreenMobile ? 'fullscreen-doc' : 'side-doc'}
           />
         )}
-      </TransitionPanel>
+        </TransitionPanel>
+      </div>
     </aside>
   );
 }

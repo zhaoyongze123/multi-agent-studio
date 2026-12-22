@@ -20,11 +20,6 @@ import {
   MorphingDialogTitle,
   MorphingDialogTrigger,
 } from './morphing-dialog.tsx';
-import {
-  MorphingPopover,
-  MorphingPopoverContent,
-  MorphingPopoverTrigger,
-} from './morphing-popover.tsx';
 import { ScrollProgress } from './scroll-progress.tsx';
 import { SlidingNumber } from './sliding-number.tsx';
 import { TextEffect } from './text-effect.tsx';
@@ -221,21 +216,11 @@ function MorphingAndScrollPatterns() {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   return (
     <PatternSection
-      id="MP-002 / MP-003 / MP-011"
-      name="Morphing Popover, Morphing Dialog & ScrollProgress"
+      id="MP-002 / MP-011"
+      name="Morphing Dialog & ScrollProgress"
       category="形态展开与阅读进度"
     >
       <div className="flex flex-wrap items-center gap-4">
-        <MorphingPopover transition={MOTION_TRANSITION.morph}>
-          <MorphingPopoverTrigger className="rounded-md border border-[var(--border)] px-3 py-1.5 text-xs">
-            打开 MorphingPopover（MP-003）
-          </MorphingPopoverTrigger>
-          <MorphingPopoverContent className="w-56 p-3">
-            <div className="font-medium">来源速览</div>
-            <p className="mt-1 text-[var(--muted-foreground)]">calc-report-v1.md · v1</p>
-          </MorphingPopoverContent>
-        </MorphingPopover>
-
         <MorphingDialog transition={MOTION_TRANSITION.morph}>
           <MorphingDialogTrigger className="rounded-md border border-[var(--border)] px-3 py-1.5 text-xs">
             打开 MorphingDialog 全屏预览（MP-002）

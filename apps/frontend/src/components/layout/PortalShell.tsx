@@ -60,8 +60,11 @@ interface PortalShellProps {
 }
 
 function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
-  const { state, isMobile } = useSidebar();
+  const { state, isMobile, setOpenMobile } = useSidebar();
   const collapsed = state === 'collapsed' && !isMobile;
+  const closeMobileSheet = () => {
+    if (isMobile) setOpenMobile(false);
+  };
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -137,6 +140,7 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
       attachments: [],
     });
     navigate(`/apps/${activeAppId}/chat/${created.id}`);
+    closeMobileSheet();
   }
 
   async function handleTogglePin(convId: string, nextPinned: boolean) {
@@ -218,7 +222,7 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
               <SidebarMenu>
                 <SidebarMenuItem>
                   <SidebarMenuButton asChild isActive={!activeAppId} tooltip="应用广场">
-                    <Link to="/apps">
+                    <Link to="/apps" onClick={closeMobileSheet}>
                       <LayoutGrid className="h-4 w-4 shrink-0" />
                       {!collapsed && <span>应用广场</span>}
                     </Link>
@@ -305,6 +309,7 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
                                         to={`/apps/${activeAppId}/chat/${conv.id}`}
                                         title={conv.title}
                                         className="relative"
+                                        onClick={closeMobileSheet}
                                         onMouseEnter={() => {
                                           void queryClient.prefetchQuery({
                                             queryKey: ['conversation', conv.id],
@@ -362,7 +367,7 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
                                       'absolute right-1 top-1 flex items-center transition-opacity',
                                       menuOpen
                                         ? 'opacity-100'
-                                        : 'opacity-0 group-hover/conv:opacity-100 focus-within:opacity-100',
+                                        : 'opacity-100 md:opacity-0 md:group-hover/conv:opacity-100 focus-within:opacity-100',
                                     )}
                                   >
                                     <DropdownMenu
@@ -440,7 +445,7 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
                   {(appsQuery.data?.applications ?? []).slice(0, 5).map((app) => (
                     <SidebarMenuItem key={app.id}>
                       <SidebarMenuButton asChild tooltip={app.name}>
-                        <Link to={`/apps/${app.id}/chat`}>
+                        <Link to={`/apps/${app.id}/chat`} onClick={closeMobileSheet}>
                           <ResourceAvatar
                             avatar={app.avatar}
                             name={app.name}

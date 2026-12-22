@@ -162,7 +162,6 @@ export function StatusBadge({
 
   return (
     <Badge
-      morph
       variant={meta.variant}
       data-testid={testId}
       data-status-category={category}

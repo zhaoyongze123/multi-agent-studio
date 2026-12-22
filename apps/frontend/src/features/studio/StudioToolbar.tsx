@@ -17,6 +17,7 @@ export interface StudioToolbarProps {
   saving?: boolean;
   publishing?: boolean;
   testOpen?: boolean;
+  readOnlyCompact?: boolean;
   statusMsg?: string;
   onUndo: () => void;
   onRedo: () => void;
@@ -38,6 +39,7 @@ export function StudioToolbar({
   saving = false,
   publishing = false,
   testOpen = false,
+  readOnlyCompact = false,
   statusMsg,
   onUndo,
   onRedo,
@@ -46,12 +48,13 @@ export function StudioToolbar({
   onToggleTest,
 }: StudioToolbarProps) {
   return (
-    <header className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--border)] bg-[var(--card)] px-4">
-      <div className="flex items-center gap-3">
-        <span className="text-sm font-semibold">{workflowName}</span>
+    <header className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--card)] px-3 py-1.5 sm:px-4 lg:h-12 lg:flex-nowrap lg:py-0">
+      <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+        <span className="truncate text-sm font-semibold">{workflowName}</span>
         <StatusBadge
           status={valid ? 'published' : 'waiting_human'}
           label={valid ? '校验通过' : `${issueCount} 项校验提示`}
+          className="shrink-0"
         />
         <AnimatePresence mode="wait">
           {statusMsg && (
@@ -62,7 +65,7 @@ export function StudioToolbar({
               animate="animate"
               exit="exit"
               data-testid="studio-status-msg"
-              className="text-xs text-[var(--muted-foreground)]"
+              className="hidden truncate text-xs text-[var(--muted-foreground)] sm:inline"
             >
               {statusMsg}
             </motion.span>
@@ -70,62 +73,66 @@ export function StudioToolbar({
         </AnimatePresence>
       </div>
 
-      <div className="flex items-center gap-1.5">
-        <Hint label="撤销">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onUndo}
-            disabled={!canUndo}
-            aria-label="撤销"
-          >
-            <Undo2 className="h-3.5 w-3.5" />
-          </Button>
-        </Hint>
-        <Hint label="重做">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onRedo}
-            disabled={!canRedo}
-            aria-label="重做"
-          >
-            <Redo2 className="h-3.5 w-3.5" />
-          </Button>
-        </Hint>
-        <Button
-          variant="outline"
-          size="sm"
-          data-testid="save-workflow-btn"
-          disabled={saving}
-          onClick={onSave}
-          className="interactive-surface"
-        >
-          <Save className="h-3.5 w-3.5" />
-          <TextMorph as="span">{saving ? '保存中...' : '保存'}</TextMorph>
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          data-testid="publish-workflow-btn"
-          disabled={!valid || publishing}
-          onClick={onPublish}
-          className="interactive-surface"
-        >
-          <UploadCloud className="h-3.5 w-3.5" />
-          <TextMorph as="span">{publishing ? '发布中...' : '发布'}</TextMorph>
-        </Button>
-        {onToggleTest && (
-          <Button
-            type="button"
-            variant={testOpen ? 'default' : 'outline'}
-            size="sm"
-            data-testid="studio-test-btn"
-            onClick={onToggleTest}
-            className="interactive-surface"
-          >
-            <FlaskConical className="h-3.5 w-3.5" /> 测试
-          </Button>
+      <div className="flex shrink-0 items-center gap-1.5">
+        {!readOnlyCompact && (
+          <>
+            <Hint label="撤销">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={onUndo}
+                disabled={!canUndo}
+                aria-label="撤销"
+              >
+                <Undo2 className="h-3.5 w-3.5" />
+              </Button>
+            </Hint>
+            <Hint label="重做">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={onRedo}
+                disabled={!canRedo}
+                aria-label="重做"
+              >
+                <Redo2 className="h-3.5 w-3.5" />
+              </Button>
+            </Hint>
+            <Button
+              variant="outline"
+              size="sm"
+              data-testid="save-workflow-btn"
+              disabled={saving}
+              onClick={onSave}
+              className="interactive-surface"
+            >
+              <Save className="h-3.5 w-3.5" />
+              <TextMorph as="span">{saving ? '保存中...' : '保存'}</TextMorph>
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              data-testid="publish-workflow-btn"
+              disabled={!valid || publishing}
+              onClick={onPublish}
+              className="interactive-surface"
+            >
+              <UploadCloud className="h-3.5 w-3.5" />
+              <TextMorph as="span">{publishing ? '发布中...' : '发布'}</TextMorph>
+            </Button>
+            {onToggleTest && (
+              <Button
+                type="button"
+                variant={testOpen ? 'default' : 'outline'}
+                size="sm"
+                data-testid="studio-test-btn"
+                onClick={onToggleTest}
+                className="interactive-surface"
+              >
+                <FlaskConical className="h-3.5 w-3.5" /> 测试
+              </Button>
+            )}
+          </>
         )}
         <Button asChild size="sm" variant="outline">
           <Link to={`/workspace?workflowId=${workflowId}`}>

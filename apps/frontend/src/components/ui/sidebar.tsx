@@ -86,7 +86,7 @@ export function SidebarProvider({
             ...style,
           } as React.CSSProperties
         }
-        className={cn('group/sidebar-wrapper flex h-screen w-screen overflow-hidden', className)}
+        className={cn('group/sidebar-wrapper flex h-dvh w-full overflow-hidden', className)}
         {...props}
       >
         {children}
@@ -109,7 +109,7 @@ export function Sidebar({
     return (
       <Sheet open={openMobile} onOpenChange={setOpenMobile}>
         <SheetContent
-          className="inset-y-0 left-0 right-auto w-[16rem] max-w-[16rem] border-l-0 border-r border-[var(--sidebar-border)] bg-[var(--sidebar)] p-0 text-[var(--sidebar-foreground)]"
+          className="inset-y-0 left-0 right-auto w-[82vw] max-w-[18rem] border-l-0 border-r border-[var(--sidebar-border)] bg-[var(--sidebar)] p-0 pt-safe pb-safe text-[var(--sidebar-foreground)]"
           showCloseButton={false}
         >
           <div className="flex h-full w-full flex-col">{children}</div>
@@ -150,7 +150,7 @@ export function SidebarTrigger({
       size="icon"
       data-testid="sidebar-trigger"
       aria-label="切换侧边导航"
-      className={cn('h-7 w-7', className)}
+      className={cn('h-9 w-9 md:h-7 md:w-7', className)}
       onClick={(e) => {
         onClick?.(e);
         toggleSidebar();

@@ -55,12 +55,26 @@
     {
       "id": "shadcn-ai-elements",
       "upstream": "shadcn-ui/ui",
-      "sourcePath": "ai-elements",
-      "revision": "pr4-adapted",
+      "sourcePath": "r/styles/radix-nova/{trace,collapsible,code-block,message,bubble}.json + docs/ai-elements/radix/subagent.md",
+      "revision": "radix-nova-2026-verbatim",
       "license": "MIT",
-      "strategy": "registry-cli",
+      "strategy": "verbatim-upstream-registry",
       "status": "active",
-      "consumers": ["TaskProgressList", "AttachmentChips", "MarkdownContent", "WorkspacePage"]
+      "consumers": [
+        "components/ui/upstream/trace.tsx",
+        "components/ui/upstream/collapsible.tsx",
+        "components/ui/upstream/code-block.tsx",
+        "components/ui/upstream/message.tsx",
+        "components/ui/upstream/bubble.tsx",
+        "components/ui/upstream/SubagentTrace.stories.tsx",
+        "features/conversation/adapters/agent-trace-adapter.ts",
+        "features/conversation/activity/RunActivityTimeline.tsx",
+        "components/blocks/ai-elements/ToolCallCard.tsx",
+        "features/conversation/MessageRows.tsx",
+        "TaskProgressList",
+        "AttachmentChips",
+        "MarkdownContent"
+      ]
     },
     {
       "id": "shadcn-resizable-panels",
@@ -71,6 +85,22 @@
       "strategy": "registry-cli",
       "status": "active",
       "consumers": ["components/ui/resizable.tsx", "ConversationWorkspace", "StudioPage", "LiveExecutionPage", "ReplayPage"]
+    },
+    {
+      "id": "shadcn-drawer-vaul",
+      "upstream": "shadcn-ui/ui + emilkowalski/vaul",
+      "sourcePath": "r/styles/radix-nova/drawer.json + vaul@^1.1.2",
+      "revision": "radix-nova-2026-verbatim",
+      "license": "MIT",
+      "strategy": "verbatim-upstream-registry",
+      "status": "active",
+      "consumers": [
+        "components/ui/upstream/drawer.tsx",
+        "components/blocks/ai-elements/MessageActionBar.tsx",
+        "pages/LiveExecutionPage.tsx",
+        "pages/ReplayPage.tsx",
+        "pages/StudioPage.tsx"
+      ]
     },
     {
       "id": "shadcn-admin-settings",
@@ -166,7 +196,7 @@
     {
       "id": "motion-primitives",
       "upstream": "ibelick/motion-primitives",
-      "sourcePath": "components/motion-primitives (text-effect, text-shimmer, text-morph, sliding-number, disclosure, animated-group, animated-background, transition-panel, border-trail, morphing-popover, morphing-dialog, scroll-progress, spotlight, progressive-blur)",
+      "sourcePath": "components/motion-primitives (text-effect, text-shimmer, text-morph, sliding-number, disclosure, animated-group, animated-background, transition-panel, border-trail, morphing-dialog, scroll-progress)",
       "revision": "commit-120f64f6ca-mit",
       "license": "MIT",
       "strategy": "source-adaptation",
@@ -174,17 +204,20 @@
       "consumers": [
         "components/motion-primitives/*",
         "lib/motion.ts",
-        "MessageRows",
         "MessageActionBar",
         "SelectionToolbar",
-        "ToolCallCard",
         "ComposerDock",
         "TabbedSideWorkspace",
         "ConversationWorkspace",
-        "RunActivityTimeline",
         "SuggestedFollowups",
         "PortalShell",
-        "AppsPortalPage"
+        "AppsPortalPage",
+        "WorkflowNodeCard"
+      ],
+      "retiredCustom": [
+        "components/motion-primitives/morphing-popover.tsx",
+        "components/motion-primitives/progressive-blur.tsx",
+        "components/motion-primitives/spotlight.tsx"
       ]
     },
     {
@@ -200,6 +233,72 @@
         ".agents/skills/motion-docs/*",
         ".agents/skills/motion-css-spring/*",
         "mcp://mcp.motion.dev"
+      ]
+    }
+  ],
+  "protectedUpstreamFiles": [
+    {
+      "path": "apps/frontend/src/components/ui/upstream/collapsible.tsx",
+      "assetId": "shadcn-ai-elements",
+      "upstreamUrl": "https://ui.shadcn.com/r/styles/radix-nova/collapsible.json",
+      "registryStyle": "radix-nova",
+      "license": "MIT",
+      "sha256": "c6598e5584f4258b5d9fefadbc5ad6a66888ad58729f4b634a0bb2d9c513188b",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/trace.tsx",
+      "assetId": "shadcn-ai-elements",
+      "upstreamUrl": "https://ui.shadcn.com/r/styles/radix-nova/trace.json",
+      "registryStyle": "radix-nova",
+      "license": "MIT",
+      "sha256": "e7ff577a90a30fa1412f3ceedef29b4a6326f841cd04edc9f6a9be52e0944cf0",
+      "allowedDeviations": [
+        "Standard shadcn CLI import path resolution (@/lib/utils, ./collapsible, lucide-react ChevronRightIcon)"
+      ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/code-block.tsx",
+      "assetId": "shadcn-ai-elements",
+      "upstreamUrl": "https://ui.shadcn.com/r/styles/radix-nova/code-block.json",
+      "registryStyle": "radix-nova",
+      "license": "MIT",
+      "sha256": "fc48b1bdb86a3c48e1c8d6fa1b5c05fdc2ec22fa744b02f8f64e29f5a406f1c0",
+      "allowedDeviations": [
+        "Standard shadcn CLI import path resolution (@/lib/utils, @/components/ui/button, lucide-react CheckIcon/CopyIcon)"
+      ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/message.tsx",
+      "assetId": "shadcn-ai-elements",
+      "upstreamUrl": "https://ui.shadcn.com/r/styles/radix-nova/message.json",
+      "registryStyle": "radix-nova",
+      "license": "MIT",
+      "sha256": "9d2952bf3b641081f09aa2739535e6bbd1be0a4946789752a2c20d8aaef43185",
+      "allowedDeviations": [
+        "Standard shadcn CLI import path resolution (@/lib/utils)"
+      ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/bubble.tsx",
+      "assetId": "shadcn-ai-elements",
+      "upstreamUrl": "https://ui.shadcn.com/r/styles/radix-nova/bubble.json",
+      "registryStyle": "radix-nova",
+      "license": "MIT",
+      "sha256": "870cc0c5cfc8a515053f7e41e706a6bd017a909b45f1305fd3b164a52cc4483b",
+      "allowedDeviations": [
+        "Standard shadcn CLI import path resolution (@/lib/utils)"
+      ]
+    },
+    {
+      "path": "apps/frontend/src/components/ui/upstream/drawer.tsx",
+      "assetId": "shadcn-drawer-vaul",
+      "upstreamUrl": "https://ui.shadcn.com/r/styles/radix-nova/drawer.json",
+      "registryStyle": "radix-nova",
+      "license": "MIT",
+      "sha256": "f1ad69e9f8fe76c7e8ddf9e670295b9dda37b13e6cf8b1066f7228c6a1c844e4",
+      "allowedDeviations": [
+        "Standard shadcn CLI import path resolution (@/lib/utils)"
       ]
     }
   ]

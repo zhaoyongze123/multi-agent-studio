@@ -7,12 +7,21 @@ import { ConfirmDialog } from '../components/composite/ConfirmDialog.tsx';
 import { ErrorState } from '../components/composite/ErrorState.tsx';
 import { WorkflowCanvas } from '../components/graph/WorkflowCanvas.tsx';
 import { WorkspaceLayout } from '../components/layout/WorkspaceLayout.tsx';
+import { Monitor } from 'lucide-react';
 import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
 } from '../components/ui/resizable.tsx';
 import { Skeleton } from '../components/ui/skeleton.tsx';
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+} from '../components/ui/upstream/drawer.tsx';
+import { Badge } from '../components/ui/badge.tsx';
 import { NodeConfigForm } from '../components/workflow/NodeConfigForm.tsx';
 import { EdgeInspector } from '../features/studio/EdgeInspector.tsx';
 import {
@@ -26,6 +35,7 @@ import { NodePalette, type PaletteNodeType } from '../features/studio/NodePalett
 import { StudioTestConsole } from '../features/studio/StudioTestConsole.tsx';
 import { StudioToolbar } from '../features/studio/StudioToolbar.tsx';
 import { useRunSnapshot } from '../hooks/useRunStream.ts';
+import { useViewportMode } from '../hooks/useViewportMode.ts';
 import { studioApi } from '../lib/api.ts';
 import { createNodeByType, getSourcePorts } from '../lib/dsl-utils.ts';
 import {
@@ -45,6 +55,8 @@ export function StudioPage() {
 function StudioPageInner() {
   const { workflowId } = useParams<{ workflowId: string }>();
   const queryClient = useQueryClient();
+  const viewportMode = useViewportMode();
+  const isCompactViewport = viewportMode !== 'desktop';
   const setSelectedNodeId = useCanvasWorkspace((s) => s.setSelectedNodeId);
   const selectedNodeId = useCanvasWorkspace((s) => getFocusedNodeId(s.focus));
 
@@ -295,6 +307,7 @@ function StudioPageInner() {
           saving={saving}
           publishing={publishing}
           testOpen={testOpen}
+          readOnlyCompact={isCompactViewport}
           statusMsg={statusMsg}
           onUndo={handleUndo}
           onRedo={handleRedo}
@@ -304,6 +317,84 @@ function StudioPageInner() {
         />
       }
     >
+      {isCompactViewport ? (
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div
+            data-testid="studio-mobile-readonly-banner"
+            className="flex items-center gap-2 border-b border-[var(--border)] bg-[var(--muted)]/50 px-3 py-2 text-xs text-[var(--muted-foreground)]"
+          >
+            <Monitor className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
+            <span className="min-w-0 flex-1">
+              移动端为优先查看与运行监控模式，完整工作流编排请使用桌面端。点击画布节点可查看配置摘要。
+            </span>
+          </div>
+          <div className="min-h-0 flex-1 overflow-hidden">
+            <WorkflowCanvas
+              dsl={dsl}
+              snapshot={testRunSnapshot ?? null}
+              mode="replay"
+              compact
+              invalidNodeIds={invalidNodeIds}
+              onNodeSelect={() => setSelectedEdgeId(null)}
+            />
+          </div>
+          <Drawer
+            open={Boolean(selectedNodeId)}
+            onOpenChange={(open) => {
+              if (!open) setSelectedNodeId(null);
+            }}
+          >
+            <DrawerContent className="pb-safe">
+              {(() => {
+                const node = dsl.nodes.find((n) => n.id === selectedNodeId);
+                if (!node) return null;
+                const boundAgentId =
+                  node.type === 'agent' ? node.config.agentRef.workbenchAgentId : null;
+                const boundAgentName = boundAgentId
+                  ? (agentsQuery.data?.agents.find((a) => a.agentId === boundAgentId)?.name ??
+                    boundAgentId)
+                  : null;
+                return (
+                  <>
+                    <DrawerHeader className="text-left">
+                      <div className="flex items-center gap-2">
+                        <DrawerTitle>{node.label}</DrawerTitle>
+                        <Badge variant="outline">{node.type}</Badge>
+                      </div>
+                      <DrawerDescription className="font-mono text-xs">
+                        节点 ID: {node.id}
+                      </DrawerDescription>
+                    </DrawerHeader>
+                    <div className="space-y-2.5 px-4 pb-6 text-xs">
+                      {boundAgentName && (
+                        <div className="rounded-lg border border-[var(--border)] bg-[var(--muted)]/35 p-3">
+                          <div className="text-[11px] text-[var(--muted-foreground)]">绑定 Agent</div>
+                          <div className="mt-0.5 font-medium text-[var(--foreground)]">
+                            {boundAgentName}
+                          </div>
+                        </div>
+                      )}
+                      {node.type === 'agent' &&
+                        node.config.instructionTemplate?.kind === 'template' &&
+                        node.config.instructionTemplate.template && (
+                          <div className="rounded-lg border border-[var(--border)] bg-[var(--muted)]/35 p-3">
+                            <div className="text-[11px] text-[var(--muted-foreground)]">指令模板</div>
+                            <p className="mt-1 whitespace-pre-wrap break-words text-[var(--foreground)]">
+                              {node.config.instructionTemplate.template}
+                            </p>
+                          </div>
+                        )}
+                      <p className="text-[11px] text-[var(--muted-foreground)]">
+                        如需修改节点参数、变量映射或拖拽连线，请在桌面端打开流程设计器。
+                      </p>
+                    </div>
+                  </>
+                );
+              })()}
+            </DrawerContent>
+          </Drawer>
+        </div>
+      ) : (
       <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
         <ResizablePanel defaultSize="18%" minSize="14%" maxSize="28%">
           <NodePalette
@@ -488,6 +579,7 @@ function StudioPageInner() {
           </>
         )}
       </ResizablePanelGroup>
+      )}
 
       <ConfirmDialog
         open={Boolean(pendingDeleteDsl)}

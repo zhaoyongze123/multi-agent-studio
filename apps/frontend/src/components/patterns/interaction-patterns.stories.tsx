@@ -11,11 +11,6 @@ import {
   MorphingDialogTitle,
   MorphingDialogTrigger,
 } from '../motion-primitives/morphing-dialog.tsx';
-import {
-  MorphingPopover,
-  MorphingPopoverContent,
-  MorphingPopoverTrigger,
-} from '../motion-primitives/morphing-popover.tsx';
 import { Button } from '../ui/button.tsx';
 import { AnimatedSegmentedTabs } from './AnimatedTabs.tsx';
 import { ExpandableSection } from './ExpandableSection.tsx';
@@ -142,19 +137,9 @@ function CorePatternsDemo() {
 
         <section className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
           <div className="font-semibold text-[var(--foreground)]">
-            4. MorphingPopover &amp; MorphingDialog（原地形态展开）
+            4. MorphingDialog（原地形态展开）
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <MorphingPopover>
-              <MorphingPopoverTrigger className="rounded-md border border-[var(--border)] px-3 py-1.5 text-xs">
-                来源芯片速览
-              </MorphingPopoverTrigger>
-              <MorphingPopoverContent className="w-56 p-3">
-                <div className="font-medium">台账数据源</div>
-                <p className="mt-1 text-[var(--muted-foreground)]">inventory-2026q4.xlsx · Sheet1</p>
-              </MorphingPopoverContent>
-            </MorphingPopover>
-
             <MorphingDialog>
               <MorphingDialogTrigger className="rounded-md border border-[var(--border)] px-3 py-1.5 text-xs">
                 产物全屏预览

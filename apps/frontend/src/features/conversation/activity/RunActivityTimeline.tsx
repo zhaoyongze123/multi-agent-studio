@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  CheckCircle2,
-  ChevronRight,
+  CircleAlertIcon,
+  CircleCheckIcon,
   ExternalLink,
   GitBranch,
   Layers,
-  Loader2,
+  LoaderCircleIcon,
   RotateCcw,
   Table2,
   UserCheck,
@@ -16,21 +16,10 @@ import type {
   WorkflowRunStatus,
 } from '@studio/contracts';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
-import {
-  formatDurationLabel,
-  formatToolDisplayName,
-} from '@/components/blocks/ai-elements/chat-utils';
 import { MarkdownContent } from '@/components/blocks/ai-elements/MarkdownContent';
-import {
-  ToolCallCard,
-  ToolCallInlineStrip,
-  type UnifiedToolCallItem,
-} from '@/components/blocks/ai-elements/ToolCallCard';
-import { BorderTrail } from '@/components/motion-primitives/border-trail';
-import { TextShimmer } from '@/components/motion-primitives/text-shimmer';
+import { ToolCallCard, ToolCallInlineStrip } from '@/components/blocks/ai-elements/ToolCallCard';
 import { AttachmentItem } from '@/components/composite/AttachmentItem';
 import { HumanTaskForm } from '@/components/composite/HumanTaskForm';
-import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -42,9 +31,27 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceDescription,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from '@/components/ui/upstream/trace';
 import type { AgentItem } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useCanvasWorkspace } from '@/stores/runtime-store';
+import {
+  adaptGroupHeader,
+  adaptSubagentHeader,
+  adaptWorkflowTraceHeader,
+  extractAgentToolTraceItems,
+  findActiveStepLabel,
+  type UpstreamTraceStatus,
+} from '../adapters/agent-trace-adapter';
 import {
   buildBusinessPresentation,
   buildExecutionPresentation,
@@ -57,7 +64,6 @@ import {
   type AgentRunActivity,
   type GroupRunActivity,
   type RunActivity,
-  type ToolRunActivity,
 } from '../run-activity-projection';
 
 export interface RunActivityTimelineProps {
@@ -78,29 +84,23 @@ export interface RunActivityTimelineProps {
   onResolveHumanTask?: (taskId: string, response: Record<string, unknown>) => Promise<void>;
 }
 
-function findActiveStepLabel(activities: RunActivity[]): string | null {
-  for (let i = activities.length - 1; i >= 0; i -= 1) {
-    const act = activities[i];
-    if (!act) continue;
-    if (act.kind === 'group') {
-      const nested = findActiveStepLabel(act.members);
-      if (nested) return nested;
-    } else if (act.kind === 'agent' && (act.status === 'running' || act.status === 'retrying')) {
-      const runningTool = [...(act.parts ?? [])]
-        .reverse()
-        .find(
-          (p): p is Extract<NonNullable<AgentRunActivity['parts']>[number], { kind: 'activity' }> =>
-            p.kind === 'activity' &&
-            p.activity.kind === 'tool' &&
-            p.activity.status === 'running',
-        );
-      if (runningTool && runningTool.activity.kind === 'tool') {
-        return `${act.actor.name} · ${formatToolDisplayName(runningTool.activity.toolName)}`;
-      }
-      return act.actor.name;
-    }
+function TraceStatusGlyph({
+  status,
+  fallback,
+}: {
+  status: UpstreamTraceStatus;
+  fallback?: ReactNode;
+}) {
+  if (status === 'running') {
+    return <LoaderCircleIcon className="animate-spin motion-reduce:animate-none" />;
   }
-  return null;
+  if (status === 'error') {
+    return <CircleAlertIcon />;
+  }
+  if (fallback) {
+    return <>{fallback}</>;
+  }
+  return <CircleCheckIcon />;
 }
 
 function CollaborationGroup({
@@ -116,64 +116,33 @@ function CollaborationGroup({
   useEffect(() => {
     if (focused) setManual(true);
   }, [focused]);
-  const completed = activity.members.filter((m) => m.status === 'succeeded').length;
+  const vm = useMemo(() => adaptGroupHeader(activity), [activity]);
   const expanded = manual ?? (focused || activity.status !== 'succeeded');
-  return (
-    <div data-testid="collaboration-group" data-group-id={activity.id} className="space-y-1.5">
-      <button
-        type="button"
-        aria-expanded={expanded}
-        onClick={() => setManual(!expanded)}
-        className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--muted-foreground)] transition-colors hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-      >
-        <ChevronRight
-          className={cn(
-            'h-3.5 w-3.5 shrink-0 transition-transform duration-200',
-            expanded && 'rotate-90',
-          )}
-        />
-        <span className="font-medium text-[var(--foreground)]">
-          {activity.actor.name} · {completed}/{activity.members.length} 已完成
-        </span>
-        <StatusBadge status={activity.status} />
-      </button>
-      <div
-        className={cn(
-          'grid transition-[grid-template-rows,opacity] duration-200 ease-[var(--ease-out-expo)]',
-          expanded ? 'grid-rows-[1fr] opacity-100' : 'pointer-events-none grid-rows-[0fr] opacity-0',
-        )}
-        aria-hidden={!expanded || undefined}
-      >
-        <div className="overflow-hidden">
-          <div className="space-y-2.5 border-l border-[var(--border)] pl-3 pt-1">{children}</div>
-        </div>
-      </div>
-      {activity.error && (
-        <p className="break-words text-xs text-[var(--destructive)]">{activity.error}</p>
-      )}
-    </div>
-  );
-}
 
-function formatTimelineHeading(
-  workflowName: string | null | undefined,
-  status: WorkflowRunStatus | undefined,
-  isRunning: boolean,
-  activeStepLabel: string | null,
-): { title: string; subtitle: string | null } {
-  const baseTitle = workflowName?.trim() || '协作过程';
-  if (status === 'waiting_human') return { title: baseTitle, subtitle: '等待人工确认' };
-  if (status === 'cancelling') return { title: baseTitle, subtitle: '正在取消' };
-  if (status === 'cancel_failed') return { title: baseTitle, subtitle: '取消失败' };
-  if (status === 'cancelled') return { title: baseTitle, subtitle: '已取消' };
-  if (status === 'failed') return { title: baseTitle, subtitle: '执行异常' };
-  if (isRunning || status === 'running' || status === 'pending') {
-    return {
-      title: baseTitle,
-      subtitle: activeStepLabel ? `正在执行：${activeStepLabel}` : '协同执行中',
-    };
-  }
-  return { title: baseTitle, subtitle: null };
+  return (
+    <TraceCollapsible
+      open={expanded}
+      onOpenChange={(next) => setManual(next)}
+      data-testid="collaboration-group"
+      data-group-id={activity.id}
+    >
+      <TraceCollapsibleTrigger>
+        <TraceLine status={vm.traceStatus}>
+          <TraceIcon>
+            <TraceStatusGlyph status={vm.traceStatus} fallback={<Layers />} />
+          </TraceIcon>
+          <TraceTitle>{vm.title}</TraceTitle>
+          <TraceDescription>{vm.description}</TraceDescription>
+        </TraceLine>
+      </TraceCollapsibleTrigger>
+      <TraceCollapsibleContent className="flex flex-col gap-2">
+        <Trace>{children}</Trace>
+        {activity.error && (
+          <p className="break-words text-xs text-destructive">{activity.error}</p>
+        )}
+      </TraceCollapsibleContent>
+    </TraceCollapsible>
+  );
 }
 
 function extractTier2Narrative(
@@ -197,33 +166,6 @@ function extractTier2Narrative(
     return fallbackSummary;
   }
   return null;
-}
-
-function extractAgentToolItems(act: AgentRunActivity): UnifiedToolCallItem[] {
-  const items: UnifiedToolCallItem[] = [];
-  for (const part of act.parts ?? []) {
-    if (part.kind === 'activity' && part.activity.kind === 'tool') {
-      const child: ToolRunActivity = part.activity;
-      const mappedStatus: 'running' | 'completed' | 'failed' =
-        child.status === 'running'
-          ? 'running'
-          : child.status === 'failed'
-            ? 'failed'
-            : 'completed';
-      items.push({
-        callId: child.callId || child.id,
-        toolName: child.toolName,
-        status: mappedStatus,
-        summary: child.summary,
-        durationMs: child.durationMs,
-        connectorId: child.connectorId,
-        args: child.args,
-        result: child.result,
-        error: child.error,
-      });
-    }
-  }
-  return items;
 }
 
 function extractAgentArtifacts(act: AgentRunActivity): ArtifactRefDto[] {
@@ -254,8 +196,6 @@ function SubAgentStepRow({
   act,
   focused,
   dsl,
-  actorSnapshots,
-  agentCatalog,
   itemRef,
   onUserInteract,
   onSelectAgentActivity,
@@ -270,24 +210,6 @@ function SubAgentStepRow({
       ? dslNode.config.outputSchema
       : undefined;
 
-  const workbenchAgentId =
-    dslNode?.type === 'agent'
-      ? dslNode.config.agentRef.workbenchAgentId
-      : dslNode?.type === 'supervisor'
-        ? dslNode.config.supervisorAgentRef.workbenchAgentId
-        : undefined;
-
-  // Historical immutability: prefer snapshot.actorSnapshots captured at run start, then fall back to live catalog.
-  const historicalIdentity =
-    (workbenchAgentId ? actorSnapshots?.[workbenchAgentId] : undefined) ??
-    actorSnapshots?.[act.actor.id] ??
-    (act.nodeId ? actorSnapshots?.[act.nodeId] : undefined);
-  const liveAgent =
-    (workbenchAgentId ? agentCatalog?.get(workbenchAgentId) : undefined) ??
-    agentCatalog?.get(act.actor.id);
-  const resolvedAvatar = historicalIdentity?.avatar ?? liveAgent?.avatar ?? null;
-
-  // 紧凑展示面：仅按 Schema 与非空明细决定是否呈现增量业务数据，彻底移除固定「结构化结果」开关
   const compactExecution = useMemo(
     () =>
       buildExecutionPresentation({
@@ -300,7 +222,6 @@ function SubAgentStepRow({
     [act.output, bodyText, dsl, outputSchema],
   );
 
-  // 仅用于头部三层业务状态徽标（如「需整改」「核验通过」「已提交」）
   const headerPresentation = useMemo(
     () =>
       buildBusinessPresentation(
@@ -317,8 +238,9 @@ function SubAgentStepRow({
     () => extractTier2Narrative(act, compactExecution),
     [act, compactExecution],
   );
-  const toolItems = useMemo(() => extractAgentToolItems(act), [act]);
+  const toolItems = useMemo(() => extractAgentToolTraceItems(act), [act]);
   const stepArtifacts = useMemo(() => extractAgentArtifacts(act), [act]);
+  const headerVM = useMemo(() => adaptSubagentHeader(act), [act]);
 
   const compactTables = compactExecution.presentation.tables;
   const compactFields = compactExecution.presentation.standardFields;
@@ -326,55 +248,91 @@ function SubAgentStepRow({
   const [openTableKey, setOpenTableKey] = useState<string | null>(null);
   const [narrativeExpanded, setNarrativeExpanded] = useState(false);
 
-  const agentTitle = `${act.actor.name}${
-    act.ordinal !== undefined
-      ? ` · 任务 ${act.ordinal + 1}`
-      : act.supervisorTurn !== undefined
-        ? ` · 第 ${act.supervisorTurn} 次决策`
-        : ''
-  }`;
-  const durationLabel = formatDurationLabel(act.durationMs);
   const primaryOutcomeBadge = headerPresentation.badges[0];
   const primaryEntity = headerPresentation.entities[0];
-  const stepKey = `${act.nodeId ?? act.id}-${act.attempt ?? 1}`;
+  const { stepKey, title: agentTitle, traceStatus, durationLabel, isRunning: isStepRunning } =
+    headerVM;
 
-  const isStepRunning = act.status === 'running' || act.status === 'retrying';
-  const isStepFailed = act.status === 'failed';
+  const hasContent = Boolean(
+    narrative ||
+      toolItems.length > 0 ||
+      compactTables.length > 0 ||
+      compactFields.length > 0 ||
+      compactEntities.length > 0 ||
+      stepArtifacts.length > 0 ||
+      act.error ||
+      (isStepRunning && compactExecution.structuredInProgress),
+  );
+
+  const [manualOpen, setManualOpen] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (focused) setManualOpen(true);
+  }, [focused]);
+  const isOpen =
+    manualOpen ??
+    (focused || isStepRunning || headerVM.isFailed || toolItems.length > 0 || Boolean(narrative));
+
   const isLongNarrative =
     !isStepRunning &&
     Boolean(narrative) &&
-    (narrative!.length > 180 || narrative!.split('\n').length > 3);
+    (narrative!.length > 220 || narrative!.split('\n').length > 4);
   const clampNarrative = isLongNarrative && !narrativeExpanded;
 
-  return (
-    <div
-      ref={itemRef}
-      data-activity-id={act.id}
-      data-activity-focused={focused ? 'true' : 'false'}
-      data-testid={`subagent-step-${stepKey}`}
-      className={cn(
-        'group/step relative min-w-0 space-y-1.5 rounded-lg px-2 py-2 text-sm transition-colors duration-150',
-        focused && 'bg-[var(--primary)]/5',
-        isStepRunning && 'bg-[var(--primary)]/[0.03]',
-        !focused && !isStepRunning && 'hover:bg-[var(--muted)]/30',
-      )}
-    >
-      {isStepRunning && <BorderTrail size={96} />}
-      {/* Vertical timeline node marker anchored on the parent round rail */}
-      <span
-        aria-hidden="true"
-        className={cn(
-          'pointer-events-none absolute -left-[17px] top-[14px] h-2 w-2 rounded-full ring-2 ring-[var(--card)] transition-colors',
-          isStepRunning
-            ? 'bg-[var(--running)]'
-            : isStepFailed
-              ? 'bg-[var(--destructive)]'
-              : 'bg-[var(--success)]',
-        )}
-      />
+  const traceLine = (
+    <TraceLine status={traceStatus}>
+      <TraceIcon>
+        <TraceStatusGlyph status={traceStatus} />
+      </TraceIcon>
+      <TraceTitle>{agentTitle}</TraceTitle>
+      {durationLabel && <TraceDescription>{durationLabel}</TraceDescription>}
+    </TraceLine>
+  );
 
-      {/* Tier 2 Header: Unified ResourceAvatar + Agent Identity + Business Outcome Badge + Subtle Duration */}
-      <div className="flex items-start justify-between gap-2">
+  const headerMeta = (
+    <div className="flex shrink-0 items-center gap-1.5">
+      {primaryOutcomeBadge ? (
+        <Badge variant={primaryOutcomeBadge.tone} className="text-[11px]">
+          {primaryOutcomeBadge.value}
+        </Badge>
+      ) : primaryEntity?.status ? (
+        <Badge variant={primaryEntity.tone} className="text-[11px]">
+          {primaryEntity.status}
+        </Badge>
+      ) : null}
+
+      {act.nodeId && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          data-testid={`inspect-node-${stepKey}`}
+          data-invocation-id={act.invocationId}
+          onClick={(e) => {
+            e.stopPropagation();
+            onUserInteract();
+            onInspectNode(act.nodeId!, act.actor.name, act.attempt, act.invocationId);
+          }}
+          className="h-6 shrink-0 gap-1 px-1.5 text-[11px] text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/step:opacity-100 focus-visible:opacity-100"
+        >
+          <ExternalLink className="h-3 w-3 shrink-0" />
+          <span className="hidden sm:inline">详情</span>
+        </Button>
+      )}
+    </div>
+  );
+
+  if (!hasContent) {
+    return (
+      <div
+        ref={itemRef}
+        data-activity-id={act.id}
+        data-activity-focused={focused ? 'true' : 'false'}
+        data-testid={`subagent-step-${stepKey}`}
+        className={cn(
+          'group/step flex min-w-0 items-center justify-between gap-2 rounded-md py-0.5',
+          focused && 'bg-accent/50 px-1.5 -mx-1.5',
+        )}
+      >
         <button
           type="button"
           data-testid={`report-node-${act.nodeId ?? act.id}`}
@@ -385,264 +343,227 @@ function SubAgentStepRow({
             onUserInteract();
             onSelectAgentActivity(act);
           }}
-          className="flex min-w-0 flex-1 items-start gap-2 text-left"
+          className="flex min-w-0 items-center text-left"
         >
-          <ResourceAvatar
-            avatar={resolvedAvatar}
-            name={historicalIdentity?.name ?? act.actor.name}
-            fallbackIcon="sparkles"
-            size="sm"
-            className="mt-0.5"
-            data-testid={`subagent-avatar-${act.nodeId ?? act.id}`}
-          />
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="break-words text-sm font-medium leading-snug text-[var(--foreground)]">
-                {agentTitle}
-              </span>
-
-              {/* 3-Tier Status: Business Outcome / Generic Entity Status takes precedence over technical succeeded */}
-              {primaryOutcomeBadge ? (
-                <Badge variant={primaryOutcomeBadge.tone} className="text-[11px]">
-                  {primaryOutcomeBadge.value}
-                </Badge>
-              ) : primaryEntity?.status ? (
-                <Badge variant={primaryEntity.tone} className="text-[11px]">
-                  {primaryEntity.status}
-                </Badge>
-              ) : null}
-
-              {isStepRunning ? (
-                <StatusBadge status={act.status} category="execution" />
-              ) : isStepFailed ? (
-                <StatusBadge status="failed" category="execution" />
-              ) : (
-                <span className="inline-flex items-center gap-1 text-[11px] tabular-nums text-[var(--muted-foreground)]">
-                  <CheckCircle2 className="h-3 w-3 shrink-0 text-[var(--success)]" />
-                  <span>{durationLabel || '已完成'}</span>
-                </span>
-              )}
-            </div>
-          </div>
+          {traceLine}
         </button>
-
-        {act.nodeId && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            data-testid={`inspect-node-${stepKey}`}
-            data-invocation-id={act.invocationId}
-            onClick={(e) => {
-              e.stopPropagation();
-              onUserInteract();
-              onInspectNode(act.nodeId!, act.actor.name, act.attempt, act.invocationId);
-            }}
-            className="h-6 shrink-0 gap-1 px-1.5 text-[11px] text-[var(--muted-foreground)] opacity-75 transition-opacity hover:text-[var(--foreground)] group-hover/step:opacity-100 focus-visible:opacity-100"
-          >
-            <ExternalLink className="h-3 w-3 shrink-0" />
-            <span className="hidden sm:inline">查看详情</span>
-            <span className="sm:hidden">详情</span>
-          </Button>
-        )}
+        {headerMeta}
       </div>
+    );
+  }
 
-      {/* Tier 2 Body: Concise Narrative + Inline Tool Chips + Business-Semantic Incremental Evidence */}
-      <div className="min-w-0 space-y-1.5 pl-0 sm:pl-9">
-        {narrative ? (
-          <div className="min-w-0 space-y-1">
-            <div
-              className={cn(
-                'relative min-w-0 text-xs leading-relaxed text-[var(--foreground)]/90',
-                clampNarrative &&
-                  'max-h-[4.75rem] overflow-hidden after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-6 after:bg-gradient-to-t after:from-[var(--card)] after:to-transparent',
-              )}
-            >
-              <MarkdownContent content={narrative} isAnimating={act.status === 'running'} />
-            </div>
-            {isLongNarrative && (
-              <button
-                type="button"
-                data-testid={`toggle-step-narrative-${stepKey}`}
-                onClick={() => {
-                  onUserInteract();
-                  setNarrativeExpanded((v) => !v);
-                }}
-                className="text-[11px] font-medium text-[var(--primary)] transition-colors hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--ring)]"
+  return (
+    <div
+      ref={itemRef}
+      data-activity-id={act.id}
+      data-activity-focused={focused ? 'true' : 'false'}
+      data-testid={`subagent-step-${stepKey}`}
+      className={cn(
+        'group/step min-w-0 rounded-md',
+        focused && 'bg-accent/40 px-1.5 py-1 -mx-1.5',
+      )}
+    >
+      <TraceCollapsible
+        open={isOpen}
+        onOpenChange={(next) => {
+          onUserInteract();
+          setManualOpen(next);
+          if (next) {
+            onSelectAgentActivity(act);
+          }
+        }}
+      >
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 sm:flex-nowrap">
+          <TraceCollapsibleTrigger
+            data-testid={`report-node-${act.nodeId ?? act.id}`}
+            data-activity-focused={focused ? 'true' : 'false'}
+            data-invocation-id={act.invocationId}
+            data-status={act.status}
+            className="min-h-[32px] sm:min-h-0"
+          >
+            {traceLine}
+          </TraceCollapsibleTrigger>
+          {headerMeta}
+        </div>
+
+        <TraceCollapsibleContent className="flex flex-col gap-3 text-sm">
+          {/* Nested Tool Trace (exact official shadcn/ui Subagent pattern) */}
+          {toolItems.length > 0 && (
+            <ToolCallInlineStrip
+              tools={toolItems}
+              stepKey={stepKey}
+              mode="business"
+              onInteract={onUserInteract}
+            />
+          )}
+
+          {/* Subagent Narrative / Result */}
+          {narrative ? (
+            <div className="min-w-0 space-y-1">
+              <div
+                className={cn(
+                  'min-w-0 text-sm leading-relaxed text-muted-foreground',
+                  clampNarrative && 'line-clamp-3',
+                )}
               >
-                {narrativeExpanded ? '收起' : '展开全文'}
-              </button>
-            )}
-          </div>
-        ) : isStepRunning && toolItems.length === 0 && !compactExecution.structuredInProgress ? (
-          <div className="inline-flex items-center gap-1.5 text-xs text-[var(--muted-foreground)]">
-            <Loader2 className="h-3 w-3 shrink-0 animate-spin text-[var(--primary)] motion-reduce:animate-none" />
-            <span>正在分析上下文并规划步骤…</span>
-          </div>
-        ) : null}
-
-        {compactExecution.structuredInProgress && act.status === 'running' && (
-          <p className="text-xs text-[var(--muted-foreground)]">正在整理核验结论…</p>
-        )}
-
-        {/* Inline Tool Action Chips (running/failed preserve real order; completed aggregate >3) */}
-        {toolItems.length > 0 && (
-          <ToolCallInlineStrip
-            tools={toolItems}
-            stepKey={stepKey}
-            mode="business"
-            onInteract={onUserInteract}
-          />
-        )}
-
-        {/* Schema-driven Compact Incremental Evidence: non-empty detail tables (business-semantic trigger, never generic "结构化结果") */}
-        {compactTables.length > 0 && (
-          <div className="space-y-1.5 pt-0.5">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {compactTables.map((tbl) => {
-                const isTableOpen = openTableKey === tbl.key;
-                return (
-                  <button
-                    key={tbl.key}
-                    type="button"
-                    data-testid={`agent-table-toggle-${stepKey}-${tbl.rawKey ?? tbl.key}`}
-                    aria-expanded={isTableOpen}
-                    onClick={() => {
-                      onUserInteract();
-                      setOpenTableKey((prev) => (prev === tbl.key ? null : tbl.key));
-                    }}
-                    className={cn(
-                      'inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]',
-                      isTableOpen
-                        ? 'border-[var(--primary)]/40 bg-[var(--accent)] text-[var(--foreground)]'
-                        : 'border-[var(--border)] bg-[var(--muted)]/40 text-[var(--muted-foreground)] hover:bg-[var(--accent)]/60 hover:text-[var(--foreground)]',
-                    )}
-                  >
-                    <Table2 className="h-3 w-3 shrink-0" />
-                    <span>
-                      {tbl.label}（{tbl.rows.length} 条）
-                    </span>
-                    <ChevronRight
-                      className={cn(
-                        'h-3 w-3 shrink-0 transition-transform duration-200',
-                        isTableOpen && 'rotate-90',
-                      )}
-                    />
-                  </button>
-                );
-              })}
-            </div>
-
-            {compactTables
-              .filter((tbl) => tbl.key === openTableKey)
-              .map((tbl) => (
-                <div
-                  key={`${tbl.key}-panel`}
-                  data-testid={`agent-table-panel-${stepKey}-${tbl.rawKey ?? tbl.key}`}
-                  className="overflow-x-auto rounded-lg border border-[var(--border)] bg-[var(--background)]"
+                <MarkdownContent
+                  content={narrative}
+                  isAnimating={act.status === 'running'}
+                  className="text-[var(--muted-foreground)]"
+                />
+              </div>
+              {isLongNarrative && (
+                <button
+                  type="button"
+                  data-testid={`toggle-step-narrative-${stepKey}`}
+                  onClick={() => {
+                    onUserInteract();
+                    setNarrativeExpanded((v) => !v);
+                  }}
+                  className="text-xs font-medium text-foreground/80 transition-colors hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 >
-                  <Table className="text-xs">
-                    <TableHeader>
-                      <TableRow>
-                        {tbl.columns.map((col) => (
-                          <TableHead
-                            key={col.key}
-                            className="h-7 whitespace-nowrap px-2.5 text-[11px] font-medium text-[var(--muted-foreground)]"
-                          >
-                            {col.label}
-                          </TableHead>
-                        ))}
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {tbl.rows.map((row, idx) => (
-                        <TableRow key={idx}>
+                  {narrativeExpanded ? '收起' : '展开全文'}
+                </button>
+              )}
+            </div>
+          ) : compactExecution.structuredInProgress && act.status === 'running' ? (
+            <p className="text-xs text-muted-foreground">正在整理核验结论…</p>
+          ) : null}
+
+          {/* Schema-driven Compact Incremental Evidence Tables */}
+          {compactTables.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {compactTables.map((tbl) => {
+                  const isTableOpen = openTableKey === tbl.key;
+                  return (
+                    <Button
+                      key={tbl.key}
+                      type="button"
+                      variant={isTableOpen ? 'outline' : 'ghost'}
+                      size="sm"
+                      data-testid={`agent-table-toggle-${stepKey}-${tbl.rawKey ?? tbl.key}`}
+                      aria-expanded={isTableOpen}
+                      onClick={() => {
+                        onUserInteract();
+                        setOpenTableKey((prev) => (prev === tbl.key ? null : tbl.key));
+                      }}
+                      className="h-6 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
+                    >
+                      <Table2 className="h-3 w-3 shrink-0" />
+                      <span>
+                        {tbl.label}（{tbl.rows.length} 条）
+                      </span>
+                    </Button>
+                  );
+                })}
+              </div>
+
+              {compactTables
+                .filter((tbl) => tbl.key === openTableKey)
+                .map((tbl) => (
+                  <div
+                    key={`${tbl.key}-panel`}
+                    data-testid={`agent-table-panel-${stepKey}-${tbl.rawKey ?? tbl.key}`}
+                    className="overflow-x-auto rounded-lg border border-border bg-background"
+                  >
+                    <Table className="text-xs">
+                      <TableHeader>
+                        <TableRow>
                           {tbl.columns.map((col) => (
-                            <TableCell
+                            <TableHead
                               key={col.key}
-                              className="max-w-[220px] break-words px-2.5 py-1.5 text-xs text-[var(--foreground)]"
+                              className="h-7 whitespace-nowrap px-2.5 text-[11px] font-medium text-muted-foreground"
                             >
-                              {row[col.key] || '—'}
-                            </TableCell>
+                              {col.label}
+                            </TableHead>
                           ))}
                         </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
+                      </TableHeader>
+                      <TableBody>
+                        {tbl.rows.map((row, idx) => (
+                          <TableRow key={idx}>
+                            {tbl.columns.map((col) => (
+                              <TableCell
+                                key={col.key}
+                                className="max-w-[220px] break-words px-2.5 py-1.5 text-xs text-foreground"
+                              >
+                                {row[col.key] || '—'}
+                              </TableCell>
+                            ))}
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                ))}
+            </div>
+          )}
+
+          {/* Explicit Compact-Surface Business Fields */}
+          {compactFields.length > 0 && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+              {compactFields.map((field) => (
+                <span key={field.key} className="inline-flex items-center gap-1">
+                  <span>{field.label}</span>
+                  <span className="font-medium tabular-nums text-foreground">{field.value}</span>
+                </span>
               ))}
-          </div>
-        )}
+            </div>
+          )}
 
-        {/* Explicit Compact-Surface Business Fields (only when declared in DSL presentation.surfaces) */}
-        {compactFields.length > 0 && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[var(--muted-foreground)]">
-            {compactFields.map((field) => (
-              <span key={field.key} className="inline-flex items-center gap-1">
-                <span>{field.label}</span>
-                <span className="font-medium tabular-nums text-[var(--foreground)]">
-                  {field.value}
-                </span>
-              </span>
-            ))}
-          </div>
-        )}
+          {/* Explicit Compact-Surface Entities */}
+          {compactEntities.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {compactEntities.map((entity) => (
+                <Badge
+                  key={`${entity.entityType}-${entity.entityId}`}
+                  variant="outline"
+                  className="gap-1.5 font-normal"
+                >
+                  <span className="font-mono font-medium text-foreground">{entity.entityId}</span>
+                  <span className="text-muted-foreground">{entity.title}</span>
+                  {entity.status && (
+                    <span className="text-foreground/80">· {entity.status}</span>
+                  )}
+                </Badge>
+              ))}
+            </div>
+          )}
 
-        {/* Explicit Compact-Surface Entities */}
-        {compactEntities.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {compactEntities.map((entity) => (
-              <span
-                key={`${entity.entityType}-${entity.entityId}`}
-                className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--muted)]/30 px-2 py-0.5 text-[11px]"
-              >
-                <span className="font-mono font-medium text-[var(--foreground)]">
-                  {entity.entityId}
-                </span>
-                <span className="text-[var(--muted-foreground)]">{entity.title}</span>
-                {entity.status && (
-                  <Badge variant={entity.tone} className="h-4 px-1.5 text-[10px]">
-                    {entity.status}
-                  </Badge>
-                )}
-              </span>
-            ))}
-          </div>
-        )}
+          {/* Direct Step Artifacts */}
+          {stepArtifacts.length > 0 && (
+            <div className="space-y-1">
+              {stepArtifacts.map((art) => (
+                <AttachmentItem
+                  key={art.artifactId}
+                  compact
+                  name={art.name}
+                  mimeType={art.mimeType}
+                  sizeBytes={art.sizeBytes}
+                  version={art.version}
+                  onPreview={() => onSelectArtifact(art)}
+                  onDownload={onDownloadArtifact ? () => onDownloadArtifact(art) : undefined}
+                />
+              ))}
+            </div>
+          )}
 
-        {/* Direct Step Artifacts */}
-        {stepArtifacts.length > 0 && (
-          <div className="space-y-1 pt-0.5">
-            {stepArtifacts.map((art) => (
-              <AttachmentItem
-                key={art.artifactId}
-                compact
-                name={art.name}
-                mimeType={art.mimeType}
-                sizeBytes={art.sizeBytes}
-                version={art.version}
-                onPreview={() => onSelectArtifact(art)}
-                onDownload={onDownloadArtifact ? () => onDownloadArtifact(art) : undefined}
-              />
-            ))}
-          </div>
-        )}
-
-        {act.error && (
-          <p className="break-words text-xs text-[var(--destructive)] [overflow-wrap:anywhere]">
-            {act.error}
-          </p>
-        )}
-      </div>
+          {act.error && (
+            <p className="break-words text-xs text-destructive [overflow-wrap:anywhere]">
+              {act.error}
+            </p>
+          )}
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
     </div>
   );
 }
 
 /**
- * 三级渐进式多智能体协作时间线：
- * - 第一级：折叠摘要栏（Agent 数量 · 执行轮次 · 返工次数）
- * - 第二级：按执行轮次分组展示，隐藏普通顺序连线，突出返工与条件分支
- * - 第三级：单 Agent 呈现精简正文、内联可点击工具芯片，仅在 Schema 声明或存在非空明细时按业务语义按需展开；完整原始数据直达执行详情 Inspector
+ * Multi-Agent Collaboration Timeline built directly on verbatim official shadcn/ui AI Elements Trace + Subagent.
+ * Business data mapping lives in adapters/agent-trace-adapter.ts; DOM structure, spacing, guide line,
+ * collapsible transitions, and running shimmer come directly from protected components/ui/upstream/trace.tsx.
  */
 export function RunActivityTimeline({
   runId,
@@ -672,9 +593,16 @@ export function RunActivityTimeline({
     [activities, isRunning],
   );
   const resolvedWorkflowName = workflowName?.trim() || dsl?.meta.name?.trim() || null;
-  const heading = useMemo(
-    () => formatTimelineHeading(resolvedWorkflowName, status, isRunning, activeStepLabel),
-    [resolvedWorkflowName, status, isRunning, activeStepLabel],
+  const headerVM = useMemo(
+    () =>
+      adaptWorkflowTraceHeader({
+        workflowName: resolvedWorkflowName,
+        status,
+        isRunning,
+        activeStepLabel,
+        countLabel: summary.countLabel,
+      }),
+    [resolvedWorkflowName, status, isRunning, activeStepLabel, summary.countLabel],
   );
 
   const [manualExpanded, setManualExpanded] = useState<boolean | null>(null);
@@ -784,7 +712,6 @@ export function RunActivityTimeline({
       }
 
       case 'handoff': {
-        // 抑制普通顺序连线（时间线纵向排列已自然表达先后关系），仅保留条件分支命中或返工路由
         if (!isMeaningfulHandoff(act)) return null;
         return (
           <div
@@ -792,33 +719,28 @@ export function RunActivityTimeline({
             ref={(el) => {
               itemRefs.current[act.id] = el;
             }}
-            data-testid={`activity-handoff-${act.edgeId}`}
             data-activity-id={act.id}
             data-activity-focused={focused ? 'true' : 'false'}
-            onClick={() => {
-              handleUserInteract();
-              onSelectHandoff(act.edgeId);
-            }}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
+          >
+            <button
+              type="button"
+              data-testid={`activity-handoff-${act.edgeId}`}
+              onClick={() => {
                 handleUserInteract();
                 onSelectHandoff(act.edgeId);
-              }
-            }}
-            className={cn(
-              'flex cursor-pointer flex-wrap items-center gap-1.5 rounded-md px-2 py-1 text-[11px] transition-colors',
-              focused
-                ? 'bg-[var(--primary)]/5 text-[var(--foreground)]'
-                : 'text-[var(--muted-foreground)] hover:bg-[var(--muted)]/50 hover:text-[var(--foreground)]',
-            )}
-          >
-            <GitBranch className="h-3 w-3 shrink-0 text-[var(--primary)]" />
-            <span className="font-medium text-[var(--foreground)]/85">
-              命中分支 · {act.edgeLabel}
-            </span>
+              }}
+              className={cn(
+                'flex w-fit max-w-full min-w-0 items-center text-left rounded-md',
+                focused && 'bg-accent/50 px-1.5 -mx-1.5',
+              )}
+            >
+              <TraceLine>
+                <TraceIcon>
+                  <GitBranch />
+                </TraceIcon>
+                <TraceTitle>命中分支 · {act.edgeLabel}</TraceTitle>
+              </TraceLine>
+            </button>
           </div>
         );
       }
@@ -840,11 +762,13 @@ export function RunActivityTimeline({
                 testIdPrefix={`chat-human-${act.humanTask.taskId}`}
               />
             ) : (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--border)] bg-[var(--card)]/60 px-2.5 py-1.5 text-xs">
-                <span className="inline-flex min-w-0 items-center gap-1.5">
-                  <UserCheck className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
-                  <span className="break-words">{act.actor.name}</span>
-                </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <TraceLine>
+                  <TraceIcon>
+                    <UserCheck />
+                  </TraceIcon>
+                  <TraceTitle>{act.actor.name}</TraceTitle>
+                </TraceLine>
                 <StatusBadge status={act.status} />
               </div>
             )}
@@ -870,147 +794,112 @@ export function RunActivityTimeline({
   const showRoundHeaders = rounds.length > 1;
 
   return (
-    <div
-      data-testid={`run-activity-timeline-${runId}`}
-      className={cn(
-        'overflow-hidden rounded-xl border bg-[var(--card)]/70 transition-colors duration-200',
-        isRunning
-          ? 'border-[var(--primary)]/25'
-          : 'border-[var(--border)]',
-      )}
-    >
-      <div className="flex items-center gap-1 pr-2">
-        <button
-          type="button"
-          data-testid="subagent-trace-toggle"
-          aria-expanded={expanded}
-          onClick={() => setManualExpanded(!expanded)}
-          disabled={summary.hasPendingHuman}
-          className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-left text-xs transition-colors hover:bg-[var(--accent)]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]"
-        >
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <ChevronRight
-              className={cn(
-                'h-3.5 w-3.5 shrink-0 text-[var(--muted-foreground)] transition-transform duration-200',
-                expanded && 'rotate-90',
-              )}
-            />
-            {isRunning || status === 'cancelling' ? (
-              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--primary)] motion-reduce:animate-none" />
-            ) : (
-              <Layers className="h-3.5 w-3.5 shrink-0 text-[var(--muted-foreground)]" />
-            )}
-            <span
-              data-testid="timeline-workflow-title"
-              className="truncate font-medium text-[var(--foreground)]"
-            >
-              {heading.title}
-            </span>
-            {heading.subtitle ? (
-              <span className="truncate text-[11px] text-[var(--muted-foreground)]">
-                ·{' '}
-                {isRunning ? (
-                  <TextShimmer as="span">{heading.subtitle}</TextShimmer>
-                ) : (
-                  heading.subtitle
-                )}
-              </span>
-            ) : null}
-            {status && !isRunning && <StatusBadge status={status} category="execution" />}
-          </div>
-          <span className="shrink-0 text-[11px] tabular-nums text-[var(--muted-foreground)]">
-            {summary.countLabel}
-          </span>
-        </button>
-
-        {onOpenTopology && (
-          <button
-            type="button"
-            data-testid="timeline-open-topology"
-            onClick={() => onOpenTopology(runId)}
-            title="在右侧工作区查看该工作流执行拓扑"
-            aria-label={`查看 ${heading.title} 执行拓扑`}
-            className="inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 text-[11px] text-[var(--muted-foreground)] transition-colors hover:bg-[var(--accent)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-          >
-            <GitBranch className="h-3 w-3 shrink-0" />
-            <span className="hidden sm:inline">拓扑</span>
-          </button>
-        )}
-      </div>
-
-      <div
-        className={cn(
-          'grid transition-[grid-template-rows,opacity] duration-200 ease-[var(--ease-out-expo)]',
-          expanded ? 'grid-rows-[1fr] opacity-100' : 'pointer-events-none grid-rows-[0fr] opacity-0',
-        )}
-        aria-hidden={!expanded || undefined}
+    <Trace data-testid={`run-activity-timeline-${runId}`}>
+      <TraceCollapsible
+        open={expanded}
+        onOpenChange={(next) => {
+          if (!summary.hasPendingHuman) {
+            setManualExpanded(next);
+          }
+        }}
       >
-        <div className="overflow-hidden">
-          <div className="border-t border-[var(--border)]/75 px-3 py-3">
-            <div className="space-y-3.5">
-              {rounds.map((roundGroup) => (
-                <div
-                  key={`round-${roundGroup.round}`}
-                  data-testid={`timeline-round-${roundGroup.round}`}
-                  className="space-y-2"
-                >
-                  {roundGroup.reworkTrigger && (
-                    <div
-                      ref={(el) => {
-                        itemRefs.current[roundGroup.reworkTrigger!.id] = el;
-                      }}
-                      data-testid={`activity-handoff-${roundGroup.reworkTrigger.edgeId}`}
-                      data-activity-id={roundGroup.reworkTrigger.id}
-                      data-activity-focused={
-                        summary.focusedActivityId === roundGroup.reworkTrigger.id ? 'true' : 'false'
-                      }
-                      onClick={() => {
-                        handleUserInteract();
-                        onSelectHandoff(roundGroup.reworkTrigger!.edgeId);
-                      }}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          handleUserInteract();
-                          onSelectHandoff(roundGroup.reworkTrigger!.edgeId);
-                        }
-                      }}
-                      className={cn(
-                        'flex cursor-pointer flex-wrap items-center gap-1.5 rounded-lg border border-[var(--warning)]/30 bg-[var(--warning)]/10 px-2.5 py-1.5 text-[11px] text-[var(--foreground)] transition-colors hover:bg-[var(--warning)]/15',
-                        summary.focusedActivityId === roundGroup.reworkTrigger.id &&
-                          'ring-1 ring-[var(--warning)]',
-                      )}
-                    >
-                      <RotateCcw className="h-3 w-3 shrink-0 text-[var(--warning)]" />
-                      <span className="font-medium text-[var(--warning)]">触发返工</span>
-                      {roundGroup.reworkTrigger.edgeLabel && (
-                        <span className="text-[var(--foreground)]/90">
-                          · {roundGroup.reworkTrigger.edgeLabel}
-                        </span>
-                      )}
-                    </div>
-                  )}
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <TraceCollapsibleTrigger
+            data-testid="subagent-trace-toggle"
+            disabled={summary.hasPendingHuman}
+          >
+            <TraceLine status={headerVM.status}>
+              <TraceIcon>
+                <TraceStatusGlyph status={headerVM.status} />
+              </TraceIcon>
+              <TraceTitle
+                data-testid="timeline-workflow-title"
+                className="min-w-[5.5rem] max-w-[9rem] sm:min-w-0 sm:max-w-none"
+              >
+                {headerVM.title}
+              </TraceTitle>
+              {headerVM.description && (
+                <TraceDescription>{headerVM.description}</TraceDescription>
+              )}
+            </TraceLine>
+          </TraceCollapsibleTrigger>
 
-                  {showRoundHeaders && (
-                    <div className="flex items-center gap-2 pt-0.5">
-                      <span className="text-[11px] font-semibold tracking-wide text-[var(--muted-foreground)]">
-                        {roundGroup.label}
-                      </span>
-                      <span className="h-px flex-1 bg-[var(--border)]/70" />
-                    </div>
-                  )}
-
-                  <div className="relative space-y-1.5 pl-5 before:pointer-events-none before:absolute before:bottom-3 before:left-[6px] before:top-3 before:w-px before:bg-[var(--border)]">
-                    {roundGroup.activities.map(renderActivity)}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          {onOpenTopology && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              data-testid="timeline-open-topology"
+              onClick={() => onOpenTopology(runId)}
+              title="在右侧工作区查看该工作流执行拓扑"
+              aria-label={`查看 ${headerVM.title} 执行拓扑`}
+              className="h-6 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+            >
+              <GitBranch className="h-3 w-3 shrink-0" />
+              <span className="hidden sm:inline">拓扑</span>
+            </Button>
+          )}
         </div>
-      </div>
-    </div>
+
+        <TraceCollapsibleContent className="flex flex-col gap-3">
+          {rounds.map((roundGroup) => (
+            <div
+              key={`round-${roundGroup.round}`}
+              data-testid={`timeline-round-${roundGroup.round}`}
+              className="flex flex-col gap-2"
+            >
+              {roundGroup.reworkTrigger && (
+                <div
+                  ref={(el) => {
+                    itemRefs.current[roundGroup.reworkTrigger!.id] = el;
+                  }}
+                  data-activity-id={roundGroup.reworkTrigger.id}
+                  data-activity-focused={
+                    summary.focusedActivityId === roundGroup.reworkTrigger.id ? 'true' : 'false'
+                  }
+                >
+                  <button
+                    type="button"
+                    data-testid={`activity-handoff-${roundGroup.reworkTrigger.edgeId}`}
+                    onClick={() => {
+                      handleUserInteract();
+                      onSelectHandoff(roundGroup.reworkTrigger!.edgeId);
+                    }}
+                    className={cn(
+                      'flex w-fit max-w-full min-w-0 items-center text-left rounded-md',
+                      summary.focusedActivityId === roundGroup.reworkTrigger.id &&
+                        'bg-accent/50 px-1.5 -mx-1.5',
+                    )}
+                  >
+                    <TraceLine>
+                      <TraceIcon>
+                        <RotateCcw />
+                      </TraceIcon>
+                      <TraceTitle>
+                        触发返工
+                        {roundGroup.reworkTrigger.edgeLabel
+                          ? ` · ${roundGroup.reworkTrigger.edgeLabel}`
+                          : ''}
+                      </TraceTitle>
+                    </TraceLine>
+                  </button>
+                </div>
+              )}
+
+              {showRoundHeaders && (
+                <div className="flex items-center gap-2 pt-0.5">
+                  <span className="text-xs font-medium text-muted-foreground">
+                    {roundGroup.label}
+                  </span>
+                  <span className="h-px flex-1 bg-border/70" />
+                </div>
+              )}
+
+              <Trace>{roundGroup.activities.map(renderActivity)}</Trace>
+            </div>
+          ))}
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </Trace>
   );
 }

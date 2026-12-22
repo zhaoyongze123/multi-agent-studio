@@ -40,12 +40,22 @@
     },
     {
       "id": "ai-presentation",
-      "owner": "assistant-ui + 领域活动投影",
-      "packages": ["@assistant-ui/react", "shadcn registry source"],
+      "owner": "shadcn/ui AI Elements (verbatim upstream) + 领域业务适配器",
+      "packages": ["radix-ui", "@assistant-ui/react", "shadcn/ui radix-nova upstream source"],
       "assetIds": ["assistant-ui-react", "shadcn-ai-elements"],
-      "responsibility": "AI 场景的视觉组件与多智能体活动/结果呈现；不拥有第二套消息运行时。",
-      "allowedCustomCode": ["RunActivityTimeline / BusinessResultCard 领域呈现", "AttachmentItem / AttachmentChips 统一附件条目", "ResourceReferenceChip / SuggestedFollowups 来源与推荐追问领域呈现"],
-      "forbiddenCustomCode": ["第二套 Chat runtime", "仅改名包装但不复用上游实现"]
+      "responsibility": "AI 场景的 Trace、Subagent、Tool、CodeBlock、Message 与 Bubble 视觉呈现，全部基于受 SHA-256 保护的 components/ui/upstream/* 原样源码组合；不拥有第二套消息运行时。",
+      "allowedCustomCode": [
+        "features/conversation/adapters/agent-trace-adapter.ts 纯业务数据适配",
+        "RunActivityTimeline / ToolCallCard / BusinessResultCard 领域组合",
+        "AttachmentItem / AttachmentChips 统一附件条目",
+        "ResourceReferenceChip / SuggestedFollowups 来源与推荐追问领域呈现"
+      ],
+      "forbiddenCustomCode": [
+        "第二套 Chat runtime",
+        "未经论证修改 components/ui/upstream/* 原始源码",
+        "为 Subagent/Trace 额外套壳 Card、自定义 BorderTrail 或手写 grid-rows 折叠容器",
+        "仅改名包装但不复用上游实现"
+      ]
     },
     {
       "id": "markdown",
@@ -139,6 +149,22 @@
       "responsibility": "页面过渡、面板切换、折叠展开、流光状态文本与微交互反馈，统一受 MotionConfig reducedMotion=\"user\" 约束。",
       "allowedCustomCode": ["CSS Tokens (--motion-fast / --motion-normal)", "Motion Primitives 源码适配 (components/motion-primitives/*)"],
       "forbiddenCustomCode": ["混用 Magic UI / Animate UI / Aceternity UI", "引入 Rive / Three.js / WebGL 品牌入场动画", "硬编码与语义 Token 冲突的色值"]
+    },
+    {
+      "id": "responsive-interaction",
+      "owner": "Tailwind CSS + shadcn/ui Sidebar / Sheet / Drawer (vaul)",
+      "packages": ["tailwindcss", "vaul", "radix-ui"],
+      "assetIds": ["shadcn-sidebar-07", "shadcn-drawer-vaul"],
+      "responsibility": "桌面/平板/移动端统一响应式断点、移动侧边抽屉（Sheet）、底部操作/详情抽屉（Drawer）、安全区与软键盘偏移适配。",
+      "allowedCustomCode": [
+        "hooks/useViewportMode.ts 断点分类与 visualViewport 键盘偏移计算",
+        "各业务页面在移动端与桌面端之间的视图容器编排（如全屏拓扑视图、DataTable 优先列卡片）"
+      ],
+      "forbiddenCustomCode": [
+        "维护独立移动端副本页面或复制业务状态",
+        "自研手势底部抽屉替代 vaul / shadcn Drawer",
+        "绕过 useViewportMode 在业务组件中散落不一致的断点硬编码"
+      ]
     },
     {
       "id": "domain-adapters",

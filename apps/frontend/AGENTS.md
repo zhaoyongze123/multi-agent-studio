@@ -1,6 +1,6 @@
 # Frontend 局部规则
 
-继承 [根规则](../../AGENTS.md)，不可放宽。修改前必读 [六层设计系统](../../docs/design-system/README.md)、[Pattern-first 复用规范](../../docs/design-system/reuse-policy.md)、[能力归属表](../../docs/design-system/capability-ownership.json)、[资产登记表](../../docs/design-system/asset-registry.json)、[主题规范](../../docs/design-system/theme-spec.md)、[页面模式](../../docs/design-system/page-patterns.md)、[组件契约](../../docs/design-system/component-contracts.md) 与对应 [领域专项](../../docs/design-system/domain-patterns/README.md)。
+继承 [根规则](../../AGENTS.md)，不可放宽。修改前必读 [六层设计系统](../../docs/design-system/README.md)、[Pattern-first 复用规范](../../docs/design-system/reuse-policy.md)、[能力归属表](../../docs/design-system/capability-ownership.json)、[资产登记表](../../docs/design-system/asset-registry.json)、[主题规范](../../docs/design-system/theme-spec.md)、[页面模式](../../docs/design-system/page-patterns.md)、[组件契约](../../docs/design-system/component-contracts.md)、[响应式与移动端交互规范](../../docs/design-system/responsive-design-spec.md) 与对应 [领域专项](../../docs/design-system/domain-patterns/README.md)。
 
 ## 技术能力归属（强制）
 
@@ -18,6 +18,7 @@
 | 表格 | TanStack Table + shadcn Table | 列定义、业务筛选和数据适配 |
 | 表单 | React Hook Form + Zod | 业务 Schema、字段联动和领域校验 |
 | 动效与微交互 | CSS Tokens + Motion + Motion Primitives | [motion.ts](src/lib/motion.ts) Token、Motion Primitives 源码适配与业务状态映射 |
+| 响应式与移动端交互 | Tailwind CSS + shadcn/ui Sidebar / Sheet / Drawer (`vaul`) | [useViewportMode.ts](src/hooks/useViewportMode.ts) 视口判定与桌面/移动端视图编排，禁止复制移动端独立页面 |
 
 具体边界以 capability-ownership.json 和 lockfile 为准。不要因为某个库已安装，就假定任意版本都支持某 API；必须核对当前锁定版本的类型声明和官方资料。
 
@@ -64,11 +65,12 @@
 
 | 层级 | 目录 | 职责边界 | 允许依赖的下层 |
 |---|---|---|---|
-| **Tokens & 基础工具** | `src/lib/motion.ts`、`src/lib/utils.ts`、`src/index.css` | 动效 Token、CSS 语义变量与纯工具函数 | 仅外部库（`motion/react`、`clsx`、`tailwind-merge`） |
-| **基础 UI 与动效原语** | `src/components/ui/`、`src/components/motion-primitives/` | 无业务语义的基础控件与 MIT 适配动效原语 | Tokens & 基础工具 |
-| **通用复合与交互模式** | `src/components/patterns/`、`src/components/composite/` | 跨业务复用的高层交互模式（通过 `patterns/index.ts` 导出）与复合组件 | Tokens + 基础 UI + 动效原语 |
-| **领域块级组件** | `src/components/blocks/`、`src/components/workflow/`、`src/components/layout/` | AI 要素、表格块、流程视图、全局 Shell | Tokens + UI + 原语 + Patterns/Composite |
-| **业务特性与页面** | `src/features/`、`src/pages/` | 对话工作台、Workflow Studio、应用广场等完整业务闭环 | 所有下层公共接口；禁止跨 feature 循环依赖 |
+| **Tokens & 基础工具** | `src/lib/motion.ts`、`src/lib/utils.ts`、`src/index.css` | 动效 Token、官方 `shadcn/tailwind.css` 语义工具类与纯工具函数 | 仅外部库（`motion/react`、`clsx`、`tailwind-merge`） |
+| **受保护上游资产（L3）** | `src/components/ui/upstream/` | 官方 `shadcn/ui` AI Elements 与移动端原语原始源码（`trace`/`collapsible`/`code-block`/`message`/`bubble`/`drawer`），受 `lint:governance` SHA-256 保护，默认禁止修改 | Tokens & 基础 UI（仅 CLI 路径解析） |
+| **基础 UI 与动效原语（L2）** | `src/components/ui/`、`src/components/motion-primitives/` | 无业务语义的基础控件与审计通过的 MIT 动效原语（禁止向基础 UI 注入装饰性动效） | Tokens & 基础工具 |
+| **通用复合与交互模式** | `src/components/patterns/`、`src/components/composite/` | 跨业务复用的高层交互模式与复合组件 | Tokens + 基础 UI + 上游资产 |
+| **领域块与业务适配（L4）** | `src/features/*/adapters/`、`src/components/blocks/`、`src/components/workflow/`、`src/components/layout/` | 纯数据/事件业务适配层、AI 要素适配、表格块、流程视图、全局 Shell | Tokens + UI + 受保护上游资产 + Patterns/Composite |
+| **业务特性与页面（L5）** | `src/features/`、`src/pages/` | 对话工作台、Workflow Studio、应用广场等完整业务闭环 | 所有下层公共接口；禁止跨 feature 循环依赖 |
 
 ## 页面与交互验收
 
