@@ -329,6 +329,48 @@ if (fs.existsSync(adminRouteManifestPath)) {
   }
 }
 
+// 13. Native 资产与 Provider 边界：保留独立入口、系统内置资产只读、系统设置仅展示真实运行信息
+if (fs.existsSync(adminRouteManifestPath)) {
+  const boundaryManifest = fs.readFileSync(adminRouteManifestPath, 'utf8');
+  for (const requiredPath of [
+    "path: '/agents'",
+    "path: '/sandbox/agents'",
+    "path: '/models'",
+    "path: '/sandbox/models'",
+  ]) {
+    if (!boundaryManifest.includes(requiredPath)) {
+      report(
+        'provider-entry-boundary',
+        adminRouteManifestPath,
+        `必须保留独立入口 ${requiredPath}；后端统一 Native/Workbench 资产管理契约就绪前不得合并入口（ADR 0011）。`,
+      );
+    }
+  }
+}
+const settingsPageFile = path.join(ROOT, 'apps/frontend/src/pages/SettingsPage.tsx');
+if (fs.existsSync(settingsPageFile)) {
+  const settingsContent = fs.readFileSync(settingsPageFile, 'utf8');
+  for (const banned of ['DBOS', '行锁', 'Tailwind CSS v4', 'shadcn-admin layout', 'AI Elements TaskProgressList']) {
+    if (settingsContent.includes(banned)) {
+      report(
+        'settings-product-only',
+        settingsPageFile,
+        `系统设置页不得包含硬编码工程实现说明（${banned}），应展示真实配置、连接状态与运行信息。`,
+      );
+    }
+  }
+}
+for (const rel of [
+  'apps/frontend/src/features/sandbox/models/components/SandboxModelsColumns.tsx',
+  'apps/frontend/src/features/sandbox/skills/components/SandboxSkillCard.tsx',
+  'apps/frontend/src/features/sandbox/agents/components/AgentCard.tsx',
+]) {
+  const abs = path.join(ROOT, rel);
+  if (!fs.existsSync(abs) || !fs.readFileSync(abs, 'utf8').includes('isSystemAsset')) {
+    report('system-asset-readonly-ui', abs, '管理端系统内置资产必须展示系统内置标识并禁用编辑/删除操作。');
+  }
+}
+
 if (violations.length > 0) {
   console.error(`\n[lint:arch] 发现 ${violations.length} 项架构边界违规:\n`);
   for (const v of violations) {

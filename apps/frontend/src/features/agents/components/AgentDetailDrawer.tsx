@@ -6,6 +6,7 @@ import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { getAgentSourceLabel } from '../provider-boundary';
 
 interface AgentDetailDrawerProps {
   agent: AgentItem | null;
@@ -41,7 +42,7 @@ export function AgentDetailDrawer({ agent, sandboxEnabled, onClose }: AgentDetai
                     v{agent.version}
                   </span>
                 )}
-                <StatusBadge status="connected" label={agent.source} />
+                <StatusBadge status="connected" label={getAgentSourceLabel(agent.source)} />
               </div>
               <p className="text-[11px] text-[var(--muted-foreground)]">
                 {agent.summary || agent.description}

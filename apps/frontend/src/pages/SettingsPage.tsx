@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Layers, RefreshCw, Server, ShieldCheck } from 'lucide-react';
+import { RefreshCw, Server, ShieldCheck } from 'lucide-react';
 import { ErrorState } from '../components/composite/ErrorState.tsx';
 import { StatusBadge } from '../components/composite/StatusBadge.tsx';
 import { ContentLayout } from '../components/layout/ContentLayout.tsx';
@@ -13,8 +13,7 @@ import { formatMessageTime } from '../lib/format-time.ts';
 
 const SECTIONS = [
   { id: 'connectivity', label: '平台连通性', icon: <Server className="h-3.5 w-3.5" /> },
-  { id: 'runtime', label: '运行策略边界', icon: <ShieldCheck className="h-3.5 w-3.5" /> },
-  { id: 'design-assets', label: '设计资产基线', icon: <Layers className="h-3.5 w-3.5" /> },
+  { id: 'runtime', label: 'Provider 与运行信息', icon: <ShieldCheck className="h-3.5 w-3.5" /> },
 ];
 
 export function SettingsPage() {
@@ -178,43 +177,44 @@ export function SettingsPage() {
         {activeSection === 'runtime' && (
           <Card>
             <CardHeader>
-              <CardTitle>执行可靠性与权限边界</CardTitle>
+              <CardTitle>Provider 与运行信息</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3 text-xs text-[var(--muted-foreground)]">
-              <div className="flex items-center justify-between">
-                <span className="font-medium text-[var(--foreground)]">工作流版本快照隔离</span>
-                <span>Live 与 Replay 严格绑定不可变发布版本</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="font-medium text-[var(--foreground)]">人工介入幂等保护</span>
-                <span>原子抢占状态 + DBOS 信号投递失败自动回滚</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="font-medium text-[var(--foreground)]">Session 并发隔离</span>
-                <span>PostgreSQL 行锁与 Run/Node 级边界</span>
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        {activeSection === 'design-assets' && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Pattern-first 前端工程基线</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3 text-xs text-[var(--muted-foreground)]">
-              <div className="flex items-center justify-between">
-                <span className="font-medium text-[var(--foreground)]">视觉主题体系</span>
-                <span>Tailwind CSS v4 @theme inline + shadcn/ui Neutral</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="font-medium text-[var(--foreground)]">应用壳与表格资产</span>
-                <span>shadcn-admin layout / sidebar-07 / data-table</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="font-medium text-[var(--foreground)]">AI 与观测交互</span>
-                <span>AI Elements TaskProgressList / ExecutionTraceTree / Resizable</span>
-              </div>
+              {statusQuery.isError && (
+                <ErrorState error={statusQuery.error} onRetry={() => void statusQuery.refetch()} />
+              )}
+              {statusQuery.isLoading || !status ? (
+                <div className="space-y-2">
+                  <Skeleton className="h-8 w-full" />
+                  <Skeleton className="h-8 w-full" />
+                  <Skeleton className="h-8 w-full" />
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between gap-4">
+                    <span className="font-medium text-[var(--foreground)]">Agent Provider 运行模式</span>
+                    <span>
+                      {status.providerCapabilities?.sandboxEnabled
+                        ? `Sandbox 测试模式（${status.providerCapabilities.providerDisplayName ?? 'Agent Sandbox'}）`
+                        : `Workbench 正式模式（${status.providerCapabilities?.providerDisplayName ?? 'Workbench'}）`}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-4">
+                    <span className="font-medium text-[var(--foreground)]">默认模型</span>
+                    <span className="font-mono">{status.providerCapabilities?.defaultModel || '未配置'}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-4">
+                    <span className="font-medium text-[var(--foreground)]">Workbench 平台连接</span>
+                    <span className="text-right">{status.workbenchAdapter.detail}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-4">
+                    <span className="font-medium text-[var(--foreground)]">工作流执行引擎</span>
+                    <span className="text-right">
+                      {status.workflowEngine.name} · {status.workflowEngine.detail}
+                    </span>
+                  </div>
+                </>
+              )}
             </CardContent>
           </Card>
         )}
