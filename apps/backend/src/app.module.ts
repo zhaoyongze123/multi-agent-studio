@@ -45,6 +45,7 @@ import {
   NativeAgentProvider,
   NativeMainAgentAdapter,
   NativeModelAdapter,
+  NativeSandboxManager,
 } from './runtime/agent/native/index.js';
 import { EventStoreService } from './runtime/event-store.service.js';
 import { SessionManagerService } from './runtime/session-manager.service.js';
@@ -86,6 +87,7 @@ export class AppModule {
         NativeAgentFactory,
         NativeAgentProvider,
         NativeMainAgentAdapter,
+        NativeSandboxManager,
         WorkbenchPlatformClient,
         WorkbenchAgentAdapter,
         WorkbenchMainAgentAdapter,
@@ -133,6 +135,7 @@ export class AppModule {
         NativeAgentFactory,
         NativeAgentProvider,
         NativeMainAgentAdapter,
+        NativeSandboxManager,
         WorkbenchPlatformClient,
         WorkbenchAgentAdapter,
         WorkbenchMainAgentAdapter,
