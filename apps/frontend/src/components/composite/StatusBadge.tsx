@@ -21,6 +21,9 @@ import {
 import { Badge, type BadgeProps } from '../ui/badge.tsx';
 
 export type KnownStatus =
+  | 'active'
+  | 'untested'
+  | 'configured'
   | 'draft'
   | 'published'
   | 'disabled'
@@ -58,6 +61,9 @@ interface StatusMeta {
 }
 
 const STATUS_META: Record<string, StatusMeta> = {
+  active: { label: '正常', variant: 'success', icon: <CheckCircle2 className="h-3 w-3" /> },
+  untested: { label: '未检测', variant: 'default', icon: <Clock className="h-3 w-3" /> },
+  configured: { label: '已配置', variant: 'info', icon: <CheckCircle2 className="h-3 w-3" /> },
   draft: { label: '草稿', variant: 'default', icon: <FileEdit className="h-3 w-3" /> },
   published: { label: '已发布', variant: 'success', icon: <CheckCircle2 className="h-3 w-3" /> },
   disabled: { label: '已停用', variant: 'warning', icon: <PauseCircle className="h-3 w-3" /> },

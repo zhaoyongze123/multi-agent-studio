@@ -63,6 +63,7 @@ export function SandboxModelsPage() {
     >
       <SandboxModelsTable
         data={modelsQuery.data?.models ?? []}
+        isLoading={modelsQuery.isLoading}
         error={modelsQuery.isError ? modelsQuery.error : null}
         onRetry={() => void modelsQuery.refetch()}
         onEdit={handleEdit}

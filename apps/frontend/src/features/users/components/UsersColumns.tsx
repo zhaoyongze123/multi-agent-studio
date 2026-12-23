@@ -17,8 +17,7 @@ export function useUsersColumns(): Array<ColumnDef<UserDto>> {
           <div className="min-w-0">
             <div className="font-medium text-foreground">{row.original.displayName}</div>
             <div className="truncate text-xs text-muted-foreground">
-              {row.original.id}
-              {row.original.email ? ` · ${row.original.email}` : ''}
+              {row.original.email || '—'}
             </div>
           </div>
         ),
