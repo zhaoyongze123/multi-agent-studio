@@ -31,6 +31,15 @@
 - **Workflow 画布与业务适配**：画布归 React Flow / ELK；业务状态与后端协议归项目 Adapter 与 Contracts。
 - **资产隔离**：[`.agents/skills-lock.json`](.agents/skills-lock.json) 仅治理开发 Agent 工程 Skills，严禁与运行时业务 Skills（`assets/native/skills/`）混淆。
 
+## Official-first UI 开发工作流（强制）
+
+所有 UI 任务必须加载官方 [shadcn Skill](.agents/skills/shadcn/SKILL.md)，并依次执行：需求/交互分析 → 加载 Skill → `pnpm ui:info` 获取项目上下文 → 检查已有实现 → 按 Application → Block → Pattern → Component 检索上游 → `ui:search` / `ui:view` / `ui:docs` 核验真实源码、API 与依赖 → `ui:diff` / dry-run 后安装 → 通过 Adapter、Hook、Props、Composition 接入真实业务 → 真实浏览器视觉与交互验收 → 工程门禁通过后提交 PR。
+
+- 官方工具链：CLI 固定 `shadcn@4.24.1`（`apps/frontend/package.json`），组件只经官方 CLI / Registry 引入；统一 `components.json`、Registry 白名单与组件来源清单。
+- 禁止手写/改写成熟上游通用 UI、截图复刻、重复封装、擅改受保护上游源码、把通用 UI 挪入业务目录、使用虚假数据验收。
+- 业务扩展仅限页面组合、领域组件、Adapter、Hook、数据映射、权限与平台交互；无成熟上游实现时须提交检索证据、差异分析与最小扩展方案，经审批后登记 `registry-policy.json` 与 `ui-component-manifest.json`。
+- 工程门禁：`pnpm lint:ui`（工具链/白名单/完整性/重复检测）、`pnpm lint:governance`、`pnpm test:visual` 与 CI；完整流程见 [DESIGN](docs/DESIGN.md)，存量审计与例外见 [UI 审计](docs/design-system/ui-audit.md) 与 [资产登记](docs/design-system/asset-registry.json)。
+
 ## 开发原则（强制）
 
 - **Application-first & Framework-first**：优先复用成熟完整应用架构与官方 Runtime，不以零散组件拼装替代应用基座。
