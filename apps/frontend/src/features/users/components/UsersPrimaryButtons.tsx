@@ -5,18 +5,19 @@ import { useUsersDialog } from './UsersProvider';
 export function UsersPrimaryButtons() {
   const { setOpen, setCurrentRow } = useUsersDialog();
   return (
-    <Button
-      type="button"
-      size="sm"
-      className="gap-1.5"
-      data-testid="create-user-btn"
-      onClick={() => {
-        setCurrentRow(null);
-        setOpen('create');
-      }}
-    >
-      <UserPlus className="h-4 w-4" />
-      新增用户
-    </Button>
+    <div className="flex gap-2">
+      <Button
+        type="button"
+        className="space-x-1"
+        data-testid="create-user-btn"
+        onClick={() => {
+          setCurrentRow(null);
+          setOpen('create');
+        }}
+      >
+        <span>新增用户</span>
+        <UserPlus size={18} />
+      </Button>
+    </div>
   );
 }

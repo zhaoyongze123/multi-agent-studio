@@ -51,6 +51,7 @@ const adminChildRoutes = ADMIN_ROUTES.map((entry) => {
   return createRoute({
     getParentRoute: () => authenticatedLayoutRoute,
     path: toTanStackPath(entry.path),
+    validateSearch: (search: Record<string, unknown>) => search,
     component: () => (
       <AdminRouteGuard access={entry.access}>
         <Suspense fallback={<AdminRouteLoadingFallback />}>

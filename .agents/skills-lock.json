@@ -831,7 +831,7 @@
       "sourcePath": ".agents/skills/shadcn-admin",
       "localPath": ".agents/skills/shadcn-admin",
       "license": "UNLICENSED-INTERNAL",
-      "sha256": "f488ea50e6ad25359f6395dfeca95403dc43904a2522243276b597cf0c186db2",
+      "sha256": "678b96804eb5f517cf1de830eca60bd5d7272bd8d60f00a308b2ef20c659c4fe",
       "scope": "Admin full-application host integration, backend adapters, and acceptance (satnaing/shadcn-admin@v2.2.1)",
       "exclusiveCapabilities": [
         "admin-application-host"

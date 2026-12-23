@@ -272,15 +272,34 @@ if (
   );
 }
 
-// 11. 通用表格状态引擎唯一归属 DataTable：URL 驱动状态与服务端分页模式不得回退
+// 11. 通用表格子系统唯一归属上游 shadcn-admin DataTable + useTableUrlState + DataTable.tsx 薄壳，禁止旧 blocks/data-table 回归
+for (const requiredRel of [
+  'apps/frontend/src/applications/admin/upstream/components/data-table/toolbar.tsx',
+  'apps/frontend/src/applications/admin/upstream/components/data-table/pagination.tsx',
+  'apps/frontend/src/applications/admin/upstream/components/data-table/column-header.tsx',
+  'apps/frontend/src/applications/admin/upstream/components/data-table/faceted-filter.tsx',
+  'apps/frontend/src/applications/admin/upstream/components/data-table/view-options.tsx',
+  'apps/frontend/src/applications/admin/upstream/hooks/use-table-url-state.ts',
+]) {
+  if (!fs.existsSync(path.join(ROOT, requiredRel))) {
+    report('single-datatable-engine', path.join(ROOT, requiredRel), `唯一上游 DataTable 子系统缺少 ${requiredRel}。`);
+  }
+}
+if (fs.existsSync(path.join(ROOT, 'apps/frontend/src/components/blocks/data-table'))) {
+  report(
+    'single-datatable-engine',
+    path.join(ROOT, 'apps/frontend/src/components/blocks/data-table'),
+    '旧 components/blocks/data-table 已被上游 DataTable 子系统取代，禁止保留两套表格实现。',
+  );
+}
 const dataTableOwnerFile = path.join(ROOT, 'apps/frontend/src/components/composite/DataTable.tsx');
 if (fs.existsSync(dataTableOwnerFile)) {
   const content = fs.readFileSync(dataTableOwnerFile, 'utf8');
-  if (!content.includes('useDataTableUrlState') || !content.includes('serverPagination')) {
+  if (!content.includes('useTableUrlState') || !content.includes('serverPagination')) {
     report(
       'datatable-url-and-server-state',
       dataTableOwnerFile,
-      'DataTable 必须保留 URL 驱动筛选/排序/分页与服务端分页模式，禁止回退为页面各自管理表格状态。',
+      'DataTable 必须复用上游 useTableUrlState 并保留服务端分页模式。',
     );
   }
 }

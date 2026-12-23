@@ -119,11 +119,11 @@
     },
     {
       "id": "tables",
-      "owner": "TanStack Table + shadcn Table",
-      "packages": ["@tanstack/react-table"],
-      "responsibility": "表格状态、排序、筛选、分页及表格基础呈现；DataTable 统一承载 URL 驱动筛选/排序/分页与 serverPagination 服务端分页模式。",
-      "allowedCustomCode": ["列定义", "业务筛选器", "数据 adapter", "DataTable URL 状态序列化薄适配 (data-table-url-state.ts)"],
-      "forbiddenCustomCode": ["第二套通用表格状态引擎", "重复实现排序/筛选/分页核心逻辑", "页面直接调用 useReactTable 自建表格状态"]
+      "owner": "satnaing/shadcn-admin DataTable 子系统 + TanStack Table + TanStack Router URL State",
+      "packages": ["@tanstack/react-table", "@tanstack/react-router"],
+      "responsibility": "全仓唯一通用表格状态、排序、筛选、分页及 URL 状态同步（上游 DataTableToolbar / DataTablePagination / DataTableColumnHeader / DataTableFacetedFilter / DataTableViewOptions / useTableUrlState + DataTable.tsx 薄壳承担 serverPagination、加载/错误/空状态与移动端卡片视图）。",
+      "allowedCustomCode": ["列定义", "业务筛选器", "数据 adapter", "DataTable.tsx 服务端分页/移动端/加载错误薄扩展"],
+      "forbiddenCustomCode": ["第二套通用表格状态引擎", "重复实现排序/筛选/分页或独立 URL 状态订阅", "页面直接调用 useReactTable 自建表格状态"]
     },
     {
       "id": "workspace-layout",

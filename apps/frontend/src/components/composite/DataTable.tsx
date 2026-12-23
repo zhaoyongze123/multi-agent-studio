@@ -1,4 +1,8 @@
-import { useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  useNavigate as useTanStackNavigate,
+  useSearch as useTanStackSearch,
+} from '@tanstack/react-router';
 import {
   flexRender,
   getCoreRowModel,
@@ -9,26 +13,20 @@ import {
   getSortedRowModel,
   useReactTable,
   type ColumnDef,
+  type ColumnFiltersState,
   type PaginationState,
+  type SortingState,
   type Updater,
   type VisibilityState,
 } from '@tanstack/react-table';
-import { DataTablePagination } from '../blocks/data-table/DataTablePagination.tsx';
 import {
+  DataTablePagination,
   DataTableToolbar,
-  type FacetedFilterConfig,
-} from '../blocks/data-table/DataTableToolbar.tsx';
+} from '@/applications/admin/upstream/components/data-table';
 import {
-  DEFAULT_DATA_TABLE_PAGE_SIZE,
-  DEFAULT_DATA_TABLE_URL_PREFIX,
-  getDataTablePageCount,
-  resolveDataTableUpdater,
-  type DataTableStateControls,
-} from '../blocks/data-table/data-table-url-state.ts';
-import {
-  useDataTableLocalState,
-  useDataTableUrlState,
-} from '../blocks/data-table/useDataTableUrlState.ts';
+  useTableUrlState,
+  type NavigateFn,
+} from '@/applications/admin/upstream/hooks/use-table-url-state';
 import { TransitionPanel } from '@/components/ui/upstream/motion-primitives/transition-panel';
 import { useViewportMode } from '../../hooks/useViewportMode.ts';
 import { MOTION_TRANSITION } from '../../lib/motion.ts';
@@ -43,6 +41,16 @@ import {
 } from '../ui/table.tsx';
 import { EmptyState } from './EmptyState.tsx';
 import { ErrorState } from './ErrorState.tsx';
+
+export interface FacetedFilterConfig {
+  columnId: string;
+  title: string;
+  options: {
+    label: string;
+    value: string;
+    icon?: React.ComponentType<{ className?: string }>;
+  }[];
+}
 
 /** 服务端分页模式：页面负责按 pageIndex/pageSize 取数并回传总条数 */
 export interface DataTableServerPagination {
@@ -77,32 +85,47 @@ export interface DataTableProps<TData> {
   'data-testid'?: string;
 }
 
+function getPageCount(totalRows: number, pageSize: number): number {
+  return Math.max(1, Math.ceil(Math.max(0, totalRows) / Math.max(1, pageSize)));
+}
+
 /**
- * L3 DataTable: 统一封装 TanStack Table v8 + shadcn-admin DataTable Toolbar/Filter/Pagination + 语义化 <Table>。
- * - 客户端模式：筛选/排序/分页状态默认同步到 URL，刷新与分享可恢复；
- * - 服务端模式：传入 serverPagination 后由页面提供当前页数据与总条数，DataTable 不再本地切片；
- * - 页面只需提供数据、Columns 与业务操作。
+ * 全仓唯一通用 DataTable：底层组合上游 shadcn-admin DataTableToolbar / DataTablePagination /
+ * useTableUrlState + TanStack Table v8 + TanStack Router Search Params；
+ * 自研扩展仅承担服务端分页、加载/错误/空状态与移动端优先列卡片视图。
  */
 export function DataTable<TData>(props: DataTableProps<TData>) {
-  const useUrlState = typeof window !== 'undefined' && props.syncUrl !== false && !props.serverPagination;
-  return useUrlState ? <RoutedDataTable {...props} /> : <LocalDataTable {...props} />;
+  const useUrlSync = props.syncUrl !== false && !props.serverPagination;
+  return useUrlSync ? <RoutedDataTable {...props} /> : <LocalDataTable {...props} />;
 }
 
 function RoutedDataTable<TData>(props: DataTableProps<TData>) {
-  const state = useDataTableUrlState(
-    props.urlStateKey ?? DEFAULT_DATA_TABLE_URL_PREFIX,
-    props.pageSize ?? DEFAULT_DATA_TABLE_PAGE_SIZE,
-  );
-  return <DataTableView {...props} state={state} />;
+  const search = useTanStackSearch({ strict: false }) as Record<string, unknown>;
+  const rawNavigate = useTanStackNavigate();
+  const navigate: NavigateFn = (opts) => {
+    void rawNavigate({
+      search: opts.search as never,
+      replace: opts.replace,
+    });
+  };
+  return <DataTableCore {...props} search={search} navigate={navigate} />;
 }
 
 function LocalDataTable<TData>(props: DataTableProps<TData>) {
-  const state = useDataTableLocalState(props.pageSize ?? DEFAULT_DATA_TABLE_PAGE_SIZE);
-  return <DataTableView {...props} state={state} />;
+  const [localSearch, setLocalSearch] = useState<Record<string, unknown>>({});
+  const navigate: NavigateFn = (opts) => {
+    setLocalSearch((prev) => {
+      if (opts.search === true) return prev;
+      if (typeof opts.search === 'function') return opts.search(prev);
+      return opts.search;
+    });
+  };
+  return <DataTableCore {...props} search={localSearch} navigate={navigate} />;
 }
 
-function DataTableView<TData>({
-  state,
+function DataTableCore<TData>({
+  search,
+  navigate,
   data,
   columns,
   isLoading = false,
@@ -115,27 +138,67 @@ function DataTableView<TData>({
   toolbarExtra,
   emptyTitle = '暂无数据',
   emptyDescription,
+  pageSize = 10,
   onRowClick,
+  urlStateKey = 'dt',
   serverPagination,
   'data-testid': testId,
-}: DataTableProps<TData> & { state: DataTableStateControls }) {
+}: DataTableProps<TData> & {
+  search: Record<string, unknown>;
+  navigate: NavigateFn;
+}) {
   const viewportMode = useViewportMode();
   const isMobile = viewportMode === 'mobile';
+  const [sorting, setSorting] = useState<SortingState>([]);
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
+
+  const columnFilterCfgs = useMemo(
+    () =>
+      facetedFilters.map((f) => ({
+        columnId: f.columnId,
+        searchKey: `${urlStateKey}_${f.columnId}`,
+        type: 'array' as const,
+      })),
+    [facetedFilters, urlStateKey],
+  );
+
+  const {
+    globalFilter,
+    onGlobalFilterChange,
+    columnFilters,
+    onColumnFiltersChange,
+    pagination,
+    onPaginationChange,
+  } = useTableUrlState({
+    search,
+    navigate,
+    pagination: {
+      pageKey: `${urlStateKey}_page`,
+      pageSizeKey: `${urlStateKey}_size`,
+      defaultPage: 1,
+      defaultPageSize: pageSize,
+    },
+    globalFilter: {
+      enabled: true,
+      key: `${urlStateKey}_q`,
+      trim: false,
+    },
+    columnFilters: columnFilterCfgs,
+  });
 
   const paginationState: PaginationState = serverPagination
     ? { pageIndex: serverPagination.pageIndex, pageSize: serverPagination.pageSize }
-    : state.pagination;
+    : pagination;
   const serverPageCount = serverPagination
-    ? getDataTablePageCount(serverPagination.totalRows, serverPagination.pageSize)
+    ? getPageCount(serverPagination.totalRows, serverPagination.pageSize)
     : undefined;
 
   const handlePaginationChange = (updater: Updater<PaginationState>) => {
     if (!serverPagination) {
-      state.setPagination(updater);
+      onPaginationChange(updater);
       return;
     }
-    const next = resolveDataTableUpdater(updater, paginationState);
+    const next = typeof updater === 'function' ? updater(paginationState) : updater;
     if (next.pageSize !== paginationState.pageSize) {
       serverPagination.onPageSizeChange(next.pageSize);
     }
@@ -144,19 +207,23 @@ function DataTableView<TData>({
     }
   };
 
+  const handleColumnFiltersChange = (updater: Updater<ColumnFiltersState>) => {
+    onColumnFiltersChange(updater);
+  };
+
   const table = useReactTable({
     data,
     columns,
     state: {
-      globalFilter: state.globalFilter,
-      sorting: state.sorting,
-      columnFilters: state.columnFilters,
+      globalFilter,
+      sorting,
+      columnFilters,
       columnVisibility,
       pagination: paginationState,
     },
-    onGlobalFilterChange: state.setGlobalFilter,
-    onSortingChange: state.setSorting,
-    onColumnFiltersChange: state.setColumnFilters,
+    onGlobalFilterChange,
+    onSortingChange: setSorting,
+    onColumnFiltersChange: handleColumnFiltersChange,
     onPaginationChange: handlePaginationChange,
     onColumnVisibilityChange: setColumnVisibility,
     manualPagination: Boolean(serverPagination),
@@ -176,10 +243,7 @@ function DataTableView<TData>({
   const showToolbar =
     searchable || facetedFilters.length > 0 || enableColumnVisibility || Boolean(toolbarExtra);
 
-  const handleCardKeyDown = (
-    event: KeyboardEvent<HTMLDivElement>,
-    row: TData,
-  ) => {
+  const handleCardKeyDown = (event: KeyboardEvent<HTMLDivElement>, row: TData) => {
     if (!onRowClick) return;
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
@@ -188,24 +252,20 @@ function DataTableView<TData>({
   };
 
   return (
-    <div className="space-y-3" data-testid={testId}>
+    <div className="flex flex-1 flex-col gap-4" data-testid={testId}>
       {showToolbar && (
         <DataTableToolbar
           table={table}
           searchable={searchable}
           searchPlaceholder={searchPlaceholder}
-          globalFilter={state.globalFilter}
-          onGlobalFilterChange={state.setGlobalFilter}
-          facetedFilters={facetedFilters}
+          filters={facetedFilters}
           enableColumnVisibility={enableColumnVisibility}
           toolbarExtra={toolbarExtra}
         />
       )}
 
       <TransitionPanel
-        activeIndex={
-          isLoading ? 0 : table.getRowModel().rows.length === 0 ? 1 : 2
-        }
+        activeIndex={isLoading ? 0 : table.getRowModel().rows.length === 0 ? 1 : 2}
         transition={MOTION_TRANSITION.fast}
       >
         <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
@@ -216,106 +276,104 @@ function DataTableView<TData>({
         </div>
         <EmptyState title={emptyTitle} description={emptyDescription} />
         <div className="space-y-3">
-            {isMobile ? (
-              /* 移动端（< 768px）：优先列卡片视图，避免宽表格横向挤压与裁切 */
-              <div className="space-y-2.5" data-testid="data-table-mobile-cards">
-                {table.getRowModel().rows.map((row) => {
-                  const cells = row.getVisibleCells();
-                  const primaryCell = cells[0];
-                  const actionCell = cells.find((c) => c.column.id === 'actions');
-                  const detailCells = cells.filter(
-                    (c, idx) => idx > 0 && c.column.id !== 'actions',
-                  );
-                  return (
-                    <div
-                      key={row.id}
-                      role={onRowClick ? 'button' : undefined}
-                      tabIndex={onRowClick ? 0 : undefined}
-                      onClick={onRowClick ? () => onRowClick(row.original) : undefined}
-                      onKeyDown={(event) => handleCardKeyDown(event, row.original)}
-                      className={`rounded-xl border border-[var(--border)] bg-[var(--card)] p-3.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
-                        onRowClick ? 'cursor-pointer active:bg-[var(--accent)]/40' : ''
-                      }`}
-                    >
-                      {primaryCell && (
-                        <div className="min-w-0 font-medium text-[var(--foreground)]">
-                          {flexRender(primaryCell.column.columnDef.cell, primaryCell.getContext())}
-                        </div>
-                      )}
-                      {detailCells.length > 0 && (
-                        <dl className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-[var(--border)]/60 pt-2.5">
-                          {detailCells.map((cell) => {
-                            const headerLabel =
-                              typeof cell.column.columnDef.header === 'string'
-                                ? cell.column.columnDef.header
-                                : cell.column.id;
-                            return (
-                              <div key={cell.id} className="min-w-0 space-y-0.5">
-                                <dt className="truncate text-[10px] font-medium text-[var(--muted-foreground)]">
-                                  {headerLabel}
-                                </dt>
-                                <dd className="min-w-0 break-words text-[var(--foreground)]">
-                                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                                </dd>
-                              </div>
-                            );
-                          })}
-                        </dl>
-                      )}
-                      {actionCell && (
-                        <div
-                          className="mt-2.5 flex flex-wrap items-center justify-end gap-1.5 border-t border-[var(--border)]/60 pt-2 [&_a]:min-h-9 [&_a]:min-w-9 [&_button]:min-h-9 [&_button]:min-w-9"
-                          onClick={(e) => e.stopPropagation()}
-                          onKeyDown={(e) => e.stopPropagation()}
-                        >
-                          {flexRender(actionCell.column.columnDef.cell, actionCell.getContext())}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              /* 平板与桌面端（>= 768px）：完整表格视图 */
-              <div>
-                <Table>
-                  <TableHeader>
-                    {table.getHeaderGroups().map((hg) => (
-                      <TableRow key={hg.id}>
-                        {hg.headers.map((header) => (
-                          <TableHead key={header.id}>
-                            {header.isPlaceholder
-                              ? null
-                              : flexRender(header.column.columnDef.header, header.getContext())}
-                          </TableHead>
-                        ))}
-                      </TableRow>
-                    ))}
-                  </TableHeader>
-                  <TableBody>
-                    {table.getRowModel().rows.map((row) => (
-                      <TableRow
-                        key={row.id}
-                        onClick={onRowClick ? () => onRowClick(row.original) : undefined}
-                        className={onRowClick ? 'cursor-pointer' : undefined}
+          {isMobile ? (
+            <div className="space-y-2.5" data-testid="data-table-mobile-cards">
+              {table.getRowModel().rows.map((row) => {
+                const cells = row.getVisibleCells();
+                const primaryCell = cells[0];
+                const actionCell = cells.find((c) => c.column.id === 'actions');
+                const detailCells = cells.filter(
+                  (c, idx) => idx > 0 && c.column.id !== 'actions',
+                );
+                return (
+                  <div
+                    key={row.id}
+                    role={onRowClick ? 'button' : undefined}
+                    tabIndex={onRowClick ? 0 : undefined}
+                    onClick={onRowClick ? () => onRowClick(row.original) : undefined}
+                    onKeyDown={(event) => handleCardKeyDown(event, row.original)}
+                    className={`rounded-xl border border-[var(--border)] bg-[var(--card)] p-3.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
+                      onRowClick ? 'cursor-pointer active:bg-[var(--accent)]/40' : ''
+                    }`}
+                  >
+                    {primaryCell && (
+                      <div className="min-w-0 font-medium text-[var(--foreground)]">
+                        {flexRender(primaryCell.column.columnDef.cell, primaryCell.getContext())}
+                      </div>
+                    )}
+                    {detailCells.length > 0 && (
+                      <dl className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-[var(--border)]/60 pt-2.5">
+                        {detailCells.map((cell) => {
+                          const headerLabel =
+                            typeof cell.column.columnDef.header === 'string'
+                              ? cell.column.columnDef.header
+                              : cell.column.id;
+                          return (
+                            <div key={cell.id} className="min-w-0 space-y-0.5">
+                              <dt className="truncate text-[10px] font-medium text-[var(--muted-foreground)]">
+                                {headerLabel}
+                              </dt>
+                              <dd className="min-w-0 break-words text-[var(--foreground)]">
+                                {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                              </dd>
+                            </div>
+                          );
+                        })}
+                      </dl>
+                    )}
+                    {actionCell && (
+                      <div
+                        className="mt-2.5 flex flex-wrap items-center justify-end gap-1.5 border-t border-[var(--border)]/60 pt-2 [&_a]:min-h-9 [&_a]:min-w-9 [&_button]:min-h-9 [&_button]:min-w-9"
+                        onClick={(e) => e.stopPropagation()}
+                        onKeyDown={(e) => e.stopPropagation()}
                       >
-                        {row.getVisibleCells().map((cell) => (
-                          <TableCell key={cell.id}>
-                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                          </TableCell>
-                        ))}
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            )}
+                        {flexRender(actionCell.column.columnDef.cell, actionCell.getContext())}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div>
+              <Table>
+                <TableHeader>
+                  {table.getHeaderGroups().map((hg) => (
+                    <TableRow key={hg.id}>
+                      {hg.headers.map((header) => (
+                        <TableHead key={header.id}>
+                          {header.isPlaceholder
+                            ? null
+                            : flexRender(header.column.columnDef.header, header.getContext())}
+                        </TableHead>
+                      ))}
+                    </TableRow>
+                  ))}
+                </TableHeader>
+                <TableBody>
+                  {table.getRowModel().rows.map((row) => (
+                    <TableRow
+                      key={row.id}
+                      onClick={onRowClick ? () => onRowClick(row.original) : undefined}
+                      className={onRowClick ? 'cursor-pointer' : undefined}
+                    >
+                      {row.getVisibleCells().map((cell) => (
+                        <TableCell key={cell.id}>
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
 
-            <DataTablePagination
-              table={table}
-              totalRows={serverPagination?.totalRows}
-              pageCount={serverPageCount}
-            />
+          <DataTablePagination
+            table={table}
+            totalRows={serverPagination?.totalRows}
+            pageCount={serverPageCount}
+          />
         </div>
       </TransitionPanel>
     </div>

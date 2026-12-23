@@ -1,10 +1,10 @@
-import { Check, SlidersHorizontal } from 'lucide-react'
+import { SlidersHorizontal } from 'lucide-react'
 import { type Table } from '@tanstack/react-table'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
@@ -26,11 +26,11 @@ export function DataTableViewOptions<TData>({
           className='ms-auto hidden h-8 lg:flex'
         >
           <SlidersHorizontal className='size-4' />
-          列视图
+          View
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align='end' className='w-40'>
-        <DropdownMenuLabel>显示列</DropdownMenuLabel>
+      <DropdownMenuContent align='end' className='w-37.5'>
+        <DropdownMenuLabel>Toggle columns</DropdownMenuLabel>
         <DropdownMenuSeparator />
         {table
           .getAllColumns()
@@ -39,19 +39,15 @@ export function DataTableViewOptions<TData>({
               typeof column.accessorFn !== 'undefined' && column.getCanHide()
           )
           .map((column) => {
-            const visible = column.getIsVisible()
             return (
-              <DropdownMenuItem
+              <DropdownMenuCheckboxItem
                 key={column.id}
-                onSelect={(e) => {
-                  e.preventDefault()
-                  column.toggleVisibility(!visible)
-                }}
-                className='flex items-center justify-between capitalize'
+                className='capitalize'
+                checked={column.getIsVisible()}
+                onCheckedChange={(value) => column.toggleVisibility(!!value)}
               >
-                <span>{column.id}</span>
-                {visible && <Check className='size-3.5' />}
-              </DropdownMenuItem>
+                {column.id}
+              </DropdownMenuCheckboxItem>
             )
           })}
       </DropdownMenuContent>

@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { createColumnHelper } from '@tanstack/react-table';
 import { AdminLink as Link } from '@/lib/admin-router';
-import { DataTableColumnHeader } from '@/components/blocks/data-table/DataTableColumnHeader';
+import { DataTableColumnHeader } from '@/applications/admin/upstream/components/data-table';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Button } from '@/components/ui/button';
 import type { RunRecord } from '@/lib/api';

@@ -14,7 +14,7 @@ description: Integrate and extend the complete upstream shadcn-admin application
 - **Chat / Playground 隔离**：正式对话端（`applications/chat/`）与 Playground（`features/sandbox/playground/`）独占归属 [`assistant-ui`](../assistant-ui/SKILL.md)（`ExternalStoreRuntime`）。**严禁**套用 `shadcn/rules/chat.md`（`MessageScroller` / `Message` / `Bubble`）覆盖或重写聊天端。
 - **工作流与执行画布**：保留 React Flow（`@xyflow/react`）与 ELK（`elkjs`），不由 `shadcn-admin` 替代。
 
-> 注意：在管理端基座迁移 ADR（`docs/adr/0012-admin-full-app-host-migration.md`，当前 Proposed）正式批准前，既有生产门禁（`ADR 0010`、`scripts/check-arch-boundaries.mjs` 中的 `AdminApplication` / `route-manifest` / `DataTable` 约束）仍然生效，不得在未批准前擅自破坏生产入口。
+> **架构基线**：[ADR 0012](../../../docs/adr/0012-admin-full-app-host-migration.md) 已 **Accepted**（双宿主同源分区架构：Chat `/apps*` 冻结 React Router 7 + `assistant-ui`；管理端全部路径由 TanStack Router + `satnaing/shadcn-admin@de00d9a` 完整宿主承担）。通用表格能力唯一归属上游 `DataTable` 子系统（`applications/admin/upstream/components/data-table/*` + `upstream/hooks/use-table-url-state.ts` + `components/composite/DataTable.tsx` 薄壳），禁止新旧通用表格或 URL 状态管理并存。
 
 ## 核心原则
 

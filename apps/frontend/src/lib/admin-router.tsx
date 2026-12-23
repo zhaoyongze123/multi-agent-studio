@@ -1,8 +1,9 @@
-import { useCallback, useMemo, useSyncExternalStore, type ComponentProps } from 'react';
+import { useCallback, useMemo, type ComponentProps } from 'react';
 import {
   Link as TanStackLink,
   useNavigate as useTanStackNavigate,
   useParams as useTanStackParams,
+  useSearch as useTanStackSearch,
 } from '@tanstack/react-router';
 
 export type AdminLinkProps = Omit<ComponentProps<typeof TanStackLink>, 'to'> & {
@@ -30,43 +31,37 @@ export function useAdminNavigate() {
   );
 }
 
-const ADMIN_SEARCH_EVENT = 'studio:admin-search-change';
-
-function subscribeSearch(callback: () => void): () => void {
-  window.addEventListener('popstate', callback);
-  window.addEventListener(ADMIN_SEARCH_EVENT, callback);
-  return () => {
-    window.removeEventListener('popstate', callback);
-    window.removeEventListener(ADMIN_SEARCH_EVENT, callback);
-  };
-}
-
-function getSearchSnapshot(): string {
-  return typeof window === 'undefined' ? '' : window.location.search;
-}
-
-/** 兼容 `[searchParams, setSearchParams]` 的 URL 查询参数 Hook */
+/** 基于 TanStack Router 原生 Search Params 的兼容 Hook */
 export function useAdminSearchParams(): [
   URLSearchParams,
   (next: URLSearchParams | Record<string, string>, opts?: { replace?: boolean }) => void,
 ] {
-  const searchString = useSyncExternalStore(subscribeSearch, getSearchSnapshot, () => '');
-  const searchParams = useMemo(() => new URLSearchParams(searchString), [searchString]);
+  const rawSearch = useTanStackSearch({ strict: false }) as Record<string, unknown>;
+  const navigate = useTanStackNavigate();
+
+  const searchParams = useMemo(() => {
+    const params = new URLSearchParams();
+    for (const [key, val] of Object.entries(rawSearch ?? {})) {
+      if (val === undefined || val === null) continue;
+      params.set(key, Array.isArray(val) ? val.join(',') : String(val));
+    }
+    return params;
+  }, [rawSearch]);
 
   const setSearchParams = useCallback(
     (next: URLSearchParams | Record<string, string>, opts?: { replace?: boolean }) => {
-      if (typeof window === 'undefined') return;
-      const params = next instanceof URLSearchParams ? next : new URLSearchParams(next);
-      const query = params.toString();
-      const nextUrl = `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`;
-      if (opts?.replace) {
-        window.history.replaceState(window.history.state, '', nextUrl);
-      } else {
-        window.history.pushState(window.history.state, '', nextUrl);
+      const entries =
+        next instanceof URLSearchParams ? Array.from(next.entries()) : Object.entries(next);
+      const nextObj: Record<string, string> = {};
+      for (const [k, v] of entries) {
+        if (v !== '') nextObj[k] = v;
       }
-      window.dispatchEvent(new Event(ADMIN_SEARCH_EVENT));
+      void navigate({
+        search: (() => nextObj) as never,
+        replace: opts?.replace,
+      });
     },
-    [],
+    [navigate],
   );
 
   return [searchParams, setSearchParams];
