@@ -102,7 +102,7 @@ export function AgentDetailDrawer({ agent, sandboxEnabled, onClose }: AgentDetai
 
           <div className="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 text-[11px] text-[var(--muted-foreground)]">
             Studio 仅负责只读发现与业务编排引用；Agent 的品牌头像、生命周期、模型、Skills
-            与工具授权统一由当前 Provider（正式环境 Workbench / 测试环境 Agent Sandbox）托管。
+            与工具授权统一由当前 Provider（Workbench 外部接入模式 / Native 运行模式）托管。
           </div>
         </div>
       )}

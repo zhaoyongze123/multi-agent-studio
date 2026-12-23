@@ -47,7 +47,7 @@ export function SandboxModelsPage() {
   return (
     <AdminPageFrame
       title="模型配置"
-      badge={<Badge variant="info">Agent Sandbox</Badge>}
+      badge={<Badge variant="info">Native Agent</Badge>}
       actions={
         <Button
           type="button"

@@ -25,7 +25,7 @@ export function AgentsToolbar({ keyword, onKeywordChange, sandboxEnabled }: Agen
       {sandboxEnabled && (
         <Button asChild size="sm" variant="outline" className="gap-1.5">
           <Link to="/sandbox/agents" data-testid="go-sandbox-agents-btn">
-            在 Agent Sandbox 中管理
+            在 Native Agent 管理中配置
             <ArrowUpRight className="h-3.5 w-3.5" />
           </Link>
         </Button>

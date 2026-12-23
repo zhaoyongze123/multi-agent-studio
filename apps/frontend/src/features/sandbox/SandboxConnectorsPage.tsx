@@ -25,7 +25,7 @@ export function SandboxConnectorsPage() {
   return (
     <AdminPageFrame
       title="Connectors 与工具发现"
-      badge={<Badge variant="info">Agent Sandbox</Badge>}
+      badge={<Badge variant="info">Native Agent</Badge>}
     >
       {connectorsQuery.isError && (
         <ErrorState error={connectorsQuery.error} onRetry={() => void connectorsQuery.refetch()} />

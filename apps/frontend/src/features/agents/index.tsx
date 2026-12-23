@@ -11,7 +11,7 @@ import { useAgentsQuery } from './queries';
 
 /**
  * Studio 只读 Agent 目录：
- * 展示当前激活 Provider（Workbench 或 Agent Sandbox）发现的所有可用 Agent，
+ * 展示当前激活 Provider（Workbench 外部接入模式或 Native 运行模式）发现的所有可用 Agent，
  * 供应用管理（选择主 Agent）与工作流编排（选择专业 Agent）引用。
  */
 export function AgentsPage() {
@@ -38,7 +38,7 @@ export function AgentsPage() {
       title="Agent 目录"
       badge={
         <Badge variant="info">
-          {provider === 'sandbox' ? '发现来源：Agent Sandbox' : '发现来源：Workbench'}
+          {provider === 'sandbox' ? '发现来源：Native 运行模式' : '发现来源：Workbench 外部接入模式'}
         </Badge>
       }
       actions={

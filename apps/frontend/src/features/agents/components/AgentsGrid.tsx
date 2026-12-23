@@ -34,7 +34,7 @@ export function AgentsGrid({ agents, isLoading, provider, onSelect }: AgentsGrid
         description={
           provider === 'workbench'
             ? '当前为正式 Workbench 模式，Agent 目录仅从 Workbench 平台只读发现，不会自动回退到测试环境。'
-            : '可在 Agent Sandbox 中创建或发布 Agent 后刷新查看。'
+            : '可在 Native Agent 管理中创建或发布 Agent 后刷新查看。'
         }
       />
     );

@@ -1,10 +1,17 @@
-import { Activity, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { Activity, MoreHorizontal, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import type { ModelProviderDto } from '@studio/contracts';
 import { EmptyState } from '@/components/composite/EmptyState';
 import { ErrorState } from '@/components/composite/ErrorState';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 
 interface ProvidersTabProps {
   mode: 'sandbox' | 'workbench';
@@ -21,7 +28,20 @@ interface ProvidersTabProps {
   onSync: (provider: ModelProviderDto) => void;
 }
 
-/** 模型供应商标签页：展示供应商卡片与连通测试、模型同步、编辑删除操作 */
+function renderProviderStatus(provider: ModelProviderDto) {
+  if (provider.status === 'connected') {
+    return <StatusBadge status="connected" label="已连通" />;
+  }
+  if (provider.status === 'error') {
+    return <StatusBadge status="failed" label="连接失败" />;
+  }
+  if (provider.status === 'disabled') {
+    return <StatusBadge status="disabled" label="已停用" />;
+  }
+  return <StatusBadge status="untested" label="未检测" />;
+}
+
+/** 模型供应商标签页：默认展示名称、凭证配置与真实连通状态，操作收纳至管理入口与菜单 */
 export function ProvidersTab({
   mode,
   providers,
@@ -41,8 +61,8 @@ export function ProvidersTab({
       <div className="flex items-center justify-between gap-3">
         <div className="text-xs text-[var(--muted-foreground)]">
           {mode === 'workbench'
-            ? '当前处于 Workbench 生产模式，供应商凭证由平台统一托管，此处仅作只读展示。'
-            : '配置模型服务连接、API Key 引用与模型动态发现，密钥不返回前端。'}
+            ? '当前处于 Workbench 外部接入模式，供应商凭证由外部平台托管，此处仅作只读展示。'
+            : '管理模型服务供应商连接与凭证，完整端点与协议参数可在管理详情中查看。'}
         </div>
         {mode === 'sandbox' && (
           <Button size="sm" onClick={onCreate} data-testid="add-provider-btn">
@@ -55,7 +75,7 @@ export function ProvidersTab({
       {isError ? (
         <ErrorState title="供应商加载失败" error={error} onRetry={onRetry} />
       ) : providers.length === 0 ? (
-        <EmptyState title="暂无模型供应商" description="请先添加模型服务供应商。" />
+        <EmptyState title="暂无模型供应商" description="请先添加并配置模型服务供应商。" />
       ) : (
         <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
           {providers.map((p) => (
@@ -64,73 +84,71 @@ export function ProvidersTab({
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <CardTitle className="truncate text-sm">{p.name}</CardTitle>
-                    <div className="mt-0.5 truncate font-mono text-[11px] text-[var(--muted-foreground)]">
-                      {p.baseUrl}
+                    <div className="mt-0.5 text-xs text-[var(--muted-foreground)]">
+                      {p.hasApiKey ? '已配置凭证' : '未配置凭证'}
                     </div>
                   </div>
-                  <StatusBadge
-                    status={
-                      p.status === 'connected'
-                        ? 'succeeded'
-                        : p.status === 'error'
-                          ? 'failed'
-                          : 'pending'
-                    }
-                  />
+                  {renderProviderStatus(p)}
                 </div>
               </CardHeader>
               <CardContent className="flex flex-1 flex-col justify-between gap-3 text-xs">
-                <div className="space-y-1 text-[var(--muted-foreground)]">
-                  <div>协议：{p.protocol}</div>
-                  <div>
-                    密钥：{p.apiKeyEnvRef}（{p.hasApiKey ? '已就绪' : '未配置'}）
+                {p.lastError ? (
+                  <div className="line-clamp-2 text-[var(--destructive)]">{p.lastError}</div>
+                ) : (
+                  <div className="text-[var(--muted-foreground)]">
+                    {p.lastTestedAt ? '已完成连通性检测' : '尚未执行连通性检测'}
                   </div>
-                  {p.lastError && (
-                    <div className="line-clamp-2 text-[var(--destructive)]">{p.lastError}</div>
-                  )}
-                </div>
+                )}
                 {mode === 'sandbox' && (
-                  <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--border)] pt-2">
+                  <div className="flex items-center justify-end gap-1">
                     <Button
                       size="sm"
                       variant="outline"
-                      disabled={testingProvId === p.id}
-                      onClick={() => onTest(p)}
-                      data-testid={`test-provider-${p.id}`}
-                      className="h-7 px-2 text-xs"
-                    >
-                      <Activity className="mr-1 h-3 w-3" />
-                      {testingProvId === p.id ? '测试中...' : '连通测试'}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={syncingProvId === p.id}
-                      onClick={() => onSync(p)}
-                      data-testid={`sync-provider-${p.id}`}
-                      className="h-7 px-2 text-xs"
-                    >
-                      <RefreshCw className="mr-1 h-3 w-3" />
-                      {syncingProvId === p.id ? '同步中...' : '同步模型'}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
                       onClick={() => onEdit(p)}
-                      className="h-7 w-7 p-0"
-                      aria-label="编辑供应商"
+                      className="h-7 gap-1 px-2.5 text-xs"
                     >
-                      <Pencil className="h-3.5 w-3.5" />
+                      <Pencil className="h-3 w-3" />
+                      管理
                     </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => onDelete(p)}
-                      className="h-7 w-7 p-0 text-[var(--destructive)]"
-                      aria-label="删除供应商"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
+                    <DropdownMenu modal={false}>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7"
+                          aria-label={`更多操作：${p.name}`}
+                        >
+                          <MoreHorizontal className="h-4 w-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-40">
+                        <DropdownMenuItem
+                          data-testid={`test-provider-${p.id}`}
+                          disabled={testingProvId === p.id}
+                          onClick={() => onTest(p)}
+                        >
+                          <Activity className="mr-2 h-3.5 w-3.5" />
+                          {testingProvId === p.id ? '测试中...' : '连通测试'}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          data-testid={`sync-provider-${p.id}`}
+                          disabled={syncingProvId === p.id}
+                          onClick={() => onSync(p)}
+                        >
+                          <RefreshCw className="mr-2 h-3.5 w-3.5" />
+                          {syncingProvId === p.id ? '同步中...' : '同步模型'}
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          onClick={() => onDelete(p)}
+                          className="text-[var(--destructive)] focus:text-[var(--destructive)]"
+                        >
+                          <Trash2 className="mr-2 h-3.5 w-3.5" />
+                          删除
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </div>
                 )}
               </CardContent>

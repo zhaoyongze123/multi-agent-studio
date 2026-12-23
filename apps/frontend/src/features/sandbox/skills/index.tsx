@@ -46,7 +46,7 @@ export function SandboxSkillsPage() {
   return (
     <AdminPageFrame
       title="Skills 技能库"
-      badge={<Badge variant="info">Agent Sandbox</Badge>}
+      badge={<Badge variant="info">Native Agent</Badge>}
       actions={
         <Button
           type="button"

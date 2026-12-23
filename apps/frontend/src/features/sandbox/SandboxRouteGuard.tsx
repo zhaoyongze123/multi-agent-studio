@@ -12,7 +12,7 @@ export function SandboxRouteGuard({ children }: { children: ReactNode }) {
 
   if (isLoading) {
     return (
-      <AdminPageFrame title="Agent Sandbox">
+      <AdminPageFrame title="Native Agent 管理">
         <div className="space-y-4">
           <Skeleton className="h-10 w-64" />
           <Skeleton className="h-48 w-full" />
@@ -24,8 +24,8 @@ export function SandboxRouteGuard({ children }: { children: ReactNode }) {
   if (!sandboxEnabled) {
     return (
       <ForbiddenState
-        title="Agent Sandbox 未启用"
-        description="当前运行模式为正式 Workbench 模式，Agent Sandbox 管理页面与服务端接口已隔离禁用。"
+        title="Native Agent 管理未启用"
+        description="当前处于 Workbench 外部接入模式，Native Agent 管理页面与服务端接口已按能力声明隔离禁用。"
         backTo="/"
         backLabel="返回概览首页"
       />

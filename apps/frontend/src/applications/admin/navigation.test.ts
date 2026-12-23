@@ -58,7 +58,7 @@ describe('admin route manifest', () => {
 
   it('gates sandbox nav by server capability and users nav by admin role', () => {
     const withoutSandbox = getAdminNavGroups({ canManageUsers: true, sandboxEnabled: false });
-    expect(withoutSandbox.some((group) => group.label === 'Agent Sandbox')).toBe(false);
+    expect(withoutSandbox.some((group) => group.label === 'Native Agent 管理')).toBe(false);
 
     const nonAdminItems = getAdminNavGroups({
       canManageUsers: false,

@@ -1,5 +1,8 @@
+import { useState } from 'react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { ErrorState } from '@/components/composite/ErrorState';
 import { StatusBadge } from '@/components/composite/StatusBadge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatMessageTime } from '@/lib/format-time';
@@ -9,9 +12,10 @@ interface ConnectivitySectionProps {
   statusQuery: ReturnType<typeof useSystemStatusQuery>;
 }
 
-/** 平台连通性分区：仅展示后端返回的真实连接状态与检测时间 */
+/** 系统与集成状态分区：默认展示业务级服务状态，技术诊断详情按需展开 */
 export function ConnectivitySection({ statusQuery }: ConnectivitySectionProps) {
   const status = statusQuery.data;
+  const [showDetails, setShowDetails] = useState(false);
 
   return (
     <>
@@ -41,68 +45,22 @@ export function ConnectivitySection({ statusQuery }: ConnectivitySectionProps) {
           ) : (
             <>
               <div className="flex items-center justify-between gap-4">
-                <div>
-                  <div className="font-medium">PostgreSQL 数据库</div>
-                  <div className="text-[11px] text-[var(--muted-foreground)]">
-                    {status.database.detail}
-                  </div>
-                </div>
+                <span className="font-medium">数据存储</span>
                 <StatusBadge data-testid="status-database" status={status.database.status} />
               </div>
 
               <div className="flex items-center justify-between gap-4">
-                <div>
-                  <div className="font-medium">编排执行引擎 ({status.workflowEngine.name})</div>
-                  <div className="text-[11px] text-[var(--muted-foreground)]">
-                    {status.workflowEngine.detail}
-                  </div>
-                </div>
+                <span className="font-medium">工作流引擎</span>
                 <StatusBadge data-testid="status-engine" status={status.workflowEngine.status} />
               </div>
 
               <div className="flex items-center justify-between gap-4">
-                <div>
-                  <div className="font-medium">A2A Agent 协议适配器</div>
-                  <div className="text-[11px] text-[var(--muted-foreground)]">
-                    {status.a2aAdapter.detail}
-                  </div>
-                </div>
+                <span className="font-medium">Agent 服务</span>
                 <StatusBadge data-testid="status-a2a" status={status.a2aAdapter.status} />
               </div>
 
-              {status.providerCapabilities && (
-                <div className="flex items-center justify-between gap-4">
-                  <div>
-                    <div className="font-medium">Agent Provider 运行模式</div>
-                    <div className="text-[11px] text-[var(--muted-foreground)]">
-                      {status.providerCapabilities.sandboxEnabled
-                        ? `Sandbox 测试模式（默认模型 ${status.providerCapabilities.defaultModel || '未配置'}，管理入口已开启）`
-                        : 'Workbench 正式模式（Sandbox 管理接口与页面已在服务端隔离禁用）'}
-                    </div>
-                  </div>
-                  <StatusBadge
-                    data-testid="status-provider"
-                    status={
-                      status.providerCapabilities.sandboxEnabled ||
-                      status.providerCapabilities.workbenchReady
-                        ? 'connected'
-                        : 'pending'
-                    }
-                    label={
-                      status.providerCapabilities.providerDisplayName ??
-                      (status.providerCapabilities.sandboxEnabled ? 'Agent Sandbox' : 'Workbench')
-                    }
-                  />
-                </div>
-              )}
-
               <div className="flex items-center justify-between gap-4">
-                <div>
-                  <div className="font-medium">外部平台运行时连接</div>
-                  <div className="text-[11px] text-[var(--muted-foreground)]">
-                    {status.workbenchAdapter.detail}
-                  </div>
-                </div>
+                <span className="font-medium">外部平台集成</span>
                 <StatusBadge
                   data-testid="status-workbench"
                   status={status.workbenchAdapter.status}
@@ -116,6 +74,33 @@ export function ConnectivitySection({ statusQuery }: ConnectivitySectionProps) {
                           : '未配置'
                   }
                 />
+              </div>
+
+              <div className="pt-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 gap-1 px-2 text-xs text-[var(--muted-foreground)]"
+                  onClick={() => setShowDetails((prev) => !prev)}
+                >
+                  {showDetails ? (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  )}
+                  查看技术诊断详情
+                </Button>
+                {showDetails && (
+                  <div className="mt-2 space-y-1.5 rounded-md bg-[var(--muted)]/40 p-2.5 text-[11px] text-[var(--muted-foreground)]">
+                    <div>PostgreSQL: {status.database.detail}</div>
+                    <div>
+                      执行引擎 ({status.workflowEngine.name}): {status.workflowEngine.detail}
+                    </div>
+                    <div>A2A 协议适配器: {status.a2aAdapter.detail}</div>
+                    <div>外部平台运行时: {status.workbenchAdapter.detail}</div>
+                  </div>
+                )}
               </div>
             </>
           )}
