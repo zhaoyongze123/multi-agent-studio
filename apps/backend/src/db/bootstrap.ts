@@ -313,6 +313,7 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       name TEXT NOT NULL,
       protocol TEXT NOT NULL DEFAULT 'openai-compatible',
       base_url TEXT NOT NULL,
+      logo TEXT NOT NULL DEFAULT '',
       api_key_env_ref TEXT NOT NULL DEFAULT '',
       api_key_encrypted TEXT,
       enabled BOOLEAN NOT NULL DEFAULT TRUE,
@@ -324,6 +325,7 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
     ALTER TABLE model_providers ADD COLUMN IF NOT EXISTS asset_kind TEXT NOT NULL DEFAULT 'user';
+    ALTER TABLE model_providers ADD COLUMN IF NOT EXISTS logo TEXT NOT NULL DEFAULT '';
 
     CREATE TABLE IF NOT EXISTS model_definitions (
       id TEXT PRIMARY KEY,
@@ -458,6 +460,18 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
           WHERE m.provider_id = p.id AND m.asset_kind = 'system'
         );
     END $$;
+
+    -- 为历史供应商补充品牌 Logo 默认值（已有自定义 Logo 不覆盖）
+    UPDATE model_providers
+    SET logo = CASE
+      WHEN protocol = 'deepseek' OR lower(name) LIKE '%deepseek%' THEN '/logos/providers/deepseek.svg'
+      WHEN protocol = 'openai' OR lower(name) LIKE '%openai%' THEN '/logos/providers/openai.svg'
+      WHEN protocol = 'anthropic' OR lower(name) LIKE '%anthropic%' OR lower(name) LIKE '%claude%' THEN '/logos/providers/anthropic.svg'
+      WHEN protocol = 'google' OR lower(name) LIKE '%google%' OR lower(name) LIKE '%gemini%' THEN '/logos/providers/google.svg'
+      WHEN lower(name) LIKE '%qwen%' OR lower(name) LIKE '%dashscope%' OR lower(name) LIKE '%通义%' THEN '/logos/providers/qwen.svg'
+      ELSE logo
+    END
+    WHERE logo IS NULL OR logo = '';
 
     CREATE TABLE IF NOT EXISTS avatar_assets (
       id TEXT PRIMARY KEY,

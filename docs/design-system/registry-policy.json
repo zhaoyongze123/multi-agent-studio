@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "version": "1.0.0",
+  "officialSkill": {
+    "path": ".agents/skills/shadcn",
+    "upstream": "shadcn-ui/ui",
+    "revision": "b37b8de86abf8da35698ac8a0249118959330ed6",
+    "cliPackage": "shadcn",
+    "cliVersion": "4.24.1",
+    "officialDocs": [
+      "https://ui.shadcn.com/docs/skills",
+      "https://ui.shadcn.com/docs/cli",
+      "https://ui.shadcn.com/docs/registry"
+    ]
+  },
+  "componentsJson": {
+    "path": "apps/frontend/components.json",
+    "style": "new-york",
+    "rsc": false,
+    "tsx": true,
+    "tailwindCss": "src/index.css",
+    "baseColor": "neutral",
+    "cssVariables": true,
+    "iconLibrary": "lucide",
+    "aliases": {
+      "components": "@/components",
+      "utils": "@/lib/utils",
+      "ui": "@/components/ui",
+      "lib": "@/lib",
+      "hooks": "@/hooks"
+    }
+  },
+  "allowedRegistries": [
+    {
+      "id": "@shadcn",
+      "assetId": "shadcn-ui-primitives",
+      "upstream": "shadcn-ui/ui",
+      "url": "https://ui.shadcn.com/r/styles/new-york-v4",
+      "license": "MIT",
+      "itemTypes": ["registry:ui", "registry:block", "registry:pattern", "registry:example"]
+    },
+    {
+      "id": "assistant-ui",
+      "assetId": "assistant-ui-elements",
+      "upstream": "assistant-ui/assistant-ui",
+      "url": "https://r.assistant-ui.com",
+      "license": "MIT",
+      "itemTypes": ["registry:ui", "registry:block"]
+    },
+    {
+      "id": "ai-sdk",
+      "assetId": "shadcn-ai-elements",
+      "upstream": "vercel/ai",
+      "url": "https://registry.ai-sdk.dev",
+      "license": "MIT",
+      "itemTypes": ["registry:ui", "registry:block"]
+    },
+    {
+      "id": "motion-primitives",
+      "assetId": "motion-primitives",
+      "upstream": "ibelick/motion-primitives",
+      "url": "https://github.com/ibelick/motion-primitives",
+      "license": "MIT",
+      "itemTypes": ["registry:ui"]
+    }
+  ],
+  "allowedCliCommands": [
+    "init",
+    "add",
+    "search",
+    "view",
+    "docs",
+    "diff",
+    "info",
+    "build",
+    "mcp",
+    "preset"
+  ],
+  "allowedUiDependencies": [
+    "@assistant-ui/react",
+    "@assistant-ui/react-markdown",
+    "@radix-ui/react-checkbox",
+    "@radix-ui/react-dialog",
+    "@radix-ui/react-popover",
+    "@radix-ui/react-select",
+    "@radix-ui/react-separator",
+    "@radix-ui/react-slider",
+    "@radix-ui/react-slot",
+    "@radix-ui/react-tabs",
+    "@radix-ui/react-tooltip",
+    "class-variance-authority",
+    "clsx",
+    "cmdk",
+    "cn",
+    "lucide-react",
+    "motion",
+    "radix-ui",
+    "react-resizable-panels",
+    "recharts",
+    "shadcn",
+    "sonner",
+    "tailwind-merge",
+    "tw-shimmer",
+    "vaul",
+    "@tanstack/react-table",
+    "storybook",
+    "@storybook/react-vite",
+    "tailwindcss",
+    "@tailwindcss/vite"
+  ],
+  "blockedUiPackages": [
+    "antd",
+    "@mui/material",
+    "@mui/system",
+    "@chakra-ui/react",
+    "@mantine/core",
+    "@nextui-org/react",
+    "@heroui/react",
+    "primereact",
+    "@blueprintjs/core",
+    "@headlessui/react",
+    "daisyui",
+    "bootstrap",
+    "react-bootstrap",
+    "@base-ui/react",
+    "@ariakit/react",
+    "framer-motion",
+    "@tabler/icons-react",
+    "@heroicons/react",
+    "chart.js",
+    "react-chartjs-2",
+    "react-resizable",
+    "@dnd-kit/core",
+    "@floating-ui/react",
+    "react-aria-components"
+  ],
+  "componentSource": {
+    "uiDir": "apps/frontend/src/components/ui",
+    "upstreamDir": "apps/frontend/src/components/ui/upstream",
+    "compositeDir": "apps/frontend/src/components/composite",
+    "manifest": "docs/design-system/ui-component-manifest.json",
+    "maxApprovedExtensions": 5
+  },
+  "legacyAuditDebt": [
+    {
+      "path": "apps/frontend/src/components/composite/EmptyState.tsx",
+      "rule": "duplicate-empty-state",
+      "replacement": "官方 shadcn Empty（components/ui/empty.tsx）",
+      "reason": "存量 28 处业务调用仍使用旧复合空态，尚待逐页迁移",
+      "exitCondition": "迁移全部调用为 Empty 组合后删除 EmptyState.tsx，并加入禁止新增调用门禁"
+    }
+  ]
+}

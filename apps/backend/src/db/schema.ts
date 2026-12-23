@@ -371,6 +371,7 @@ export const modelProviders = pgTable('model_providers', {
   name: text('name').notNull(),
   protocol: text('protocol').notNull().default('openai-compatible'),
   baseUrl: text('base_url').notNull(),
+  logo: text('logo').notNull().default(''),
   apiKeyEnvRef: text('api_key_env_ref').notNull().default(''),
   apiKeyEncrypted: text('api_key_encrypted'),
   enabled: boolean('enabled').notNull().default(true),

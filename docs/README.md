@@ -14,6 +14,7 @@
 | [DATA_GOVERNANCE](DATA_GOVERNANCE.md) | Native Capability & Application Bootstrap：System Assets / User Assets / Test Fixtures 分类、真实执行边界与显式安装 | 系统资产、Connector、Skills、测试 Fixture 或清理策略变化 |
 | [OPERATIONS](OPERATIONS.md) | 本地启动、部署、故障处理 | 命令/运行环境变化 |
 | [资产登记](design-system/asset-registry.json) / [能力归属](design-system/capability-ownership.json) | 机器可读的上游来源、哈希与唯一 owner | 资产/能力归属变化 |
+| [Official-first UI 治理](design-system/ui-audit.md) | 官方 shadcn 工具链、Registry 白名单、组件来源清单与存量审计整改记录 | 上游组件、CLI 版本、例外或审计状态变化 |
 | [OpenAI Agents SDK 治理](upstream/openai-agents-sdk/SOURCE.md) | 锁定 SDK 版本、原生能力清单、L1/L2/L3 映射与 PoC 实测证据 | SDK 版本或 Runtime 能力变化 |
 | [assistant-ui 上游治理](upstream/assistant-ui/SOURCE.md) | 锁定 assistant-ui npm / registry 快照、Radix 变体、源码对齐与官方 Thread 扩展插槽基准 | assistant-ui 版本、registry 快照或 Thread 插槽变化 |
 | [shadcn-admin 迁移准备](upstream/shadcn-admin/MIGRATION-READINESS.md) | 锁定 satnaing/shadcn-admin@v2.2.1 基线、依赖兼容性分析、13 个业务域清单与 PR 1–PR 8 路线 | 管理端基座迁移状态或依赖基线变化 |

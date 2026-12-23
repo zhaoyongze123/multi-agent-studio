@@ -10,6 +10,8 @@ const cachedChromium = path.join(
 
 export default defineConfig({
   testDir: './tests/e2e',
+  // 官方 UI 视觉基准跨平台共用同一份基线，避免 darwin/linux 文件名分叉
+  snapshotPathTemplate: '{testDir}/official-ui-baseline.spec.ts-snapshots/{arg}{ext}',
   globalSetup: './tests/e2e/global-setup.mjs',
   globalTeardown: './tests/e2e/global-teardown.mjs',
   reporter: process.env.CI ? [['github'], ['list']] : 'list',

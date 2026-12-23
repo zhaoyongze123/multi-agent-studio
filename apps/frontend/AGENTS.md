@@ -9,4 +9,5 @@
 - **技术栈归属**：TanStack Query 管服务端数据；Zustand 仅管跨组件共享 UI；React Flow / ELK 管图与布局；Streamdown 管 Markdown；AI Elements 仅局部 Trace/Tool；shadcn/ui + Radix 管基础控件；TanStack Table + RHF/Zod 管管理端表格表单；Motion 遵循 `motion-design` Skill。
 - **边界与保护**：`pages → features → 共享组件/hooks/lib`；严禁修改 `components/ui/upstream/*` 受保护源码；后端未支持能力（原位编辑、消息分支、归档）直接隐藏 UI。
 - **数据真实性**：页面仅基于真实接口数据渲染，无数据显示规范 Empty State；禁止硬编码示例列表、Mock 回退或默认填充业务内容；Storybook/测试数据仅存在于 `.stories.tsx`/`.test.ts` 等测试资产中。规则见 [DATA_GOVERNANCE](../../docs/DATA_GOVERNANCE.md)。
-- **验收**：执行 `pnpm lint:design`、`pnpm lint:governance`、单测及真实浏览器多视口（1440×900 / 768×1024 / 390×844）E2E 验收；不把源码引入等同功能完成。
+- **Official-first UI**：所有 UI 变更严格加载 `.agents/skills/shadcn/SKILL.md`，使用固定版本官方 CLI（`pnpm --filter @studio/frontend ui:info|docs|search|view|diff|add`，`shadcn@4.24.1`）；禁止手写/改写 `components/ui/*` 与受保护 `components/ui/upstream/*`；缺失组件先检索 Application → Block → Pattern → Component，再经 CLI 安装；业务组合放 `features/` 或 `components/composite/` 并复用官方组件。新增或同步组件必须更新 [ui-component-manifest.json](../../docs/design-system/ui-component-manifest.json)，例外登记 [registry-policy.json](../../docs/design-system/registry-policy.json)。
+- **验收**：执行 `pnpm lint:design`、`pnpm lint:ui`、`pnpm lint:governance`、单测及真实浏览器多视口（1440×900 / 768×1024 / 390×844）E2E 验收；涉及 UI 基准时执行 `pnpm test:visual`；不把源码引入等同功能完成。

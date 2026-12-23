@@ -1,13 +1,20 @@
 import { useMemo, useState } from 'react';
-import { Plus, Server } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ModelDefinitionDto, ModelProviderDto } from '@studio/contracts';
 import { ConfirmDialog } from '@/components/composite/ConfirmDialog';
-import { EmptyState } from '@/components/composite/EmptyState';
 import { ErrorState } from '@/components/composite/ErrorState';
 import { AdminPageFrame } from '@/applications/admin/components/AdminPageFrame';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
@@ -208,8 +215,7 @@ export function ModelsManagementPage() {
     <AdminPageFrame
       title="模型管理"
       badge={
-        <Badge variant="outline" className="gap-1.5 font-mono text-xs">
-          <Server className="h-3.5 w-3.5" />
+        <Badge variant="outline" className="font-mono text-xs">
           {mode === 'workbench' ? 'Workbench 外部接入' : 'Native 运行模式'}
         </Badge>
       }
@@ -226,7 +232,7 @@ export function ModelsManagementPage() {
               setAddModelOpen(true);
             }}
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Plus data-icon="inline-start" />
             添加模型
           </Button>
           <Button
@@ -238,7 +244,7 @@ export function ModelsManagementPage() {
               setConfigOpen(true);
             }}
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Plus data-icon="inline-start" />
             添加供应商
           </Button>
         </>
@@ -254,21 +260,28 @@ export function ModelsManagementPage() {
           }}
         />
       ) : isLoading ? (
-        <div className="space-y-3">
+        <div className="flex flex-col gap-3">
           <Skeleton className="h-9 w-64" />
           <Skeleton className="h-24 w-full" />
           <Skeleton className="h-24 w-full" />
         </div>
       ) : mode === 'workbench' ? (
-        <EmptyState
-          title="当前外部 Provider 未提供模型管理能力"
-          description="模型由外部平台管理；如需在平台内配置供应商与模型，请切换到 Native 独立运行模式。"
-        />
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Plus aria-hidden="true" />
+            </EmptyMedia>
+            <EmptyTitle>当前外部 Provider 未提供模型管理能力</EmptyTitle>
+            <EmptyDescription>
+              模型由外部平台管理；如需在平台内配置供应商与模型，请切换到 Native 独立运行模式。
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       ) : (
         <Tabs
           value={activeTab}
           onValueChange={(v) => setActiveTab(v as 'list' | 'default')}
-          className="space-y-4"
+          className="flex flex-col gap-4"
         >
           <TabsList>
             <TabsTrigger value="list" data-testid="models-tab-list">
@@ -279,12 +292,19 @@ export function ModelsManagementPage() {
             </TabsTrigger>
           </TabsList>
 
-          <TabsContent value="list" className="space-y-4">
+          <TabsContent value="list" className="flex flex-col gap-4">
             {providers.length === 0 ? (
-              <EmptyState
-                title="暂无模型供应商"
-                description="添加模型供应商并配置 API Key 后，即可管理模型与默认模型。"
-                action={
+              <Empty>
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <Plus aria-hidden="true" />
+                  </EmptyMedia>
+                  <EmptyTitle>暂无模型供应商</EmptyTitle>
+                  <EmptyDescription>
+                    添加模型供应商并配置 API Key 后，即可管理模型与默认模型。
+                  </EmptyDescription>
+                </EmptyHeader>
+                <EmptyContent>
                   <Button
                     type="button"
                     size="sm"
@@ -293,11 +313,11 @@ export function ModelsManagementPage() {
                       setConfigOpen(true);
                     }}
                   >
-                    <Plus className="h-3.5 w-3.5" />
+                    <Plus data-icon="inline-start" />
                     添加供应商
                   </Button>
-                }
-              />
+                </EmptyContent>
+              </Empty>
             ) : (
               <ProviderAccordion
                 providers={providers}

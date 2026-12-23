@@ -8,7 +8,14 @@
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b --noEmit",
     "storybook": "storybook dev -p 6006",
-    "build-storybook": "storybook build"
+    "build-storybook": "storybook build",
+    "ui:info": "shadcn info --json",
+    "ui:docs": "shadcn docs",
+    "ui:add": "shadcn add",
+    "ui:search": "shadcn search @shadcn",
+    "ui:view": "shadcn view",
+    "ui:diff": "shadcn add --diff",
+    "lint:ui": "node ../../scripts/check-official-ui.mjs"
   },
   "dependencies": {
     "@assistant-ui/react": "^0.15.45",
@@ -48,7 +55,7 @@
     "react-resizable-panels": "^4.27.4",
     "react-router-dom": "^7.6.0",
     "react-use-measure": "^2.1.7",
-    "recharts": "^3.11.3",
+    "recharts": "^3.8.0",
     "remark-gfm": "^4.0.1",
     "sonner": "^2.0.8",
     "streamdown": "^2.8.3",
@@ -66,6 +73,7 @@
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "@vitejs/plugin-react": "^4.4.0",
+    "shadcn": "4.24.1",
     "storybook": "^11.0.6",
     "tailwindcss": "^4.1.0",
     "typescript": "^5.9.3",

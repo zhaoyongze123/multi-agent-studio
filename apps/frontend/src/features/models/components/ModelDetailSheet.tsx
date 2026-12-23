@@ -5,10 +5,19 @@ import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -20,6 +29,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
+import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { getAssetKindLabel, isSystemAsset } from '@/features/sandbox/asset-kind';
 import { toModelFormValues } from '../adapters';
@@ -33,28 +43,12 @@ interface ModelDetailSheetProps {
   onDelete: (model: ModelDefinitionDto) => void;
 }
 
-function CapabilityRow({
-  label,
-  checked,
-  disabled,
-  onChange,
-}: {
-  label: string;
-  checked: boolean;
-  disabled: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    <label className="flex items-center gap-2 text-xs">
-      <Checkbox
-        checked={checked}
-        disabled={disabled}
-        onCheckedChange={(value) => onChange(value === true)}
-      />
-      {label}
-    </label>
-  );
-}
+const CAPABILITY_OPTIONS = [
+  ['tools', '工具调用（Tools）'],
+  ['vision', '视觉输入（Vision）'],
+  ['reasoning', '推理模型（Reasoning）'],
+  ['structuredOutput', '结构化输出（JSON）'],
+] as const;
 
 /**
  * 模型详情与编辑 Sheet：展示完整参数（模型标识、供应商、上下文、能力、默认参数、来源与资产归属），
@@ -91,22 +85,22 @@ export function ModelDetailSheet({
           <SheetDescription>模型完整参数与运行配置；保存后立即作用于运行时。</SheetDescription>
         </SheetHeader>
 
-        <div className="flex-1 space-y-4 overflow-y-auto px-6 py-4">
-          <dl className="grid grid-cols-2 gap-3 rounded-lg border border-[var(--border)] bg-[var(--muted)]/20 p-3 text-xs">
+        <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-6 py-4">
+          <dl className="grid grid-cols-2 gap-3 rounded-lg border bg-muted/20 p-3 text-xs">
             <div>
-              <dt className="text-[var(--muted-foreground)]">定义 ID</dt>
+              <dt className="text-muted-foreground">定义 ID</dt>
               <dd className="font-mono break-all">{model.id}</dd>
             </div>
             <div>
-              <dt className="text-[var(--muted-foreground)]">供应商</dt>
+              <dt className="text-muted-foreground">供应商</dt>
               <dd className="truncate">{model.providerName}</dd>
             </div>
             <div>
-              <dt className="text-[var(--muted-foreground)]">来源</dt>
+              <dt className="text-muted-foreground">来源</dt>
               <dd>{model.discovered ? '模型发现同步' : '手动添加'}</dd>
             </div>
             <div>
-              <dt className="text-[var(--muted-foreground)]">凭证状态</dt>
+              <dt className="text-muted-foreground">凭证状态</dt>
               <dd>
                 {model.configured ? (
                   <StatusBadge status="configured" label="凭证已配置" />
@@ -117,56 +111,62 @@ export function ModelDetailSheet({
             </div>
           </dl>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium">模型名称</label>
+          <FieldGroup className="grid gap-4 sm:grid-cols-2">
+            <Field data-disabled={systemAsset || undefined}>
+              <FieldLabel htmlFor="model-detail-name">模型名称</FieldLabel>
               <Input
+                id="model-detail-name"
                 data-testid="model-detail-name"
                 value={form.name}
                 disabled={systemAsset}
                 onChange={(e) => update('name', e.target.value)}
               />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium">模型标识（modelId）</label>
+            </Field>
+            <Field data-disabled={systemAsset || undefined}>
+              <FieldLabel htmlFor="model-detail-model-id">模型标识（modelId）</FieldLabel>
               <Input
+                id="model-detail-model-id"
                 data-testid="model-detail-model-id"
                 value={form.modelId}
                 disabled={systemAsset}
                 onChange={(e) => update('modelId', e.target.value)}
               />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium">品牌</label>
+            </Field>
+            <Field data-disabled={systemAsset || undefined}>
+              <FieldLabel htmlFor="model-detail-brand">品牌</FieldLabel>
               <Select
                 value={form.brand}
                 disabled={systemAsset}
                 onValueChange={(v) => update('brand', v as ModelBrand)}
               >
-                <SelectTrigger>
+                <SelectTrigger id="model-detail-brand">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {MODEL_BRAND_OPTIONS.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
+                  <SelectGroup>
+                    {MODEL_BRAND_OPTIONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
                 </SelectContent>
               </Select>
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium">上下文窗口</label>
+            </Field>
+            <Field data-disabled={systemAsset || undefined}>
+              <FieldLabel htmlFor="model-detail-context-window">上下文窗口</FieldLabel>
               <Input
+                id="model-detail-context-window"
                 type="number"
                 value={form.contextWindow}
                 disabled={systemAsset}
                 onChange={(e) => update('contextWindow', e.target.value)}
               />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium">Temperature</label>
+            </Field>
+            <Field data-disabled={systemAsset || undefined}>
+              <FieldLabel htmlFor="model-detail-temperature">Temperature</FieldLabel>
               <Input
+                id="model-detail-temperature"
                 type="number"
                 step="0.1"
                 min="0"
@@ -175,76 +175,79 @@ export function ModelDetailSheet({
                 disabled={systemAsset}
                 onChange={(e) => update('temperature', e.target.value)}
               />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium">Max Tokens</label>
+            </Field>
+            <Field data-disabled={systemAsset || undefined}>
+              <FieldLabel htmlFor="model-detail-max-tokens">Max Tokens</FieldLabel>
               <Input
+                id="model-detail-max-tokens"
                 type="number"
                 value={form.maxTokens}
                 disabled={systemAsset}
                 onChange={(e) => update('maxTokens', e.target.value)}
               />
-            </div>
-          </div>
+            </Field>
+          </FieldGroup>
 
-          <div className="space-y-2">
-            <div className="text-xs font-medium">模型能力</div>
-            <div className="grid grid-cols-2 gap-2">
-              <CapabilityRow
-                label="工具调用（Tools）"
-                checked={form.tools}
-                disabled={systemAsset}
-                onChange={(v) => update('tools', v)}
-              />
-              <CapabilityRow
-                label="视觉输入（Vision）"
-                checked={form.vision}
-                disabled={systemAsset}
-                onChange={(v) => update('vision', v)}
-              />
-              <CapabilityRow
-                label="推理模型（Reasoning）"
-                checked={form.reasoning}
-                disabled={systemAsset}
-                onChange={(v) => update('reasoning', v)}
-              />
-              <CapabilityRow
-                label="结构化输出（JSON）"
-                checked={form.structuredOutput}
-                disabled={systemAsset}
-                onChange={(v) => update('structuredOutput', v)}
-              />
-            </div>
-          </div>
+          <FieldSet>
+            <FieldLegend variant="label">模型能力</FieldLegend>
+            <FieldGroup className="grid gap-3 sm:grid-cols-2">
+              {CAPABILITY_OPTIONS.map(([key, label]) => (
+                <Field
+                  key={key}
+                  orientation="horizontal"
+                  data-disabled={systemAsset || undefined}
+                >
+                  <Checkbox
+                    id={`model-detail-${key}`}
+                    checked={form[key]}
+                    disabled={systemAsset}
+                    onCheckedChange={(value) => update(key, value === true)}
+                  />
+                  <FieldLabel htmlFor={`model-detail-${key}`} className="font-normal">
+                    {label}
+                  </FieldLabel>
+                </Field>
+              ))}
+            </FieldGroup>
+          </FieldSet>
 
-          <div className="flex flex-wrap items-center gap-6 rounded-lg border border-[var(--border)] px-3 py-2.5">
-            <label className="flex items-center gap-2 text-xs font-medium">
-              <Switch
-                checked={form.enabled}
-                disabled={systemAsset}
-                onCheckedChange={(v) => update('enabled', v)}
-              />
-              启用模型
-            </label>
-            <label className="flex items-center gap-2 text-xs font-medium">
-              <Switch
-                data-testid="model-detail-default-switch"
-                checked={form.isDefault}
-                disabled={systemAsset}
-                onCheckedChange={(v) => update('isDefault', v)}
-              />
-              设为默认模型
-            </label>
-          </div>
+          <FieldSet>
+            <FieldLegend variant="label">运行选项</FieldLegend>
+            <FieldGroup className="gap-3 rounded-lg border px-3 py-2.5">
+              <Field orientation="horizontal" data-disabled={systemAsset || undefined}>
+                <Switch
+                  id="model-detail-enabled"
+                  checked={form.enabled}
+                  disabled={systemAsset}
+                  onCheckedChange={(v) => update('enabled', v)}
+                />
+                <FieldLabel htmlFor="model-detail-enabled" className="font-normal">
+                  启用模型
+                </FieldLabel>
+              </Field>
+              <Field orientation="horizontal" data-disabled={systemAsset || undefined}>
+                <Switch
+                  id="model-detail-default"
+                  data-testid="model-detail-default-switch"
+                  checked={form.isDefault}
+                  disabled={systemAsset}
+                  onCheckedChange={(v) => update('isDefault', v)}
+                />
+                <FieldLabel htmlFor="model-detail-default" className="font-normal">
+                  设为默认模型
+                </FieldLabel>
+              </Field>
+            </FieldGroup>
+          </FieldSet>
 
           {systemAsset && (
-            <p className="text-[11px] text-[var(--muted-foreground)]">
+            <FieldDescription>
               系统内置模型资产由平台安装脚本维护，管理端只读，不可编辑或删除。
-            </p>
+            </FieldDescription>
           )}
         </div>
 
-        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-[var(--border)] px-6 py-3">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-t px-6 py-3">
           {systemAsset ? (
             <span />
           ) : (
@@ -253,11 +256,11 @@ export function ModelDetailSheet({
               variant="ghost"
               size="sm"
               data-testid="model-detail-delete-btn"
-              className="text-[var(--destructive)]"
+              className="text-destructive"
               disabled={submitting}
               onClick={() => onDelete(model)}
             >
-              <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+              <Trash2 data-icon="inline-start" />
               删除模型
             </Button>
           )}
@@ -279,6 +282,7 @@ export function ModelDetailSheet({
                 disabled={submitting}
                 onClick={() => onSave(model, form)}
               >
+                {submitting && <Spinner data-icon="inline-start" />}
                 {submitting ? '保存中...' : '保存'}
               </Button>
             )}

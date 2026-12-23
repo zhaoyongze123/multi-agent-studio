@@ -93,6 +93,8 @@ jobs:
           A2A_TEST_SERVICE_PORT: 4100
           PORT: 3100
           FRONTEND_PORT: 5175
+          # 官方 UI 基准视觉回归随 E2E 阶段在 CI 强制执行
+          E2E_VISUAL: '1'
         run: |
           psql -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE multi_agent_studio_e2e;"
           psql -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE multi_agent_studio_e2e_dbos;"

@@ -11,7 +11,7 @@ export interface DynamicSchemaFormProps {
   fields: VariableDef[];
   defaultValues?: Record<string, unknown>;
   submitLabel: string;
-  submitVariant?: 'default' | 'success';
+  submitVariant?: 'default';
   submitting?: boolean;
   onSubmit: (values: Record<string, unknown>) => void | Promise<void>;
   testIdPrefix?: string;

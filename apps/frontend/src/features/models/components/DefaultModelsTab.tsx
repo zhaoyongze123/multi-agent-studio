@@ -1,10 +1,23 @@
-import { CheckCircle2, Star } from 'lucide-react';
+import { Star } from 'lucide-react';
 import type { ModelDefinitionDto } from '@studio/contracts';
-import { EmptyState } from '@/components/composite/EmptyState';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/components/ui/empty';
+import { Spinner } from '@/components/ui/spinner';
 
 interface DefaultModelsTabProps {
   models: ModelDefinitionDto[];
@@ -18,13 +31,13 @@ export function DefaultModelsTab({ models, settingDefaultId, onSetDefault }: Def
   const candidates = models.filter((m) => m.enabled && m.configured);
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="flex items-center gap-2 text-sm">
-            <Star className="h-4 w-4 text-[var(--primary)]" />
-            当前默认模型
-          </CardTitle>
+        <CardHeader>
+          <CardTitle>当前默认模型</CardTitle>
+          <CardAction className="text-primary [&_svg]:size-4">
+            <Star aria-hidden="true" />
+          </CardAction>
         </CardHeader>
         <CardContent>
           {current ? (
@@ -36,7 +49,7 @@ export function DefaultModelsTab({ models, settingDefaultId, onSetDefault }: Def
                   {!current.enabled && <Badge variant="warning">已停用</Badge>}
                   {!current.configured && <Badge variant="warning">凭证未配置</Badge>}
                 </div>
-                <div className="mt-1 text-xs text-[var(--muted-foreground)]">
+                <div className="mt-1 text-xs text-muted-foreground">
                   {current.providerName} · <span className="font-mono">{current.modelId}</span> ·
                   上下文 {current.contextWindow}
                 </div>
@@ -47,26 +60,37 @@ export function DefaultModelsTab({ models, settingDefaultId, onSetDefault }: Def
               />
             </div>
           ) : (
-            <EmptyState
-              title="尚未设置默认模型"
-              description="当 Agent 未绑定具体模型或对话未指定模型时，将使用默认模型执行。"
-              className="border-0 py-6"
-            />
+            <Empty className="border-0 p-0">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <Star aria-hidden="true" />
+                </EmptyMedia>
+                <EmptyTitle>尚未设置默认模型</EmptyTitle>
+                <EmptyDescription>
+                  当 Agent 未绑定具体模型或对话未指定模型时，将使用默认模型执行。
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
           )}
         </CardContent>
       </Card>
 
-      <div className="space-y-2">
-        <div className="text-xs font-medium text-[var(--muted-foreground)]">
+      <div className="flex flex-col gap-2">
+        <div className="text-xs font-medium text-muted-foreground">
           可切换的模型（仅展示已启用且凭证已配置的模型）
         </div>
         {candidates.length === 0 ? (
-          <EmptyState
-            title="暂无可切换模型"
-            description="请先启用供应商、配置 API Key，并启用至少一个模型。"
-          />
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <Star aria-hidden="true" />
+              </EmptyMedia>
+              <EmptyTitle>暂无可切换模型</EmptyTitle>
+              <EmptyDescription>请先启用供应商、配置 API Key，并启用至少一个模型。</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         ) : (
-          <ul className="divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-[var(--card)]">
+          <ul className="divide-y divide-border rounded-lg border bg-card">
             {candidates.map((model) => (
               <li
                 key={model.id}
@@ -76,14 +100,9 @@ export function DefaultModelsTab({ models, settingDefaultId, onSetDefault }: Def
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-medium">{model.name}</span>
-                    {model.isDefault && (
-                      <span className="inline-flex items-center gap-1 text-[11px] text-[var(--primary)]">
-                        <CheckCircle2 className="h-3 w-3" />
-                        当前默认
-                      </span>
-                    )}
+                    {model.isDefault && <Badge variant="primary">当前默认</Badge>}
                   </div>
-                  <div className="mt-0.5 text-[11px] text-[var(--muted-foreground)]">
+                  <div className="mt-0.5 text-xs text-muted-foreground">
                     {model.providerName} · <span className="font-mono">{model.modelId}</span>
                   </div>
                 </div>
@@ -95,6 +114,7 @@ export function DefaultModelsTab({ models, settingDefaultId, onSetDefault }: Def
                   disabled={model.isDefault || settingDefaultId === model.id}
                   onClick={() => onSetDefault(model)}
                 >
+                  {settingDefaultId === model.id && <Spinner data-icon="inline-start" />}
                   {model.isDefault ? '当前默认' : settingDefaultId === model.id ? '设置中...' : '设为默认'}
                 </Button>
               </li>

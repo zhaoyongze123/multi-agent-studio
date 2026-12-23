@@ -10,14 +10,24 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { createEmptyModelForm } from '../adapters';
 import { MODEL_BRAND_OPTIONS, type ModelFormValues } from '../schema';
@@ -30,6 +40,13 @@ interface AddModelDialogProps {
   onOpenChange: (open: boolean) => void;
   onSubmit: (values: ModelFormValues) => void;
 }
+
+const CAPABILITY_OPTIONS = [
+  ['tools', '工具调用'],
+  ['vision', '视觉输入'],
+  ['reasoning', '推理模型'],
+  ['structuredOutput', '结构化输出'],
+] as const;
 
 /** 手动添加模型对话框：保留手动配置能力，与供应商模型发现同步互补 */
 export function AddModelDialog({
@@ -65,126 +82,146 @@ export function AddModelDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="mt-3 max-h-[60vh] space-y-3 overflow-y-auto pr-1">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium">所属供应商</label>
-              <Select
-                value={form.providerId}
-                onValueChange={(v) => update('providerId', v)}
-              >
-                <SelectTrigger data-testid="model-form-provider-select">
-                  <SelectValue placeholder="选择供应商" />
-                </SelectTrigger>
-                <SelectContent>
-                  {providers.map((p) => (
-                    <SelectItem key={p.id} value={p.id}>
-                      {p.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium">模型标识（modelId）</label>
-              <Input
-                data-testid="model-form-model-id"
-                value={form.modelId}
-                onChange={(e) => update('modelId', e.target.value)}
-                placeholder="deepseek-chat"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium">显示名称</label>
-              <Input
-                data-testid="model-form-name"
-                value={form.name}
-                onChange={(e) => update('name', e.target.value)}
-                placeholder="DeepSeek Chat"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium">品牌</label>
-              <Select
-                value={form.brand}
-                onValueChange={(v) => update('brand', v as ModelBrand)}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {MODEL_BRAND_OPTIONS.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium">上下文窗口</label>
-              <Input
-                type="number"
-                value={form.contextWindow}
-                onChange={(e) => update('contextWindow', e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium">Temperature</label>
-              <Input
-                type="number"
-                step="0.1"
-                min="0"
-                max="2"
-                value={form.temperature}
-                onChange={(e) => update('temperature', e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium">Max Tokens</label>
-              <Input
-                type="number"
-                value={form.maxTokens}
-                onChange={(e) => update('maxTokens', e.target.value)}
-              />
-            </div>
-          </div>
+        <div className="max-h-[60vh] overflow-y-auto py-2 pr-1">
+          <FieldGroup>
+            <FieldGroup className="grid gap-4 sm:grid-cols-2">
+              <Field>
+                <FieldLabel htmlFor="model-form-provider">所属供应商</FieldLabel>
+                <Select value={form.providerId} onValueChange={(v) => update('providerId', v)}>
+                  <SelectTrigger id="model-form-provider" data-testid="model-form-provider-select">
+                    <SelectValue placeholder="选择供应商" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {providers.map((p) => (
+                        <SelectItem key={p.id} value={p.id}>
+                          {p.name}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="model-form-model-id">模型标识（modelId）</FieldLabel>
+                <Input
+                  id="model-form-model-id"
+                  data-testid="model-form-model-id"
+                  value={form.modelId}
+                  onChange={(e) => update('modelId', e.target.value)}
+                  placeholder="deepseek-chat"
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="model-form-name">显示名称</FieldLabel>
+                <Input
+                  id="model-form-name"
+                  data-testid="model-form-name"
+                  value={form.name}
+                  onChange={(e) => update('name', e.target.value)}
+                  placeholder="DeepSeek Chat"
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="model-form-brand">品牌</FieldLabel>
+                <Select
+                  value={form.brand}
+                  onValueChange={(v) => update('brand', v as ModelBrand)}
+                >
+                  <SelectTrigger id="model-form-brand">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {MODEL_BRAND_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="model-form-context-window">上下文窗口</FieldLabel>
+                <Input
+                  id="model-form-context-window"
+                  type="number"
+                  value={form.contextWindow}
+                  onChange={(e) => update('contextWindow', e.target.value)}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="model-form-temperature">Temperature</FieldLabel>
+                <Input
+                  id="model-form-temperature"
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  max="2"
+                  value={form.temperature}
+                  onChange={(e) => update('temperature', e.target.value)}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="model-form-max-tokens">Max Tokens</FieldLabel>
+                <Input
+                  id="model-form-max-tokens"
+                  type="number"
+                  value={form.maxTokens}
+                  onChange={(e) => update('maxTokens', e.target.value)}
+                />
+              </Field>
+            </FieldGroup>
 
-          <div className="space-y-2">
-            <div className="text-xs font-medium">模型能力</div>
-            <div className="grid grid-cols-2 gap-2">
-              {(
-                [
-                  ['tools', '工具调用'],
-                  ['vision', '视觉输入'],
-                  ['reasoning', '推理模型'],
-                  ['structuredOutput', '结构化输出'],
-                ] as const
-              ).map(([key, label]) => (
-                <label key={key} className="flex items-center gap-2 text-xs">
-                  <Checkbox
-                    checked={form[key]}
-                    onCheckedChange={(value) => update(key, value === true)}
+            <FieldSet>
+              <FieldLegend variant="label">模型能力</FieldLegend>
+              <FieldDescription>按模型实际支持的能力勾选。</FieldDescription>
+              <FieldGroup className="grid gap-3 sm:grid-cols-2">
+                {CAPABILITY_OPTIONS.map(([key, label]) => (
+                  <Field key={key} orientation="horizontal">
+                    <Checkbox
+                      id={`model-form-${key}`}
+                      checked={form[key]}
+                      onCheckedChange={(value) => update(key, value === true)}
+                    />
+                    <FieldLabel htmlFor={`model-form-${key}`} className="font-normal">
+                      {label}
+                    </FieldLabel>
+                  </Field>
+                ))}
+              </FieldGroup>
+            </FieldSet>
+
+            <FieldSet>
+              <FieldLegend variant="label">运行选项</FieldLegend>
+              <FieldGroup className="gap-3">
+                <Field orientation="horizontal">
+                  <Switch
+                    id="model-form-enabled"
+                    checked={form.enabled}
+                    onCheckedChange={(v) => update('enabled', v)}
                   />
-                  {label}
-                </label>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-6">
-            <label className="flex items-center gap-2 text-xs font-medium">
-              <Switch checked={form.enabled} onCheckedChange={(v) => update('enabled', v)} />
-              启用模型
-            </label>
-            <label className="flex items-center gap-2 text-xs font-medium">
-              <Switch checked={form.isDefault} onCheckedChange={(v) => update('isDefault', v)} />
-              设为默认模型
-            </label>
-          </div>
+                  <FieldLabel htmlFor="model-form-enabled" className="font-normal">
+                    启用模型
+                  </FieldLabel>
+                </Field>
+                <Field orientation="horizontal">
+                  <Switch
+                    id="model-form-default"
+                    checked={form.isDefault}
+                    onCheckedChange={(v) => update('isDefault', v)}
+                  />
+                  <FieldLabel htmlFor="model-form-default" className="font-normal">
+                    设为默认模型
+                  </FieldLabel>
+                </Field>
+              </FieldGroup>
+            </FieldSet>
+          </FieldGroup>
         </div>
 
-        <DialogFooter className="mt-4">
+        <DialogFooter>
           <Button
             type="button"
             variant="outline"
@@ -201,6 +238,7 @@ export function AddModelDialog({
             disabled={submitting}
             onClick={() => onSubmit(form)}
           >
+            {submitting && <Spinner data-icon="inline-start" />}
             {submitting ? '保存中...' : '添加模型'}
           </Button>
         </DialogFooter>

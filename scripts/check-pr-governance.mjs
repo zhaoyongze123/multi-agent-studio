@@ -123,23 +123,57 @@ try {
       }
       if (protectedChanges.length) {
         const registry = JSON.parse(git('show', head + ':docs/design-system/asset-registry.json').toString('utf8'));
+        let manifest = null;
+        try {
+          manifest = JSON.parse(git('show', head + ':docs/design-system/ui-component-manifest.json').toString('utf8'));
+        } catch {
+          manifest = null;
+        }
         for (const file of protectedChanges) {
-          const item = registry.protectedUpstreamFiles?.find((entry) => entry.path === file);
-          if (!item || !item.assetId || !item.upstreamUrl || !item.license || !item.sha256) {
-            errors.push('Changed UI source must be registered in protectedUpstreamFiles: ' + file);
+          const hash = crypto.createHash('sha256').update(git('show', head + ':' + file)).digest('hex');
+          const upstreamItem = registry.protectedUpstreamFiles?.find((entry) => entry.path === file);
+          const manifestItem = manifest?.entries?.find((entry) => entry.path === file);
+          if (upstreamItem) {
+            if (!upstreamItem.assetId || !upstreamItem.upstreamUrl || !upstreamItem.license || !upstreamItem.sha256) {
+              errors.push('Changed UI source must be registered in protectedUpstreamFiles: ' + file);
+              continue;
+            }
+            if (hash !== upstreamItem.sha256) errors.push('Changed UI source hash mismatch: ' + file);
+            if (!file.startsWith('apps/frontend/src/components/ui/upstream/')) {
+              if (!upstreamItem.registryItem || !upstreamItem.sourceSnapshot || typeof upstreamItem.installCommand !== 'string' ||
+                  !upstreamItem.installCommand.startsWith(cli + ' add ')) {
+                errors.push('Base UI source requires registryItem, sourceSnapshot and pinned installCommand: ' + file);
+              } else if (![upstreamItem.installCommand, upstreamItem.installCommand + ' --dry-run', upstreamItem.installCommand + ' --diff',
+                cli + ' search ', cli + ' view ', cli + ' docs '].every((command) => section.includes(command))) {
+                errors.push('前端流程证据 must record discovery, dry-run, diff and the registered installCommand for ' + file);
+              }
+            }
             continue;
           }
-          const hash = crypto.createHash('sha256').update(git('show', head + ':' + file)).digest('hex');
-          if (hash !== item.sha256) errors.push('Changed UI source hash mismatch: ' + file);
-          if (!file.startsWith('apps/frontend/src/components/ui/upstream/')) {
-            if (!item.registryItem || !item.sourceSnapshot || typeof item.installCommand !== 'string' ||
-                !item.installCommand.startsWith(cli + ' add ')) {
-              errors.push('Base UI source requires registryItem, sourceSnapshot and pinned installCommand: ' + file);
-            } else if (![item.installCommand, item.installCommand + ' --dry-run', item.installCommand + ' --diff',
-              cli + ' search ', cli + ' view ', cli + ' docs '].every((command) => section.includes(command))) {
-              errors.push('前端流程证据 must record discovery, dry-run, diff and the registered installCommand for ' + file);
+          if (manifestItem) {
+            if (manifestItem.sha256 !== hash) errors.push('Changed UI source hash mismatch: ' + file);
+            if (manifestItem.strategy === 'official-cli') {
+              if (manifestItem.revision !== pin.replace(/^shadcn@/, '')) {
+                errors.push('Changed base UI source must use the pinned CLI version in ui-component-manifest.json: ' + file);
+              }
+              const itemName = manifestItem.registryItem?.split('/').pop();
+              const installCommand = itemName ? cli + ' add ' + itemName : '';
+              if (!installCommand || !manifestItem.registryItem) {
+                errors.push('Base UI source requires registryItem in ui-component-manifest.json: ' + file);
+              } else if (![installCommand, installCommand + ' --dry-run', installCommand + ' --diff',
+                cli + ' search ', cli + ' view ', cli + ' docs '].every((command) => section.includes(command))) {
+                errors.push('前端流程证据 must record discovery, dry-run, diff and the registered installCommand for ' + file);
+              }
+            } else if (manifestItem.strategy === 'approved-extension') {
+              if (!manifestItem.extensionReason || !manifestItem.exitCondition) {
+                errors.push('Approved extension requires extensionReason and exitCondition in ui-component-manifest.json: ' + file);
+              }
+            } else {
+              errors.push('Unsupported UI component strategy in manifest: ' + file);
             }
+            continue;
           }
+          errors.push('Changed UI source must be registered in protectedUpstreamFiles or ui-component-manifest.json: ' + file);
         }
       }
     }

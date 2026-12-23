@@ -8,7 +8,8 @@
 |---|---|
 | 构建、类型、ESLint、架构、设计、治理、单测 | `pnpm check:all`（[package.json](../package.json)） |
 | 模块边界 | `pnpm lint:arch` → [check-arch-boundaries](../scripts/check-arch-boundaries.mjs)；有限静态规则，不等于全 import 图证明 |
-| 设计与源码资产 | `pnpm lint:design` → [check-design-system](../apps/frontend/scripts/check-design-system.mjs)；`pnpm lint:governance` → [check-governance](../scripts/check-governance.mjs) 检查知识地图、指令、JSON、上游 SHA-256 |
+| 设计与源码资产 | `pnpm lint:design` → [check-design-system](../apps/frontend/scripts/check-design-system.mjs)；`pnpm lint:ui` → [check-official-ui](../scripts/check-official-ui.mjs) 检查官方 shadcn Skill/CLI 锁定、Registry 白名单、UI 依赖治理、组件来源清单 SHA-256 与重复/自研通用 UI；`pnpm lint:governance` → [check-governance](../scripts/check-governance.mjs) 检查知识地图、指令、JSON、上游 SHA-256 |
+| 官方 UI 视觉基准 | `pnpm test:visual`（`E2E_VISUAL=1`，服务就绪）→ [official-ui-baseline](../tests/e2e/official-ui-baseline.spec.ts)；CI E2E 阶段启用视觉回归，基准图随仓库受版本控制 |
 | Native 资产与数据真实性 | `pnpm lint:data` → [check-data-governance](../scripts/check-data-governance.mjs)；校验 System/User/Test 资产隔离、真实 MCP Connector 接线、禁止模拟实现与前端演示硬编码；`pnpm verify:native` 做真实模型/工具/输入/产物端到端验收，规则见 [DATA_GOVERNANCE](DATA_GOVERNANCE.md) |
 | 真实 DBOS/PostgreSQL/A2A 集成 | `pnpm test:integration`，隔离数据库，断言真实计算、反馈、并发、恢复、唯一审批；不能只断言 HTTP 200/completed |
 | 浏览器 | `pnpm test:e2e`（服务就绪），[tests/e2e](../tests/e2e)；`pnpm build:storybook`；前端目视验收见 [DESIGN](DESIGN.md) |

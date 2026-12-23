@@ -77,6 +77,7 @@ async function ensureModel(summary) {
     name: desired.providerName ?? 'DeepSeek',
     protocol: desired.protocol ?? 'deepseek',
     baseUrl: desired.baseUrl,
+    logo: desired.logo ?? '',
     apiKeyEnvRef: desired.apiKeyEnvRef ?? '',
     enabled: true,
     assetKind: 'system',
@@ -97,6 +98,7 @@ async function ensureModel(summary) {
       existingProvider.name !== providerDesired.name ||
       existingProvider.protocol !== providerDesired.protocol ||
       existingProvider.baseUrl !== providerDesired.baseUrl ||
+      (existingProvider.logo ?? '') !== providerDesired.logo ||
       existingProvider.apiKeyEnvRef !== providerDesired.apiKeyEnvRef ||
       Boolean(existingProvider.enabled) !== Boolean(providerDesired.enabled);
     if (providerChanged) {
@@ -104,6 +106,7 @@ async function ensureModel(summary) {
         name: providerDesired.name,
         protocol: providerDesired.protocol,
         baseUrl: providerDesired.baseUrl,
+        logo: providerDesired.logo,
         apiKeyEnvRef: providerDesired.apiKeyEnvRef,
         enabled: providerDesired.enabled,
       });

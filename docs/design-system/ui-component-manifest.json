@@ -1,0 +1,381 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "version": "1.0.0",
+  "generatedBy": "pnpm --filter @studio/frontend exec shadcn",
+  "cliPackage": "shadcn",
+  "cliVersion": "4.24.1",
+  "entries": [
+    {
+      "path": "apps/frontend/src/components/ui/accordion.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/accordion",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "8be83ff9ed96c00f4adea42021535a2b77aff7cf627ba9bc152f718e7cf625ec",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/alert-dialog.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/alert-dialog",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "f22f5b24314e0f6d77e2f7b3b0ac494b82fd685f93a1e64bebc75d2445871074",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/alert.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/alert",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "d03dcae5cdb63c381c1144ca9a0c49ba0e46466967d7deb94662034042acb034",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/avatar.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/avatar",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "f757031690c648e3b115907bff6ded599076ea7245715d32b98dad2bd2153899",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/badge.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/badge",
+      "strategy": "approved-extension",
+      "upstream": "shadcn-ui/ui",
+      "revision": "pre-4.24.1",
+      "sha256": "64e37995f53a761ebb30a76b4c8cd83ba535bcd71da746ae7e01b9101516f807",
+      "allowedDeviations": [
+        "扩展 primary / success / warning / danger / info 业务语义状态变体"
+      ],
+      "extensionReason": "业务状态徽章需要语义色，官方 Badge 仅提供 default / secondary / destructive / outline",
+      "exitCondition": "待官方 Badge 提供语义 variants 或由 StatusBadge 统一承载后迁移并删除自定义变体"
+    },
+    {
+      "path": "apps/frontend/src/components/ui/breadcrumb.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/breadcrumb",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "c75fcd3d9e8470188bc0dd4b27a2b26fff3ad42b9c9c534a953dc090ae2cba33",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/button.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/button",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "79dd6f75f8136394442202d6b8b922fb269eaad0a5dba579397c9d5b41f893bb",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/card.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/card",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "ef8305b12c3112dab42a4708b41b1ebcc042fa5ab4c20f039da8d45b09ed5059",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/chart.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/chart",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "35e2fa755465ef8eb8ff8b483d493204d452152e7a8863474b1a69f5d44484db",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/checkbox.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/checkbox",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "ba0ac64064e2d8fa7299d53e9e84b9a4772fef8dd4cf6170c56d3030a1d69941",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/collapsible.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/collapsible",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "eb4ee2a9ddb3c566c509753a79e4f4c9425d9f8474d55f61f8c8694928b6a509",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/command.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/command",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "1c06a2f77764d7a3b9210aec7201d14a48f7900841a249ef6369b5eb61e0f6b0",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/dialog.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/dialog",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "0d2e82ed5e7040abda714a0471aff54535e05bad6249da049cc0c3bf3ae024e5",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/dropdown-menu.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/dropdown-menu",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "9b39f3c4f1164529b5feebe5c3189efe6ea38790e36a158b22e263e73b227a9f",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/empty.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/empty",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "54f529ccf72c18c4b5abd5586a7cf1f2a4c8d207aac366029d66ed095cb2965d",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/field.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/field",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "1b6a3690282be83c0f0b1424ef89fbc93ce124117ade3d2758e2ce972ee96c59",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/input-group.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/input-group",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "64ac3cc99fd037a38801516d6f0862c38d94a224413c0566621c99b87f8a523c",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/input.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/input",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "0c9457181f6ddc80969bcf854e92c362903a55b6e889fbef3fd85343ecc4af5b",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/label.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/label",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "b823de7355666bd6a6a2cf88a6630e436d021b38fdbef5b749fac0921b86f44d",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/popover.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/popover",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "d8bfac795e9750a8994836b9f773ddceb4892730f9ee1e02e498fb6892c3be44",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/resizable.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/resizable",
+      "strategy": "approved-extension",
+      "upstream": "shadcn-ui/ui",
+      "revision": "pre-4.24.1",
+      "sha256": "1b26f80e6652a202d0748f54ef022cbe5621ad795b7829cbe72b32fddb24abe9",
+      "allowedDeviations": [
+        "基于官方 shadcn Resizable pr5 适配 react-resizable-panels@4 工作区分栏 API"
+      ],
+      "extensionReason": "工作区多栏布局依赖当前官方 Resizable 版本的 API 适配",
+      "exitCondition": "官方 CLI 当前版本 Resizable 与现有工作区测试等价后，用 CLI 同步并移除偏差"
+    },
+    {
+      "path": "apps/frontend/src/components/ui/scroll-area.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/scroll-area",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "8b73bb9be51300079c7f561bafbe43ee10f6f464cf39c8c1b25123cd4edb94dd",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/select.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/select",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "9293fd75923693411cd443049fba313135014c4ad6997cfcde1e37693fc85b04",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/separator.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/separator",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "ad7d5403fe337160e41dbf04147896e448ae3a747b8d06660d627d74d60021bc",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/sheet.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/sheet",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "7e4e3e2a5976ad75c1e0f63624fb3748ad84b27ca1ec85c0a6d33e6f300dc80d",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/sidebar.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/sidebar",
+      "strategy": "approved-extension",
+      "upstream": "shadcn-ui/ui",
+      "revision": "pre-4.24.1",
+      "sha256": "aab33983d7211ce06a59e567895779fd4410b5f0210a5e013c1998f1cc76b330",
+      "allowedDeviations": [
+        "基于 shadcn sidebar-07 与 shadcn-admin 应用壳的侧栏折叠、移动 Sheet 与路由菜单适配"
+      ],
+      "extensionReason": "管理端完整应用宿主需要 shadcn-admin 侧栏集成与业务菜单/权限注入",
+      "exitCondition": "shadcn-admin 升级到锁定版本并验证官方 Sidebar 可覆盖现有集成后，用 CLI 同步并移除偏差"
+    },
+    {
+      "path": "apps/frontend/src/components/ui/skeleton.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/skeleton",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "f51ce0fcd31e5c31437382e80ea0af94b4fc3d64221d27091d36824546780a43",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/slider.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/slider",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "6a531f6182de6efec2c25d30a7626b66cbf11cf52d505e47f907124934f7188e",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/spinner.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/spinner",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "5d040fc49cb54c0296070644053b5a8840ddbfca89a430546bf308df3fffad65",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/switch.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/switch",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "b43b0fd1a9a753d9aa777eeab68e468d37fa18a7ef74341c616c204160ea0390",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/table.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/table",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "bd1a9fc83a5a2149e504038e274bb7e5a0351af59f6896df52ac4d5b439695ac",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/tabs.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/tabs",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "1bb52d8082f7518a9712f1431c531217697eb2fc91cbebc534b792003b8dc767",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/textarea.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/textarea",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "5cafcfeeee29534f449387a16b585f5923d2faab1a0cdc50a874416b175f59ce",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/toggle-group.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/toggle-group",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "6b65f35d148504aa83c71fb327125dd48e23aef088b808d0e2687bda32db9255",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/toggle.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/toggle",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "bd9ca65fc62651311cb90bec2c6b22a58321ec6975bb25260362bfc0197e3a13",
+      "allowedDeviations": []
+    },
+    {
+      "path": "apps/frontend/src/components/ui/tooltip.tsx",
+      "registry": "@shadcn",
+      "registryItem": "@shadcn/tooltip",
+      "strategy": "official-cli",
+      "upstream": "shadcn-ui/ui",
+      "revision": "4.24.1",
+      "sha256": "611e4305879b2773eafe76bf3c5caa69d8e47367fd97887a71634a27828f4433",
+      "allowedDeviations": []
+    }
+  ]
+}

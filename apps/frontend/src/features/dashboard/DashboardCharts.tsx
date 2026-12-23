@@ -1,82 +1,106 @@
-import { Area, AreaChart, Bar, BarChart, ResponsiveContainer, XAxis, YAxis } from 'recharts';
+import { Inbox } from 'lucide-react';
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import type { DashboardSnapshot } from '@studio/contracts';
+import {
+  ChartContainer,
+  ChartLegend,
+  ChartLegendContent,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from '@/components/ui/chart';
+import {
+  Empty,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/components/ui/empty';
 
 function formatDayTick(value: string): string {
   return value.length >= 10 ? value.slice(5) : value;
 }
 
-/** 执行趋势柱状图（复用 shadcn-admin 官方 Overview 图表结构，接入真实 30 天执行数据） */
+const executionChartConfig = {
+  total: {
+    label: '执行次数',
+    color: 'var(--primary)',
+  },
+} satisfies ChartConfig;
+
+const analyticsChartConfig = {
+  total: {
+    label: '执行总数',
+    color: 'var(--primary)',
+  },
+  completed: {
+    label: '成功完成',
+    color: 'var(--muted-foreground)',
+  },
+} satisfies ChartConfig;
+
+/** 执行趋势柱状图（官方 Chart 组件 + 真实 30 天执行数据） */
 export function ExecutionTrendChart({ data }: { data: DashboardSnapshot['trend'] }) {
   return (
-    <ResponsiveContainer width="100%" height={350}>
-      <BarChart data={data}>
+    <ChartContainer config={executionChartConfig} className="h-[350px] w-full">
+      <BarChart accessibilityLayer data={data}>
+        <CartesianGrid vertical={false} />
         <XAxis
           dataKey="date"
-          stroke="var(--muted-foreground)"
-          fontSize={12}
           tickLine={false}
           axisLine={false}
+          tickMargin={10}
           tickFormatter={formatDayTick}
           interval="preserveStartEnd"
         />
-        <YAxis
-          direction="ltr"
-          stroke="var(--muted-foreground)"
-          fontSize={12}
-          tickLine={false}
-          axisLine={false}
-          allowDecimals={false}
-        />
-        <Bar
-          dataKey="total"
-          fill="var(--primary)"
-          radius={[4, 4, 0, 0]}
-          name="执行次数"
-        />
+        <YAxis tickLine={false} axisLine={false} allowDecimals={false} />
+        <ChartTooltip content={<ChartTooltipContent />} cursor={false} />
+        <Bar dataKey="total" fill="var(--color-total)" radius={4} />
       </BarChart>
-    </ResponsiveContainer>
+    </ChartContainer>
   );
 }
 
-/** 执行与成功趋势面积图（复用官方 Analytics 图表结构） */
+/** 执行与成功趋势面积图（官方 Chart 组件 + 真实执行数据） */
 export function AnalyticsTrendChart({ data }: { data: DashboardSnapshot['trend'] }) {
   return (
-    <ResponsiveContainer width="100%" height={300}>
-      <AreaChart data={data}>
+    <ChartContainer config={analyticsChartConfig} className="h-[300px] w-full">
+      <AreaChart accessibilityLayer data={data}>
+        <CartesianGrid vertical={false} />
         <XAxis
           dataKey="date"
-          stroke="var(--muted-foreground)"
-          fontSize={12}
           tickLine={false}
           axisLine={false}
+          tickMargin={10}
           tickFormatter={formatDayTick}
           interval="preserveStartEnd"
         />
-        <YAxis
-          stroke="var(--muted-foreground)"
-          fontSize={12}
-          tickLine={false}
-          axisLine={false}
-          allowDecimals={false}
-        />
+        <YAxis tickLine={false} axisLine={false} allowDecimals={false} />
+        <ChartTooltip content={<ChartTooltipContent indicator="dot" />} />
+        <ChartLegend content={<ChartLegendContent />} />
         <Area
-          type="monotone"
           dataKey="total"
-          stroke="var(--primary)"
-          fill="var(--primary)"
-          fillOpacity={0.15}
-          name="执行总数"
+          type="natural"
+          fill="var(--color-total)"
+          fillOpacity={0.3}
+          stroke="var(--color-total)"
         />
         <Area
-          type="monotone"
           dataKey="completed"
-          stroke="var(--muted-foreground)"
-          fill="var(--muted-foreground)"
-          fillOpacity={0.1}
-          name="成功完成"
+          type="natural"
+          fill="var(--color-completed)"
+          fillOpacity={0.2}
+          stroke="var(--color-completed)"
         />
       </AreaChart>
-    </ResponsiveContainer>
+    </ChartContainer>
   );
 }
 
@@ -92,17 +116,26 @@ export function SimpleBarList({
 }) {
   const max = Math.max(...items.map((i) => i.value), 1);
   if (items.length === 0) {
-    return <p className="py-6 text-center text-xs text-[var(--muted-foreground)]">暂无数据</p>;
+    return (
+      <Empty className="border-0 p-0">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <Inbox aria-hidden="true" />
+          </EmptyMedia>
+          <EmptyTitle>暂无数据</EmptyTitle>
+        </EmptyHeader>
+      </Empty>
+    );
   }
   return (
-    <ul className="space-y-3">
+    <ul className="flex flex-col gap-3">
       {items.map((i) => {
         const width = `${Math.round((i.value / max) * 100)}%`;
         return (
           <li key={i.name} className="flex items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
-              <div className="mb-1 truncate text-xs text-[var(--muted-foreground)]">{i.name}</div>
-              <div className="h-2.5 w-full rounded-full bg-[var(--muted)]">
+              <div className="mb-1 truncate text-xs text-muted-foreground">{i.name}</div>
+              <div className="h-2.5 w-full rounded-full bg-muted">
                 <div className={`h-2.5 rounded-full ${barClass}`} style={{ width }} />
               </div>
             </div>

@@ -6,6 +6,7 @@
   "providerName": "DeepSeek",
   "protocol": "deepseek",
   "baseUrl": "https://api.deepseek.com",
+  "logo": "/logos/providers/deepseek.svg",
   "model": "deepseek-chat",
   "apiKeyEnvRef": "DEEPSEEK_API_KEY",
   "brand": "deepseek",
