@@ -14,6 +14,32 @@ Content First / Flat by Default / Progressive Disclosure：普通文本、工具
 - **Capability-driven UI（能力驱动的用户界面）**：Native 是平台内置的正式 Agent 运行能力，Sandbox 是底层隔离执行机制，Workbench 是外部接入 Provider；导航与功能入口依据部署配置和 `/api/system/status` 能力声明动态开放或隐藏，保持路由、表名与服务端权限边界不变。资源来源、编辑权限及支持的操作由真实 Provider Capabilities 决定，不支持的功能不展示、不用模拟数据或无效操作占位；后端独立执行权限与能力校验，不依赖前端隐藏按钮实现安全控制。
 - **Provider 三层边界**：Provider Integration（后端 Adapter 代码扩展，接入新平台需实现统一 Provider Contract）与 Provider Configuration（已注册 Provider 的运行配置/能力声明）和 Resource Management（统一业务资源管理）分离；不建设任意协议转换器、动态代码执行或可视化 Adapter 配置引擎，不强制混合运行或运行时热切换。
 
+## Official-first UI 开发工作流
+
+所有 UI 开发任务必须严格使用官方 [shadcn Skill](../.agents/skills/shadcn/SKILL.md) 与官方 CLI（固定 `shadcn@4.24.1`），按以下顺序执行：
+
+1. 分析业务需求与交互模式，明确用户目标、状态与响应式要求。
+2. 加载官方 Skill（`.agents/skills/shadcn`），不得自行编写替代版本。
+3. 执行 `pnpm ui:info`（等价 `shadcn info --json`）获取项目框架、别名、已安装组件与主题上下文。
+4. 检查项目已有实现，避免重复安装与重复开发。
+5. 按 Application → Block → Pattern → Component 顺序检索上游实现（`pnpm --filter @studio/frontend ui:search` / `ui:view`）。
+6. 使用 `ui:docs` / `ui:view` 核验真实源码、API 与依赖，禁止凭记忆猜测。
+7. 使用 `ui:diff` / dry-run 检查变更，再执行官方 CLI 安装；禁止手写或自行改写 `components/ui/*`。
+8. 通过业务 Adapter、Hook、Props、Composition 接入真实业务能力，业务组合放在 `features/` 或 `components/composite/`。
+9. 进行真实浏览器视觉及交互验收，更新官方基准与 Playwright 视觉回归证据。
+10. 通过 `pnpm lint:ui`、`pnpm check:all`、`pnpm test:visual`、`pnpm test:e2e` 后提交 PR。
+
+**禁止行为**：手写或自行改写已有成熟上游实现的通用 UI 组件；通过截图模仿或重写官方组件/页面；重复封装已有组件、交互模式或动效原语；未经审批修改 `components/ui/upstream/*` 等受保护源码；为规避门禁把通用 UI 实现转移到业务目录；使用虚假业务数据完成生产页面验收。
+
+**业务扩展边界**：允许编写业务页面组合、领域组件、业务 Adapter、Hook、数据映射、权限控制与平台特有交互。如果不存在满足需求的成熟上游实现，必须先提供检索证据、差异分析与最小扩展方案，经审批后在 `docs/design-system/registry-policy.json` 与 `docs/design-system/ui-component-manifest.json` 登记，方可新增通用 UI 实现。
+
+**工程治理**：
+- 官方工具链与 Registry 白名单：[registry-policy.json](design-system/registry-policy.json)；统一 `apps/frontend/components.json` 与固定 CLI 版本；UI 依赖须在 `allowedUiDependencies` 白名单内，禁止重叠 UI 框架。
+- 组件来源清单与完整性：[ui-component-manifest.json](design-system/ui-component-manifest.json) 记录 `components/ui/*` 的 Registry 来源、CLI 版本、策略与 SHA-256；`components/ui/upstream/*` 继续由 [asset-registry.json](design-system/asset-registry.json) 的 `protectedUpstreamFiles` 保护。
+- 自动化门禁：`pnpm lint:ui` 检查官方 Skill/CLI 锁定、`components.json`、Registry 白名单、依赖治理、组件清单完整性、受保护上游源码登记及重复/自研通用 UI 检测；`pnpm test:visual` 运行 Playwright 官方基准视觉回归；CI 在 E2E 阶段启用视觉基准。
+- PR 证据：必须提供复用层级（Application / Block / Pattern / Component）、上游来源、锁定版本、安装命令、业务扩展范围及官方基准/视觉回归验收证据。
+- 存量审计与整改：已删除重复自研的 `components/ui/command-dialog.tsx`，由 `components/composite/QuickSearchDialog.tsx` 复用官方 `CommandDialog` 组合承载；通过官方 CLI 恢复 Alert / AlertDialog / Avatar / Breadcrumb / Checkbox / Collapsible / Command / Dialog / Popover / ScrollArea / Sheet / Skeleton / Slider / Switch / Table / Tabs / Tooltip 等 17 个标准组件；`ApplicationsTable`、`AgentsStatusFilter` 改用官方 `ToggleGroup`，`MessageActionBar` 移动端 Drawer 改用官方 `Button`；剩余 3 个合法扩展（`badge` 语义变体、`sidebar` 应用壳适配、`resizable` 分栏适配）及存量 `EmptyState` 迁移债务均已在 `registry-policy.json` / `ui-component-manifest.json` 登记原因与退出条件，禁止新增未登记通用 UI 实现。完整审计记录见 [ui-audit.md](design-system/ui-audit.md)。
+
 ## 管理端信息分层与渐进式披露规范
 
 对管理端所有业务模块统一实施 Progressive Disclosure（渐进式披露）设计模式（**列表负责浏览与定位，详情负责理解与管理，编辑负责修改，调试负责验证**），划分四层信息结构（简单资源可按需裁剪层级）：

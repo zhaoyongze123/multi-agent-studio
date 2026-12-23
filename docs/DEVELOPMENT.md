@@ -32,6 +32,7 @@
 ## 上游样式与主题集成要求
 
 - 获取官方完整 registry、依赖、组合 demo 和样式，保留来源、版本、许可证。原样 UI 文件位于 apps/frontend/src/components/ui/upstream/（含 assistant-ui、Motion Primitives、AI Elements），在 asset-registry.json 的 protectedUpstreamFiles 登记 URL、许可、SHA-256 及已有允许偏差；禁止手改原始 DOM、样式和动效。升级必须可追溯，并经独立审查，不直接重算哈希掩盖篡改。
+- 官方优先 UI 工作流（Official-first）：所有 UI 任务先加载 `.agents/skills/shadcn/SKILL.md` 并执行 `pnpm ui:info`，按 Application → Block → Pattern → Component 检索，经 `ui:search/view/docs/diff` 核验后用固定 `shadcn@4.24.1` CLI 安装；禁止手写或改写 `components/ui/*`。业务组合与 Adapter 放 `features/` 或 `components/composite/`；Registry 白名单与依赖治理见 [registry-policy.json](design-system/registry-policy.json)，组件来源与完整性见 [ui-component-manifest.json](design-system/ui-component-manifest.json)，门禁 `pnpm lint:ui`。完整步骤与禁止行为见 [DESIGN](DESIGN.md)。
 - 用官方 props、组件插槽、主题 token 和领域 adapter 进行适配；禁止为 Trace/Subagent 额外套卡片、重复边框、手写替代折叠或布局动效。
 - Tailwind 4 使用官方 @source 扫描依赖产物（如 Streamdown），登记 tailwindIntegration；lint:design 检查来源、目录和存在的构建产物工具类；禁高特异后代选择器覆盖上游 Markdown 内部结构。
 - UI 上游复用先在 Storybook 原样运行官方示例，再接入真实数据，核对官方 demo / 本地 Storybook / 实际业务三层行为和视觉。

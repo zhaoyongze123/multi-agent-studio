@@ -17,7 +17,11 @@ const required = [
   '.github/workflows/ci.yml',
   'scripts/check-pr-governance.mjs',
   'scripts/check-data-governance.mjs',
+  'scripts/check-official-ui.mjs',
   'apps/frontend/components.json',
+  'docs/design-system/registry-policy.json',
+  'docs/design-system/ui-component-manifest.json',
+  'tests/e2e/official-ui-baseline.spec.ts',
   '.agents/skills/upstream-reuse/SKILL.md',
   '.agents/skills/documentation-maintenance/SKILL.md',
   '.agents/skills/application-first/SKILL.md',
@@ -193,7 +197,10 @@ for (const heading of ['复用审查', '自研例外', '实际验收证据']) {
     errors.push('PR template missing mandatory section: ' + heading);
   }
 }
-for (const field of ['上游方案', '锁定版本', '旧实现', '独立架构', '复用层级']) {
+for (const field of [
+  '上游方案', '锁定版本', '旧实现', '独立架构', '复用层级',
+  'Official-first UI', '安装命令', '业务扩展范围', '官方基准',
+]) {
   if (!pullRequestTemplate.includes(field)) {
     errors.push('PR template missing reuse evidence field: ' + field);
   }
@@ -206,9 +213,27 @@ const ciWorkflow = read('.github/workflows/ci.yml');
 if (!ciWorkflow.includes('node scripts/check-pr-governance.mjs')) {
   errors.push('CI workflow must run the PR reuse evidence gate.');
 }
+if (!ciWorkflow.includes("E2E_VISUAL: '1'")) {
+  errors.push('CI workflow must enable official UI visual regression in E2E (E2E_VISUAL=1).');
+}
 const prGate = read('scripts/check-pr-governance.mjs');
-for (const term of ['GITHUB_EVENT_PATH', '复用审查', '自研例外', '实际验收证据']) {
+for (const term of ['GITHUB_EVENT_PATH', '复用审查', 'Official-first UI', '自研例外', '实际验收证据']) {
   if (!prGate.includes(term)) errors.push('PR reuse evidence gate missing check: ' + term);
+}
+const rootPkgForUi = JSON.parse(read('package.json'));
+if (!String(rootPkgForUi.scripts?.['check:all'] ?? '').includes('pnpm lint:ui')) {
+  errors.push('package.json check:all must include pnpm lint:ui.');
+}
+if (!rootPkgForUi.scripts?.['test:visual']) {
+  errors.push('package.json must expose test:visual.');
+}
+const designDoc = read('docs/DESIGN.md');
+for (const term of ['Official-first UI 开发工作流', '禁止行为', '业务扩展边界', 'ui-component-manifest.json', 'registry-policy.json']) {
+  if (!designDoc.includes(term)) errors.push('DESIGN.md missing Official-first UI workflow rule: ' + term);
+}
+const rootRulesForUi = read('AGENTS.md');
+for (const term of ['Official-first UI 开发工作流', '.agents/skills/shadcn/SKILL.md', 'shadcn@4.24.1', 'lint:ui']) {
+  if (!rootRulesForUi.includes(term)) errors.push('AGENTS.md missing Official-first UI workflow token: ' + term);
 }
 
 if (!errors.length) {

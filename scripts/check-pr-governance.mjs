@@ -36,11 +36,13 @@ function tableRows(section) {
 }
 
 const reuse = getSection('复用审查');
+const officialUi = getSection('Official-first UI');
 const exceptions = getSection('自研例外');
 const evidence = getSection('实际验收证据');
 
 for (const [title, section] of [
   ['复用审查', reuse],
+  ['Official-first UI', officialUi],
   ['自研例外', exceptions],
   ['实际验收证据', evidence],
 ]) {
@@ -52,6 +54,20 @@ for (const [title, section] of [
 
 if (!body.includes('数据真实性')) {
   errors.push('PR body must confirm data authenticity / demo-data governance (数据真实性).');
+}
+
+const isNoUiChange = /无\s*UI\s*变更/.test(officialUi);
+if (!isNoUiChange) {
+  for (const field of ['复用层级', '上游来源', '安装命令', '业务扩展范围', '官方基准']) {
+    if (!officialUi.includes(field)) {
+      errors.push(`Official-first UI section missing required evidence field: ${field}`);
+    }
+  }
+  for (const checkbox of ['未手写或自行改写', 'ui-component-manifest.json']) {
+    if (!officialUi.includes(checkbox)) {
+      errors.push(`Official-first UI section missing required confirmation: ${checkbox}`);
+    }
+  }
 }
 
 const reuseRows = tableRows(reuse).slice(1);
