@@ -288,6 +288,19 @@
       ]
     },
     {
+      "id": "shadcn-official-skill",
+      "upstream": "shadcn-ui/ui",
+      "sourcePath": "skills/shadcn",
+      "revision": "b37b8de86abf8da35698ac8a0249118959330ed6",
+      "license": "MIT",
+      "strategy": "agent-skill-verbatim",
+      "status": "active",
+      "consumers": [
+        ".agents/skills/shadcn/*",
+        ".agents/skills-lock.json"
+      ]
+    },
+    {
       "id": "assistant-ui-elements",
       "upstream": "assistant-ui/assistant-ui",
       "sourcePath": "https://r.assistant-ui.com/{thread,thread-list,attachment,file,image,markdown-text,reasoning,tool-fallback,tool-group,follow-up-suggestions,...}.json",

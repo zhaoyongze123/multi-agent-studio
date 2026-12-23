@@ -37,6 +37,16 @@ const required = [
   '.agents/skills/assistant-ui-thread-list/SKILL.md',
   '.agents/skills/assistant-ui-tools/SKILL.md',
   '.agents/skills/assistant-ui-update/SKILL.md',
+  '.agents/skills/shadcn/SKILL.md',
+  '.agents/skills/shadcn/SOURCE.md',
+  '.agents/skills/shadcn-admin/SKILL.md',
+  '.agents/skills/shadcn-admin/references/upstream.md',
+  '.agents/skills/shadcn-admin/references/source-map.md',
+  '.agents/skills/shadcn-admin/references/integration.md',
+  '.agents/skills/shadcn-admin/references/backend-adapter.md',
+  '.agents/skills/shadcn-admin/references/acceptance.md',
+  '.agents/skills/shadcn-admin/evals/evals.json',
+  '.agents/skills-lock.json',
   'docs/README.md',
   'docs/PRODUCT.md',
   'docs/ARCHITECTURE.md',
@@ -60,6 +70,8 @@ const required = [
   'docs/adr/0007-main-agent-conversation-orchestration.md',
   'docs/adr/0008-upstream-chat-application-architecture.md',
   'docs/adr/0009-agent-first-engineering-knowledge.md',
+  'docs/adr/0012-admin-full-app-host-migration.md',
+  'docs/upstream/shadcn-admin/MIGRATION-READINESS.md',
   'docs/upstream/openai-agents-sdk/SOURCE.md',
   'docs/upstream/openai-agents-sdk/CAPABILITIES.md',
   'docs/upstream/openai-agents-sdk/API-MAPPING.md',
@@ -151,6 +163,16 @@ for (const term of [
 ]) {
   if (!frontendRules.includes(term)) {
     errors.push('Frontend AGENTS.md must define capability owner: ' + term);
+  }
+}
+for (const term of ['shadcn', 'shadcn-admin', 'rules/chat.md']) {
+  if (!frontendRules.includes(term)) {
+    errors.push('Frontend AGENTS.md must route skill and scope boundary: ' + term);
+  }
+}
+for (const term of ['shadcn', 'shadcn-admin', 'rules/chat.md']) {
+  if (!rootRules.includes(term)) {
+    errors.push('Root AGENTS.md must route skill and Chat scope boundary: ' + term);
   }
 }
 
@@ -367,6 +389,84 @@ if (!errors.length) {
             errors.push(
               `protectedUpstreamFiles "${entry.path}" variant "${entry.variant}" differs from asset snapshot variant "${assistantUiSnapshot.variant}"`,
             );
+          }
+        }
+      }
+
+      // Verify .agents/skills-lock.json integrity, upstream revisions, protected hashes & exclusive capabilities
+      const skillsLock = JSON.parse(read('.agents/skills-lock.json'));
+      if (skillsLock.scope !== 'coding-agent-skills-only' || !Array.isArray(skillsLock.skills) || skillsLock.skills.length === 0) {
+        errors.push('.agents/skills-lock.json must declare scope "coding-agent-skills-only" and non-empty skills array');
+      } else {
+        const diskSkillDirs = fs
+          .readdirSync(path.join(root, '.agents/skills'), { withFileTypes: true })
+          .filter((d) => d.isDirectory())
+          .map((d) => d.name)
+          .sort();
+        const lockNames = new Set();
+        const capabilityOwners = new Map();
+
+        for (const skill of skillsLock.skills) {
+          for (const key of ['name', 'sourceType', 'repository', 'revision', 'sourcePath', 'localPath', 'license', 'sha256', 'scope']) {
+            if (!skill[key]) {
+              errors.push(`skills-lock.json entry "${skill.name ?? '<unknown>'}" missing required field "${key}"`);
+            }
+          }
+          if (!Array.isArray(skill.exclusiveCapabilities) || !Array.isArray(skill.compatibleWith) || !Array.isArray(skill.references)) {
+            errors.push(`skills-lock.json entry "${skill.name ?? '<unknown>'}" must define array fields exclusiveCapabilities, compatibleWith, references`);
+            continue;
+          }
+          if (lockNames.has(skill.name)) {
+            errors.push(`Duplicate skill in skills-lock.json: ${skill.name}`);
+          }
+          lockNames.add(skill.name);
+
+          const skillMdRel = `${skill.localPath}/SKILL.md`;
+          const skillMdAbs = path.join(root, skillMdRel);
+          if (!fs.existsSync(skillMdAbs)) {
+            errors.push(`Skill SKILL.md missing on disk: ${skillMdRel}`);
+          } else {
+            const actual = crypto.createHash('sha256').update(fs.readFileSync(skillMdAbs)).digest('hex');
+            if (actual !== skill.sha256) {
+              errors.push(`Skill SKILL.md sha256 mismatch for ${skill.name}: expected ${skill.sha256.slice(0, 12)}..., got ${actual.slice(0, 12)}...`);
+            }
+          }
+
+          for (const refRel of skill.references) {
+            if (!fs.existsSync(path.join(root, refRel))) {
+              errors.push(`Skill "${skill.name}" missing declared reference file: ${refRel}`);
+            }
+          }
+
+          if (skill.sourceType === 'official-upstream') {
+            if (!/^[0-9a-f]{40}$/i.test(skill.revision)) {
+              errors.push(`Official upstream skill "${skill.name}" must pin a 40-char commit SHA revision, got "${skill.revision}"`);
+            }
+            for (const pf of skill.protectedFiles ?? []) {
+              const abs = path.join(root, pf.path);
+              if (!fs.existsSync(abs)) {
+                errors.push(`Protected skill file missing on disk: ${pf.path}`);
+              } else {
+                const actual = crypto.createHash('sha256').update(fs.readFileSync(abs)).digest('hex');
+                if (actual !== pf.sha256) {
+                  errors.push(`Protected upstream skill file modified: ${pf.path}`);
+                }
+              }
+            }
+          }
+
+          for (const cap of skill.exclusiveCapabilities) {
+            if (capabilityOwners.has(cap)) {
+              errors.push(`Skill exclusiveCapabilities conflict on "${cap}": claimed by both "${capabilityOwners.get(cap)}" and "${skill.name}"`);
+            } else {
+              capabilityOwners.set(cap, skill.name);
+            }
+          }
+        }
+
+        for (const dirName of diskSkillDirs) {
+          if (!lockNames.has(dirName)) {
+            errors.push(`Unregistered skill directory in .agents/skills/: ${dirName}`);
           }
         }
       }

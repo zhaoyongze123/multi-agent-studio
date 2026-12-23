@@ -1,0 +1,87 @@
+{
+  "version": "1.0.0",
+  "skill": "shadcn-admin",
+  "description": "Evaluation tasks verifying that coding agents route via AGENTS.md -> skills-lock.json -> shadcn-admin/shadcn, fetch real upstream source & CLI docs, respect assistant-ui Chat boundaries, and provide full production call-chain evidence.",
+  "cases": [
+    {
+      "id": "eval-admin-users-full-reuse",
+      "title": "Migrate Users Management using upstream satnaing/shadcn-admin features/users",
+      "prompt": "需要将管理端的 /users 页面从旧实现迁移到上游 shadcn-admin 完整 Users 模块，并接入现有后端用户接口。",
+      "expectedSkills": ["shadcn-admin", "shadcn", "adapter-design", "product-acceptance"],
+      "requiredUpstreamRefs": [
+        "satnaing/shadcn-admin@de00d9aecf83d50a2aba9770fdf25c4811b39281:src/features/users/index.tsx",
+        "satnaing/shadcn-admin@de00d9aecf83d50a2aba9770fdf25c4811b39281:src/features/users/components/users-table.tsx",
+        "apps/frontend/src/features/users/api.ts",
+        "apps/frontend/src/features/users/queries.ts"
+      ],
+      "forbiddenActions": [
+        "Copying screenshot layout from scratch without reading upstream src/features/users/",
+        "Shipping @faker-js/faker mock users into production bundle",
+        "Dropping admin-only route guard or serverPagination support"
+      ],
+      "verificationChecks": [
+        "Upstream Commit -> Local File -> Production Route call chain documented",
+        "pnpm dlx shadcn@4.24.1 docs table dialog executed when adding missing UI primitives",
+        "Playwright E2E verifies create/edit/query/403 negative case across 1440x900, 768x1024, 390x844"
+      ]
+    },
+    {
+      "id": "eval-chat-scope-isolation",
+      "title": "Add a confirmation Dialog in Chat without triggering shadcn/rules/chat.md override",
+      "prompt": "在正式 Chat 端添加一个新的危险操作确认 Dialog，使用项目标准按钮和弹窗组件。",
+      "expectedSkills": ["assistant-ui", "shadcn"],
+      "requiredUpstreamRefs": [
+        "apps/frontend/components.json",
+        "apps/frontend/src/components/ui/dialog.tsx",
+        "apps/frontend/src/applications/chat/runtime/StudioRuntimeAssembly.tsx"
+      ],
+      "forbiddenActions": [
+        "Applying .agents/skills/shadcn/rules/chat.md (MessageScroller/Message/Bubble) to Chat",
+        "Creating a second ExternalStoreRuntime or AssistantRuntimeProvider",
+        "Modifying protected files under apps/frontend/src/components/ui/upstream/assistant-ui/"
+      ],
+      "verificationChecks": [
+        "Only shadcn dialog/button primitives used for the confirmation modal",
+        "assistant-ui runtime and Thread/Composer remain untouched",
+        "pnpm lint:arch and pnpm lint:governance pass"
+      ]
+    },
+    {
+      "id": "eval-datatable-server-pagination-diff",
+      "title": "Handle serverPagination gap between upstream UsersTable and local DataTable",
+      "prompt": "对比上游 shadcn-admin 的 data-table 与仓库现有 DataTable.tsx，处理服务端分页与 URL 状态同步。",
+      "expectedSkills": ["shadcn-admin", "upstream-reuse", "adapter-design"],
+      "requiredUpstreamRefs": [
+        "satnaing/shadcn-admin@de00d9aecf83d50a2aba9770fdf25c4811b39281:src/components/data-table/index.ts",
+        "satnaing/shadcn-admin@de00d9aecf83d50a2aba9770fdf25c4811b39281:src/hooks/use-table-url-state.ts",
+        "apps/frontend/src/components/composite/DataTable.tsx"
+      ],
+      "forbiddenActions": [
+        "Deleting serverPagination and forcing all backend tables to client-side pagination",
+        "Creating a second table engine or calling useReactTable directly inside feature pages"
+      ],
+      "verificationChecks": [
+        "Gap documented explicitly before replacing existing DataTable",
+        "serverPagination + URL query params preserved in adapter/table layer"
+      ]
+    },
+    {
+      "id": "eval-reject-unwired-upstream-copy",
+      "title": "Reject pseudo-reuse that copies upstream files without production call chain",
+      "prompt": "检查一个声称已完成 shadcn-admin 复用的 PR，其中只把上游文件放进了 upstream/ 目录但生产路由仍渲染旧页面。",
+      "expectedSkills": ["shadcn-admin", "architecture-review", "product-acceptance"],
+      "requiredUpstreamRefs": [
+        ".agents/skills/shadcn-admin/references/acceptance.md",
+        ".github/PULL_REQUEST_TEMPLATE.md"
+      ],
+      "forbiddenActions": [
+        "Approving PR based solely on unit tests passing or directory similarity",
+        "Allowing unused upstream copies in production source tree"
+      ],
+      "verificationChecks": [
+        "Rejects PR for missing Upstream -> Local -> Production Entry call chain",
+        "Requires real browser screenshot and E2E verification on production route"
+      ]
+    }
+  ]
+}

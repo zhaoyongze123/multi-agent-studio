@@ -16,12 +16,20 @@
 | 产品、角色、生命周期 | [PRODUCT](docs/PRODUCT.md) | `product-acceptance` |
 | 架构、选型、架构审查 | [ARCHITECTURE](docs/ARCHITECTURE.md) | `application-first` / `architecture-review` |
 | 新功能、重构、开源集成 | [DEVELOPMENT](docs/DEVELOPMENT.md) | `upstream-reuse` / `upstream-integration` |
-| 前端、Chat、Adapter、动效 | [DESIGN](docs/DESIGN.md) + [frontend AGENTS](apps/frontend/AGENTS.md) | `assistant-ui*` / `adapter-design` / `motion-design` |
+| 前端、Chat、Adapter、动效 | [DESIGN](docs/DESIGN.md) + [frontend AGENTS](apps/frontend/AGENTS.md) | `assistant-ui*` / `shadcn` / `adapter-design` / `motion-design` |
+| 管理端应用、表格、表单、设置 | [DESIGN](docs/DESIGN.md) + [frontend AGENTS](apps/frontend/AGENTS.md) | `shadcn-admin` / `shadcn` / `adapter-design` |
 | 后端、DSL、消息与执行 | [CONTRACTS](docs/CONTRACTS.md) + [backend AGENTS](apps/backend/AGENTS.md) / [packages AGENTS](packages/AGENTS.md) | `adapter-design` |
 | 验收、清理、文档维护 | [QUALITY](docs/QUALITY.md) + [DATA_GOVERNANCE](docs/DATA_GOVERNANCE.md) + [docs index](docs/README.md) | `product-acceptance` / `code-cleanup` / `documentation-maintenance` |
 | 环境、部署 | [OPERATIONS](docs/OPERATIONS.md) | — |
 
 测试服务另读 [agent-test-service AGENTS](apps/agent-test-service/AGENTS.md)。局部规则不能放宽全仓红线。
+
+## Skill 作用域边界（强制）
+
+- **Chat / Playground 对话运行时**：独占归属 `assistant-ui*`；**禁止**在 Chat/Playground 中套用 `shadcn` 的 `rules/chat.md`（`MessageScroller` / `Message` / `Bubble`）。
+- **管理端应用与基础控件**：管理端完整应用集成归 `shadcn-admin`；通用 `Dialog` / `Button` / `Sheet` / 基础控件与 CLI/Registry 归 `shadcn`。
+- **Workflow 画布与业务适配**：画布归 React Flow / ELK；业务状态与后端协议归项目 Adapter 与 Contracts。
+- **资产隔离**：[`.agents/skills-lock.json`](.agents/skills-lock.json) 仅治理开发 Agent 工程 Skills，严禁与运行时业务 Skills（`assets/native/skills/`）混淆。
 
 ## 开发原则（强制）
 

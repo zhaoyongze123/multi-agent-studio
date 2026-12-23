@@ -11,6 +11,8 @@ export default tseslint.config(
       '**/storybook-static/**',
       '**/*.d.ts',
       'apps/frontend/src/components/ui/upstream/assistant-ui/**',
+      // Protected verbatim upstream shadcn skill showcase/scripts
+      '.agents/skills/shadcn/**',
     ],
   },
   js.configs.recommended,
