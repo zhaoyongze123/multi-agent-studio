@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { AgentItem } from '@/lib/api';
 import { ErrorState } from '@/components/composite/ErrorState';
-import { ContentLayout } from '@/components/layout/ContentLayout';
+import { AdminPageFrame } from '@/applications/admin/components/AdminPageFrame';
 import { Badge } from '@/components/ui/badge';
 import { useProviderCapabilities } from '@/hooks/useProviderCapabilities';
 import { AgentDetailDrawer } from './components/AgentDetailDrawer';
@@ -34,7 +34,7 @@ export function AgentsPage() {
   });
 
   return (
-    <ContentLayout
+    <AdminPageFrame
       title="Agent 目录"
       badge={
         <Badge variant="info">
@@ -65,6 +65,6 @@ export function AgentsPage() {
         sandboxEnabled={sandboxEnabled}
         onClose={() => setSelectedAgent(null)}
       />
-    </ContentLayout>
+    </AdminPageFrame>
   );
 }

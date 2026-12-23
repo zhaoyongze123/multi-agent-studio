@@ -1,4 +1,4 @@
-import { ContentLayout } from '@/components/layout/ContentLayout';
+import { AdminPageFrame } from '@/applications/admin/components/AdminPageFrame';
 import { Badge } from '@/components/ui/badge';
 import { AgentEditorDrawer } from './components/AgentEditorDrawer';
 import { AgentsGrid } from './components/AgentsGrid';
@@ -14,7 +14,7 @@ import { SandboxAgentsProvider } from './components/SandboxAgentsProvider';
 export function SandboxAgentsPage() {
   return (
     <SandboxAgentsProvider>
-      <ContentLayout
+      <AdminPageFrame
         title="Agent 配置"
         badge={<Badge variant="info">Agent Sandbox</Badge>}
         actions={<AgentsToolbar />}
@@ -23,7 +23,7 @@ export function SandboxAgentsPage() {
         <AgentsGrid />
         <AgentEditorDrawer />
         <DeleteAgentDialog />
-      </ContentLayout>
+      </AdminPageFrame>
     </SandboxAgentsProvider>
   );
 }

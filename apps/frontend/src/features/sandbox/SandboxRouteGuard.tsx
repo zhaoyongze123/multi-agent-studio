@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { ForbiddenState } from '@/components/composite/ForbiddenState';
-import { ContentLayout } from '@/components/layout/ContentLayout';
+import { AdminPageFrame } from '@/applications/admin/components/AdminPageFrame';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useProviderCapabilities } from '@/hooks/useProviderCapabilities';
 
@@ -12,12 +12,12 @@ export function SandboxRouteGuard({ children }: { children: ReactNode }) {
 
   if (isLoading) {
     return (
-      <ContentLayout title="Agent Sandbox">
+      <AdminPageFrame title="Agent Sandbox">
         <div className="space-y-4">
           <Skeleton className="h-10 w-64" />
           <Skeleton className="h-48 w-full" />
         </div>
-      </ContentLayout>
+      </AdminPageFrame>
     );
   }
 

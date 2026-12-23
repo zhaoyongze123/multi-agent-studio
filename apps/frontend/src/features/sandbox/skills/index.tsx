@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Plus } from 'lucide-react';
-import { ContentLayout } from '@/components/layout/ContentLayout';
+import { AdminPageFrame } from '@/applications/admin/components/AdminPageFrame';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { SandboxSkillDto } from '../api';
@@ -44,7 +44,7 @@ export function SandboxSkillsPage() {
   }, []);
 
   return (
-    <ContentLayout
+    <AdminPageFrame
       title="Skills 技能库"
       badge={<Badge variant="info">Agent Sandbox</Badge>}
       actions={
@@ -80,6 +80,6 @@ export function SandboxSkillsPage() {
       />
 
       <SandboxSkillsDeleteDialog target={deleteTarget} onClose={() => setDeleteTarget(null)} />
-    </ContentLayout>
+    </AdminPageFrame>
   );
 }

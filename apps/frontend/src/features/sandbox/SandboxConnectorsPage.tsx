@@ -5,7 +5,7 @@ import { EmptyState } from '@/components/composite/EmptyState';
 import { ErrorState } from '@/components/composite/ErrorState';
 import { FormDrawer } from '@/components/composite/FormDrawer';
 import { StatusBadge } from '@/components/composite/StatusBadge';
-import { ContentLayout } from '@/components/layout/ContentLayout';
+import { AdminPageFrame } from '@/applications/admin/components/AdminPageFrame';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -23,7 +23,7 @@ export function SandboxConnectorsPage() {
   const connectors = connectorsQuery.data?.connectors ?? [];
 
   return (
-    <ContentLayout
+    <AdminPageFrame
       title="Connectors 与工具发现"
       badge={<Badge variant="info">Agent Sandbox</Badge>}
     >
@@ -163,6 +163,6 @@ export function SandboxConnectorsPage() {
           </div>
         )}
       </FormDrawer>
-    </ContentLayout>
+    </AdminPageFrame>
   );
 }

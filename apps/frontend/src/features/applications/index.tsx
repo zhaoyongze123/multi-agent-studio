@@ -1,5 +1,5 @@
 import { ConfirmDialog } from '@/components/composite/ConfirmDialog';
-import { ContentLayout } from '@/components/layout/ContentLayout';
+import { AdminPageFrame } from '@/applications/admin/components/AdminPageFrame';
 import { ApplicationsPrimaryButton } from './components/ApplicationActions';
 import { useApplicationColumns } from './components/ApplicationColumns';
 import { ApplicationEditor } from './components/ApplicationEditor';
@@ -21,7 +21,7 @@ export function ApplicationsPage() {
   });
 
   return (
-    <ContentLayout
+    <AdminPageFrame
       title="应用管理"
       actions={<ApplicationsPrimaryButton onClick={controller.openCreateDrawer} />}
     >
@@ -50,6 +50,6 @@ export function ApplicationsPage() {
         loading={controller.deleting}
         onConfirm={controller.handleDeleteApp}
       />
-    </ContentLayout>
+    </AdminPageFrame>
   );
 }

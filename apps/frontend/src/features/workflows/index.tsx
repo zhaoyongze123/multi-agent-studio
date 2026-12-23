@@ -3,7 +3,7 @@ import { Plus } from 'lucide-react';
 import { useAdminNavigate as useNavigate } from '@/lib/admin-router';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/composite/ConfirmDialog';
-import { ContentLayout } from '@/components/layout/ContentLayout';
+import { AdminPageFrame } from '@/applications/admin/components/AdminPageFrame';
 import { Button } from '@/components/ui/button';
 import type { WorkflowRecord } from '@/lib/api';
 import { workflowsApi } from './api';
@@ -85,7 +85,7 @@ export function WorkflowsPage() {
   });
 
   return (
-    <ContentLayout
+    <AdminPageFrame
       title="流程中心"
       actions={
         <Button data-testid="create-workflow-btn" size="sm" onClick={() => setCreateOpen(true)}>
@@ -122,6 +122,6 @@ export function WorkflowsPage() {
         confirmTestId="confirm-delete-workflow"
         onConfirm={() => handleConfirmDelete()}
       />
-    </ContentLayout>
+    </AdminPageFrame>
   );
 }

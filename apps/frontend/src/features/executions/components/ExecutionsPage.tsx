@@ -1,5 +1,5 @@
 import { DataTable } from '@/components/composite/DataTable';
-import { ContentLayout } from '@/components/layout/ContentLayout';
+import { AdminPageFrame } from '@/applications/admin/components/AdminPageFrame';
 import { useRunsQuery } from '../queries';
 import { useExecutionsColumns } from './ExecutionsColumns';
 
@@ -10,7 +10,7 @@ export function ExecutionsPage() {
   const data = runsQuery.data?.runs ?? [];
 
   return (
-    <ContentLayout title="执行中心">
+    <AdminPageFrame title="执行中心">
       <DataTable
         data={data}
         columns={columns}
@@ -35,6 +35,6 @@ export function ExecutionsPage() {
         emptyTitle="暂无执行记录"
         emptyDescription="在协作工作台启动工作流后，运行记录将自动出现在这里。"
       />
-    </ContentLayout>
+    </AdminPageFrame>
   );
 }

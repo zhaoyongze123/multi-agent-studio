@@ -3,7 +3,7 @@ import { CheckCircle2 } from 'lucide-react';
 import { EmptyState } from '@/components/composite/EmptyState';
 import { ErrorState } from '@/components/composite/ErrorState';
 import { StatusBadge } from '@/components/composite/StatusBadge';
-import { ContentLayout } from '@/components/layout/ContentLayout';
+import { AdminPageFrame } from '@/applications/admin/components/AdminPageFrame';
 import { MasterDetailLayout } from '@/components/patterns/MasterDetailLayout';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TransitionPanel } from '@/components/ui/upstream/motion-primitives/transition-panel';
@@ -39,7 +39,7 @@ export function InboxPage() {
   );
 
   return (
-    <ContentLayout
+    <AdminPageFrame
       title="待办中心"
       badge={
         pendingTasks.length > 0 ? (
@@ -88,6 +88,6 @@ export function InboxPage() {
           }
         />
       )}
-    </ContentLayout>
+    </AdminPageFrame>
   );
 }

@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Plus } from 'lucide-react';
-import { ContentLayout } from '@/components/layout/ContentLayout';
+import { AdminPageFrame } from '@/applications/admin/components/AdminPageFrame';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { SandboxModelConfigViewDto } from '../api';
@@ -45,7 +45,7 @@ export function SandboxModelsPage() {
   }, []);
 
   return (
-    <ContentLayout
+    <AdminPageFrame
       title="模型配置"
       badge={<Badge variant="info">Agent Sandbox</Badge>}
       actions={
@@ -78,6 +78,6 @@ export function SandboxModelsPage() {
       />
 
       <SandboxModelsDeleteDialog target={deleteTarget} onClose={() => setDeleteTarget(null)} />
-    </ContentLayout>
+    </AdminPageFrame>
   );
 }

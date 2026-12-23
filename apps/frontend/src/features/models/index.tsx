@@ -3,7 +3,7 @@ import { Server } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ModelDefinitionDto, ModelProviderDto } from '@studio/contracts';
 import { ConfirmDialog } from '@/components/composite/ConfirmDialog';
-import { ContentLayout } from '@/components/layout/ContentLayout';
+import { AdminPageFrame } from '@/applications/admin/components/AdminPageFrame';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toCreateProviderRequest, toUpdateModelRequest, toUpdateProviderRequest } from './adapters';
@@ -128,7 +128,7 @@ export function ModelsManagementPage() {
   }
 
   return (
-    <ContentLayout
+    <AdminPageFrame
       title="模型管理"
       actions={
         <Badge variant="outline" className="gap-1.5 font-mono text-xs">
@@ -236,6 +236,6 @@ export function ModelsManagementPage() {
           await invalidateModels();
         }}
       />
-    </ContentLayout>
+    </AdminPageFrame>
   );
 }
