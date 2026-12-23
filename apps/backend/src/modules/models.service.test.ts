@@ -52,7 +52,7 @@ describe('ModelsService', () => {
     else process.env.AGENT_PROVIDER = prevMode;
   });
 
-  it('seeds only default provider templates and never auto-inserts demo model catalog', async () => {
+  it('never auto-inserts default providers or demo models on read', async () => {
     process.env.AGENT_PROVIDER = 'sandbox';
     const { dbMock, providers, models } = createInMemoryModelsDb();
     const service = new ModelsService(dbMock);
@@ -60,8 +60,8 @@ describe('ModelsService', () => {
     const provRes = await service.listProviders();
     const res = await service.listModels();
     expect(res.mode).toBe('sandbox');
-    expect(provRes.providers.length).toBe(3);
-    expect(providers.size).toBe(3);
+    expect(provRes.providers).toEqual([]);
+    expect(providers.size).toBe(0);
     // 真实数据驱动：空库不自动填充示例模型，页面应展示 Empty State
     expect(res.models).toEqual([]);
     expect(models.size).toBe(0);

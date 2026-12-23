@@ -26,40 +26,6 @@ import { modelDefinitions, modelProviders } from '../db/schema.js';
 import { AttachmentService, toOpenAiChatContentParts } from './attachment.service.js';
 import { STUDIO_DB } from './studio.tokens.js';
 
-/**
- * 系统默认模型供应商模板（真实厂商端点，非演示业务数据）。
- * 仅在 Sandbox 模式下、供应商表为空时初始化；模型清单不再自动写入，由用户手动配置或从供应商 API 同步。
- */
-const DEFAULT_PROVIDERS = [
-  {
-    id: 'prov_deepseek',
-    name: 'DeepSeek',
-    protocol: 'deepseek',
-    baseUrl: 'https://api.deepseek.com',
-    apiKeyEnvRef: 'DEEPSEEK_API_KEY',
-    enabled: true,
-    status: 'connected',
-  },
-  {
-    id: 'prov_openai',
-    name: 'OpenAI',
-    protocol: 'openai',
-    baseUrl: 'https://api.openai.com/v1',
-    apiKeyEnvRef: 'OPENAI_API_KEY',
-    enabled: true,
-    status: 'untested',
-  },
-  {
-    id: 'prov_qwen',
-    name: 'Qwen (DashScope)',
-    protocol: 'openai-compatible',
-    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-    apiKeyEnvRef: 'DASHSCOPE_API_KEY',
-    enabled: true,
-    status: 'untested',
-  },
-] as const;
-
 function resolveEnvApiKey(envRef: string): string | null {
   const val = process.env[envRef]?.trim();
   return val && val.length > 0 ? val : null;
@@ -101,46 +67,10 @@ function inferCapabilitiesFromModelId(id: string): {
 
 @Injectable()
 export class ModelsService {
-  private seeded = false;
-  private seedPromise: Promise<void> | null = null;
-
   constructor(
     @Optional() @Inject(STUDIO_DB) private readonly db?: StudioDb,
     @Optional() private readonly attachmentService?: AttachmentService,
   ) {}
-
-  private async ensureDefaultProviders(): Promise<void> {
-    if (!this.db || this.seeded) return;
-    if (!this.seedPromise) {
-      this.seedPromise = (async () => {
-        const existingProviders = await this.db!
-          .select({ id: modelProviders.id })
-          .from(modelProviders)
-          .limit(1);
-        if (existingProviders.length === 0) {
-          for (const p of DEFAULT_PROVIDERS) {
-            const hasKey = Boolean(resolveEnvApiKey(p.apiKeyEnvRef));
-            await this.db!
-              .insert(modelProviders)
-              .values({
-                id: p.id,
-                name: p.name,
-                protocol: p.protocol,
-                baseUrl: p.baseUrl,
-                apiKeyEnvRef: p.apiKeyEnvRef,
-                enabled: p.enabled,
-                status: hasKey ? 'connected' : p.status,
-              })
-              .onConflictDoNothing();
-          }
-        }
-        this.seeded = true;
-      })().finally(() => {
-        this.seedPromise = null;
-      });
-    }
-    await this.seedPromise;
-  }
 
   private toProviderDto(row: typeof modelProviders.$inferSelect): ModelProviderDto {
     const hasKey = Boolean(row.apiKeyEncrypted?.trim() || resolveEnvApiKey(row.apiKeyEnvRef));
@@ -165,21 +95,9 @@ export class ModelsService {
     if (mode === 'workbench' || !this.db) {
       return {
         mode,
-        providers: DEFAULT_PROVIDERS.map((p) => ({
-          id: p.id,
-          name: p.name,
-          protocol: p.protocol as ModelProviderProtocol,
-          baseUrl: p.baseUrl,
-          apiKeyEnvRef: p.apiKeyEnvRef,
-          hasApiKey: Boolean(resolveEnvApiKey(p.apiKeyEnvRef)),
-          enabled: p.enabled,
-          status: resolveEnvApiKey(p.apiKeyEnvRef) ? 'connected' : 'untested',
-          lastTestedAt: null,
-          lastError: null,
-        })),
+        providers: [],
       };
     }
-    await this.ensureDefaultProviders();
     const rows = await this.db
       .select()
       .from(modelProviders)
@@ -192,7 +110,6 @@ export class ModelsService {
 
   async createProvider(input: CreateModelProviderRequest): Promise<ModelProviderDto> {
     if (!this.db) throw new Error('Database not available');
-    await this.ensureDefaultProviders();
     let safeBaseUrl: string;
     try {
       safeBaseUrl = await validateSafeModelBaseUrl(input.baseUrl);
@@ -223,7 +140,6 @@ export class ModelsService {
 
   async updateProvider(id: string, input: UpdateModelProviderRequest): Promise<ModelProviderDto> {
     if (!this.db) throw new Error('Database not available');
-    await this.ensureDefaultProviders();
     const [existing] = await this.db
       .select()
       .from(modelProviders)
@@ -261,7 +177,6 @@ export class ModelsService {
 
   async deleteProvider(id: string): Promise<{ ok: true }> {
     if (!this.db) throw new Error('Database not available');
-    await this.ensureDefaultProviders();
     const deleted = await this.db
       .delete(modelProviders)
       .where(eq(modelProviders.id, id))
@@ -282,7 +197,6 @@ export class ModelsService {
     message: string;
   }> {
     if (!this.db) throw new Error('Database not available');
-    await this.ensureDefaultProviders();
     const [row] = await this.db
       .select()
       .from(modelProviders)
@@ -358,7 +272,6 @@ export class ModelsService {
     message: string;
   }> {
     if (!this.db) throw new Error('Database not available');
-    await this.ensureDefaultProviders();
     const [row] = await this.db
       .select()
       .from(modelProviders)
@@ -504,7 +417,6 @@ export class ModelsService {
       return { mode: 'sandbox', models: [] };
     }
 
-    await this.ensureDefaultProviders();
     const provRows = await this.db.select().from(modelProviders);
     const provMap = new Map(provRows.map((p) => [p.id, p]));
     const modelRows = await this.db
@@ -539,7 +451,6 @@ export class ModelsService {
 
   async createModel(input: CreateModelDefinitionRequest): Promise<ModelDefinitionDto> {
     if (!this.db) throw new Error('Database not available');
-    await this.ensureDefaultProviders();
     const [prov] = await this.db
       .select()
       .from(modelProviders)
@@ -580,7 +491,6 @@ export class ModelsService {
 
   async updateModel(id: string, input: UpdateModelDefinitionRequest): Promise<ModelDefinitionDto> {
     if (!this.db) throw new Error('Database not available');
-    await this.ensureDefaultProviders();
     const [existing] = await this.db
       .select()
       .from(modelDefinitions)
@@ -611,7 +521,6 @@ export class ModelsService {
 
   async deleteModel(id: string): Promise<{ ok: true }> {
     if (!this.db) throw new Error('Database not available');
-    await this.ensureDefaultProviders();
     const deleted = await this.db
       .delete(modelDefinitions)
       .where(eq(modelDefinitions.id, id))

@@ -239,11 +239,9 @@ requireIncludes(
   ['extractHtmlTables'],
   'DOCX 真实表格解析',
 );
-requireIncludes(
-  'apps/backend/src/modules/models.service.ts',
-  ['ensureDefaultProviders'],
-  '模型供应商初始化',
-);
+if (exists('apps/backend/src/modules/models.service.ts') && read('apps/backend/src/modules/models.service.ts').includes('ensureDefaultProviders')) {
+  errors.push('apps/backend/src/modules/models.service.ts 禁止读取时自动初始化默认供应商: ensureDefaultProviders');
+}
 requireIncludes(
   'apps/backend/src/modules/users.service.ts',
   ["NODE_ENV === 'production'"],

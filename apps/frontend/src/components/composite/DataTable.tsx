@@ -30,6 +30,7 @@ import {
 import { TransitionPanel } from '@/components/ui/upstream/motion-primitives/transition-panel';
 import { useViewportMode } from '../../hooks/useViewportMode.ts';
 import { MOTION_TRANSITION } from '../../lib/motion.ts';
+import { cn } from '../../lib/utils.ts';
 import { Skeleton } from '../ui/skeleton.tsx';
 import {
   Table,
@@ -41,6 +42,12 @@ import {
 } from '../ui/table.tsx';
 import { EmptyState } from './EmptyState.tsx';
 import { ErrorState } from './ErrorState.tsx';
+
+export interface DataTableColumnMeta {
+  className?: string;
+  thClassName?: string;
+  tdClassName?: string;
+}
 
 export interface FacetedFilterConfig {
   columnId: string;
@@ -340,13 +347,16 @@ function DataTableCore<TData>({
                 <TableHeader>
                   {table.getHeaderGroups().map((hg) => (
                     <TableRow key={hg.id}>
-                      {hg.headers.map((header) => (
-                        <TableHead key={header.id}>
-                          {header.isPlaceholder
-                            ? null
-                            : flexRender(header.column.columnDef.header, header.getContext())}
-                        </TableHead>
-                      ))}
+                      {hg.headers.map((header) => {
+                        const meta = header.column.columnDef.meta as DataTableColumnMeta | undefined;
+                        return (
+                          <TableHead key={header.id} className={cn(meta?.className, meta?.thClassName)}>
+                            {header.isPlaceholder
+                              ? null
+                              : flexRender(header.column.columnDef.header, header.getContext())}
+                          </TableHead>
+                        );
+                      })}
                     </TableRow>
                   ))}
                 </TableHeader>
@@ -357,11 +367,14 @@ function DataTableCore<TData>({
                       onClick={onRowClick ? () => onRowClick(row.original) : undefined}
                       className={onRowClick ? 'cursor-pointer' : undefined}
                     >
-                      {row.getVisibleCells().map((cell) => (
-                        <TableCell key={cell.id}>
-                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                        </TableCell>
-                      ))}
+                      {row.getVisibleCells().map((cell) => {
+                        const meta = cell.column.columnDef.meta as DataTableColumnMeta | undefined;
+                        return (
+                          <TableCell key={cell.id} className={cn(meta?.className, meta?.tdClassName)}>
+                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                          </TableCell>
+                        );
+                      })}
                     </TableRow>
                   ))}
                 </TableBody>
