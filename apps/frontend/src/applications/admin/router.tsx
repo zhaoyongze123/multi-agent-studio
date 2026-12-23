@@ -1,4 +1,4 @@
-import { Suspense } from 'react';
+import { Suspense, lazy } from 'react';
 import {
   createRootRoute,
   createRoute,
@@ -12,6 +12,17 @@ import { ADMIN_ROUTES } from './route-manifest';
 import { AdminRouteGuard } from './routes/AdminRouteGuard';
 import { AuthenticatedLayout } from './upstream/components/layout/authenticated-layout';
 import { ThemeProvider } from './upstream/context/theme-provider';
+
+const SettingsConnectivityPage = lazy(() =>
+  import('@/features/settings/index.tsx').then((m) => ({
+    default: m.SettingsConnectivitySection,
+  })),
+);
+const SettingsRuntimePage = lazy(() =>
+  import('@/features/settings/index.tsx').then((m) => ({
+    default: m.SettingsRuntimeSection,
+  })),
+);
 
 function AdminRouteLoadingFallback() {
   return (
@@ -48,7 +59,7 @@ const authenticatedLayoutRoute = createRoute({
 
 const adminChildRoutes = ADMIN_ROUTES.map((entry) => {
   const PageComponent = entry.Component;
-  return createRoute({
+  const route = createRoute({
     getParentRoute: () => authenticatedLayoutRoute,
     path: toTanStackPath(entry.path),
     validateSearch: (search: Record<string, unknown>) => search,
@@ -60,6 +71,28 @@ const adminChildRoutes = ADMIN_ROUTES.map((entry) => {
       </AdminRouteGuard>
     ),
   });
+  if (entry.id === 'settings') {
+    const settingsIndexRoute = createRoute({
+      getParentRoute: () => route,
+      path: '/',
+      component: () => (
+        <Suspense fallback={<AdminRouteLoadingFallback />}>
+          <SettingsConnectivityPage />
+        </Suspense>
+      ),
+    });
+    const settingsRuntimeRoute = createRoute({
+      getParentRoute: () => route,
+      path: '/runtime',
+      component: () => (
+        <Suspense fallback={<AdminRouteLoadingFallback />}>
+          <SettingsRuntimePage />
+        </Suspense>
+      ),
+    });
+    return route.addChildren([settingsIndexRoute, settingsRuntimeRoute]);
+  }
+  return route;
 });
 
 const sandboxRedirectRoute = createRoute({

@@ -1,59 +1,80 @@
-import { useState } from 'react';
+import { Outlet } from '@tanstack/react-router';
 import { RefreshCw, Server, ShieldCheck } from 'lucide-react';
+import { Main } from '@/applications/admin/upstream/components/layout/main';
 import { ContentSection } from '@/applications/admin/upstream/features/settings/components/content-section';
-import { ContentLayout } from '@/components/layout/ContentLayout';
-import { SettingsLayout } from '@/components/patterns/SettingsLayout';
+import { SidebarNav } from '@/applications/admin/upstream/features/settings/components/sidebar-nav';
 import { Button } from '@/components/ui/button';
+import { Separator } from '@/components/ui/separator';
 import { ConnectivitySection } from './components/ConnectivitySection';
 import { RuntimeSection } from './components/RuntimeSection';
 import { useSystemStatusQuery } from './queries';
 
-const SECTIONS = [
-  { id: 'connectivity', label: '平台连通性', icon: <Server className="h-3.5 w-3.5" /> },
-  { id: 'runtime', label: 'Provider 与运行信息', icon: <ShieldCheck className="h-3.5 w-3.5" /> },
+const sidebarNavItems = [
+  {
+    title: '平台连通性',
+    href: '/settings',
+    icon: <Server size={18} />,
+  },
+  {
+    title: 'Provider 与运行信息',
+    href: '/settings/runtime',
+    icon: <ShieldCheck size={18} />,
+  },
 ];
 
 /**
- * 系统设置页面入口：复用上游 shadcn-admin ContentSection + SettingsLayout 分栏，
- * 仅展示真实连接状态与运行信息。
+ * 完整迁移自 satnaing/shadcn-admin@de00d9a:src/features/settings/index.tsx：
+ * 由 TanStack Router 嵌套路由 + 上游 SidebarNav 驱动二级导航，不使用局部 useState 切换。
  */
 export function SettingsPage() {
-  const [activeSection, setActiveSection] = useState('connectivity');
   const statusQuery = useSystemStatusQuery();
 
   return (
-    <ContentLayout
-      title="系统设置与平台集成"
-      maxWidth="6xl"
-      actions={
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => void statusQuery.refetch()}
-          disabled={statusQuery.isFetching}
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${statusQuery.isFetching ? 'animate-spin' : ''}`} />
-          刷新检测
-        </Button>
-      }
-    >
-      <SettingsLayout
-        sections={SECTIONS}
-        activeSection={activeSection}
-        onSelectSection={setActiveSection}
-      >
-        {activeSection === 'connectivity' && (
-          <ContentSection title="平台连通性" desc="检查数据库、执行引擎与外部连接器实时状态">
-            <ConnectivitySection statusQuery={statusQuery} />
-          </ContentSection>
-        )}
-        {activeSection === 'runtime' && (
-          <ContentSection title="Provider 与运行信息" desc="查看当前激活的运行模式与服务能力边界">
-            <RuntimeSection statusQuery={statusQuery} />
-          </ContentSection>
-        )}
-      </SettingsLayout>
-    </ContentLayout>
+    <div className="flex-1 overflow-auto pb-safe">
+      <Main fixed>
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div className="space-y-0.5">
+            <h1 className="text-2xl font-bold tracking-tight md:text-3xl">系统设置与平台集成</h1>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void statusQuery.refetch()}
+            disabled={statusQuery.isFetching}
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${statusQuery.isFetching ? 'animate-spin' : ''}`} />
+            刷新检测
+          </Button>
+        </div>
+        <Separator className="my-4 lg:my-6" />
+        <div className="flex flex-1 flex-col space-y-2 overflow-hidden md:space-y-2 lg:flex-row lg:space-y-0 lg:space-x-12">
+          <aside className="top-0 lg:sticky lg:w-1/5">
+            <SidebarNav items={sidebarNavItems} />
+          </aside>
+          <div className="flex w-full overflow-y-hidden p-1">
+            <Outlet />
+          </div>
+        </div>
+      </Main>
+    </div>
+  );
+}
+
+export function SettingsConnectivitySection() {
+  const statusQuery = useSystemStatusQuery();
+  return (
+    <ContentSection title="平台连通性" desc="检查数据库、执行引擎与外部连接器实时状态">
+      <ConnectivitySection statusQuery={statusQuery} />
+    </ContentSection>
+  );
+}
+
+export function SettingsRuntimeSection() {
+  const statusQuery = useSystemStatusQuery();
+  return (
+    <ContentSection title="Provider 与运行信息" desc="查看当前激活的运行模式与服务能力边界">
+      <RuntimeSection statusQuery={statusQuery} />
+    </ContentSection>
   );
 }
