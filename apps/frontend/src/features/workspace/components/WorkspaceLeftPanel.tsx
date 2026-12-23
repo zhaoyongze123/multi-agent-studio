@@ -1,5 +1,5 @@
 import { ExternalLink } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { AdminLink as Link } from '@/lib/admin-router';
 import type { RunSnapshot } from '@studio/contracts';
 import { resolveWorkflowInputs, type WorkflowDSL } from '@studio/workflow-dsl';
 import { TaskProgressList } from '@/components/blocks/ai-elements/TaskProgressList';

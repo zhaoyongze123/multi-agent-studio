@@ -1,5 +1,5 @@
 import { ExternalLink } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { AdminLink as Link } from '@/lib/admin-router';
 import type { HumanTaskDto } from '@studio/contracts';
 import { HumanTaskForm } from '@/components/composite/HumanTaskForm';
 import { StatusBadge } from '@/components/composite/StatusBadge';

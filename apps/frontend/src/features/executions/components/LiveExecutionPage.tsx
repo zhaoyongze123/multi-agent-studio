@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useAdminParams as useParams } from '@/lib/admin-router';
 import { ExecutionTraceTree } from '@/components/blocks/trace/ExecutionTraceTree';
 import { ErrorState } from '@/components/composite/ErrorState';
 import { WorkflowCanvas } from '@/components/graph/WorkflowCanvas';

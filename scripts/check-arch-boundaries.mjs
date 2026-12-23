@@ -174,9 +174,11 @@ if (
   );
 }
 
-// 9. 管理端应用壳与路由清单唯一归属 applications/admin，禁止回到 App.tsx / Header / AppSidebar 多处维护
+// 9. 管理端应用壳与路由清单唯一归属 applications/admin（shadcn-admin 宿主 + TanStack Router），禁止回到 App.tsx / Header / AppSidebar 多处维护
 const adminAppOwnerFiles = [
-  'apps/frontend/src/applications/admin/AdminApplication.tsx',
+  'apps/frontend/src/applications/admin/router.tsx',
+  'apps/frontend/src/applications/admin/upstream/components/layout/authenticated-layout.tsx',
+  'apps/frontend/src/applications/admin/upstream/components/layout/app-sidebar.tsx',
   'apps/frontend/src/applications/admin/route-manifest.ts',
   'apps/frontend/src/applications/admin/navigation.ts',
 ];
@@ -194,29 +196,35 @@ for (const legacy of [
     report(
       'admin-application-shell-owner',
       path.join(ROOT, legacy),
-      '管理端应用壳、侧栏与顶栏唯一归属 applications/admin/layout，禁止在 components/layout 保留第二套实现。',
+      '管理端应用壳、侧栏与顶栏唯一归属 applications/admin，禁止在 components/layout 保留第二套实现。',
     );
   }
 }
-const adminHeaderFile = path.join(ROOT, 'apps/frontend/src/applications/admin/layout/Header.tsx');
+const adminHostLayoutFile = path.join(
+  ROOT,
+  'apps/frontend/src/applications/admin/upstream/components/layout/authenticated-layout.tsx',
+);
 if (
-  fs.existsSync(adminHeaderFile) &&
-  !/from\s+['"]\.\.\/navigation['"]/.test(fs.readFileSync(adminHeaderFile, 'utf8'))
+  fs.existsSync(adminHostLayoutFile) &&
+  !/from\s+['"]\.\.\/\.\.\/\.\.\/navigation['"]/.test(fs.readFileSync(adminHostLayoutFile, 'utf8'))
 ) {
   report(
     'admin-route-manifest-derived',
-    adminHeaderFile,
+    adminHostLayoutFile,
     '顶栏面包屑必须从 applications/admin/navigation 派生，禁止硬编码路由标题映射。',
   );
 }
-const adminSidebarFile = path.join(ROOT, 'apps/frontend/src/applications/admin/layout/AppSidebar.tsx');
+const adminUpstreamSidebarFile = path.join(
+  ROOT,
+  'apps/frontend/src/applications/admin/upstream/components/layout/app-sidebar.tsx',
+);
 if (
-  fs.existsSync(adminSidebarFile) &&
-  !/from\s+['"]\.\.\/navigation['"]/.test(fs.readFileSync(adminSidebarFile, 'utf8'))
+  fs.existsSync(adminUpstreamSidebarFile) &&
+  !/from\s+['"]\.\.\/\.\.\/\.\.\/navigation['"]/.test(fs.readFileSync(adminUpstreamSidebarFile, 'utf8'))
 ) {
   report(
     'admin-route-manifest-derived',
-    adminSidebarFile,
+    adminUpstreamSidebarFile,
     '侧栏菜单必须从 applications/admin/navigation 派生，禁止硬编码导航分组。',
   );
 }

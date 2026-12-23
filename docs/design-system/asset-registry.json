@@ -31,16 +31,18 @@
     {
       "id": "shadcn-admin-layout",
       "upstream": "satnaing/shadcn-admin",
-      "sourcePath": "src/components/layout",
-      "revision": "pr2-adapted",
+      "sourcePath": "src/components/layout + src/context + src/components/{search,command-menu,theme-switch}.tsx",
+      "revision": "de00d9aecf83d50a2aba9770fdf25c4811b39281",
       "license": "MIT",
-      "strategy": "source-adaptation",
+      "strategy": "upstream-full-app-host",
       "status": "active",
       "consumers": [
-        "AppShell",
-        "AppSidebar",
-        "Header",
-        "ContentLayout"
+        "App.tsx",
+        "applications/admin/router.tsx",
+        "applications/admin/upstream/components/layout/authenticated-layout.tsx",
+        "applications/admin/upstream/components/layout/app-sidebar.tsx",
+        "applications/admin/upstream/components/layout/header.tsx",
+        "applications/admin/upstream/components/layout/main.tsx"
       ]
     },
     {

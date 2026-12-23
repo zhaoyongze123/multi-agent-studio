@@ -1,5 +1,4 @@
 import { ShieldAlert } from 'lucide-react';
-import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 
 export interface ForbiddenStateProps {
@@ -31,7 +30,7 @@ export function ForbiddenState({
           </p>
         </div>
         <Button asChild size="sm">
-          <Link to={backTo}>{backLabel}</Link>
+          <a href={backTo}>{backLabel}</a>
         </Button>
       </div>
     </div>

@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { ExternalLink, Pencil } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { AdminLink as Link } from '@/lib/admin-router';
 import type { ApplicationDto } from '@studio/contracts';
 import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
 import { StatusBadge } from '@/components/composite/StatusBadge';
@@ -131,10 +131,10 @@ export function useApplicationColumns({
               配置
             </Button>
             <Button asChild variant="outline" size="sm" className="h-7 gap-1 px-2 text-xs">
-              <Link to={`/apps/${row.original.id}/chat`}>
+              <a href={`/apps/${row.original.id}/chat`}>
                 试聊 / 打开
                 <ExternalLink className="h-3 w-3" />
-              </Link>
+              </a>
             </Button>
             <Button asChild variant="ghost" size="sm" className="h-7 px-2 text-xs">
               <Link to="/executions">运行记录</Link>

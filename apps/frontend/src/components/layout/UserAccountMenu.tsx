@@ -7,7 +7,6 @@ import {
   Shield,
   Sun,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
 import type { UserRole } from '@studio/contracts';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -136,30 +135,30 @@ export function UserAccountMenu({ portal, dark, onToggleDark }: UserAccountMenuP
               {portal === 'studio' && (
                 <>
                   <Separator className="my-1" />
-                  <Link
-                    to="/apps"
+                  <a
+                    href="/apps"
                     data-testid="switch-portal-link"
                     onClick={() => setMenuOpen(false)}
                     className="flex w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-xs font-medium text-[var(--primary)] hover:bg-[var(--accent)]"
                   >
                     <ArrowLeftRight className="h-3.5 w-3.5" />
                     进入用户端 Workspace
-                  </Link>
+                  </a>
                 </>
               )}
 
               {portal === 'workspace' && canAccessStudio && (
                 <>
                   <Separator className="my-1" />
-                  <Link
-                    to="/"
+                  <a
+                    href="/"
                     data-testid="switch-portal-link"
                     onClick={() => setMenuOpen(false)}
                     className="flex w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-xs font-medium text-[var(--primary)] hover:bg-[var(--accent)]"
                   >
                     <Shield className="h-3.5 w-3.5" />
                     进入管理端 Studio
-                  </Link>
+                  </a>
                 </>
               )}
             </PopoverContent>

@@ -1,5 +1,5 @@
 import { Cpu, Pencil, Play, Trash2 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { AdminLink as Link } from '@/lib/admin-router';
 import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Button } from '@/components/ui/button';

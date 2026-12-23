@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { createColumnHelper } from '@tanstack/react-table';
-import { Link } from 'react-router-dom';
+import { AdminLink as Link } from '@/lib/admin-router';
 import { DataTableColumnHeader } from '@/components/blocks/data-table/DataTableColumnHeader';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Button } from '@/components/ui/button';

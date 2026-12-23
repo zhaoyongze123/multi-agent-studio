@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useAdminSearchParams as useSearchParams } from '@/lib/admin-router';
 import { toast } from 'sonner';
 import { WorkspaceLayout } from '@/components/layout/WorkspaceLayout';
 import { ExecutionInspector } from '@/components/workflow/ExecutionInspector';

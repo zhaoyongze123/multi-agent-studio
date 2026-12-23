@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { createColumnHelper } from '@tanstack/react-table';
 import { Archive, History, RotateCcw, Trash2 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { AdminLink as Link } from '@/lib/admin-router';
 import { prefetchAdminRoute } from '@/applications/admin/navigation';
 import { DataTableColumnHeader } from '@/components/blocks/data-table/DataTableColumnHeader';
 import { StatusBadge } from '@/components/composite/StatusBadge';

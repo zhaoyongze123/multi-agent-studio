@@ -1,5 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
-import { useLocation, useSearchParams } from 'react-router-dom';
+import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 import type { ColumnFiltersState, PaginationState, SortingState } from '@tanstack/react-table';
 import {
   DEFAULT_DATA_TABLE_PAGE_SIZE,
@@ -73,23 +72,43 @@ export function useDataTableLocalState(
   return useMemo(() => buildControls(state, commit), [state, commit]);
 }
 
+const URL_SEARCH_EVENT = 'studio:url-search-change';
+
+function subscribeUrlSearch(callback: () => void): () => void {
+  window.addEventListener('popstate', callback);
+  window.addEventListener(URL_SEARCH_EVENT, callback);
+  return () => {
+    window.removeEventListener('popstate', callback);
+    window.removeEventListener(URL_SEARCH_EVENT, callback);
+  };
+}
+
+function getUrlSearchSnapshot(): string {
+  return typeof window === 'undefined' ? '' : window.location.search;
+}
+
 /** URL 驱动的表格状态：URL 为唯一事实源，刷新、分享与前进后退均可恢复筛选/排序/分页 */
 export function useDataTableUrlState(
   prefix = DEFAULT_DATA_TABLE_URL_PREFIX,
   defaultPageSize = DEFAULT_DATA_TABLE_PAGE_SIZE,
 ): DataTableStateControls {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const location = useLocation();
+  const searchString = useSyncExternalStore(
+    subscribeUrlSearch,
+    getUrlSearchSnapshot,
+    () => '',
+  );
   const state = useMemo(
-    () => parseDataTableUrlState(searchParams, prefix, defaultPageSize),
-    [searchParams, prefix, defaultPageSize],
+    () => parseDataTableUrlState(new URLSearchParams(searchString), prefix, defaultPageSize),
+    [searchString, prefix, defaultPageSize],
+  );
+  const mountPathname = useMemo(
+    () => (typeof window === 'undefined' ? '/' : window.location.pathname),
+    [],
   );
   const commit = useCallback(
     (updater: (current: DataTableUrlState) => DataTableUrlState) => {
-      // 表格数据变化会触发 TanStack Table 自动重置分页并回调 onPaginationChange：
-      // 1. 无实际变化时不写入 URL，避免多余导航；
-      // 2. 页面已跳转离开时跳过，避免相对路径 setSearchParams 把用户拉回旧路由。
-      if (window.location.pathname !== location.pathname) return;
+      if (typeof window === 'undefined') return;
+      if (window.location.pathname !== mountPathname) return;
       const prev = new URLSearchParams(window.location.search);
       const next = writeDataTableUrlState(
         prev,
@@ -98,9 +117,12 @@ export function useDataTableUrlState(
         defaultPageSize,
       );
       if (next.toString() === prev.toString()) return;
-      setSearchParams(next, { replace: true });
+      const nextQuery = next.toString();
+      const nextUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${window.location.hash}`;
+      window.history.replaceState(window.history.state, '', nextUrl);
+      window.dispatchEvent(new Event(URL_SEARCH_EVENT));
     },
-    [location.pathname, prefix, defaultPageSize, setSearchParams],
+    [mountPathname, prefix, defaultPageSize],
   );
   return useMemo(() => buildControls(state, commit), [state, commit]);
 }

@@ -1,4 +1,3 @@
-import { matchPath } from 'react-router-dom';
 import { ADMIN_ROUTES, type AdminRouteAccess, type AdminRouteEntry } from './route-manifest';
 
 export interface AdminNavItem {
@@ -27,12 +26,20 @@ export function normalizePathname(path: string): string {
   return pathname && pathname.length > 0 ? pathname : '/';
 }
 
+function matchRoutePattern(pattern: string, pathname: string): boolean {
+  const normPattern = normalizePathname(pattern);
+  const normPath = normalizePathname(pathname);
+  if (normPattern === normPath) return true;
+  const patternParts = normPattern.split('/').filter(Boolean);
+  const pathParts = normPath.split('/').filter(Boolean);
+  if (patternParts.length !== pathParts.length) return false;
+  return patternParts.every((part, idx) => part.startsWith(':') || part === pathParts[idx]);
+}
+
 /** 按唯一路由清单匹配当前路径（含动态参数路由） */
 export function findAdminRoute(pathname: string): AdminRouteEntry | undefined {
   const normalized = normalizePathname(pathname);
-  return ADMIN_ROUTES.find(
-    (route) => matchPath({ path: route.path, end: true }, normalized) !== null,
-  );
+  return ADMIN_ROUTES.find((route) => matchRoutePattern(route.path, normalized));
 }
 
 /** 顶栏面包屑：由路由清单派生，避免侧栏与顶栏各自维护导致漏项 */

@@ -1,5 +1,5 @@
 import { History } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { AdminLink as Link } from '@/lib/admin-router';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Button } from '@/components/ui/button';
 import type { RunUsageSummary } from '@studio/contracts';

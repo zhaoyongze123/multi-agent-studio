@@ -1,5 +1,5 @@
 import { Play, RefreshCw } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { AdminLink as Link } from '@/lib/admin-router';
 import { ErrorState } from '@/components/composite/ErrorState';
 import { ContentLayout } from '@/components/layout/ContentLayout';
 import { Button } from '@/components/ui/button';

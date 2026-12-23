@@ -8,7 +8,7 @@ import {
   Play,
   Workflow,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { AdminLink as Link } from '@/lib/admin-router';
 import type { DashboardSnapshot } from '@studio/contracts';
 import { EmptyState } from '../../components/composite/EmptyState.tsx';
 import { StatusBadge } from '../../components/composite/StatusBadge.tsx';

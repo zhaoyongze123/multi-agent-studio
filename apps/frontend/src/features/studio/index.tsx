@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useAdminParams as useParams } from '@/lib/admin-router';
 import { toast } from 'sonner';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
 import { ConfirmDialog } from '@/components/composite/ConfirmDialog';

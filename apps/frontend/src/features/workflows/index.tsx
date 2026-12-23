@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Plus } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useAdminNavigate as useNavigate } from '@/lib/admin-router';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/composite/ConfirmDialog';
 import { ContentLayout } from '@/components/layout/ContentLayout';

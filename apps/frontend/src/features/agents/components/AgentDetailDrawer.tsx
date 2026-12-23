@@ -1,5 +1,5 @@
 import { Play } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { AdminLink as Link } from '@/lib/admin-router';
 import type { AgentItem } from '@/lib/api';
 import { FormDrawer } from '@/components/composite/FormDrawer';
 import { ResourceAvatar } from '@/components/composite/ResourceAvatar';

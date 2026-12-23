@@ -1,5 +1,4 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react';
-import { useInRouterContext } from 'react-router-dom';
 import {
   flexRender,
   getCoreRowModel,
@@ -85,8 +84,7 @@ export interface DataTableProps<TData> {
  * - 页面只需提供数据、Columns 与业务操作。
  */
 export function DataTable<TData>(props: DataTableProps<TData>) {
-  const inRouter = useInRouterContext();
-  const useUrlState = inRouter && props.syncUrl !== false && !props.serverPagination;
+  const useUrlState = typeof window !== 'undefined' && props.syncUrl !== false && !props.serverPagination;
   return useUrlState ? <RoutedDataTable {...props} /> : <LocalDataTable {...props} />;
 }
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useAdminSearchParams as useSearchParams } from '@/lib/admin-router';
 import { toast } from 'sonner';
 import { extractAppendText } from '@/applications/chat/runtime/append-text';
 import { useStudioExternalStoreRuntime } from '@/applications/chat/runtime/StudioRuntimeAssembly';

@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { AdminLink as Link } from '@/lib/admin-router';
 import type { ApplicationDto } from '@studio/contracts';
 import { Button } from '@/components/ui/button';
 
@@ -48,9 +48,9 @@ export function ApplicationFooterActions({
         {editingApp && (
           <>
             <Button asChild variant="outline" size="sm">
-              <Link to={`/apps/${editingApp.id}/chat`} data-testid="app-test-chat-btn">
+              <a href={`/apps/${editingApp.id}/chat`} data-testid="app-test-chat-btn">
                 试聊联调
-              </Link>
+              </a>
             </Button>
             <Button asChild variant="ghost" size="sm">
               <Link to="/executions" data-testid="app-runs-link">
