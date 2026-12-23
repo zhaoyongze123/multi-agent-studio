@@ -183,7 +183,7 @@
       "status": "active",
       "consumers": [
         "applications/chat/ChatApplication.tsx",
-        "applications/chat/StudioThread.tsx",
+        "applications/chat/upstream/StudioOfficialThread.tsx",
         "features/sandbox/SandboxPlaygroundPage.tsx",
         "features/conversation/SelectionToolbar.tsx",
         "components/ui/upstream/assistant-ui/elements/thread.aui.tsx",

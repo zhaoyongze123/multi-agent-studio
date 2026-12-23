@@ -60,7 +60,7 @@ registry 快照的 JSON 声明依赖 `@assistant-ui/react@^0.15.45`，因此 npm
 
 ### 迁移边界
 
-- 因官方 `ThreadComponents` 不提供完整 `UserMessage` 与 `Composer` 替换插槽，`apps/frontend/src/applications/chat/StudioThread.tsx` 保留为受控薄适配层，只承载官方暂缺且已验收的 UX 契约：引用草稿预览、Ghost Text `Tab`/`Escape`、本地化占位与移动端 16px 输入；不得吸收领域业务逻辑（见 ADR 0008 修订）。
+- 因官方 `ThreadComponents` 不提供完整 `UserMessage` 与 `Composer` 替换插槽，`apps/frontend/src/applications/chat/upstream/StudioOfficialThread.tsx` 从受保护的 `thread.aui.tsx` 受控派生（保留官方结构、`isNewChatView`/`isHistoryLoadingView`、滚动与回复状态），仅通过显式 `PATCH[1..4]` 接入 `UserMessage` 插槽、`StudioThreadOptionsContext`（`allowAttachments` / `placeholder` / `disabled` / `testId`）、`StudioComposerQuotePreview` + Ghost Text `Tab`/`Escape`、以及 `ComposerAction` 透传；旧 `StudioThread.tsx` 已删除，不得吸收领域业务逻辑。
 - 后续 PR3 收敛正式 Chat 与 Playground 的唯一 Runtime 装配；PR4 收敛消息 Parts 与领域投影；PR6 再淘汰被官方能力覆盖的重复实现。
 
 ## 升级与治理规则

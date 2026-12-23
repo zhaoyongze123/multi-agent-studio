@@ -11,7 +11,7 @@
 | 精确 Commit SHA | `de00d9aecf83d50a2aba9770fdf25c4811b39281` |
 | 许可证 | MIT |
 | 独立基准构建 | `pnpm install --no-frozen-lockfile && pnpm build`（Vite 构建 461ms 通过） |
-| 管理端路由依赖 | `@tanstack/react-router`（已在 `apps/frontend/package.json` 锁定安装） |
+| 管理端路由依赖 | `@tanstack/react-router` + `@tanstack/router-plugin`（文件式路由 `routes/` -> `routeTree.gen.ts`，已移除 `lib/admin-router.tsx` 兼容层） |
 
 ## 23 个上游源码文件差异与必要性清单（`applications/admin/upstream/`）
 
