@@ -35,7 +35,7 @@
 | `components/data-table/index.ts` | 适配 | `+2/-1` | 导出 `DataTableFacetedFilter` / `DataTableViewOptions`；剔除无后端接口的 `DataTableBulkActions` | `DataTable.tsx` / `UsersColumns.tsx` |
 | `components/data-table/column-header.tsx` | 适配 | `+10/-15` | `@radix-ui/react-icons` → `lucide-react`（遵循 `components.json`）+ 中文菜单 | `UsersColumns.tsx` / `WorkflowsColumns.tsx` / `ExecutionsColumns.tsx` |
 | `components/data-table/faceted-filter.tsx` | 适配 | `+3/-3` | `@radix-ui/react-icons` → `lucide-react` | `toolbar.tsx` |
-| `components/data-table/view-options.tsx` | 适配 | `+3/-3` | `@radix-ui/react-icons` → `lucide-react`（已补齐 `DropdownMenuCheckboxItem`） | `toolbar.tsx` |
+| `components/data-table/view-options.tsx` | 适配 | `+4/-4` | `@radix-ui/react-icons` → `lucide-react` + `View`/`Toggle columns` 本地化为 `列显示`/`显示列`（已补齐 `DropdownMenuCheckboxItem`） | `toolbar.tsx` |
 | `components/data-table/toolbar.tsx` | 适配 | `+35/-24` | `lucide-react` + 增加可选 `searchable` / `enableColumnVisibility` / `toolbarExtra` 扩展 | `DataTable.tsx` |
 | `components/data-table/pagination.tsx` | 适配 | `+21/-15` | `lucide-react` + 增加可选 `totalRows` / `pageCount` 支持 `serverPagination` | `DataTable.tsx` |
 | `features/settings/components/content-section.tsx` | 适配 | `+1/-1` | `children: React.JSX.Element` → `React.ReactNode` | `features/settings/index.tsx` |
@@ -47,4 +47,4 @@
 - **Settings 模块**（`features/settings/`）：上游 `Main fixed` + `SidebarNav` + `ContentSection` + TanStack Router 嵌套子路由（`/settings`、`/settings/runtime`）。
 - **Dashboard 模块**（`features/dashboard/`）：上游 `Main` + `Tabs` + 4 列 KPI `Card` + 7 栏布局，全部接入 `useDashboardQuery()` 真实接口。
 - **平台资源页**（`Models` / `Agents` / `Applications` / `Workflows` / `Executions` / `HumanTasks` / `Sandbox*`）：通过 `AdminPageFrame` 接入上游 `Main` 与统一 `DataTable` 子系统，保留各领域专属编辑器、`isSystemAsset` 只读保护与 ADR 0011 独立入口。
-- **明确剔除**：`@faker-js/faker`、示例用户/销售数据、`sidebar-sponsors.tsx`、无后端接口的 Invite / Delete / BulkActions 假动作。
+- **统一 DataTable 列布局**：[DataTable.tsx](../../../apps/frontend/src/components/composite/DataTable.tsx) 恢复 `columnDef.meta`（`className` / `thClassName` / `tdClassName`）列宽与对齐控制，防止长文本挤出状态与操作列。
