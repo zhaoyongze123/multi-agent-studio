@@ -13,9 +13,11 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -230,62 +232,62 @@ export function MessageActionBar({
                     选择要对当前智能体回复执行的操作
                   </DrawerDescription>
                 </DrawerHeader>
-                <div className="flex flex-col gap-1 px-3 pb-4" role="menu">
+                <div className="flex flex-col gap-1 px-3 pb-4">
                   {onRegenerate ? (
-                    <button
+                    <Button
                       type="button"
-                      role="menuitem"
+                      variant="ghost"
                       disabled={regenerating}
                       onClick={() => {
                         setMenuOpen(false);
                         onRegenerate();
                       }}
-                      className="flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-[var(--foreground)] hover:bg-[var(--accent)] disabled:opacity-40"
+                      className="min-h-11 w-full justify-start gap-3"
                     >
-                      <RotateCcw className="h-4 w-4 text-[var(--muted-foreground)]" />
+                      <RotateCcw data-icon="inline-start" />
                       重新生成
-                    </button>
+                    </Button>
                   ) : null}
                   {onResummarize ? (
-                    <button
+                    <Button
                       type="button"
-                      role="menuitem"
+                      variant="ghost"
                       disabled={regenerating}
                       onClick={() => {
                         setMenuOpen(false);
                         onResummarize();
                       }}
-                      className="flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-[var(--foreground)] hover:bg-[var(--accent)] disabled:opacity-40"
+                      className="min-h-11 w-full justify-start gap-3"
                     >
-                      <RefreshCw className="h-4 w-4 text-[var(--muted-foreground)]" />
+                      <RefreshCw data-icon="inline-start" />
                       重新汇总
-                    </button>
+                    </Button>
                   ) : null}
                   {onRerun ? (
-                    <button
+                    <Button
                       type="button"
-                      role="menuitem"
+                      variant="ghost"
                       disabled={regenerating}
                       onClick={() => {
                         setMenuOpen(false);
                         onRerun();
                       }}
-                      className="flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-[var(--foreground)] hover:bg-[var(--accent)] disabled:opacity-40"
+                      className="min-h-11 w-full justify-start gap-3"
                     >
-                      <Play className="h-4 w-4 text-[var(--muted-foreground)]" />
+                      <Play data-icon="inline-start" />
                       重新执行任务
-                    </button>
+                    </Button>
                   ) : null}
                   {exportText ? (
-                    <button
+                    <Button
                       type="button"
-                      role="menuitem"
+                      variant="ghost"
                       onClick={handleExport}
-                      className="flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-[var(--foreground)] hover:bg-[var(--accent)]"
+                      className="min-h-11 w-full justify-start gap-3"
                     >
-                      <Download className="h-4 w-4 text-[var(--muted-foreground)]" />
+                      <Download data-icon="inline-start" />
                       导出 Markdown
-                    </button>
+                    </Button>
                   ) : null}
                 </div>
               </DrawerContent>
@@ -304,48 +306,50 @@ export function MessageActionBar({
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-40">
-                {onRegenerate ? (
-                  <DropdownMenuItem
-                    disabled={regenerating}
-                    onSelect={() => {
-                      setMenuOpen(false);
-                      onRegenerate();
-                    }}
-                  >
-                    <RotateCcw className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
-                    重新生成
-                  </DropdownMenuItem>
-                ) : null}
-                {onResummarize ? (
-                  <DropdownMenuItem
-                    disabled={regenerating}
-                    onSelect={() => {
-                      setMenuOpen(false);
-                      onResummarize();
-                    }}
-                  >
-                    <RefreshCw className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
-                    重新汇总
-                  </DropdownMenuItem>
-                ) : null}
-                {onRerun ? (
-                  <DropdownMenuItem
-                    disabled={regenerating}
-                    onSelect={() => {
-                      setMenuOpen(false);
-                      onRerun();
-                    }}
-                  >
-                    <Play className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
-                    重新执行任务
-                  </DropdownMenuItem>
-                ) : null}
-                {exportText ? (
-                  <DropdownMenuItem onSelect={handleExport}>
-                    <Download className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
-                    导出 Markdown
-                  </DropdownMenuItem>
-                ) : null}
+                <DropdownMenuGroup>
+                  {onRegenerate ? (
+                    <DropdownMenuItem
+                      disabled={regenerating}
+                      onSelect={() => {
+                        setMenuOpen(false);
+                        onRegenerate();
+                      }}
+                    >
+                      <RotateCcw />
+                      重新生成
+                    </DropdownMenuItem>
+                  ) : null}
+                  {onResummarize ? (
+                    <DropdownMenuItem
+                      disabled={regenerating}
+                      onSelect={() => {
+                        setMenuOpen(false);
+                        onResummarize();
+                      }}
+                    >
+                      <RefreshCw />
+                      重新汇总
+                    </DropdownMenuItem>
+                  ) : null}
+                  {onRerun ? (
+                    <DropdownMenuItem
+                      disabled={regenerating}
+                      onSelect={() => {
+                        setMenuOpen(false);
+                        onRerun();
+                      }}
+                    >
+                      <Play />
+                      重新执行任务
+                    </DropdownMenuItem>
+                  ) : null}
+                  {exportText ? (
+                    <DropdownMenuItem onSelect={handleExport}>
+                      <Download />
+                      导出 Markdown
+                    </DropdownMenuItem>
+                  ) : null}
+                </DropdownMenuGroup>
               </DropdownMenuContent>
             </DropdownMenu>
           )}

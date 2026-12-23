@@ -4,7 +4,11 @@ import { AdminBackButton } from '@/applications/admin/components/AdminBackButton
 import { StatusBadge } from '../../components/composite/StatusBadge.tsx';
 import { TextMorph } from '@/components/ui/upstream/motion-primitives/text-morph';
 import { Button } from '../../components/ui/button.tsx';
-import { Hint } from '../../components/ui/tooltip.tsx';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '../../components/ui/tooltip.tsx';
 import { MOTION_VARIANTS } from '../../lib/motion.ts';
 
 export interface StudioToolbarProps {
@@ -75,37 +79,43 @@ export function StudioToolbar({
       <div className="flex shrink-0 items-center gap-1.5">
         {!readOnlyCompact && (
           <>
-            <Hint label="撤销">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={onUndo}
-                disabled={!canUndo}
-                aria-label="撤销"
-              >
-                <Undo2 className="h-3.5 w-3.5" />
-              </Button>
-            </Hint>
-            <Hint label="重做">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={onRedo}
-                disabled={!canRedo}
-                aria-label="重做"
-              >
-                <Redo2 className="h-3.5 w-3.5" />
-              </Button>
-            </Hint>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={onUndo}
+                  disabled={!canUndo}
+                  aria-label="撤销"
+                >
+                  <Undo2 data-icon="inline-start" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>撤销</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={onRedo}
+                  disabled={!canRedo}
+                  aria-label="重做"
+                >
+                  <Redo2 data-icon="inline-start" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>重做</TooltipContent>
+            </Tooltip>
             <Button
               variant="outline"
               size="sm"
               data-testid="save-workflow-btn"
               disabled={saving}
               onClick={onSave}
-              className="interactive-surface"
+              className="interactive-surface relative"
             >
-              <Save className="h-3.5 w-3.5" />
+              <Save data-icon="inline-start" />
               <TextMorph as="span">{saving ? '保存中...' : '保存'}</TextMorph>
             </Button>
             <Button
@@ -114,9 +124,9 @@ export function StudioToolbar({
               data-testid="publish-workflow-btn"
               disabled={!valid || publishing}
               onClick={onPublish}
-              className="interactive-surface"
+              className="interactive-surface relative"
             >
-              <UploadCloud className="h-3.5 w-3.5" />
+              <UploadCloud data-icon="inline-start" />
               <TextMorph as="span">{publishing ? '发布中...' : '发布'}</TextMorph>
             </Button>
             {onToggleTest && (
@@ -128,7 +138,7 @@ export function StudioToolbar({
                 onClick={onToggleTest}
                 className="interactive-surface"
               >
-                <FlaskConical className="h-3.5 w-3.5" /> 测试
+                <FlaskConical data-icon="inline-start" /> 测试
               </Button>
             )}
           </>

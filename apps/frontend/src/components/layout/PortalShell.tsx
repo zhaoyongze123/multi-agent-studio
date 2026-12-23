@@ -10,7 +10,7 @@ import {
 import { Link, Outlet, useMatch, useNavigate } from 'react-router-dom';
 import { ChatRuntimeProvider, useOptionalStudioChatRuntime } from '@/applications/chat/runtime/ChatRuntimeProvider';
 import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
-import { CommandDialog, type CommandItem } from '@/components/ui/command-dialog';
+import { QuickSearchDialog, type QuickSearchItem } from '@/components/composite/QuickSearchDialog';
 import { ThreadList } from '@/components/ui/upstream/assistant-ui/elements/thread-list.aui';
 import {
   Sidebar,
@@ -180,18 +180,18 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
         <SidebarRail />
       </Sidebar>
 
-      <CommandDialog
+      <QuickSearchDialog
         open={commandOpen}
         onOpenChange={setCommandOpen}
         items={(() => {
-          const list: CommandItem[] = [];
+          const list: QuickSearchItem[] = [];
           if (activeAppId) {
             list.push({
               id: 'action-new-chat',
               group: '快捷操作',
               label: '新建对话',
               description: '在当前应用开启一轮新会话',
-              icon: <MessageSquarePlus className="h-3.5 w-3.5" />,
+              icon: <MessageSquarePlus />,
               onSelect: () => void handleNewChat(),
             });
           }
@@ -200,7 +200,7 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
             group: '快捷操作',
             label: '前往应用广场',
             description: '浏览并切换已发布智能体应用',
-            icon: <LayoutGrid className="h-3.5 w-3.5" />,
+            icon: <LayoutGrid />,
             onSelect: () => navigate('/apps'),
           });
           for (const conv of conversationsQuery.data?.conversations ?? []) {
@@ -209,11 +209,7 @@ function PortalSidebar({ dark, onToggleDark }: PortalShellProps) {
               group: '历史会话',
               label: conv.title,
               description: formatFullTimestamp(conv.updatedAt),
-              icon: conv.pinned ? (
-                <Pin className="h-3.5 w-3.5 text-[var(--primary)]" />
-              ) : (
-                <MessageSquare className="h-3.5 w-3.5" />
-              ),
+              icon: conv.pinned ? <Pin className="text-primary" /> : <MessageSquare />,
               onSelect: () => {
                 if (activeAppId) navigate(`/apps/${activeAppId}/chat/${conv.id}`);
               },
