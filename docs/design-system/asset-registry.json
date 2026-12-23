@@ -61,14 +61,17 @@
     {
       "id": "shadcn-admin-data-table",
       "upstream": "satnaing/shadcn-admin",
-      "sourcePath": "src/components/data-table",
-      "revision": "pr3-adapted",
+      "sourcePath": "src/components/data-table/{column-header,faceted-filter,view-options,index}.tsx",
+      "revision": "de00d9aecf83d50a2aba9770fdf25c4811b39281",
       "license": "MIT",
-      "strategy": "source-adaptation",
+      "strategy": "upstream-full-app-host",
       "status": "active",
       "consumers": [
-        "components/blocks/data-table/*",
-        "DataTable",
+        "applications/admin/upstream/components/data-table/*",
+        "components/blocks/data-table/DataTableToolbar.tsx",
+        "components/composite/DataTable.tsx",
+        "features/users/components/UsersColumns.tsx",
+        "features/users/components/UsersTable.tsx",
         "WorkflowsPage",
         "ExecutionsPage"
       ]

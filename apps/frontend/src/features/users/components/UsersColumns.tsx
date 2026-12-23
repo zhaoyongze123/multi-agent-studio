@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Pencil } from 'lucide-react';
 import type { UserDto } from '@studio/contracts';
+import { DataTableColumnHeader } from '@/applications/admin/upstream/components/data-table';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -15,7 +16,7 @@ export function useUsersColumns(): Array<ColumnDef<UserDto>> {
     () => [
       {
         accessorKey: 'displayName',
-        header: '用户',
+        header: ({ column }) => <DataTableColumnHeader column={column} title="用户" />,
         cell: ({ row }) => (
           <div className="min-w-0">
             <div className="font-medium text-[var(--foreground)]">{row.original.displayName}</div>
@@ -28,12 +29,14 @@ export function useUsersColumns(): Array<ColumnDef<UserDto>> {
       },
       {
         accessorKey: 'role',
-        header: '角色',
+        header: ({ column }) => <DataTableColumnHeader column={column} title="角色" />,
+        filterFn: (row, id, value: string[]) => value.includes(String(row.getValue(id))),
         cell: ({ row }) => <Badge>{USER_ROLE_LABELS[row.original.role]}</Badge>,
       },
       {
         accessorKey: 'status',
-        header: '状态',
+        header: ({ column }) => <DataTableColumnHeader column={column} title="状态" />,
+        filterFn: (row, id, value: string[]) => value.includes(String(row.getValue(id))),
         cell: ({ row }) => <StatusBadge status={row.original.status} />,
       },
       {
