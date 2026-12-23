@@ -1,4 +1,4 @@
-import { Activity, CheckCircle2, Inbox, Play, RefreshCw, Workflow } from 'lucide-react';
+import { Activity, AlertTriangle, Inbox, Play, RefreshCw, Workflow } from 'lucide-react';
 import { Main } from '@/applications/admin/upstream/components/layout/main';
 import { ErrorState } from '@/components/composite/ErrorState';
 import { Button } from '@/components/ui/button';
@@ -15,9 +15,8 @@ import {
 import { useDashboardQuery } from './queries';
 
 /**
- * 概览首页（迁移自 satnaing/shadcn-admin@de00d9a:src/features/dashboard/index.tsx）：
- * 使用上游 Main + 标题操作区 + Tabs + 4 列 KPI Card 网格 + 7 栏主/次两栏布局，
- * 全部指标来自真实后端 useDashboardQuery()，零演示数据。
+ * 概览首页（上游 shadcn-admin Main + 4 列 KPI Card + 7 栏主次布局）：
+ * 全部指标与列表来自真实后端 useDashboardQuery()，完整保留待办排序、快捷发起与错误恢复契约。
  */
 export function DashboardPage() {
   const query = useDashboardQuery();
@@ -25,9 +24,9 @@ export function DashboardPage() {
 
   return (
     <div className="flex-1 overflow-auto pb-safe">
-      <Main>
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 space-y-2">
-          <div className="flex items-baseline gap-3">
+      <Main className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-baseline gap-3">
             <h1 className="text-2xl font-bold tracking-tight">概览首页</h1>
             <div
               className="flex items-center gap-2 text-xs text-muted-foreground"
@@ -88,7 +87,7 @@ export function DashboardPage() {
 
         {data && (
           <Tabs defaultValue="overview" className="space-y-4">
-            <div className="w-full overflow-x-auto pb-2">
+            <div className="w-full overflow-x-auto pb-1">
               <TabsList>
                 <TabsTrigger value="overview">运行概览</TabsTrigger>
                 <TabsTrigger value="runs">最近执行</TabsTrigger>
@@ -99,44 +98,66 @@ export function DashboardPage() {
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <Card>
                   <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                    <CardTitle className="text-sm font-medium">待我处理</CardTitle>
+                    <CardTitle className="text-sm font-medium">待人工处理</CardTitle>
                     <Inbox className="h-4 w-4 text-muted-foreground" />
                   </CardHeader>
                   <CardContent>
-                    <div className="text-2xl font-bold tabular-nums">{data.counts.pendingTasks}</div>
-                    <p className="text-xs text-muted-foreground">等待人工确认的任务</p>
+                    <div
+                      data-testid="dashboard-count-pending"
+                      className={`text-2xl font-bold font-mono tabular-nums ${
+                        data.counts.pendingTasks > 0 ? 'text-[var(--warning)]' : ''
+                      }`}
+                    >
+                      {data.counts.pendingTasks}
+                    </div>
+                    <p className="text-xs text-muted-foreground">尚未处理的人工任务</p>
                   </CardContent>
                 </Card>
                 <Card>
                   <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                    <CardTitle className="text-sm font-medium">运行中任务</CardTitle>
+                    <CardTitle className="text-sm font-medium">未结束执行</CardTitle>
                     <Activity className="h-4 w-4 text-muted-foreground" />
                   </CardHeader>
                   <CardContent>
-                    <div className="text-2xl font-bold tabular-nums">{data.counts.activeRuns}</div>
-                    <p className="text-xs text-muted-foreground">当前正在执行的流程实例</p>
+                    <div
+                      data-testid="dashboard-count-active"
+                      className="text-2xl font-bold font-mono tabular-nums"
+                    >
+                      {data.counts.activeRuns}
+                    </div>
+                    <p className="text-xs text-muted-foreground">等待执行、执行中及待人工</p>
                   </CardContent>
                 </Card>
                 <Card>
                   <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                    <CardTitle className="text-sm font-medium">已发布流程</CardTitle>
+                    <CardTitle className="text-sm font-medium">近24小时失败</CardTitle>
+                    <AlertTriangle className="h-4 w-4 text-muted-foreground" />
+                  </CardHeader>
+                  <CardContent>
+                    <div
+                      data-testid="dashboard-count-failed"
+                      className={`text-2xl font-bold font-mono tabular-nums ${
+                        data.counts.failedStartedLast24h > 0 ? 'text-[var(--destructive)]' : ''
+                      }`}
+                    >
+                      {data.counts.failedStartedLast24h}
+                    </div>
+                    <p className="text-xs text-muted-foreground">近24小时发起且当前为失败的执行</p>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                    <CardTitle className="text-sm font-medium">已发布业务流程</CardTitle>
                     <Workflow className="h-4 w-4 text-muted-foreground" />
                   </CardHeader>
                   <CardContent>
-                    <div className="text-2xl font-bold tabular-nums">{data.counts.publishedWorkflows}</div>
-                    <p className="text-xs text-muted-foreground">可立即发起执行的模板</p>
-                  </CardContent>
-                </Card>
-                <Card>
-                  <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                    <CardTitle className="text-sm font-medium">24 小时失败</CardTitle>
-                    <CheckCircle2 className="h-4 w-4 text-muted-foreground" />
-                  </CardHeader>
-                  <CardContent>
-                    <div className="text-2xl font-bold tabular-nums">
-                      {data.counts.failedStartedLast24h}
+                    <div
+                      data-testid="dashboard-count-published"
+                      className="text-2xl font-bold font-mono tabular-nums"
+                    >
+                      {data.counts.publishedWorkflows}
                     </div>
-                    <p className="text-xs text-muted-foreground">近 24 小时失败的流程实例</p>
+                    <p className="text-xs text-muted-foreground">可立即发起执行的模板</p>
                   </CardContent>
                 </Card>
               </div>
@@ -149,6 +170,8 @@ export function DashboardPage() {
                   <DashboardPendingTasksCard data={data} />
                 </div>
               </div>
+
+              <DashboardRecentRunsCard data={data} />
             </TabsContent>
 
             <TabsContent value="runs" className="space-y-4">
