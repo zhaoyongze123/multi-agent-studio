@@ -1,6 +1,6 @@
 # Frontend
 
-继承 [根规则](../../AGENTS.md)。修改前按任务读取 [设计](../../docs/DESIGN.md)、[架构](../../docs/ARCHITECTURE.md)、[开发规范](../../docs/DEVELOPMENT.md) 与 [能力归属](../../docs/design-system/capability-ownership.json)，并按需加载 `.agents/skills/` 中的 `assistant-ui*`、`shadcn`、`shadcn-admin`、`adapter-design`、`upstream-integration`、`product-acceptance`、`code-cleanup`、`motion-design`。
+继承 [根规则](../../AGENTS.md)。**所有前端任务修改前必须主动读取并执行 [前端 SOP](../../docs/FRONTEND_WORKFLOW.md)。UI 任务必须加载锁定的 [官方 shadcn Skill](../../.agents/skills/shadcn/SKILL.md)，使用官方 CLI/Registry 获取上下文、检索和安装；禁止手写/改写已有通用 UI、截图复刻及绕过资产保护。** 修改前按任务读取 [设计](../../docs/DESIGN.md)、[架构](../../docs/ARCHITECTURE.md)、[开发规范](../../docs/DEVELOPMENT.md) 与 [能力归属](../../docs/design-system/capability-ownership.json)，并按需加载 `.agents/skills/` 中的 `assistant-ui*`、`shadcn`、`shadcn-admin`、`adapter-design`、`upstream-integration`、`product-acceptance`、`code-cleanup`、`motion-design`。
 
 - **唯一 Chat Runtime**：`assistant-ui` 独占聊天应用基座与唯一 `AssistantRuntimeProvider`（`ExternalStoreRuntime`），通过从官方 `thread.aui.tsx` 受控派生的 `StudioOfficialThread.tsx`（`PATCH[1..4]`）统一包裹 `ThreadList`、`Thread`、`Composer`、`UserMessage` 与 `AssistantMessage`；禁止双 Runtime、重复 `ThreadPrimitive.Root` 或在 `Text` 插槽中整体替换官方消息渲染；`shadcn` 官方 Skill 的 `rules/chat.md` 在本仓 Chat/Playground 场景不生效。
 - **六大薄 Adapter**：`MessageAdapter`（保持原始分片顺序、展示与复制投影分离）、`ThreadAdapter`、`AttachmentAdapter`、`CommandAdapter`、`EventProjector`、`RunAdapter`。聊天回合取消与后台 Workflow Run 生命周期严格解耦。

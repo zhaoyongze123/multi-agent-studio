@@ -21,13 +21,16 @@ Closes #
 - [ ] 新增/升级依赖时已评估兼容性、许可证、维护成本，并按需更新 ADR 和资产登记。
 - [ ] 已同步受影响的权威文档；删除旧规范时已保留有效契约和检查链接。
 
-## Official-first UI（涉及 UI 变更时必填；非 UI 变更填写“无 UI 变更”）
+## 前端流程证据（变更 apps/frontend 时必填；N/A 必须说明原因）
 
-- 复用层级（Application / Block / Pattern / Component）：
-- 上游来源 / Registry / 锁定版本：
-- 安装命令（官方 shadcn CLI）：
-- 业务扩展范围（页面组合 / 领域组件 / Adapter / Hook / 数据映射 / 权限）：
-- 官方基准 / Playwright 视觉回归证据：
+- Skill 与上下文：
+- 上游检索与选择：
+- CLI 安装与差异：
+- 业务接入与淘汰：
+- 浏览器验收：
+
+UI 源码/配置改动填实际锁定 CLI info 命令及输出证据；新增/修改基础 UI 记录 registryItem、installCommand、sourceSnapshot 和保护哈希，附实际 dry-run/diff/安装证据；已有组件无需重装。详情见 [前端 SOP](../docs/FRONTEND_WORKFLOW.md)。未运行检查如实说明，不得当作通过。
+
 - [ ] 已加载官方 shadcn Skill 并依次执行 `info` → 已有实现检查 → `search/view/docs` → `diff`/dry-run → 官方 CLI 安装。
 - [ ] 未手写或自行改写 `components/ui/*` 与受保护 `components/ui/upstream/*`；未通过截图复刻、重复封装或把通用 UI 挪入业务目录规避门禁。
 - [ ] 已更新 `docs/design-system/ui-component-manifest.json` / `registry-policy.json`（如新增/同步组件或调整例外）。

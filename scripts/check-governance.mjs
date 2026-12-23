@@ -55,6 +55,7 @@ const required = [
   'docs/PRODUCT.md',
   'docs/ARCHITECTURE.md',
   'docs/DEVELOPMENT.md',
+  'docs/FRONTEND_WORKFLOW.md',
   'docs/DESIGN.md',
   'docs/CONTRACTS.md',
   'docs/QUALITY.md',
@@ -141,7 +142,7 @@ for (const file of checkedFiles) {
 
 const rootRules = read('AGENTS.md');
 for (const ref of ['docs/PRODUCT.md', 'docs/ARCHITECTURE.md', 'docs/DEVELOPMENT.md',
-  'docs/DESIGN.md', 'docs/CONTRACTS.md', 'docs/QUALITY.md', 'docs/DATA_GOVERNANCE.md',
+  'docs/FRONTEND_WORKFLOW.md', 'docs/DESIGN.md', 'docs/CONTRACTS.md', 'docs/QUALITY.md', 'docs/DATA_GOVERNANCE.md',
   'docs/OPERATIONS.md', 'docs/README.md']) {
   if (!rootRules.includes(ref)) errors.push('Root rules must index ' + ref);
 }
@@ -163,6 +164,9 @@ for (const file of docs) {
   if (!file.startsWith('docs/adr/') && !visited.has(file)) errors.push('Unindexed document: ' + file);
 }
 const frontendRules = read('apps/frontend/AGENTS.md');
+if (!frontendRules.includes('docs/FRONTEND_WORKFLOW.md')) {
+  errors.push('Frontend AGENTS.md must route mandatory frontend workflow.');
+}
 for (const term of [
   'TanStack Query', 'Zustand', 'assistant-ui', 'AI Elements',
   'Streamdown', 'React Flow', 'ELK',
@@ -192,14 +196,15 @@ for (const heading of [
 }
 
 const pullRequestTemplate = read('.github/PULL_REQUEST_TEMPLATE.md');
-for (const heading of ['复用审查', '自研例外', '实际验收证据']) {
+for (const heading of ['复用审查', '前端流程证据', '自研例外', '实际验收证据']) {
   if (!pullRequestTemplate.includes(heading)) {
     errors.push('PR template missing mandatory section: ' + heading);
   }
 }
 for (const field of [
   '上游方案', '锁定版本', '旧实现', '独立架构', '复用层级',
-  'Official-first UI', '安装命令', '业务扩展范围', '官方基准',
+  '前端流程证据', 'Skill 与上下文', '上游检索与选择', 'CLI 安装与差异',
+  '业务接入与淘汰', '浏览器验收', 'ui-component-manifest.json',
 ]) {
   if (!pullRequestTemplate.includes(field)) {
     errors.push('PR template missing reuse evidence field: ' + field);
@@ -217,7 +222,7 @@ if (!ciWorkflow.includes("E2E_VISUAL: '1'")) {
   errors.push('CI workflow must enable official UI visual regression in E2E (E2E_VISUAL=1).');
 }
 const prGate = read('scripts/check-pr-governance.mjs');
-for (const term of ['GITHUB_EVENT_PATH', '复用审查', 'Official-first UI', '自研例外', '实际验收证据']) {
+for (const term of ['GITHUB_EVENT_PATH', '复用审查', '前端流程证据', 'ui-component-manifest.json', '自研例外', '实际验收证据']) {
   if (!prGate.includes(term)) errors.push('PR reuse evidence gate missing check: ' + term);
 }
 const rootPkgForUi = JSON.parse(read('package.json'));

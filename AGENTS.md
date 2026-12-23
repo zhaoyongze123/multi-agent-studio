@@ -11,13 +11,15 @@
 
 ## 按任务加载（Docs + Skills）
 
+修改代码前必须主动读取 [DEVELOPMENT](docs/DEVELOPMENT.md) 的标准流程，再读取下表对应文档和 Skill；链接不是自动加载的保证。涉及前端（含跨端任务）必须先执行 [前端 SOP](docs/FRONTEND_WORKFLOW.md)，UI 任务必须加载仓库锁定的官方 [shadcn Skill](.agents/skills/shadcn/SKILL.md)，不得以自写 Skill 或手写组件替代。
+
 | 任务 | 权威文档（L3） | 按需加载 Skill（L2） |
 |---|---|---|
 | 产品、角色、生命周期 | [PRODUCT](docs/PRODUCT.md) | `product-acceptance` |
 | 架构、选型、架构审查 | [ARCHITECTURE](docs/ARCHITECTURE.md) | `application-first` / `architecture-review` |
 | 新功能、重构、开源集成 | [DEVELOPMENT](docs/DEVELOPMENT.md) | `upstream-reuse` / `upstream-integration` |
-| 前端、Chat、Adapter、动效 | [DESIGN](docs/DESIGN.md) + [frontend AGENTS](apps/frontend/AGENTS.md) | `assistant-ui*` / `shadcn` / `adapter-design` / `motion-design` |
-| 管理端应用、表格、表单、设置 | [DESIGN](docs/DESIGN.md) + [frontend AGENTS](apps/frontend/AGENTS.md) | `shadcn-admin` / `shadcn` / `adapter-design` |
+| 前端、Chat、Adapter、动效 | [前端 SOP](docs/FRONTEND_WORKFLOW.md) + [DESIGN](docs/DESIGN.md) + [frontend AGENTS](apps/frontend/AGENTS.md) | `assistant-ui*` / `shadcn` / `adapter-design` / `motion-design` |
+| 管理端应用、表格、表单、设置 | [前端 SOP](docs/FRONTEND_WORKFLOW.md) + [DESIGN](docs/DESIGN.md) + [frontend AGENTS](apps/frontend/AGENTS.md) | `shadcn-admin` / `shadcn` / `adapter-design` |
 | 后端、DSL、消息与执行 | [CONTRACTS](docs/CONTRACTS.md) + [backend AGENTS](apps/backend/AGENTS.md) / [packages AGENTS](packages/AGENTS.md) | `adapter-design` |
 | 验收、清理、文档维护 | [QUALITY](docs/QUALITY.md) + [DATA_GOVERNANCE](docs/DATA_GOVERNANCE.md) + [docs index](docs/README.md) | `product-acceptance` / `code-cleanup` / `documentation-maintenance` |
 | 环境、部署 | [OPERATIONS](docs/OPERATIONS.md) | — |
