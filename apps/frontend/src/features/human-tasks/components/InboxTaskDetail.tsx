@@ -1,5 +1,5 @@
 import { ExternalLink } from 'lucide-react';
-import { AdminLink as Link } from '@/lib/admin-router';
+import { Link } from '@tanstack/react-router';
 import type { HumanTaskDto } from '@studio/contracts';
 import { HumanTaskForm } from '@/components/composite/HumanTaskForm';
 import { StatusBadge } from '@/components/composite/StatusBadge';
@@ -25,7 +25,7 @@ export function InboxTaskDetail({ task, onResolve }: InboxTaskDetailProps) {
           </div>
         </div>
         <Button asChild variant="outline" size="sm">
-          <Link to={`/executions/${task.runId}`}>
+          <Link to="/executions/$runId" params={{ runId: task.runId }}>
             查看执行详情 <ExternalLink className="h-3.5 w-3.5" />
           </Link>
         </Button>

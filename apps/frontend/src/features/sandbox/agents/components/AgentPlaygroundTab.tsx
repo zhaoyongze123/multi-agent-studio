@@ -1,5 +1,5 @@
 import { Play, X } from 'lucide-react';
-import { AdminLink as Link } from '@/lib/admin-router';
+import { Link } from '@tanstack/react-router';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -76,7 +76,7 @@ export function AgentPlaygroundTab() {
             </p>
           </div>
           <Button asChild size="sm" variant="outline" className="shrink-0 gap-1.5">
-            <Link to={`/sandbox/playground?agentId=${encodeURIComponent(editing.id)}`}>
+            <Link to="/sandbox/playground" search={{ agentId: editing.id }}>
               <Play className="h-3.5 w-3.5" />
               打开 Playground
             </Link>

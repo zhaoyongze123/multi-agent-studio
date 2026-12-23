@@ -4,7 +4,7 @@ import { ErrorState } from '@/components/composite/ErrorState';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { AdminLink as Link } from '@/lib/admin-router';
+import { Link } from '@tanstack/react-router';
 import {
   DashboardLoading,
   DashboardPendingTasksCard,

@@ -1,6 +1,6 @@
 import { FlaskConical, Play, Redo2, Save, Undo2, UploadCloud } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { AdminLink as Link } from '@/lib/admin-router';
+import { Link } from '@tanstack/react-router';
 import { StatusBadge } from '../../components/composite/StatusBadge.tsx';
 import { TextMorph } from '@/components/ui/upstream/motion-primitives/text-morph';
 import { Button } from '../../components/ui/button.tsx';
@@ -135,7 +135,7 @@ export function StudioToolbar({
           </>
         )}
         <Button asChild size="sm" variant="outline">
-          <Link to={`/workspace?workflowId=${workflowId}`}>
+          <Link to="/workspace" search={{ workflowId }}>
             <Play className="h-3.5 w-3.5" /> 去运行
           </Link>
         </Button>

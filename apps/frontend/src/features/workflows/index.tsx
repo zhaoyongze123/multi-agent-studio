@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Plus } from 'lucide-react';
-import { useAdminNavigate as useNavigate } from '@/lib/admin-router';
+import { useNavigate } from '@tanstack/react-router';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/composite/ConfirmDialog';
 import { AdminPageFrame } from '@/applications/admin/components/AdminPageFrame';
@@ -104,7 +104,7 @@ export function WorkflowsPage() {
       <WorkflowCreateDialog
         open={createOpen}
         onOpenChange={setCreateOpen}
-        onCreated={(workflowId) => navigate(`/studio/${workflowId}`)}
+        onCreated={(workflowId) => void navigate({ to: '/studio/$workflowId', params: { workflowId } })}
       />
 
       <WorkflowVersionsDrawer workflowId={versionsWfId} onClose={() => setVersionsWfId(null)} />

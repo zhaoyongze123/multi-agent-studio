@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useAdminParams as useParams } from '@/lib/admin-router';
+import { useParams } from '@tanstack/react-router';
 import { ExecutionTraceTree } from '@/components/blocks/trace/ExecutionTraceTree';
 import { ErrorState } from '@/components/composite/ErrorState';
 import { WorkflowCanvas } from '@/components/graph/WorkflowCanvas';
@@ -33,7 +33,7 @@ export function LiveExecutionPage() {
 }
 
 function LiveExecutionPageInner() {
-  const { runId } = useParams<{ runId: string }>();
+  const { runId } = useParams({ strict: false }) as { runId?: string };
   const viewportMode = useViewportMode();
   const isCompactViewport = viewportMode !== 'desktop';
   const [compactTab, setCompactTab] = useState<'topology' | 'trace'>('topology');

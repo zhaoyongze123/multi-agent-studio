@@ -1,5 +1,5 @@
 import { ExternalLink } from 'lucide-react';
-import { AdminLink as Link } from '@/lib/admin-router';
+import { Link } from '@tanstack/react-router';
 import type { RunSnapshot } from '@studio/contracts';
 import { resolveWorkflowInputs, type WorkflowDSL } from '@studio/workflow-dsl';
 import { TaskProgressList } from '@/components/blocks/ai-elements/TaskProgressList';
@@ -127,7 +127,7 @@ export function WorkspaceLeftPanel({
               <StatusBadge status={connectionState} />
             </div>
             <Link
-              to={`/executions/${activeRunId}`}
+              to="/executions/$runId" params={{ runId: activeRunId }}
               className="inline-flex items-center gap-1 text-[11px] text-[var(--primary)] hover:underline"
             >
               打开实时监控详情 <ExternalLink className="h-3 w-3" />

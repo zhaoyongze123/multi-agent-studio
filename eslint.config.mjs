@@ -11,6 +11,7 @@ export default tseslint.config(
       '**/storybook-static/**',
       '**/*.d.ts',
       'apps/frontend/src/components/ui/upstream/assistant-ui/**',
+      'apps/frontend/src/applications/admin/routeTree.gen.ts',
       // Protected verbatim upstream shadcn skill showcase/scripts
       '.agents/skills/shadcn/**',
     ],

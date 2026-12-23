@@ -1,5 +1,5 @@
 import { Cpu, Pencil, Play, Trash2 } from 'lucide-react';
-import { AdminLink as Link } from '@/lib/admin-router';
+import { Link } from '@tanstack/react-router';
 import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Button } from '@/components/ui/button';
@@ -130,7 +130,7 @@ export function AgentCard({ agent }: { agent: SandboxAgentConfigDto }) {
           </div>
           <Button asChild variant="outline" size="sm" className="h-7 gap-1 px-2.5 text-xs">
             <Link
-              to={`/sandbox/playground?agentId=${encodeURIComponent(agent.id)}`}
+              to="/sandbox/playground" search={{ agentId: agent.id }}
               data-testid={`sandbox-agent-playground-${agent.id}`}
             >
               <Play className="h-3 w-3" />

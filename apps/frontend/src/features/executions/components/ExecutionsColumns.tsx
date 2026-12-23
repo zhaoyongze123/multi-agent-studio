@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { createColumnHelper } from '@tanstack/react-table';
-import { AdminLink as Link } from '@/lib/admin-router';
+import { Link } from '@tanstack/react-router';
 import { DataTableColumnHeader } from '@/applications/admin/upstream/components/data-table';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Button } from '@/components/ui/button';
@@ -37,10 +37,10 @@ export function useExecutionsColumns() {
           return (
             <div className="flex gap-1.5">
               <Button asChild variant="outline" size="sm">
-                <Link to={`/executions/${r.id}`}>实时监控</Link>
+                <Link to="/executions/$runId" params={{ runId: r.id }}>实时监控</Link>
               </Button>
               <Button asChild variant="ghost" size="sm">
-                <Link to={`/replay/${r.id}`}>历史回放</Link>
+                <Link to="/replay/$runId" params={{ runId: r.id }}>历史回放</Link>
               </Button>
             </div>
           );

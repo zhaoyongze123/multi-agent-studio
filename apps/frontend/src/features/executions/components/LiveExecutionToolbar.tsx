@@ -1,5 +1,5 @@
 import { History } from 'lucide-react';
-import { AdminLink as Link } from '@/lib/admin-router';
+import { Link } from '@tanstack/react-router';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Button } from '@/components/ui/button';
 import type { RunUsageSummary } from '@studio/contracts';
@@ -40,7 +40,7 @@ export function LiveExecutionToolbar({
 
       {runId && (
         <Button asChild variant="outline" size="sm" className="h-8 shrink-0 text-xs">
-          <Link to={`/replay/${runId}`}>
+          <Link to="/replay/$runId" params={{ runId }}>
             <History className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">打开历史回放</span>
             <span className="sm:hidden">回放</span>

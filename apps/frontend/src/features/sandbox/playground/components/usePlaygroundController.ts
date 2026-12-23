@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useAdminSearchParams as useSearchParams } from '@/lib/admin-router';
+import { useNavigate, useSearch } from '@tanstack/react-router';
 import { toast } from 'sonner';
 import { extractAppendText } from '@/applications/chat/runtime/append-text';
 import { useStudioExternalStoreRuntime } from '@/applications/chat/runtime/StudioRuntimeAssembly';
@@ -21,8 +21,9 @@ import type { PlaygroundChatContextValue } from './PlaygroundChatContext';
  * 页面入口只消费返回状态进行布局组装。
  */
 export function usePlaygroundController() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const requestedAgentId = searchParams.get('agentId');
+  const navigate = useNavigate();
+  const search = useSearch({ strict: false }) as { agentId?: string };
+  const requestedAgentId = search.agentId ?? null;
   const invalidateAgents = useInvalidatePlaygroundAgents();
 
   const agentsQuery = usePlaygroundAgentsQuery();
@@ -97,7 +98,11 @@ export function usePlaygroundController() {
 
   async function handleSelectAgent(nextId: string) {
     setSelectedAgentId(nextId);
-    setSearchParams({ agentId: nextId });
+    void navigate({
+      to: '/sandbox/playground',
+      search: (prev: Record<string, unknown>) => ({ ...prev, agentId: nextId }),
+      replace: true,
+    });
     await startFreshSession(nextId);
   }
 

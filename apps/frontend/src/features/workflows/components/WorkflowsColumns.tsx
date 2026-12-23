@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { createColumnHelper } from '@tanstack/react-table';
 import { Archive, History, RotateCcw, Trash2 } from 'lucide-react';
-import { AdminLink as Link } from '@/lib/admin-router';
+import { Link } from '@tanstack/react-router';
 import { prefetchAdminRoute } from '@/applications/admin/navigation';
 import { DataTableColumnHeader } from '@/applications/admin/upstream/components/data-table';
 import { StatusBadge } from '@/components/composite/StatusBadge';
@@ -56,7 +56,7 @@ export function useWorkflowsColumns({
             <div className="flex items-center gap-1.5">
               <Button asChild variant="outline" size="sm">
                 <Link
-                  to={`/studio/${wf.id}`}
+                  to="/studio/$workflowId" params={{ workflowId: wf.id }}
                   onMouseEnter={() => prefetchAdminRoute(`/studio/${wf.id}`)}
                 >
                   设计器
@@ -67,7 +67,7 @@ export function useWorkflowsColumns({
               </Button>
               {wf.publishedVersionId && wf.status !== 'archived' && (
                 <Button asChild size="sm">
-                  <Link to={`/workspace?workflowId=${wf.id}`}>运行</Link>
+                  <Link to="/workspace" search={{ workflowId: wf.id }}>运行</Link>
                 </Button>
               )}
               {wf.status === 'published' && (

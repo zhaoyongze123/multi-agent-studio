@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { ArrowRight, CheckCircle2, Play, Workflow } from 'lucide-react';
 import type { DashboardSnapshot } from '@studio/contracts';
-import { AdminLink as Link } from '@/lib/admin-router';
+import { Link } from '@tanstack/react-router';
 import { EmptyState } from '../../components/composite/EmptyState.tsx';
 import { StatusBadge } from '../../components/composite/StatusBadge.tsx';
 import { Button } from '../../components/ui/button.tsx';
@@ -114,7 +114,7 @@ export function DashboardPublishedWorkflowsCard({ data }: { data: DashboardSnaps
                 </div>
                 <Button asChild variant="outline" size="sm">
                   <Link
-                    to={`/workspace?workflowId=${encodeURIComponent(wf.workflowId)}`}
+                    to="/workspace" search={{ workflowId: wf.workflowId }}
                     aria-label={`发起任务：${wf.name}`}
                   >
                     <Play aria-hidden="true" className="h-3.5 w-3.5" />
@@ -169,7 +169,7 @@ export function DashboardPendingTasksCard({ data }: { data: DashboardSnapshot })
                 </div>
                 <Button asChild variant="outline" size="sm">
                   <Link
-                    to={`/executions/${encodeURIComponent(task.runId)}`}
+                    to="/executions/$runId" params={{ runId: task.runId }}
                     aria-label={`查看执行：${task.nodeLabel || '人工介入'}，${task.workflowName}，${dashboardDate(task.createdAt)}`}
                   >
                     查看执行
@@ -221,7 +221,7 @@ export function DashboardRecentRunsCard({ data }: { data: DashboardSnapshot }) {
                 <StatusBadge status={run.status} label={runLabel(run.status)} />
                 <Button asChild variant="ghost" size="sm">
                   <Link
-                    to={`/executions/${encodeURIComponent(run.runId)}`}
+                    to="/executions/$runId" params={{ runId: run.runId }}
                     aria-label={`查看执行：${run.workflowName}，${dashboardDate(run.startedAt)}`}
                   >
                     查看详情

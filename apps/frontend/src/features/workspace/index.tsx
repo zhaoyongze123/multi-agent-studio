@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useAdminSearchParams as useSearchParams } from '@/lib/admin-router';
+import { useSearch } from '@tanstack/react-router';
 import { toast } from 'sonner';
 import { WorkspaceLayout } from '@/components/layout/WorkspaceLayout';
 import { ExecutionInspector } from '@/components/workflow/ExecutionInspector';
@@ -23,8 +23,8 @@ export function WorkspacePage() {
 }
 
 function WorkspacePageInner() {
-  const [searchParams] = useSearchParams();
-  const initialWorkflowId = searchParams.get('workflowId');
+  const search = useSearch({ strict: false }) as { workflowId?: string };
+  const initialWorkflowId = search.workflowId ?? null;
 
   const workflowsQuery = useWorkspaceWorkflowsQuery();
   const publishedWorkflows = (workflowsQuery.data?.workflows ?? []).filter(

@@ -1,5 +1,5 @@
 import { Play } from 'lucide-react';
-import { AdminLink as Link } from '@/lib/admin-router';
+import { Link } from '@tanstack/react-router';
 import type { AgentItem } from '@/lib/api';
 import { FormDrawer } from '@/components/composite/FormDrawer';
 import { ResourceAvatar } from '@/components/composite/ResourceAvatar';
@@ -90,7 +90,7 @@ export function AgentDetailDrawer({ agent, sandboxEnabled, onClose }: AgentDetai
           {sandboxEnabled && (
             <div className="flex items-center gap-2 pt-2">
               <Button asChild size="sm" variant="outline" className="gap-1.5">
-                <Link to={`/sandbox/playground?agentId=${encodeURIComponent(agent.agentId)}`}>
+                <Link to="/sandbox/playground" search={{ agentId: agent.agentId }}>
                   <Play className="h-3.5 w-3.5" />在 Playground 调试
                 </Link>
               </Button>

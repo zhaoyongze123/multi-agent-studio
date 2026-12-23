@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useAdminParams as useParams } from '@/lib/admin-router';
+import { useParams } from '@tanstack/react-router';
 import { toast } from 'sonner';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
 import { ConfirmDialog } from '@/components/composite/ConfirmDialog';
@@ -37,7 +37,7 @@ export function StudioPage() {
 }
 
 function StudioPageInner() {
-  const { workflowId } = useParams<{ workflowId: string }>();
+  const { workflowId } = useParams({ strict: false }) as { workflowId?: string };
   const viewportMode = useViewportMode();
   const isCompactViewport = viewportMode !== 'desktop';
   const setSelectedNodeId = useCanvasWorkspace((s) => s.setSelectedNodeId);
