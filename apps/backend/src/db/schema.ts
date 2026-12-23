@@ -9,11 +9,7 @@ import {
   timestamp,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
-import type {
-  PlaygroundSessionDto,
-  SandboxModelConfigDto,
-  SandboxSkillDto,
-} from '@studio/agent-protocol';
+import type { PlaygroundSessionDto, SandboxSkillDto } from '@studio/agent-protocol';
 
 export const workflows = pgTable(
   'workflows',
@@ -375,12 +371,13 @@ export const modelProviders = pgTable('model_providers', {
   name: text('name').notNull(),
   protocol: text('protocol').notNull().default('openai-compatible'),
   baseUrl: text('base_url').notNull(),
-  apiKeyEnvRef: text('api_key_env_ref').notNull().default('DEEPSEEK_API_KEY'),
+  apiKeyEnvRef: text('api_key_env_ref').notNull().default(''),
   apiKeyEncrypted: text('api_key_encrypted'),
   enabled: boolean('enabled').notNull().default(true),
   status: text('status').notNull().default('untested'),
   lastTestedAt: timestamp('last_tested_at', { withTimezone: true }),
   lastError: text('last_error'),
+  assetKind: text('asset_kind').notNull().default('user'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
@@ -402,14 +399,21 @@ export const modelDefinitions = pgTable('model_definitions', {
   isDefault: boolean('is_default').notNull().default(false),
   source: text('source').notNull().default('sandbox'),
   discovered: boolean('discovered').notNull().default(false),
+  assetKind: text('asset_kind').notNull().default('user'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
-export const sandboxModels = pgTable('sandbox_models', {
+/** 模型供应商配置变更审计（仅记录操作者、动作与目标主机，不记录任何密钥或完整查询串） */
+export const modelProviderAuditLogs = pgTable('model_provider_audit_logs', {
   id: text('id').primaryKey(),
-  dataJson: jsonb('data_json').$type<SandboxModelConfigDto>().notNull(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  actorId: text('actor_id').notNull().default('system'),
+  actorRole: text('actor_role').notNull().default('system'),
+  action: text('action').notNull(),
+  providerId: text('provider_id'),
+  baseUrlHost: text('base_url_host'),
+  detailJson: jsonb('detail_json').$type<Record<string, unknown> | null>(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
 export const sandboxSkills = pgTable('sandbox_skills', {

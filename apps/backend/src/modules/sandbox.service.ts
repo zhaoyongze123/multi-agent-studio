@@ -10,27 +10,19 @@ import {
 import { assistant, user, type AgentInputItem } from '@openai/agents-core';
 import {
   CreateSandboxAgentSchema,
-  CreateSandboxModelSchema,
   CreateSandboxSkillSchema,
-  DEFAULT_ALLOWED_API_KEY_ENV_REFS,
-  isAllowedApiKeyEnvRef,
   UpdateSandboxAgentSchema,
-  UpdateSandboxModelSchema,
   UpdateSandboxSkillSchema,
   type PlaygroundMessageDto,
   type PlaygroundSessionDto,
   type SandboxAgentConfigDto,
   type SandboxConnectorDto,
-  type SandboxModelConfigDto,
-  type SandboxModelConfigViewDto,
   type SandboxSkillDto,
 } from '@studio/agent-protocol';
 import { eq } from 'drizzle-orm';
-import { validateSafeModelBaseUrl } from '../common/url-security.js';
 import type { StudioDb } from '../db/client.js';
 import {
   agentRegistry,
-  sandboxModels,
   sandboxPlaygroundSessions,
   sandboxSkills,
 } from '../db/schema.js';
@@ -39,15 +31,8 @@ import { NativeCapabilityAssembler } from '../runtime/agent/native/capability-as
 import { NativeMcpConnectorRegistry } from '../runtime/agent/native/mcp-connector.registry.js';
 import { NativeModelAdapter } from '../runtime/agent/native/model-adapter.js';
 import { NativeAgentRuntimeService } from '../runtime/agent/native/native-agent-runtime.service.js';
+import { ModelsService } from './models.service.js';
 import { STUDIO_DB } from './studio.tokens.js';
-
-function toModelView(model: SandboxModelConfigDto): SandboxModelConfigViewDto {
-  const secret = process.env[model.apiKeyEnvRef]?.trim();
-  return {
-    ...model,
-    apiKeyConfigured: Boolean(secret),
-  };
-}
 
 function parseSandboxAgentRow(
   row: typeof agentRegistry.$inferSelect,
@@ -112,6 +97,7 @@ export class SandboxService {
     @Optional()
     private readonly capabilityAssembler: NativeCapabilityAssembler = new NativeCapabilityAssembler(),
     @Optional() private runtime?: NativeAgentRuntimeService,
+    @Optional() private readonly modelsService?: ModelsService,
   ) {}
 
   private resolveRuntime(): NativeAgentRuntimeService {
@@ -123,144 +109,9 @@ export class SandboxService {
         this.agentFactory,
         this.capabilityAssembler,
         this.connectorRegistry,
+        this.modelsService,
       )
     );
-  }
-
-  getAllowedEnvRefs(): string[] {
-    return [...DEFAULT_ALLOWED_API_KEY_ENV_REFS];
-  }
-
-  async listModels(): Promise<{
-    models: SandboxModelConfigViewDto[];
-    allowedApiKeyEnvRefs: string[];
-  }> {
-    const rows = await this.db.select().from(sandboxModels);
-    return {
-      models: rows.map((r) => toModelView(r.dataJson)),
-      allowedApiKeyEnvRefs: this.getAllowedEnvRefs(),
-    };
-  }
-
-  async createModel(raw: unknown): Promise<SandboxModelConfigViewDto> {
-    const parsed = CreateSandboxModelSchema.safeParse(raw);
-    if (!parsed.success) {
-      throw new BadRequestException(parsed.error.flatten());
-    }
-    const safeBaseUrl = await validateSafeModelBaseUrl(parsed.data.baseUrl);
-    if (!isAllowedApiKeyEnvRef(parsed.data.apiKeyEnvRef)) {
-      throw new BadRequestException(
-        `apiKeyEnvRef 必须在服务端白名单内：${DEFAULT_ALLOWED_API_KEY_ENV_REFS.join(', ')}`,
-      );
-    }
-    const id = parsed.data.id?.trim() || `model_${crypto.randomUUID().slice(0, 8)}`;
-    const existing = await this.db
-      .select({ id: sandboxModels.id })
-      .from(sandboxModels)
-      .where(eq(sandboxModels.id, id))
-      .limit(1);
-    if (existing.length > 0) {
-      throw new ConflictException(`模型配置 ID「${id}」已存在`);
-    }
-    const now = new Date().toISOString();
-    const model: SandboxModelConfigDto = {
-      id,
-      name: parsed.data.name,
-      provider: parsed.data.provider,
-      baseUrl: safeBaseUrl,
-      model: parsed.data.model,
-      apiKeyEnvRef: parsed.data.apiKeyEnvRef,
-      temperature: parsed.data.temperature,
-      maxTokens: parsed.data.maxTokens ?? null,
-      isDefault: parsed.data.isDefault ?? false,
-      assetKind: parsed.data.assetKind,
-      createdAt: now,
-      updatedAt: now,
-    };
-    if (model.isDefault) {
-      await this.clearDefaultModels();
-    }
-    await this.db.insert(sandboxModels).values({
-      id,
-      dataJson: model,
-      updatedAt: new Date(),
-    });
-    return toModelView(model);
-  }
-
-  private async clearDefaultModels(): Promise<void> {
-    const rows = await this.db.select().from(sandboxModels);
-    for (const row of rows) {
-      if (row.dataJson.isDefault) {
-        await this.db
-          .update(sandboxModels)
-          .set({
-            dataJson: { ...row.dataJson, isDefault: false, updatedAt: new Date().toISOString() },
-            updatedAt: new Date(),
-          })
-          .where(eq(sandboxModels.id, row.id));
-      }
-    }
-  }
-
-  async updateModel(id: string, raw: unknown): Promise<SandboxModelConfigViewDto> {
-    const [row] = await this.db
-      .select()
-      .from(sandboxModels)
-      .where(eq(sandboxModels.id, id))
-      .limit(1);
-    if (!row) {
-      throw new NotFoundException(`模型配置 ${id} 不存在`);
-    }
-    const parsed = UpdateSandboxModelSchema.safeParse(raw);
-    if (!parsed.success) {
-      throw new BadRequestException(parsed.error.flatten());
-    }
-    const nextBaseUrl =
-      parsed.data.baseUrl !== undefined
-        ? await validateSafeModelBaseUrl(parsed.data.baseUrl)
-        : row.dataJson.baseUrl;
-    if (parsed.data.apiKeyEnvRef !== undefined && !isAllowedApiKeyEnvRef(parsed.data.apiKeyEnvRef)) {
-      throw new BadRequestException(
-        `apiKeyEnvRef 必须在服务端白名单内：${DEFAULT_ALLOWED_API_KEY_ENV_REFS.join(', ')}`,
-      );
-    }
-    if (parsed.data.isDefault === true) {
-      await this.clearDefaultModels();
-    }
-    const updated: SandboxModelConfigDto = {
-      ...row.dataJson,
-      ...parsed.data,
-      // 资产归属由创建时确定，更新配置不得改变 System/User 归属
-      assetKind: row.dataJson.assetKind ?? 'user',
-      baseUrl: nextBaseUrl,
-      updatedAt: new Date().toISOString(),
-    };
-    await this.db
-      .update(sandboxModels)
-      .set({ dataJson: updated, updatedAt: new Date() })
-      .where(eq(sandboxModels.id, id));
-    return toModelView(updated);
-  }
-
-  async deleteModel(id: string): Promise<{ ok: true; deletedId: string }> {
-    const [row] = await this.db
-      .select()
-      .from(sandboxModels)
-      .where(eq(sandboxModels.id, id))
-      .limit(1);
-    if (!row) {
-      throw new NotFoundException(`模型配置 ${id} 不存在`);
-    }
-    if (row.dataJson.assetKind === 'system') {
-      throw new ConflictException('系统内置模型资产不可删除');
-    }
-    const agents = await this.listAgents();
-    if (agents.some((a) => a.modelConfigId === id)) {
-      throw new ConflictException(`模型配置「${row.dataJson.name}」仍被 Agent 引用，无法删除`);
-    }
-    await this.db.delete(sandboxModels).where(eq(sandboxModels.id, id));
-    return { ok: true, deletedId: id };
   }
 
   async listSkills(): Promise<SandboxSkillDto[]> {

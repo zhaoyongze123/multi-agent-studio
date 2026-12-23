@@ -197,6 +197,7 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
+    -- 历史沙箱模型表（仅作为前向迁移来源保留，业务读写统一走 model_providers/model_definitions）
     CREATE TABLE IF NOT EXISTS sandbox_models (
       id TEXT PRIMARY KEY,
       data_json JSONB NOT NULL,
@@ -312,15 +313,17 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       name TEXT NOT NULL,
       protocol TEXT NOT NULL DEFAULT 'openai-compatible',
       base_url TEXT NOT NULL,
-      api_key_env_ref TEXT NOT NULL DEFAULT 'DEEPSEEK_API_KEY',
+      api_key_env_ref TEXT NOT NULL DEFAULT '',
       api_key_encrypted TEXT,
       enabled BOOLEAN NOT NULL DEFAULT TRUE,
       status TEXT NOT NULL DEFAULT 'untested',
       last_tested_at TIMESTAMPTZ,
       last_error TEXT,
+      asset_kind TEXT NOT NULL DEFAULT 'user',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+    ALTER TABLE model_providers ADD COLUMN IF NOT EXISTS asset_kind TEXT NOT NULL DEFAULT 'user';
 
     CREATE TABLE IF NOT EXISTS model_definitions (
       id TEXT PRIMARY KEY,
@@ -335,9 +338,126 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
       is_default BOOLEAN NOT NULL DEFAULT FALSE,
       source TEXT NOT NULL DEFAULT 'sandbox',
       discovered BOOLEAN NOT NULL DEFAULT FALSE,
+      asset_kind TEXT NOT NULL DEFAULT 'user',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+    ALTER TABLE model_definitions ADD COLUMN IF NOT EXISTS asset_kind TEXT NOT NULL DEFAULT 'user';
+
+    CREATE TABLE IF NOT EXISTS model_provider_audit_logs (
+      id TEXT PRIMARY KEY,
+      actor_id TEXT NOT NULL DEFAULT 'system',
+      actor_role TEXT NOT NULL DEFAULT 'system',
+      action TEXT NOT NULL,
+      provider_id TEXT,
+      base_url_host TEXT,
+      detail_json JSONB,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS model_provider_audit_logs_created_idx
+      ON model_provider_audit_logs(created_at DESC);
+
+    -- 前向迁移：将历史 sandbox_models 配置合并到统一的 model_providers/model_definitions，
+    -- 保留原模型 ID 以兼容 Agent 的 modelConfigId 引用；幂等且不覆盖已存在的统一注册表记录。
+    DO $$
+    DECLARE
+      rec RECORD;
+      prov_id TEXT;
+      prov_name TEXT;
+      target_provider TEXT;
+    BEGIN
+      IF to_regclass('sandbox_models') IS NULL THEN
+        RETURN;
+      END IF;
+      FOR rec IN SELECT id, data_json FROM sandbox_models LOOP
+        IF rec.data_json IS NULL OR rec.data_json->>'baseUrl' IS NULL THEN
+          CONTINUE;
+        END IF;
+        -- 优先复用已存在的同协议同端点供应商，避免历史迁移产生重复供应商
+        SELECT id INTO prov_id
+        FROM model_providers
+        WHERE base_url = rec.data_json->>'baseUrl'
+          AND protocol = CASE WHEN rec.data_json->>'provider' = 'deepseek' THEN 'deepseek' ELSE 'openai-compatible' END
+        ORDER BY (id LIKE 'prov_legacy_%') ASC, created_at ASC
+        LIMIT 1;
+        IF prov_id IS NULL THEN
+          prov_id := 'prov_legacy_' || substr(md5(coalesce(rec.data_json->>'provider', 'openai-compatible') || '|' || (rec.data_json->>'baseUrl')), 1, 10);
+          prov_name := CASE
+            WHEN rec.data_json->>'provider' = 'deepseek' THEN 'DeepSeek'
+            ELSE 'OpenAI Compatible'
+          END;
+          INSERT INTO model_providers (
+            id, name, protocol, base_url, api_key_env_ref, enabled, status, asset_kind, created_at, updated_at
+          )
+          VALUES (
+            prov_id,
+            prov_name,
+            CASE WHEN rec.data_json->>'provider' = 'deepseek' THEN 'deepseek' ELSE 'openai-compatible' END,
+            rec.data_json->>'baseUrl',
+            coalesce(rec.data_json->>'apiKeyEnvRef', ''),
+            TRUE,
+            'untested',
+            CASE WHEN rec.data_json->>'assetKind' = 'system' THEN 'system' ELSE 'user' END,
+            NOW(),
+            NOW()
+          )
+          ON CONFLICT (id) DO NOTHING;
+        END IF;
+
+        INSERT INTO model_definitions (
+          id, provider_id, model_id, name, brand, context_window, capabilities_json,
+          default_params_json, enabled, is_default, source, discovered, asset_kind, created_at, updated_at
+        )
+        VALUES (
+          rec.id,
+          prov_id,
+          coalesce(rec.data_json->>'model', rec.id),
+          coalesce(rec.data_json->>'name', rec.id),
+          CASE WHEN rec.data_json->>'provider' = 'deepseek' THEN 'deepseek' ELSE 'custom' END,
+          65536,
+          jsonb_build_object(
+            'vision', FALSE,
+            'tools', TRUE,
+            'reasoning', (coalesce(rec.data_json->>'model', '') ~* '(reasoner|r1|o1|o3|o4|thinking)'),
+            'structuredOutput', TRUE
+          ),
+          jsonb_strip_nulls(jsonb_build_object(
+            'temperature', rec.data_json->'temperature',
+            'maxTokens', rec.data_json->'maxTokens'
+          )),
+          TRUE,
+          coalesce((rec.data_json->>'isDefault')::boolean, FALSE),
+          'sandbox',
+          FALSE,
+          CASE WHEN rec.data_json->>'assetKind' = 'system' THEN 'system' ELSE 'user' END,
+          NOW(),
+          NOW()
+        )
+        ON CONFLICT (id) DO NOTHING;
+      END LOOP;
+
+      -- 合并历史上已产生的重复 legacy 供应商：模型迁移到同协议同端点的现有供应商后清理空壳
+      FOR rec IN SELECT id, base_url, protocol FROM model_providers WHERE id LIKE 'prov_legacy_%' LOOP
+        SELECT id INTO target_provider
+        FROM model_providers
+        WHERE id <> rec.id AND base_url = rec.base_url AND protocol = rec.protocol
+        ORDER BY (id LIKE 'prov_legacy_%') ASC, created_at ASC
+        LIMIT 1;
+        IF target_provider IS NOT NULL THEN
+          UPDATE model_definitions SET provider_id = target_provider WHERE provider_id = rec.id;
+          DELETE FROM model_providers WHERE id = rec.id;
+        END IF;
+      END LOOP;
+
+      -- 承载系统内置模型的供应商必须归属系统资产，确保 bootstrap:native 幂等安装与系统资产保护一致
+      UPDATE model_providers p
+      SET asset_kind = 'system', updated_at = NOW()
+      WHERE p.asset_kind <> 'system'
+        AND EXISTS (
+          SELECT 1 FROM model_definitions m
+          WHERE m.provider_id = p.id AND m.asset_kind = 'system'
+        );
+    END $$;
 
     CREATE TABLE IF NOT EXISTS avatar_assets (
       id TEXT PRIMARY KEY,

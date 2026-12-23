@@ -6,7 +6,12 @@ function deriveKey(): Buffer {
   const raw =
     process.env.STUDIO_SECRET_KEY?.trim() ||
     process.env.JWT_SECRET?.trim() ||
-    'multi-agent-studio-local-dev-secret';
+    (process.env.NODE_ENV === 'production'
+      ? ''
+      : 'multi-agent-studio-local-dev-secret');
+  if (!raw) {
+    throw new Error('STUDIO_SECRET_KEY is required to encrypt model provider credentials');
+  }
   return crypto.createHash('sha256').update(raw, 'utf8').digest();
 }
 

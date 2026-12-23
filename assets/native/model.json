@@ -2,9 +2,20 @@
   "id": "model_deepseek_chat",
   "name": "DeepSeek Chat",
   "provider": "deepseek",
+  "providerId": "prov_deepseek",
+  "providerName": "DeepSeek",
+  "protocol": "deepseek",
   "baseUrl": "https://api.deepseek.com",
   "model": "deepseek-chat",
   "apiKeyEnvRef": "DEEPSEEK_API_KEY",
+  "brand": "deepseek",
+  "contextWindow": 65536,
+  "capabilities": {
+    "vision": false,
+    "tools": true,
+    "reasoning": false,
+    "structuredOutput": true
+  },
   "temperature": 0.2,
   "isDefault": true,
   "assetKind": "system"

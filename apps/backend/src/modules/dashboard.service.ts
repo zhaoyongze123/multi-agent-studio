@@ -1,8 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, count, desc, eq, ne, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, ne, sql } from 'drizzle-orm';
 import { DashboardSnapshotSchema, type DashboardSnapshot } from '@studio/contracts';
 import type { StudioDb } from '../db/client.js';
-import { humanTasks, workflowRuns, workflows, workflowVersions } from '../db/schema.js';
+import {
+  agentRegistry,
+  humanTasks,
+  workflowRuns,
+  workflows,
+  workflowVersions,
+} from '../db/schema.js';
 import { STUDIO_DB } from './studio.tokens.js';
 
 @Injectable()
@@ -15,6 +21,8 @@ export class DashboardService {
     return this.db.transaction(async (tx) => {
       const asOf = new Date();
       const since = new Date(asOf.getTime() - 24 * 60 * 60 * 1000);
+      const windowStart = new Date(asOf.getTime() - 30 * 24 * 60 * 60 * 1000);
+      const productionRunsOnly = ne(workflowRuns.triggerSource, 'studio_test');
       const publishedJoin = and(
         eq(workflows.publishedVersionId, workflowVersions.id),
         eq(workflows.id, workflowVersions.workflowId),
@@ -87,6 +95,81 @@ export class DashboardService {
         .orderBy(desc(workflowVersions.createdAt), asc(workflows.id))
         .limit(6);
 
+      // 最近 30 天聚合指标（仅真实业务执行，草稿测试不污染正式统计）
+      const [windowStats] = await tx
+        .select({
+          totalExecutions: sql<number>`count(*)::int`,
+          completed: sql<number>`count(*) filter (where ${workflowRuns.status} = 'completed')::int`,
+          terminal: sql<number>`count(*) filter (where ${workflowRuns.status} in ('completed', 'failed', 'cancelled'))::int`,
+          avgDurationSeconds: sql<
+            string | null
+          >`avg(extract(epoch from (${workflowRuns.finishedAt} - ${workflowRuns.startedAt}))) filter (where ${workflowRuns.status} = 'completed' and ${workflowRuns.finishedAt} is not null)`,
+        })
+        .from(workflowRuns)
+        .where(and(productionRunsOnly, gte(workflowRuns.startedAt, windowStart)));
+
+      const [availableAgents] = await tx
+        .select({ value: count() })
+        .from(agentRegistry)
+        .where(eq(agentRegistry.status, 'published'));
+
+      const trendRows = await tx
+        .select({
+          day: sql<string>`to_char(date_trunc('day', ${workflowRuns.startedAt} at time zone 'UTC'), 'YYYY-MM-DD')`,
+          total: sql<number>`count(*)::int`,
+          completed: sql<number>`count(*) filter (where ${workflowRuns.status} = 'completed')::int`,
+          failed: sql<number>`count(*) filter (where ${workflowRuns.status} = 'failed')::int`,
+        })
+        .from(workflowRuns)
+        .where(and(productionRunsOnly, gte(workflowRuns.startedAt, windowStart)))
+        .groupBy(sql`date_trunc('day', ${workflowRuns.startedAt} at time zone 'UTC')`)
+        .orderBy(sql`date_trunc('day', ${workflowRuns.startedAt} at time zone 'UTC') asc`);
+
+      const statusRows = await tx
+        .select({
+          status: workflowRuns.status,
+          value: sql<number>`count(*)::int`,
+        })
+        .from(workflowRuns)
+        .where(and(productionRunsOnly, gte(workflowRuns.startedAt, windowStart)))
+        .groupBy(workflowRuns.status)
+        .orderBy(desc(sql`count(*)`));
+
+      const workflowBreakdownRows = await tx
+        .select({
+          name: workflowName,
+          value: sql<number>`count(*)::int`,
+        })
+        .from(workflowRuns)
+        .leftJoin(workflowVersions, runVersionJoin)
+        .where(and(productionRunsOnly, gte(workflowRuns.startedAt, windowStart)))
+        .groupBy(workflowName)
+        .orderBy(desc(sql`count(*)`))
+        .limit(5);
+
+      const trendMap = new Map(trendRows.map((row) => [row.day, row]));
+      const trend: DashboardSnapshot['trend'] = [];
+      for (let i = 29; i >= 0; i--) {
+        const day = new Date(asOf.getTime() - i * 24 * 60 * 60 * 1000)
+          .toISOString()
+          .slice(0, 10);
+        const row = trendMap.get(day);
+        trend.push({
+          date: day,
+          total: row?.total ?? 0,
+          completed: row?.completed ?? 0,
+          failed: row?.failed ?? 0,
+        });
+      }
+
+      const terminal = windowStats?.terminal ?? 0;
+      const completed = windowStats?.completed ?? 0;
+      const avgDurationRaw = windowStats?.avgDurationSeconds;
+      const avgDurationSeconds =
+        avgDurationRaw !== null && avgDurationRaw !== undefined
+          ? Math.max(0, Math.round(Number(avgDurationRaw) * 10) / 10)
+          : null;
+
       return DashboardSnapshotSchema.parse({
         asOf: asOf.toISOString(),
         counts: {
@@ -95,6 +178,20 @@ export class DashboardService {
           failedStartedLast24h: runCounts?.failedStartedLast24h ?? 0,
           publishedWorkflows: published?.value ?? 0,
         },
+        metrics: {
+          rangeDays: 30,
+          totalExecutions: windowStats?.totalExecutions ?? 0,
+          successRate:
+            terminal > 0 ? Math.round((completed / terminal) * 1000) / 10 : null,
+          availableAgents: availableAgents?.value ?? 0,
+          avgDurationSeconds,
+        },
+        trend,
+        statusBreakdown: statusRows.map((row) => ({ status: row.status, count: row.value })),
+        workflowBreakdown: workflowBreakdownRows.map((row) => ({
+          name: row.name,
+          count: row.value,
+        })),
         pendingTasks: tasks.map((task) => ({ ...task, createdAt: task.createdAt.toISOString() })),
         recentRuns: runs.map((run) => ({
           ...run,

@@ -177,9 +177,7 @@ export class NativeMainAgentAdapter implements MainAgentAdapter {
         : undefined;
 
     const useDeterministicModel =
-      !options?.modelOverride &&
-      (process.env.DISABLE_LLM_BUSINESS_AGENTS === 'true' ||
-        (!request.resolvedModel?.apiKey && !process.env.DEEPSEEK_API_KEY?.trim()));
+      !options?.modelOverride && process.env.DISABLE_LLM_BUSINESS_AGENTS === 'true';
 
     let resolved: Awaited<ReturnType<NativeModelAdapter['resolveModel']>>;
     if (options?.modelOverride) {
@@ -212,6 +210,8 @@ export class NativeMainAgentAdapter implements MainAgentAdapter {
     } else if (runtime && agentDef?.modelConfigId) {
       // 未显式传入对话模型（如流程唤醒汇总）时回退到 Agent 绑定的模型配置
       resolved = await runtime.resolveModel(agentDef.modelConfigId);
+    } else if (runtime) {
+      resolved = await runtime.resolveModel();
     } else {
       resolved = this.modelAdapter.resolveModel();
     }

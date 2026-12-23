@@ -2,20 +2,17 @@ import { describe, expect, it, vi } from 'vitest';
 import type { StudioDb } from '../db/client.js';
 import {
   agentRegistry,
-  sandboxModels,
   sandboxPlaygroundSessions,
   sandboxSkills,
 } from '../db/schema.js';
 import { SandboxService } from './sandbox.service.js';
 
 function createInMemorySandboxDb() {
-  const models = new Map<string, Record<string, unknown>>();
   const skills = new Map<string, Record<string, unknown>>();
   const agents = new Map<string, Record<string, unknown>>();
   const sessions = new Map<string, Record<string, unknown>>();
 
   const getMap = (table: unknown) => {
-    if (table === sandboxModels) return models;
     if (table === sandboxSkills) return skills;
     if (table === agentRegistry) return agents;
     if (table === sandboxPlaygroundSessions) return sessions;
@@ -80,7 +77,7 @@ function createInMemorySandboxDb() {
     })),
   } as unknown as StudioDb;
 
-  return { dbMock, models, skills, agents, sessions };
+  return { dbMock, skills, agents, sessions };
 }
 
 describe('SandboxService (PostgreSQL + Native Agent Runtime)', () => {
@@ -88,22 +85,10 @@ describe('SandboxService (PostgreSQL + Native Agent Runtime)', () => {
     const { dbMock, agents } = createInMemorySandboxDb();
     const service = new SandboxService(dbMock);
 
-    // 真实数据驱动：空库不自动填充任何示例模型/Skill，由页面展示 Empty State
-    expect((await service.listModels()).models).toEqual([]);
+    // 真实数据驱动：空库不自动填充任何示例 Skill，由页面展示 Empty State
     expect(await service.listSkills()).toEqual([]);
 
-    // 通过管理接口显式创建真实模型与 Skill（系统资产安装与用户配置走同一入口）
-    const createdModel = await service.createModel({
-      id: 'model_deepseek_flash',
-      name: 'DeepSeek Flash',
-      provider: 'deepseek',
-      baseUrl: 'https://api.deepseek.com',
-      model: 'deepseek-flash',
-      apiKeyEnvRef: 'DEEPSEEK_API_KEY',
-      temperature: 0.3,
-      isDefault: true,
-    });
-    expect(createdModel.id).toBe('model_deepseek_flash');
+    // 模型配置统一归属 ModelsService（/api/models），SandboxService 只负责 Agent/Skill/Playground
     const createdSkill = await service.createSkill({
       id: 'skill_outbound_calc',
       name: '出库核算业务规范',

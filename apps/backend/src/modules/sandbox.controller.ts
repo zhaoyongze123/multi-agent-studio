@@ -88,31 +88,7 @@ export class SandboxController {
   }
 
   // --- Models ---
-  @Get('models')
-  async listModels() {
-    assertSandboxProviderEnabled();
-    return this.sandboxService.listModels();
-  }
-
-  @Post('models')
-  async createModel(@Body() body: unknown) {
-    assertSandboxProviderEnabled();
-    const model = await this.sandboxService.createModel(body);
-    return { model };
-  }
-
-  @Patch('models/:id')
-  async updateModel(@Param('id') id: string, @Body() body: unknown) {
-    assertSandboxProviderEnabled();
-    const model = await this.sandboxService.updateModel(id, body);
-    return { model };
-  }
-
-  @Delete('models/:id')
-  async deleteModel(@Param('id') id: string) {
-    assertSandboxProviderEnabled();
-    return this.sandboxService.deleteModel(id);
-  }
+  // 模型配置统一归属 /api/models（model_providers + model_definitions），此处不再提供重复接口。
 
   // --- Skills ---
   @Get('skills')

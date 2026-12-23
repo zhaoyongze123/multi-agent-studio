@@ -18,6 +18,7 @@ import type { VariableDef } from '@studio/workflow-dsl';
 import { AgentInvocationCancelledError } from '../../../adapters/a2a-agent.adapter.js';
 import type { StudioDb } from '../../../db/client.js';
 import { agentRegistry } from '../../../db/schema.js';
+import { ModelsService } from '../../../modules/models.service.js';
 import { STUDIO_DB } from '../../../modules/studio.tokens.js';
 import { NativeAgentFactory } from './agent-factory.js';
 import { NativeArtifactService } from './artifact-storage.service.js';
@@ -129,6 +130,7 @@ export class NativeAgentProvider implements AgentAdapter {
     @Optional() private readonly artifactService?: NativeArtifactService,
     @Optional() private readonly connectorRegistry?: NativeMcpConnectorRegistry,
     @Optional() private readonly runtimeService?: NativeAgentRuntimeService,
+    @Optional() private readonly modelsService?: ModelsService,
   ) {}
 
   private resolveRuntime(): NativeAgentRuntimeService {
@@ -140,6 +142,7 @@ export class NativeAgentProvider implements AgentAdapter {
         this.agentFactory,
         this.capabilityAssembler,
         this.connectorRegistry,
+        this.modelsService,
       )
     );
   }

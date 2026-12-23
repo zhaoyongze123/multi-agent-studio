@@ -104,25 +104,6 @@ export async function validateSafeModelBaseUrl(rawUrl: string): Promise<string> 
   return normalized;
 }
 
-export function resolveProviderApiKey(
-  validatedBaseUrl: string,
-  explicitApiKey?: string,
-): string {
-  const customKey = explicitApiKey?.trim();
-  if (customKey) {
-    return customKey;
-  }
-  const defaultDeepSeekBase = normalizeBaseUrl(
-    process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com',
-  );
-  if (validatedBaseUrl === defaultDeepSeekBase) {
-    return (process.env.DEEPSEEK_API_KEY || '').trim();
-  }
-  throw new ModelUrlSecurityError(
-    'Custom baseUrl requires an explicit apiKey; server global DEEPSEEK_API_KEY cannot be sent to arbitrary endpoints',
-  );
-}
-
 export function createSafeModelFetch(): typeof fetch {
   return async (input, init) => {
     const rawUrl =

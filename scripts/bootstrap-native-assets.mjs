@@ -73,10 +73,70 @@ function sameJson(a, b) {
 
 async function ensureModel(summary) {
   const desired = await readJson(path.join(ASSETS_DIR, 'model.json'));
-  const { models = [] } = await api('GET', '/api/sandbox/models');
+  const providerDesired = {
+    name: desired.providerName ?? 'DeepSeek',
+    protocol: desired.protocol ?? 'deepseek',
+    baseUrl: desired.baseUrl,
+    apiKeyEnvRef: desired.apiKeyEnvRef ?? '',
+    enabled: true,
+    assetKind: 'system',
+  };
+  const { providers = [] } = await api('GET', '/api/models/providers');
+  const existingProvider = providers.find((item) => item.id === desired.providerId);
+  if (!existingProvider) {
+    await api('POST', '/api/models/providers', {
+      id: desired.providerId,
+      ...providerDesired,
+    });
+    summary.models.push({ id: desired.providerId, action: 'created-provider' });
+  } else {
+    if (existingProvider.assetKind && existingProvider.assetKind !== 'system') {
+      throw new Error(`模型供应商 ${desired.providerId} 已作为用户资产存在，无法覆盖为系统资产`);
+    }
+    const providerChanged =
+      existingProvider.name !== providerDesired.name ||
+      existingProvider.protocol !== providerDesired.protocol ||
+      existingProvider.baseUrl !== providerDesired.baseUrl ||
+      existingProvider.apiKeyEnvRef !== providerDesired.apiKeyEnvRef ||
+      Boolean(existingProvider.enabled) !== Boolean(providerDesired.enabled);
+    if (providerChanged) {
+      await api('PATCH', `/api/models/providers/${encodeURIComponent(desired.providerId)}`, {
+        name: providerDesired.name,
+        protocol: providerDesired.protocol,
+        baseUrl: providerDesired.baseUrl,
+        apiKeyEnvRef: providerDesired.apiKeyEnvRef,
+        enabled: providerDesired.enabled,
+      });
+    }
+  }
+
+  const providerId = desired.providerId;
+  const { models = [] } = await api('GET', '/api/models?includeDisabled=true');
   const existing = models.find((item) => item.id === desired.id);
+  const modelPayload = {
+    providerId,
+    modelId: desired.model,
+    name: desired.name,
+    brand: desired.brand ?? 'deepseek',
+    contextWindow: desired.contextWindow ?? 65536,
+    capabilities: desired.capabilities ?? {
+      vision: false,
+      tools: true,
+      reasoning: false,
+      structuredOutput: true,
+    },
+    defaultParams: {
+      temperature: desired.temperature,
+    },
+    enabled: true,
+    isDefault: Boolean(desired.isDefault),
+  };
   if (!existing) {
-    await api('POST', '/api/sandbox/models', desired);
+    await api('POST', '/api/models', {
+      id: desired.id,
+      ...modelPayload,
+      assetKind: 'system',
+    });
     summary.models.push({ id: desired.id, action: 'created' });
     return;
   }
@@ -84,22 +144,21 @@ async function ensureModel(summary) {
     throw new Error(`模型 ${desired.id} 已作为用户资产存在，无法覆盖为系统资产`);
   }
   const changed =
-    existing.name !== desired.name ||
-    existing.provider !== desired.provider ||
-    existing.baseUrl !== desired.baseUrl ||
-    existing.model !== desired.model ||
-    existing.apiKeyEnvRef !== desired.apiKeyEnvRef ||
-    existing.temperature !== desired.temperature ||
+    existing.name !== modelPayload.name ||
+    existing.providerId !== providerId ||
+    existing.modelId !== modelPayload.modelId ||
+    existing.defaultParams?.temperature !== desired.temperature ||
     Boolean(existing.isDefault) !== Boolean(desired.isDefault);
   if (changed) {
-    await api('PATCH', `/api/sandbox/models/${encodeURIComponent(desired.id)}`, {
-      name: desired.name,
-      provider: desired.provider,
-      baseUrl: desired.baseUrl,
-      model: desired.model,
-      apiKeyEnvRef: desired.apiKeyEnvRef,
-      temperature: desired.temperature,
-      isDefault: desired.isDefault,
+    await api('PATCH', `/api/models/${encodeURIComponent(desired.id)}`, {
+      modelId: modelPayload.modelId,
+      name: modelPayload.name,
+      brand: modelPayload.brand,
+      contextWindow: modelPayload.contextWindow,
+      capabilities: modelPayload.capabilities,
+      defaultParams: modelPayload.defaultParams,
+      enabled: true,
+      isDefault: modelPayload.isDefault,
     });
     summary.models.push({ id: desired.id, action: 'updated' });
   } else {

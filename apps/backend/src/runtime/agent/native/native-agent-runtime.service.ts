@@ -14,12 +14,12 @@ import {
 import type {
   PlaygroundToolTraceDto,
   SandboxAgentConfigDto,
-  SandboxModelConfigDto,
   SandboxSkillDto,
 } from '@studio/agent-protocol';
 import { eq, inArray } from 'drizzle-orm';
 import type { StudioDb } from '../../../db/client.js';
-import { agentRegistry, sandboxModels, sandboxSkills } from '../../../db/schema.js';
+import { agentRegistry, sandboxSkills } from '../../../db/schema.js';
+import { ModelsService } from '../../../modules/models.service.js';
 import { STUDIO_DB } from '../../../modules/studio.tokens.js';
 import { NativeAgentFactory } from './agent-factory.js';
 import {
@@ -160,6 +160,8 @@ export class NativeAgentRuntimeService {
     private readonly capabilityAssembler: NativeCapabilityAssembler = new NativeCapabilityAssembler(),
     @Optional()
     private readonly connectorRegistry: NativeMcpConnectorRegistry = new NativeMcpConnectorRegistry(),
+    @Optional()
+    private readonly modelsService?: ModelsService,
   ) {}
 
   /** 构造一个空配置占位（注册表无记录时的降级定义，仍走同一执行链路） */
@@ -246,34 +248,28 @@ export class NativeAgentRuntimeService {
   }
 
   /**
-   * 解析运行时模型：优先使用 Agent 绑定的模型配置，其次默认模型，最后回退到环境变量默认模型。
-   * 对话主 Agent 入口会先以对话所选模型覆盖本方法结果，保持“对话选择优先”。
+   * 解析运行时模型：与 Chat 主 Agent、模型 Playground 共用 ModelsService 统一注册表解析入口。
+   * 优先使用 Agent 绑定的模型定义，其次默认模型；不再回退到供应商环境变量默认配置。
    */
   async resolveModel(modelConfigId?: string): Promise<ResolvedNativeModel> {
-    let modelConfig: SandboxModelConfigDto | undefined;
-    if (this.db) {
-      const rows = await this.db.select().from(sandboxModels);
-      const desiredId = modelConfigId?.trim();
-      modelConfig =
-        (desiredId
-          ? rows.find((row) => row.id === desiredId)?.dataJson
-          : undefined) ?? rows.find((row) => row.dataJson.isDefault)?.dataJson;
+    const desiredId = modelConfigId?.trim();
+    const resolved = this.modelsService
+      ? await this.modelsService
+          .resolveRuntimeModel(desiredId ? { modelId: desiredId } : undefined)
+          .catch(() => null)
+      : null;
+    if (!resolved) {
+      throw new Error(
+        '未解析到可用的模型配置：请先在「模型管理」中启用供应商、配置 API Key 并设置可用默认模型',
+      );
     }
-    if (modelConfig) {
-      const apiKey = process.env[modelConfig.apiKeyEnvRef]?.trim() ?? '';
-      if (apiKey) {
-        return this.modelAdapter.resolveModel({
-          modelId: modelConfig.model,
-          baseUrl: modelConfig.baseUrl,
-          apiKey,
-          ...(typeof modelConfig.temperature === 'number'
-            ? { temperature: modelConfig.temperature }
-            : {}),
-          ...(modelConfig.maxTokens ? { maxTokens: modelConfig.maxTokens } : {}),
-        });
-      }
-    }
-    return this.modelAdapter.resolveModel();
+    return this.modelAdapter.resolveModel({
+      modelId: resolved.modelId,
+      baseUrl: resolved.baseUrl,
+      apiKey: resolved.apiKey,
+      ...(typeof resolved.temperature === 'number' ? { temperature: resolved.temperature } : {}),
+      ...(typeof resolved.maxTokens === 'number' ? { maxTokens: resolved.maxTokens } : {}),
+    });
   }
 
   resolveWorkspace(namespace: string, id: string): string {
