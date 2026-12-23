@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { RefreshCw, Server, ShieldCheck } from 'lucide-react';
+import { ContentSection } from '@/applications/admin/upstream/features/settings/components/content-section';
 import { ContentLayout } from '@/components/layout/ContentLayout';
 import { SettingsLayout } from '@/components/patterns/SettingsLayout';
 import { Button } from '@/components/ui/button';
@@ -13,8 +14,8 @@ const SECTIONS = [
 ];
 
 /**
- * 系统设置页面入口：仅负责分区切换与刷新动作，
- * 各分区内容由 components 拆分承担，只展示真实连接状态与运行信息。
+ * 系统设置页面入口：复用上游 shadcn-admin ContentSection + SettingsLayout 分栏，
+ * 仅展示真实连接状态与运行信息。
  */
 export function SettingsPage() {
   const [activeSection, setActiveSection] = useState('connectivity');
@@ -42,8 +43,16 @@ export function SettingsPage() {
         activeSection={activeSection}
         onSelectSection={setActiveSection}
       >
-        {activeSection === 'connectivity' && <ConnectivitySection statusQuery={statusQuery} />}
-        {activeSection === 'runtime' && <RuntimeSection statusQuery={statusQuery} />}
+        {activeSection === 'connectivity' && (
+          <ContentSection title="平台连通性" desc="检查数据库、执行引擎与外部连接器实时状态">
+            <ConnectivitySection statusQuery={statusQuery} />
+          </ContentSection>
+        )}
+        {activeSection === 'runtime' && (
+          <ContentSection title="Provider 与运行信息" desc="查看当前激活的运行模式与服务能力边界">
+            <RuntimeSection statusQuery={statusQuery} />
+          </ContentSection>
+        )}
       </SettingsLayout>
     </ContentLayout>
   );
