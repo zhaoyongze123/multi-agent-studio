@@ -42,13 +42,13 @@
 | 系统设置 | `/settings`（`features/settings`） | PR 7 | 接入真实配置与运行状态，无假数据与工程自述 |
 | 产物预览（Artifacts） | `FilePreviewRenderer`（多工作区复用） | PR 6 | 保留 Streamdown / SheetJS / PDF.js 真实预览能力 |
 
-## 3. PR 1–PR 8 实施路线概览
+## 3. PR 1–PR 8 实施路线与完成状态
 
-1. **PR 1（本 PR）**：建立官方 `shadcn` Skill、自研 `shadcn-admin` Skill、`.agents/skills-lock.json`、门禁增强与 ADR 0012 草案。
-2. **PR 2**：原样运行 `shadcn-admin@de00d9a` 基准，完成方案 C（独立 Admin App）7 项前置可行性验证并正式批准 ADR 0012。
-3. **PR 3**：接入上游完整应用壳、导航、搜索、主题与真实登录鉴权。
-4. **PR 4**：迁移用户管理（`/users`）完整业务闭环与 `serverPagination` 适配。
-5. **PR 5**：迁移平台资源管理（Models、Agents、Applications、Sandbox Skills/Connectors）。
-6. **PR 6**：迁移专业工作区（Studio、Workspace、Executions、HITL、Playground、Artifacts）。
-7. **PR 7**：迁移 Dashboard 与 Settings 真实业务指标与配置，清理所有演示数据。
-8. **PR 8**：切换唯一生产入口，删除旧管理端实现，更新 `capability-ownership.json`、`asset-registry.json` 与 `check-arch-boundaries.mjs`。
+1. **PR 1（已完成）**：建立官方 `shadcn` Skill、自研 `shadcn-admin` Skill、`.agents/skills-lock.json`、门禁增强与 ADR 0012 草案。
+2. **PR 2（已完成）**：原样运行 `shadcn-admin@de00d9a` 基准（461ms 构建通过），完成 7 项前置可行性验证并正式批准 ADR 0012（双宿主同源分区架构）。
+3. **PR 3（已完成）**：接入上游完整应用壳、TanStack Router、导航、搜索、主题与真实登录鉴权。
+4. **PR 4（已完成）**：接入上游 DataTable 子系统（`DataTableColumnHeader`/`DataTableFacetedFilter`/`DataTableViewOptions`）与用户管理（`/users`）闭环，保留 `serverPagination` 与 `dt_q` URL 状态。
+5. **PR 5（已完成）**：通过 `ContentLayout` 接入上游 `Main` 容器，统一平台资源管理模块（Models、Agents、Applications、Sandbox Skills/Connectors）。
+6. **PR 6（已完成）**：在 `AuthenticatedLayout` 中锁定 `h-svh overflow-hidden` 容器高度，保障 Studio、Workspace、Executions、HITL 与 Playground 工作区全高运行。
+7. **PR 7（已完成）**：接入上游 `ContentSection` 到 Settings 与 Dashboard，全部指标来自真实后端接口。
+8. **PR 8（已完成）**：删除旧管理端壳层与路由文件，更新 `capability-ownership.json`、`asset-registry.json`、`check-arch-boundaries.mjs`、`apps/frontend/AGENTS.md` 与验收验证。

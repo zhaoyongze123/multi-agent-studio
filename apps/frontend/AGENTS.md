@@ -4,7 +4,7 @@
 
 - **唯一 Chat Runtime**：`assistant-ui` 独占聊天应用基座与唯一 `AssistantRuntimeProvider`（`ExternalStoreRuntime`），统一包裹 `ThreadList`、`Thread`、`Composer`、`UserMessage` 与 `AssistantMessage`；禁止双 Runtime 或在 `Text` 插槽中整体替换官方消息渲染；`shadcn` 官方 Skill 的 `rules/chat.md` 在本仓 Chat/Playground 场景不生效。
 - **六大薄 Adapter**：`MessageAdapter`（保持原始分片顺序、展示与复制投影分离）、`ThreadAdapter`、`AttachmentAdapter`、`CommandAdapter`、`EventProjector`、`RunAdapter`。聊天回合取消与后台 Workflow Run 生命周期严格解耦。
-- **管理端应用架构**：当前生产门禁仍遵循 ADR 0010，应用壳与路由清单唯一归属 `applications/admin/`（`AdminApplication` + `route-manifest` 派生路由注册、侧栏菜单、面包屑、权限守卫与预加载）并保留 React Router 7；管理端完整应用基座迁移路线见 [ADR 0012 (Proposed)](../../docs/adr/0012-admin-full-app-host-migration.md)。
+- **管理端应用架构**：遵循 [ADR 0012](../../docs/adr/0012-admin-full-app-host-migration.md) 双宿主同源分区架构——`/apps*` Chat 门户独占 React Router 7 + `assistant-ui`；管理端全部路径独占 `applications/admin/router.tsx`（`@tanstack/react-router`）+ `applications/admin/upstream/`（`satnaing/shadcn-admin@de00d9a`）完整应用宿主，路由、侧栏菜单、顶栏面包屑、权限守卫与预加载统一由 `route-manifest.ts` 派生。
 - **管理端资源模块规范**：资源页面按 `features/<resource>/{index.tsx,api.ts,queries.ts,schema.ts,adapters.ts,components/}` 组织；服务端数据只用 TanStack Query（统一 query key 与 Mutation 失效），表单只用 React Hook Form + Zod（`@hookform/resolvers`），表格状态由 DataTable 统一管理（URL 驱动筛选/排序/分页 + `serverPagination` 服务端模式），页面只提供数据、Columns 与业务操作。
 - **技术栈归属**：TanStack Query 管服务端数据；Zustand 仅管跨组件共享 UI；React Flow / ELK 管图与布局；Streamdown 管 Markdown；AI Elements 仅局部 Trace/Tool；shadcn/ui + Radix 管基础控件；TanStack Table + RHF/Zod 管管理端表格表单；Motion 遵循 `motion-design` Skill。
 - **边界与保护**：`pages → features → 共享组件/hooks/lib`；严禁修改 `components/ui/upstream/*` 受保护源码；后端未支持能力（原位编辑、消息分支、归档）直接隐藏 UI。

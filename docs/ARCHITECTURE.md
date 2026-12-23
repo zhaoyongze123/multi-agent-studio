@@ -18,7 +18,7 @@
 
 | 目录 | 职责 / 实际入口 |
 |---|---|
-| [apps/frontend/src/applications](../apps/frontend/src/applications) | 完整应用层（chat：基于 assistant-ui 的 ChatApplication、ChatRuntimeProvider、适配器、Portal 页面与 route-loaders；admin：AdminApplication、唯一 Route Manifest、导航派生与权限守卫） |
+| [apps/frontend/src/applications](../apps/frontend/src/applications) | 完整应用层（chat：基于 assistant-ui 的 ChatApplication、ChatRuntimeProvider、适配器、Portal 页面与 route-loaders；admin：基于 satnaing/shadcn-admin@de00d9a + TanStack Router 的 router.tsx、upstream 宿主壳、唯一 Route Manifest、导航派生与权限守卫） |
 | [apps/frontend/src/features](../apps/frontend/src/features) | 业务模块（页面组装、api、queries、schema、adapters、components） |
 | [features](../apps/frontend/src/features) | conversation、studio、runtime、sandbox、dashboard 领域功能；适配器与状态投影 |
 | [components](../apps/frontend/src/components) | layout / composite / patterns / ui；上游原样源码在 ui/upstream；主题与动效 token 在 index.css、lib/motion.ts |
@@ -57,13 +57,13 @@
 - [StudioAssistantMessage](../apps/frontend/src/applications/chat/extensions/message/StudioAssistantMessage.tsx) 与 [StudioUserMessage](../apps/frontend/src/applications/chat/extensions/message/StudioUserMessage.tsx)：通过官方 `MessagePrimitive.Parts`（`Text` / `tools` / `data`）按原序挂载领域扩展，不再整体替换 `AssistantMessage`。
 - 上游目录 [assistant-ui](../apps/frontend/src/components/ui/upstream/assistant-ui) 与 [asset-registry](design-system/asset-registry.json) 是受保护资产，严禁直接修改。
 
-## 管理端应用入口（ADR 0010）
+## 管理端应用入口（ADR 0012）
 
-- [AdminApplication](../apps/frontend/src/applications/admin/AdminApplication.tsx)：管理端应用壳唯一归属，负责 Studio 访问守卫、shadcn-admin 风格侧栏 + 顶栏布局与内容区 Outlet。
+- [router.tsx](../apps/frontend/src/applications/admin/router.tsx) 与 [authenticated-layout.tsx](../apps/frontend/src/applications/admin/upstream/components/layout/authenticated-layout.tsx)：管理端完整应用宿主唯一归属，直接运行锁定版 `satnaing/shadcn-admin@de00d9a`（`v2.2.1`）应用壳（`ThemeProvider`、`SearchProvider`、`LayoutProvider`、`AppSidebar`、`Header`、`Search`、`ThemeSwitch`）与原生 `@tanstack/react-router`。
 - [route-manifest](../apps/frontend/src/applications/admin/route-manifest.ts)：管理端唯一路由清单，派生路由注册、侧栏菜单、顶栏面包屑、权限级别（studio / admin / sandbox）、懒加载组件与悬停预加载；新增页面只改此文件。
 - [navigation](../apps/frontend/src/applications/admin/navigation.ts)：路由匹配、面包屑解析、导航分组过滤与预加载缓存；[AdminRouteGuard](../apps/frontend/src/applications/admin/routes/AdminRouteGuard.tsx) 按清单声明的权限执行管理员角色与 Sandbox 服务端能力校验。
-- [App.tsx](../apps/frontend/src/App.tsx) 只做全局 Provider 与两大逻辑子系统装配：用户端 Portal（`/apps*`，`PortalShell` + assistant-ui）与管理端 Admin（`AdminApplication` + 清单派生路由）；Portal 页面与路由加载器归属 [applications/chat](../apps/frontend/src/applications/chat)。
-- 现有路径保持兼容（含 `/sandbox` → `/sandbox/agents` 重定向）；shadcn-admin 仅移植页面组织模式与布局模式，不引入其 TanStack Router、示例用户或模拟任务数据。
+- [App.tsx](../apps/frontend/src/App.tsx) 采用双宿主同源分区装配：用户端 Portal（`/apps*`，冻结 React Router 7 + `PortalShell` + assistant-ui）与管理端 Admin（`AdminRouterHost` + 清单派生 TanStack Router 路由）；跨子应用跳转使用同源 `<a href>`。
+- 现有路径保持兼容（含 `/sandbox` → `/sandbox/agents` 重定向），彻底剔除上游 `@faker-js/faker`、示例用户与假动作。
 - 标准资源管理页面基准：[features/users](../apps/frontend/src/features/users)（`index.tsx` 页面组装、`api.ts`、`queries.ts`、`schema.ts`、`adapters.ts`、`components/`），采用 React Hook Form + Zod（`@hookform/resolvers`）与 TanStack Query Mutation，作为后续应用、Agent、模型等资源页面拆分的参照实现。
 - 通用数据表格：[DataTable](../apps/frontend/src/components/composite/DataTable.tsx) 统一承载 TanStack Table 状态；客户端模式默认将筛选/排序/分页同步到 URL（`dt_*` 参数，可用 `urlStateKey` / `syncUrl` 调整），并支持 `serverPagination` 服务端分页模式；移动端卡片视图支持键盘操作与最小触控尺寸的行操作按钮。
 - 巨型页面已按业务域拆分为独立 feature 模块：[features/applications](../apps/frontend/src/features/applications)（编辑器状态、表格、版本管理与 5 个 Tab 表单，保存与发布的 payload 组装统一由 adapters 收敛）、[features/models](../apps/frontend/src/features/models)、[features/agents](../apps/frontend/src/features/agents)、[features/sandbox/agents](../apps/frontend/src/features/sandbox/agents)、[features/sandbox/models](../apps/frontend/src/features/sandbox/models)、[features/sandbox/skills](../apps/frontend/src/features/sandbox/skills)；页面入口只负责组装，旧 `pages/` 单文件实现已删除。

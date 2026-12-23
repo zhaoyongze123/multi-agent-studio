@@ -191,12 +191,16 @@ for (const legacy of [
   'apps/frontend/src/components/layout/AppShell.tsx',
   'apps/frontend/src/components/layout/AppSidebar.tsx',
   'apps/frontend/src/components/layout/Header.tsx',
+  'apps/frontend/src/applications/admin/AdminApplication.tsx',
+  'apps/frontend/src/applications/admin/layout/AppSidebar.tsx',
+  'apps/frontend/src/applications/admin/layout/Header.tsx',
+  'apps/frontend/src/applications/admin/routes/admin-route-elements.tsx',
 ]) {
   if (fs.existsSync(path.join(ROOT, legacy))) {
     report(
       'admin-application-shell-owner',
       path.join(ROOT, legacy),
-      '管理端应用壳、侧栏与顶栏唯一归属 applications/admin，禁止在 components/layout 保留第二套实现。',
+      '管理端应用壳、侧栏与顶栏唯一归属 applications/admin/router.tsx + upstream/，禁止保留已被淘汰的旧壳层实现。',
     );
   }
 }
