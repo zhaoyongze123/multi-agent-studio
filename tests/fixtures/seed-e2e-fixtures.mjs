@@ -69,6 +69,7 @@ async function ensureTestModel(api) {
       name: 'DeepSeek（Test Fixture）',
       protocol: 'deepseek',
       baseUrl: 'https://api.deepseek.com',
+      logo: '/logos/providers/deepseek.svg',
       apiKeyEnvRef: 'DEEPSEEK_API_KEY',
       enabled: true,
       assetKind: 'user',

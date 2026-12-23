@@ -72,11 +72,26 @@ export const ModelProviderProtocolSchema = z.enum([
 ]);
 export type ModelProviderProtocol = z.infer<typeof ModelProviderProtocolSchema>;
 
+/** 供应商 Logo：支持内置品牌 Logo 路径或公网 HTTPS 图片地址，禁止脚本/数据协议注入 */
+export const ModelProviderLogoSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .refine(
+    (value) =>
+      value === '' ||
+      /^\/logos\/providers\/[a-zA-Z0-9._-]+$/.test(value) ||
+      /^https:\/\/[^\s]+$/i.test(value),
+    { message: 'Logo 仅支持内置 Logo 路径或 HTTPS 图片地址' },
+  );
+
 export const ModelProviderSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   protocol: ModelProviderProtocolSchema,
   baseUrl: z.string().min(1),
+  /** 供应商品牌 Logo（内置静态路径或 HTTPS 地址） */
+  logo: ModelProviderLogoSchema.default(''),
   /** 可选的服务端密钥环境变量引用（仅保存变量名，不落库明文） */
   apiKeyEnvRef: z.string(),
   hasApiKey: z.boolean(),
@@ -99,6 +114,7 @@ export const CreateModelProviderRequestSchema = z.object({
   name: z.string().min(1).max(100),
   protocol: ModelProviderProtocolSchema.default('openai-compatible'),
   baseUrl: z.string().url(),
+  logo: ModelProviderLogoSchema.optional(),
   apiKeyEnvRef: z.string().max(80).default(''),
   apiKey: z.string().optional(),
   enabled: z.boolean().optional(),

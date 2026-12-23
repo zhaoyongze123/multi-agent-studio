@@ -125,6 +125,23 @@ function getBaseUrlHost(baseUrl: string): string | null {
   }
 }
 
+/** 根据协议与名称推断内置品牌 Logo，未匹配时保留空值使用通用图标 */
+function inferProviderLogo(protocol: ModelProviderProtocol, name: string): string {
+  const lower = name.trim().toLowerCase();
+  if (protocol === 'deepseek' || lower.includes('deepseek')) return '/logos/providers/deepseek.svg';
+  if (protocol === 'anthropic' || lower.includes('anthropic') || lower.includes('claude')) {
+    return '/logos/providers/anthropic.svg';
+  }
+  if (protocol === 'google' || lower.includes('google') || lower.includes('gemini')) {
+    return '/logos/providers/google.svg';
+  }
+  if (lower.includes('qwen') || lower.includes('dashscope') || lower.includes('通义')) {
+    return '/logos/providers/qwen.svg';
+  }
+  if (protocol === 'openai' || lower === 'openai') return '/logos/providers/openai.svg';
+  return '';
+}
+
 function inferCapabilitiesFromModelId(id: string): {
   brand: ModelBrand;
   vision: boolean;
@@ -162,6 +179,7 @@ export class ModelsService {
       name: row.name,
       protocol: row.protocol as ModelProviderProtocol,
       baseUrl: row.baseUrl,
+      logo: row.logo ?? '',
       apiKeyEnvRef: row.apiKeyEnvRef,
       hasApiKey: hasKey,
       enabled: row.enabled,
@@ -246,6 +264,7 @@ export class ModelsService {
         name: input.name.trim(),
         protocol: input.protocol,
         baseUrl: safeBaseUrl,
+        logo: input.logo?.trim() || inferProviderLogo(input.protocol, input.name),
         apiKeyEnvRef: envRef,
         apiKeyEncrypted: encryptedKey,
         enabled: input.enabled ?? true,
@@ -256,6 +275,7 @@ export class ModelsService {
     await this.writeAudit(actor, 'provider.create', row!.id, getBaseUrlHost(safeBaseUrl), {
       protocol: input.protocol,
       hasApiKey: Boolean(encryptedKey || resolveEnvApiKey(envRef)),
+      logo: row!.logo,
       assetKind: row!.assetKind,
     });
     return this.toProviderDto(row!);
@@ -302,6 +322,7 @@ export class ModelsService {
         ...(input.name !== undefined ? { name: input.name.trim() } : {}),
         ...(input.protocol !== undefined ? { protocol: input.protocol } : {}),
         ...(safeBaseUrl !== undefined ? { baseUrl: safeBaseUrl } : {}),
+        ...(input.logo !== undefined ? { logo: input.logo.trim() } : {}),
         ...(input.apiKeyEnvRef !== undefined ? { apiKeyEnvRef: input.apiKeyEnvRef.trim() } : {}),
         ...(input.apiKey !== undefined
           ? { apiKeyEncrypted: input.apiKey.trim() ? encryptSecret(input.apiKey.trim()) : null }
@@ -323,6 +344,7 @@ export class ModelsService {
         endpointChanged,
         credentialChanged,
         enabled: row!.enabled,
+        logoChanged: input.logo !== undefined && row!.logo !== existing.logo,
       },
     );
     return this.toProviderDto(row!);
