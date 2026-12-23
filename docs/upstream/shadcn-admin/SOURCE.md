@@ -1,6 +1,6 @@
-# shadcn-admin 上游来源、基准验证与生产调用链
+# shadcn-admin 上游来源、基准验证与差异清单
 
-> 职责：记录管理端完整应用宿主所复用的 `satnaing/shadcn-admin` 精确版本、独立构建实测结论与完整的 `上游源码 → 本地文件 → 生产调用入口` 映射。
+> 职责：记录管理端完整应用宿主所复用的 `satnaing/shadcn-admin` 精确版本、完整 `上游源码 → 本地文件 → 生产调用入口` 证据链，以及 `applications/admin/upstream/` 全部 23 个上游文件的精确差异与必要性说明。
 
 ## 锁定基线
 
@@ -13,18 +13,38 @@
 | 独立基准构建 | `pnpm install --no-frozen-lockfile && pnpm build`（Vite 构建 461ms 通过） |
 | 管理端路由依赖 | `@tanstack/react-router`（已在 `apps/frontend/package.json` 锁定安装） |
 
-## 上游源码 → 本地文件 → 生产调用入口（完整证据链）
+## 23 个上游源码文件差异与必要性清单（`applications/admin/upstream/`）
 
-| 能力域 | 上游源码（`de00d9aecf83d50a2aba9770fdf25c4811b39281`） | 本地文件（`apps/frontend/src/`） | 生产调用入口 |
-|---|---|---|---|
-| 根路由与布局壳 | `src/components/layout/authenticated-layout.tsx` | `applications/admin/upstream/components/layout/authenticated-layout.tsx` | `App.tsx` → `AdminRouterHost`（`applications/admin/router.tsx`） |
-| 主题与布局上下文 | `src/context/{theme,layout,search}-provider.tsx` + `src/lib/cookies.ts` | `applications/admin/upstream/context/*` + `upstream/lib/cookies.ts` | `router.tsx`（`ThemeProvider`）→ `authenticated-layout.tsx`（`SearchProvider` / `LayoutProvider`） |
-| 侧栏与导航分组 | `src/components/layout/{app-sidebar,nav-group,types}.tsx` | `applications/admin/upstream/components/layout/{app-sidebar,nav-group,types}.tsx` | `authenticated-layout.tsx` → `AppSidebar`（派生自 `route-manifest.ts`） |
-| 顶栏、搜索与主题切换 | `src/components/layout/header.tsx` + `src/components/{search,command-menu,theme-switch,skip-to-main}.tsx` | `applications/admin/upstream/components/{layout/header,search,command-menu,theme-switch,skip-to-main}.tsx` | `authenticated-layout.tsx` → `Header` + `Search`（⌘K）+ `ThemeSwitch` |
-| 主内容区容器 | `src/components/layout/main.tsx` | `applications/admin/upstream/components/layout/main.tsx` | `components/layout/ContentLayout.tsx` → 全部管理端资源与概览页面 |
-| 表格子系统 | `src/components/data-table/{column-header,faceted-filter,view-options,index}.tsx` | `applications/admin/upstream/components/data-table/*` | `DataTableToolbar.tsx` → `DataTable.tsx` → `UsersTable` / `WorkflowsTable` / `ExecutionsTable`；`UsersColumns.tsx` |
-| 设置分区容器 | `src/features/settings/components/content-section.tsx` | `applications/admin/upstream/features/settings/components/content-section.tsx` | `features/settings/index.tsx`（路由 `/settings`） |
+| 本地文件（`upstream/` 下） | 状态 | 差异行数 | 非原样修改原因与必要性 | 生产调用入口 |
+|---|---|---|---|---|
+| `components/layout/header.tsx` | 原样一致 | `0` | 逐字节一致 | `authenticated-layout.tsx` |
+| `components/skip-to-main.tsx` | 原样一致 | `0` | 逐字节一致 | `authenticated-layout.tsx` |
+| `hooks/use-table-url-state.ts` | 原样一致 | `0` | 逐字节一致 | `DataTable.tsx` |
+| `lib/cookies.ts` | 原样一致 | `0` | 逐字节一致 | `authenticated-layout.tsx` / `layout-provider.tsx` / `theme-provider.tsx` |
+| `context/search-provider.tsx` | 适配 | `+1/-2` | 相对 import 路径 + 移除未安装的 `react-refresh` eslint 注释 | `authenticated-layout.tsx` |
+| `context/theme-provider.tsx` | 适配 | `+1/-2` | 同上 | `router.tsx` |
+| `context/layout-provider.tsx` | 适配 | `+2/-3` | 相对 import 路径 + `Collapsible` 收窄为 `'icon' \| 'none'` 匹配仓库 `sidebar.tsx` | `authenticated-layout.tsx` |
+| `components/search.tsx` | 适配 | `+2/-2` | 改 `useSearch` / `Button` import 路径 | `authenticated-layout.tsx` |
+| `components/theme-switch.tsx` | 适配 | `+6/-3` | 读取 `--background` CSS Token 替代硬编码色值（满足 `lint:design`） | `authenticated-layout.tsx` |
+| `components/layout/main.tsx` | 适配 | `+3/-3` | 外层 `<main>` 改 `<div>` 避免与 `SidebarInset` 的 `<main>` 嵌套 landmark 冲突 | `UsersPage` / `DashboardPage` / `SettingsPage` / `AdminPageFrame` |
+| `components/layout/types.ts` | 适配 | `+7/-20` | 去除演示 `User`/`Team`，增加 `testId` / `onPrefetch` / `exact` | `app-sidebar.tsx` / `nav-group.tsx` |
+| `components/layout/nav-group.tsx` | 适配 | `+38/-24` | 透传 `testId` / `onPrefetch`，用 `SidebarMenu` 适配当前 `sidebar.tsx` | `app-sidebar.tsx` |
+| `components/layout/app-sidebar.tsx` | 适配 | `+64/-15` | 删除赞助商/演示团队，接入 `getAdminNavGroups`、`tasksQuery` 角标与 `UserAccountMenu` | `authenticated-layout.tsx` |
+| `components/layout/authenticated-layout.tsx` | 适配 | `+47/-16` | 接入 `useCurrentUser` Studio 守卫、`Header` 面包屑与 `h-svh overflow-hidden` 适配工作区 | `router.tsx` |
+| `components/command-menu.tsx` | 适配 | `+32/-44` | 删除静态菜单，接入按权限过滤的 `getAdminNavGroups` 与中文提示 | `search-provider.tsx` |
+| `components/data-table/index.ts` | 适配 | `+2/-1` | 导出 `DataTableFacetedFilter` / `DataTableViewOptions`；剔除无后端接口的 `DataTableBulkActions` | `DataTable.tsx` / `UsersColumns.tsx` |
+| `components/data-table/column-header.tsx` | 适配 | `+10/-15` | `@radix-ui/react-icons` → `lucide-react`（遵循 `components.json`）+ 中文菜单 | `UsersColumns.tsx` / `WorkflowsColumns.tsx` / `ExecutionsColumns.tsx` |
+| `components/data-table/faceted-filter.tsx` | 适配 | `+3/-3` | `@radix-ui/react-icons` → `lucide-react` | `toolbar.tsx` |
+| `components/data-table/view-options.tsx` | 适配 | `+3/-3` | `@radix-ui/react-icons` → `lucide-react`（已补齐 `DropdownMenuCheckboxItem`） | `toolbar.tsx` |
+| `components/data-table/toolbar.tsx` | 适配 | `+35/-24` | `lucide-react` + 增加可选 `searchable` / `enableColumnVisibility` / `toolbarExtra` 扩展 | `DataTable.tsx` |
+| `components/data-table/pagination.tsx` | 适配 | `+21/-15` | `lucide-react` + 增加可选 `totalRows` / `pageCount` 支持 `serverPagination` | `DataTable.tsx` |
+| `features/settings/components/content-section.tsx` | 适配 | `+1/-1` | `children: React.JSX.Element` → `React.ReactNode` | `features/settings/index.tsx` |
+| `features/settings/components/sidebar-nav.tsx` | 适配 | `+2/-2` | TanStack Router `to={item.href as never}`（已补齐 `ScrollArea orientation` 与 `buttonVariants`） | `features/settings/index.tsx` |
 
-## 明确剔除的上游演示资产
+## 页面级完整迁移归属（阶段 A–D）
 
-- 已彻底剔除 `@faker-js/faker`、`src/features/users/data/users.ts`、`src/components/layout/sidebar-sponsors.tsx`、演示团队切换与虚构菜单/假动作；旧壳层 `AdminApplication.tsx`、`layout/{AppSidebar,Header}.tsx`、`routes/admin-route-elements.tsx` 已于 PR 8 删除并由 `check-arch-boundaries.mjs` 防止回归。
+- **Users 模块**（`features/users/`）：`UsersProvider` + `Main` + `UsersPrimaryButtons` + `UsersTable`（统一 `DataTable` + TanStack Router Search Params）+ `DataTableRowActions` + `UsersDialogs`，接入真实 `usersApi`。
+- **Settings 模块**（`features/settings/`）：上游 `Main fixed` + `SidebarNav` + `ContentSection` + TanStack Router 嵌套子路由（`/settings`、`/settings/runtime`）。
+- **Dashboard 模块**（`features/dashboard/`）：上游 `Main` + `Tabs` + 4 列 KPI `Card` + 7 栏布局，全部接入 `useDashboardQuery()` 真实接口。
+- **平台资源页**（`Models` / `Agents` / `Applications` / `Workflows` / `Executions` / `HumanTasks` / `Sandbox*`）：通过 `AdminPageFrame` 接入上游 `Main` 与统一 `DataTable` 子系统，保留各领域专属编辑器、`isSystemAsset` 只读保护与 ADR 0011 独立入口。
+- **明确剔除**：`@faker-js/faker`、示例用户/销售数据、`sidebar-sponsors.tsx`、无后端接口的 Invite / Delete / BulkActions 假动作。

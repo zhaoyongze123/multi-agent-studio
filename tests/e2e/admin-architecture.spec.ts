@@ -30,7 +30,7 @@ test('Admin route manifest keeps sidebar, URL and breadcrumb consistent', async 
 
 test('Admin system settings only shows product runtime information', async ({ page }) => {
   await page.goto('/settings');
-  await expect(page.getByText('平台连通性').first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: '平台连通性' })).toBeVisible();
   const text = await page.locator('main').innerText();
   for (const banned of [
     '行锁',

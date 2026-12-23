@@ -42,13 +42,11 @@
 | 系统设置 | `/settings`（`features/settings`） | PR 7 | 接入真实配置与运行状态，无假数据与工程自述 |
 | 产物预览（Artifacts） | `FilePreviewRenderer`（多工作区复用） | PR 6 | 保留 Streamdown / SheetJS / PDF.js 真实预览能力 |
 
-## 3. PR 1–PR 8 实施路线与完成状态
+## 3. 完整应用迁移阶段与完成状态
 
-1. **PR 1（已完成）**：建立官方 `shadcn` Skill、自研 `shadcn-admin` Skill、`.agents/skills-lock.json`、门禁增强与 ADR 0012 草案。
-2. **PR 2（已完成）**：原样运行 `shadcn-admin@de00d9a` 基准（461ms 构建通过），完成 7 项前置可行性验证并正式批准 ADR 0012（双宿主同源分区架构）。
-3. **PR 3（已完成）**：接入上游完整应用壳、TanStack Router、导航、搜索、主题与真实登录鉴权。
-4. **PR 4（已完成）**：接入上游 DataTable 子系统（`DataTableColumnHeader`/`DataTableFacetedFilter`/`DataTableViewOptions`）与用户管理（`/users`）闭环，保留 `serverPagination` 与 `dt_q` URL 状态。
-5. **PR 5（已完成）**：通过 `ContentLayout` 接入上游 `Main` 容器，统一平台资源管理模块（Models、Agents、Applications、Sandbox Skills/Connectors）。
-6. **PR 6（已完成）**：在 `AuthenticatedLayout` 中锁定 `h-svh overflow-hidden` 容器高度，保障 Studio、Workspace、Executions、HITL 与 Playground 工作区全高运行。
-7. **PR 7（已完成）**：接入上游 `ContentSection` 到 Settings 与 Dashboard，全部指标来自真实后端接口。
-8. **PR 8（已完成）**：删除旧管理端壳层与路由文件，更新 `capability-ownership.json`、`asset-registry.json`、`check-arch-boundaries.mjs`、`apps/frontend/AGENTS.md` 与验收验证。
+1. **PR 1–PR 3（已完成）**：建立官方 `shadcn` Skill、项目 `shadcn-admin` Skill、`.agents/skills-lock.json`、ADR 0012（双宿主同源分区架构）、上游应用壳与原生 TanStack Router 宿主。
+2. **阶段 A（已完成）**：补齐 `DropdownMenuCheckboxItem` / `DropdownMenuShortcut`；收敛唯一上游 `DataTable` 子系统（`toolbar` / `pagination` / `column-header` / `faceted-filter` / `view-options` / `use-table-url-state.ts`）与 TanStack Router 原生 URL 状态（删除旧 `components/blocks/data-table/`）；完整迁移上游 `Users` 模块（`UsersProvider` / `Main` / `UsersPrimaryButtons` / `UsersTable` / `DataTableRowActions` / `UsersDialogs`）并完成三组视觉对照与 E2E 验收。
+3. **阶段 B（已完成）**：补齐 `ScrollArea orientation` 与 `buttonVariants`；完整迁移上游 `Settings` 模块（`Main fixed` + `SidebarNav` + `ContentSection`）并接入 `/settings` 与 `/settings/runtime` 嵌套子路由，删除自研 `SettingsLayout.tsx`。
+4. **阶段 C（已完成）**：完整迁移上游 `Dashboard` 页面组合（`Main` + `Tabs` + 4 列 KPI `Card` + 7 栏布局）并接入真实 `useDashboardQuery()` 指标。
+5. **阶段 D（已完成）**：通过 `AdminPageFrame`（`Main` + 标题操作行）与唯一 `DataTable` 子系统统一对齐 `Models`、`Agents`、`Applications`、`Workflows`、`Executions`、`HumanTasks` 与 `Sandbox*` 资源页面，保留领域编辑器与专业工作区（`Studio`、`Workspace`、`LiveExecution`、`Replay`、`Playground`）。
+6. **阶段 E（已完成）**：归档 23 个上游文件精确差异清单与生产调用链，通过 `pnpm check:all` 与多视口真实浏览器验收。
