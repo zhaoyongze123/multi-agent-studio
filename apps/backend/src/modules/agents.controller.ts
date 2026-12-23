@@ -159,40 +159,46 @@ export class AgentsController {
     }
 
     try {
-      const agents = await this.a2aAdapter.listAgents();
-      for (const ag of agents) {
-        await this.db
-          .insert(agentRegistry)
-          .values({
-            agentId: ag.agentId,
-            name: ag.name,
-            description: ag.description,
-            source: ag.source,
-            capabilities: ag.capabilities,
-            endpointUrl: ag.endpointUrl ?? null,
-            updatedAt: new Date(),
-          })
-          .onConflictDoUpdate({
-            target: agentRegistry.agentId,
-            set: {
+      const enableA2aTestDiscovery = process.env.ENABLE_A2A_TEST_DISCOVERY === 'true';
+      let agents: AgentDescriptor[] = [];
+      if (enableA2aTestDiscovery) {
+        agents = await this.a2aAdapter.listAgents();
+        for (const ag of agents) {
+          await this.db
+            .insert(agentRegistry)
+            .values({
+              agentId: ag.agentId,
               name: ag.name,
               description: ag.description,
+              source: ag.source,
               capabilities: ag.capabilities,
               endpointUrl: ag.endpointUrl ?? null,
               updatedAt: new Date(),
-            },
-          });
-      }
-      const liveIds = agents.map((ag) => ag.agentId);
-      if (liveIds.length > 0) {
-        await this.db
-          .delete(agentRegistry)
-          .where(
-            and(
-              eq(agentRegistry.source, 'a2a-test'),
-              notInArray(agentRegistry.agentId, liveIds),
-            ),
-          );
+            })
+            .onConflictDoUpdate({
+              target: agentRegistry.agentId,
+              set: {
+                name: ag.name,
+                description: ag.description,
+                capabilities: ag.capabilities,
+                endpointUrl: ag.endpointUrl ?? null,
+                updatedAt: new Date(),
+              },
+            });
+        }
+        const liveIds = agents.map((ag) => ag.agentId);
+        if (liveIds.length > 0) {
+          await this.db
+            .delete(agentRegistry)
+            .where(
+              and(
+                eq(agentRegistry.source, 'a2a-test'),
+                notInArray(agentRegistry.agentId, liveIds),
+              ),
+            );
+        } else {
+          await this.db.delete(agentRegistry).where(eq(agentRegistry.source, 'a2a-test'));
+        }
       } else {
         await this.db.delete(agentRegistry).where(eq(agentRegistry.source, 'a2a-test'));
       }
