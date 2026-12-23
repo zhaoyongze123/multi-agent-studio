@@ -1,5 +1,5 @@
 import type { AssistantRuntime } from '@assistant-ui/react';
-import { StudioThread } from '@/applications/chat/StudioThread';
+import { StudioOfficialThread } from '@/applications/chat/upstream/StudioOfficialThread';
 import { StudioRuntimeProvider } from '@/applications/chat/runtime/StudioRuntimeAssembly';
 import {
   ConnectionStatusBanner,
@@ -26,7 +26,7 @@ interface PlaygroundChatPanelProps {
   registerRestoreDraft: (fn: (text: string) => void) => void;
 }
 
-/** 左侧统一 StudioThread 聊天区：挂载 Playground 运行时、草稿同步与流式连接状态 */
+/** 左侧统一 StudioOfficialThread 聊天区：挂载 Playground 运行时、草稿同步与流式连接状态 */
 export function PlaygroundChatPanel({
   selectedAgentId,
   creatingSession,
@@ -48,7 +48,7 @@ export function PlaygroundChatPanel({
           />
           <ConnectionStatusBanner state={connectionState} onReconnect={onReconnect} />
           <div className="min-h-0 flex-1">
-            <StudioThread
+            <StudioOfficialThread
               autoFocus={false}
               allowAttachments={false}
               disabled={creatingSession || sending || isStreaming}

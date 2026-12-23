@@ -44,7 +44,7 @@ import { StudioAssistantMessage } from './extensions/message/StudioAssistantMess
 import { StudioUserMessage } from './extensions/message/StudioUserMessage';
 import { useRunWorkspace } from './extensions/workspace/useRunWorkspace';
 import { useStudioChatRuntime } from './runtime/ChatRuntimeProvider';
-import { StudioThread } from './StudioThread';
+import { StudioOfficialThread } from './upstream/StudioOfficialThread';
 
 const TabbedSideWorkspace = lazy(() =>
   import('@/features/conversation/TabbedSideWorkspace').then((m) => ({
@@ -419,7 +419,7 @@ function ChatApplicationInner() {
           >
             <div className="relative flex min-h-0 flex-1 flex-col">
               <MessageSelectionToolbar />
-              <StudioThread
+              <StudioOfficialThread
                 components={{
                   Welcome: ApplicationWelcome,
                   UserMessage: StudioUserMessage,

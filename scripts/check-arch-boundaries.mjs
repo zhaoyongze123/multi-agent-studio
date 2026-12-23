@@ -107,7 +107,20 @@ for (const file of nativeRuntimeFiles) {
 
 // 7. Chat Runtime 装配与 Thread/Composer 布局必须唯一归属，禁止正式 Chat 与 Playground 各自重复装配
 const runtimeAssemblyFile = 'apps/frontend/src/applications/chat/runtime/StudioRuntimeAssembly.tsx';
-const studioThreadFile = 'apps/frontend/src/applications/chat/StudioThread.tsx';
+const studioThreadFile = 'apps/frontend/src/applications/chat/upstream/StudioOfficialThread.tsx';
+const forbiddenLegacyFiles = [
+  'apps/frontend/src/applications/chat/StudioThread.tsx',
+  'apps/frontend/src/lib/admin-router.tsx',
+];
+for (const legacyRel of forbiddenLegacyFiles) {
+  if (fs.existsSync(path.join(ROOT, legacyRel))) {
+    report(
+      'no-legacy-compat-file',
+      path.join(ROOT, legacyRel),
+      `已淘汰的兼容层或自研容器 ${legacyRel} 不得继续存在。`,
+    );
+  }
+}
 for (const file of frontendFiles) {
   const rel = path.relative(ROOT, file).split(path.sep).join('/');
   if (/\.(test|stories)\.(ts|tsx)$/.test(rel)) continue;
