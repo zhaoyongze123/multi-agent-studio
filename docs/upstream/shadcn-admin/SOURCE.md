@@ -30,7 +30,7 @@
 | `components/layout/types.ts` | 适配 | `+7/-20` | 去除演示 `User`/`Team`，增加 `testId` / `onPrefetch` / `exact` | `app-sidebar.tsx` / `nav-group.tsx` |
 | `components/layout/nav-group.tsx` | 适配 | `+38/-24` | 透传 `testId` / `onPrefetch`，用 `SidebarMenu` 适配当前 `sidebar.tsx` | `app-sidebar.tsx` |
 | `components/layout/app-sidebar.tsx` | 适配 | `+64/-15` | 删除赞助商/演示团队，接入 `getAdminNavGroups`、`tasksQuery` 角标与 `UserAccountMenu` | `authenticated-layout.tsx` |
-| `components/layout/authenticated-layout.tsx` | 适配 | `+47/-16` | 接入 `useCurrentUser` Studio 守卫、`Header` 面包屑与 `h-svh overflow-hidden` 适配工作区 | `router.tsx` |
+| `components/layout/authenticated-layout.tsx` | 适配 | `+47/-16` | 接入 `useCurrentUser` Studio 守卫、层级面包屑 `AdminBreadcrumbs`（由 `route-manifest` 派生）与 `h-svh overflow-hidden` 适配工作区 | `router.tsx` |
 | `components/command-menu.tsx` | 适配 | `+32/-44` | 删除静态菜单，接入按权限过滤的 `getAdminNavGroups` 与中文提示 | `search-provider.tsx` |
 | `components/data-table/index.ts` | 适配 | `+2/-1` | 导出 `DataTableFacetedFilter` / `DataTableViewOptions`；剔除无后端接口的 `DataTableBulkActions` | `DataTable.tsx` / `UsersColumns.tsx` |
 | `components/data-table/column-header.tsx` | 适配 | `+10/-15` | `@radix-ui/react-icons` → `lucide-react`（遵循 `components.json`）+ 中文菜单 | `UsersColumns.tsx` / `WorkflowsColumns.tsx` / `ExecutionsColumns.tsx` |
@@ -45,6 +45,6 @@
 
 - **Users 模块**（`features/users/`）：`UsersProvider` + `Main` + `UsersPrimaryButtons` + `UsersTable`（统一 `DataTable` + TanStack Router Search Params）+ `DataTableRowActions` + `UsersDialogs`，接入真实 `usersApi`。
 - **Settings 模块**（`features/settings/`）：上游 `Main fixed` + `SidebarNav` + `ContentSection` + TanStack Router 嵌套子路由（`/settings`、`/settings/runtime`）。
-- **Dashboard 模块**（`features/dashboard/`）：上游 `Main` + `Tabs` + 4 列 KPI `Card` + 7 栏布局，全部接入 `useDashboardQuery()` 真实接口。
-- **平台资源页**（`Models` / `Agents` / `Applications` / `Workflows` / `Executions` / `HumanTasks` / `Sandbox*`）：通过 `AdminPageFrame` 接入上游 `Main` 与统一 `DataTable` 子系统，保留各领域专属编辑器、`isSystemAsset` 只读保护与 ADR 0011 独立入口。
+- **Dashboard 模块**（`features/dashboard/`）：完整复用上游 `Dashboard` 页面结构（`Main` + 垂直 `Tabs` Overview/Analytics + 4 列 KPI `Card` + 7 栏图表/近期记录 + 响应式）；图表复用上游 `recharts@^3.8.1` BarChart / AreaChart / SimpleBarList 结构（`features/dashboard/DashboardCharts.tsx`），数据全部接入真实 `/api/dashboard` 30 天聚合指标，不保留随机演示数据；业务区块（待办、已发布流程）作为真实能力保留。视觉对照基准为上游 `de00d9a:src/features/dashboard/*`。
+- **平台资源页**（`Models` / `Agents` / `Applications` / `Workflows` / `Executions` / `HumanTasks` / `Sandbox*`）：通过 `AdminPageFrame` 接入上游 `Main` 与统一 `DataTable` 子系统，保留各领域专属编辑器与 `isSystemAsset` 只读保护；按 ADR 0013 收敛为统一 Agent 管理（`/agents`）与模型管理（`/models`，供应商 Accordion + 配置 Sheet + 模型详情 Sheet + 默认模型 Tab），流程测试内聚至 Studio 设计器，不再保留独立流程测试台。
 - **统一 DataTable 列布局**：[DataTable.tsx](../../../apps/frontend/src/components/composite/DataTable.tsx) 恢复 `columnDef.meta`（`className` / `thClassName` / `tdClassName`）列宽与对齐控制，防止长文本挤出状态与操作列。

@@ -9,7 +9,10 @@ Content First / Flat by Default / Progressive Disclosure：普通文本、工具
 - 页面标题简洁，无解释性填充；Loading/Empty/Error/403 分离，后台刷新失败保留真实旧数据并提示过时；不展示内部 ID、异常堆栈、假成功、假指标。
 - 管理端 AppShell、用户端 PortalShell 共用 UserAccountMenu（左下角、主题与按角色切换入口）；侧栏折叠居中、长标题截断、菜单可达；禁重复历史列表/顶部主题开关。
 - 管理列表优先复用 DataTable、RHF/Zod、官方 Dialog/Sheet；DataTable 默认将筛选/排序/分页同步到 URL，服务端分页使用 `serverPagination`，移动端卡片行操作保证键盘可达与触控尺寸；流程按角色/状态操作，删除冲突显示 409 原因并引导归档；用户管理服务端确保最后 active admin 不被禁用。
-- **Capability-driven UI（能力驱动的用户界面）**：Native 是平台内置的正式 Agent 运行能力，Sandbox 是底层隔离执行机制，Workbench 是外部接入 Provider；导航与功能入口依据部署配置和 `/api/system/status` 能力声明动态开放或隔离，保持路由、表名与服务端权限边界不变。
+- **Single Entry Point（同一领域资源唯一管理入口）**：Agent 管理（`/agents`）、模型管理（`/models`）等业务资源只保留一个产品入口；底层 Provider/Native 实现差异不映射为多套管理导航，历史入口仅保留重定向。
+- **Resource-centric Design（以业务资源为中心）**：管理端导航按业务领域组织：工作台（Dashboard、待办中心）｜应用与构建（应用管理、流程中心）｜资源管理（Agent 管理、模型管理、Skills、Connectors、Playground）｜运行与治理（执行中心、用户与权限）｜系统设置（平台接入、通用设置）。
+- **Capability-driven UI（能力驱动的用户界面）**：Native 是平台内置的正式 Agent 运行能力，Sandbox 是底层隔离执行机制，Workbench 是外部接入 Provider；导航与功能入口依据部署配置和 `/api/system/status` 能力声明动态开放或隐藏，保持路由、表名与服务端权限边界不变。资源来源、编辑权限及支持的操作由真实 Provider Capabilities 决定，不支持的功能不展示、不用模拟数据或无效操作占位；后端独立执行权限与能力校验，不依赖前端隐藏按钮实现安全控制。
+- **Provider 三层边界**：Provider Integration（后端 Adapter 代码扩展，接入新平台需实现统一 Provider Contract）与 Provider Configuration（已注册 Provider 的运行配置/能力声明）和 Resource Management（统一业务资源管理）分离；不建设任意协议转换器、动态代码执行或可视化 Adapter 配置引擎，不强制混合运行或运行时热切换。
 
 ## 管理端信息分层与渐进式披露规范
 
@@ -25,23 +28,39 @@ Content First / Flat by Default / Progressive Disclosure：普通文本、工具
 2. 完整描述、内部 ID、Prompt、`SKILL.md`、工具 Schema、技术参数、关联资源和版本历史默认进入详情层。
 3. 次要操作统一收纳至 `DropdownMenu`，危险操作使用 `AlertDialog` 确认，禁止无必要常驻多个操作按钮或嵌套资源卡片。
 4. 优先复用 `shadcn-admin` 上游页面模式与 `shadcn` 原生组件（`Sheet` / `Tabs` / `Collapsible` / `Accordion` / `Dialog` / `DropdownMenu` / `AlertDialog` / `Tooltip`），不新增组件库；**减少默认展示的信息，而不是减少产品的能力**。
+5. **Dashboard 完整应用级复用**：直接复用 `shadcn-admin` 官方 Dashboard 页面布局（Main + Tabs + 4 列 KPI + 7 栏图表/近期记录 + 响应式），仅替换为真实业务指标（总执行次数、成功率、可用 Agent、平均执行耗时、执行趋势、状态/流程分布、最近执行）；禁止按截图重新实现、禁止自研重复图表组件、禁止随机/虚假统计数据；Dashboard 是全局运行概览与待处理事项，执行中心负责详细执行记录与回放，不重复建设。
+6. **In-context Testing（上下文内测试）**：流程测试属于流程构建调试能力，整合在流程设计器工具栏与 `StudioTestConsole`（Sheet/Resizable 侧栏）中完成输入、启动/取消、节点实时状态、协作过程、产物与错误查看；不设独立流程测试台导航或页面。测试必须复用真实 Workflow Engine、Agent Provider、ArtifactStore、Session 与执行事件协议，草稿测试标记 `studio_test`，不污染正式业务统计；测试记录可追溯。
+7. **模型管理产品化**：按模型供应商组织资源，使用轻量 Accordion 列表（Logo、名称、启用开关、配置入口、展开后模型列表），API Key / Base URL / 接口协议收纳至供应商配置 Sheet；模型完整参数通过详情 Sheet 查看；提供「模型列表」「默认模型」两个 Tab；明确区分启用状态、凭证配置状态与连接健康状态，支持真实连接测试与模型发现拉取并保留手动添加。
+
+## 管理端层级导航（Hierarchical Navigation）
+
+管理端所有模块统一复用 TanStack Router 文件式路由、`route-manifest.ts` 的 `parentId` 层级声明与 shadcn 原生 `Breadcrumb`，不新增导航框架或重复实现：
+
+- **Breadcrumb**：由当前真实路由与清单 `parentId` 链路派生（分组 → 上级列表 → 当前详情）；上级路径必须是可点击的真实路由，当前页标记 `aria-current="page"`；禁止硬编码页面标题或伪造不可达的装饰性路径；窄屏隐藏分组前缀但保留可点击上级与当前页。
+- **Back Navigation**：详情与子路由统一提供返回入口；存在站内历史时执行浏览器历史后退（恢复来源 URL 与滚动位置），直接访问/刷新且无历史时回退到 `parentId` 对应的真实上级路由，并透传列表查询状态。
+- **Drill-down 详情形态**：简单资源详情使用 `Sheet`（`FormDrawer`）；复杂、长驻或需要深链的详情（流程设计器、实时执行监控、历史回放、设置子分区）使用独立嵌套路由，支持直接访问、刷新与浏览器前进/后退。
+- **列表状态恢复**：列表筛选/搜索/排序/分页继续由 `DataTable` 同步到 URL；列表进入详情时透传当前 query，上级面包屑与无历史返回时同样透传；管理端路由开启 TanStack Router `scrollRestoration` 并按完整 URL（含查询参数）恢复滚动位置。
+- **能力与权限一致**：层级导航受 `route-manifest` 的 `access` 与 `/api/system/status` 能力声明约束，不暴露未启用路由；Native 专属资源入口（模型管理、Skills、Connectors、Playground）在 External/Workbench 模式下隐藏，Agent 管理在 External 模式保留只读发现，后端同步校验能力与权限。
+- **Dashboard 与流程测试导航**：管理端默认首页为 Dashboard（工作台分组）；流程测试不再作为独立导航项，从流程设计器工具栏进入；历史 `/workspace`、`/sandbox/agents`、`/sandbox/models` 仅重定向，不进入导航清单。
 
 ## 管理端页面设计契约（Page Design Contract）
 
 业务页面进入开发前必须明确 7 项设计决策：**Page Purpose**（核心用户任务）、**Reference**（复用的上游页面或 Block）、**Visible Fields**（默认展示字段）、**Detail Fields**（收入详情/抽屉字段）、**Primary Action**（页面及行主操作）、**States**（Loading/Empty/Error/403 区分）、**Responsive**（窄屏优先保留信息）。
 
-| 页面 | 默认展示字段 | 详情/抽屉字段 | 详情入口与主操作 |
-|---|---|---|---|
-| Users | 姓名、邮箱、角色、状态 | 内部 ID、具体权限 | 新增用户 / `···` 编辑权限（Dialog） |
-| Executions | 工作流名称、状态、耗时、开始时间 | Run ID、拓扑、日志与事件 | 活跃进实时监控 / 终态进历史回放（L4） |
-| Settings | 服务名称、业务状态 | 技术诊断详情、环境与引擎参数 | 刷新检测 / 按需展开诊断详情 |
-| Models | 供应商名称、凭证与连通状态；模型名称、供应商、状态 | Endpoint、协议、环境变量引用、能力参数 | 添加供应商 / 管理（Dialog） / 连通测试 |
-| Sandbox Models | 配置名称、供应商与模型、凭证状态 | 温度、Token 上限、端点、环境变量引用 | 新建模型配置 / 查看或编辑（Dialog） |
-| Sandbox Agents | 头像、名称、一行简介、模型、状态 | Prompt、Skills、Tools、版本与生命周期 | 新建 Agent / 点击卡片进详情抽屉（Sheet） |
-| Skills | 名称、一行简介 | `SKILL.md`、版本、内部 ID、资产来源 | 新建 Skill / 点击卡片进详情抽屉（Sheet + Tabs） |
-| Connectors | 名称、一行简介、来源、工具数、连接状态 | 连接配置、内部 ID、工具列表与参数 Schema | 行点击或查看详情进抽屉（Sheet + Tabs） |
-| Workflows | 流程名称、分类、状态 | 描述、版本、节点定义 | 新建流程 / 名称直达设计器（L4） + `···` |
-| Applications | 应用名称、主 Agent、关联流程、发布状态 | 描述、多流程绑定、发布版本 | 新建应用 / 配置（Sheet） + `···` |
+| 页面 | 默认展示字段 | 详情/抽屉字段 | 详情入口与主操作 | 详情形态与层级导航 |
+|---|---|---|---|---|
+| Users | 姓名、邮箱、角色、状态 | 内部 ID、具体权限 | 新增用户 / `···` 编辑权限（Dialog） | 简单详情 Dialog；面包屑：运行与治理 / 用户与权限 |
+| Executions | 工作流名称、状态、耗时、开始时间 | Run ID、拓扑、日志与事件 | 活跃进实时监控 / 终态进历史回放（L4） | 独立路由 `/executions/:runId`、`/replay/:runId`；面包屑：运行与治理 / 执行中心 / 当前详情 |
+| 通用设置（Settings） | 服务名称、连通性业务状态 | 技术诊断详情、环境与引擎参数 | 刷新检测 / 按需展开诊断详情 | 嵌套子路由 `/settings`；面包屑：系统设置 / 通用设置 |
+| 平台接入（Settings Runtime） | 当前 Provider 接入模式、能力边界与运行信息 | Provider 能力声明、部署边界说明 | 刷新检测 | 嵌套子路由 `/settings/runtime`；面包屑：系统设置 / 平台接入 |
+| Dashboard | 最近30天总执行次数、成功率、可用 Agent、平均耗时、执行趋势、最近执行（Analytics：趋势、状态/流程分布、实时运行态势） | 详细执行记录进入执行中心，不在首页堆叠 | 刷新 / 打开流程（进入设计器） | 复用 shadcn-admin 官方 Dashboard 布局；面包屑：工作台 / Dashboard |
+| Models | 供应商 Logo/名称/协议/模型数/启用/凭证/健康状态；展开后模型名称、modelId、能力摘要、默认与资产标识 | 供应商配置（API Key、Base URL、协议、服务端密钥引用）；模型完整参数（上下文、能力、默认参数、来源） | 添加供应商 / 添加模型 / 启停 Switch / 配置 Sheet / 连通测试 / 拉取模型 / 设为默认 | 供应商配置 Sheet + 模型详情 Sheet；模型列表与默认模型双 Tab；面包屑：资源管理 / 模型管理 |
+| Agent 管理 | 头像、名称、一行简介、来源、模型、状态；Native 区块可编辑，外部接入区块只读 | Prompt、Skills、Tools、版本与生命周期 | 新建 Agent（仅 Native）/ 点击卡片进详情抽屉（Sheet） | 简单详情 Sheet；统一入口 `/agents`；面包屑：资源管理 / Agent 管理 |
+| Skills | 名称、一行简介 | `SKILL.md`、版本、内部 ID、资产来源 | 新建 Skill / 点击卡片进详情抽屉（Sheet + Tabs） | 简单详情 Sheet；面包屑：资源管理 / Skills |
+| Connectors | 名称、一行简介、来源、工具数、连接状态 | 连接配置、内部 ID、工具列表与参数 Schema | 行点击或查看详情进抽屉（Sheet + Tabs） | 简单详情 Sheet；面包屑：资源管理 / Connectors |
+| Workflows | 流程名称、分类、状态 | 描述、版本、节点定义；测试运行在流程设计器内完成 | 新建流程 / 名称直达设计器（L4） + `···` | 复杂详情独立路由 `/studio/:workflowId`（含测试侧栏 `StudioTestConsole`）；面包屑：应用与构建 / 流程中心 / 流程设计器 |
+| Playground | 调试会话与 Agent 选择 | 执行过程、工具轨迹与结果 | 选择 Agent 调试 | L4 专业工作区 `/sandbox/playground`；面包屑：资源管理 / Playground |
+| Applications | 应用名称、主 Agent、关联流程、发布状态 | 描述、多流程绑定、发布版本 | 新建应用 / 配置（Sheet） + `···` | 简单详情 Sheet；面包屑：应用与构建 / 应用管理 |
 - Dashboard 是待办/发布流程/最近运行入口，不是运维 BI。仅真实快照、统计口径与时间；不伪造 ROI/成功率，发布流程导航填参不直接执行，最近运行按真实版本；超过分页上限的精确统计依赖服务端聚合。
 - Studio 共享 DSL/React Flow/ELK 四模式，节点编辑/变量引用通过领域命令和 schema；回放不可写入、执行状态不可伪造。人审提交一次、待处理/错误/结果清晰；文件按 MIME 预览/下载、权限失败真实展示。
 

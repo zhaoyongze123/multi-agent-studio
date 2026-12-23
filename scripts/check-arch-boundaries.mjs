@@ -335,7 +335,6 @@ const modularizedPages = [
   ['apps/frontend/src/pages/ModelsManagementPage.tsx', 'apps/frontend/src/features/models', 'ModelsManagementPage'],
   ['apps/frontend/src/pages/AgentsPage.tsx', 'apps/frontend/src/features/agents', 'AgentsPage'],
   ['apps/frontend/src/features/sandbox/SandboxAgentsPage.tsx', 'apps/frontend/src/features/sandbox/agents', 'SandboxAgentsPage'],
-  ['apps/frontend/src/features/sandbox/SandboxModelsPage.tsx', 'apps/frontend/src/features/sandbox/models', 'SandboxModelsPage'],
   ['apps/frontend/src/features/sandbox/SandboxSkillsPage.tsx', 'apps/frontend/src/features/sandbox/skills', 'SandboxSkillsPage'],
 ];
 for (const [legacyRel, featureRel, name] of modularizedPages) {
@@ -373,20 +372,34 @@ if (fs.existsSync(adminRouteManifestPath)) {
   }
 }
 
-// 13. Native 资产与 Provider 边界：保留独立入口、系统内置资产只读、系统设置仅展示真实运行信息
+// 13. 资源管理统一入口（ADR 0013）：同一领域资源单一入口、资源管理分组、系统内置资产只读、系统设置仅展示真实运行信息
 if (fs.existsSync(adminRouteManifestPath)) {
   const boundaryManifest = fs.readFileSync(adminRouteManifestPath, 'utf8');
-  for (const requiredPath of [
+  for (const requiredToken of [
     "path: '/agents'",
-    "path: '/sandbox/agents'",
     "path: '/models'",
-    "path: '/sandbox/models'",
+    "label: 'Agent 管理'",
+    "label: '模型管理'",
+    "group: '资源管理'",
   ]) {
-    if (!boundaryManifest.includes(requiredPath)) {
+    if (!boundaryManifest.includes(requiredToken)) {
       report(
         'provider-entry-boundary',
         adminRouteManifestPath,
-        `必须保留独立入口 ${requiredPath}；后端统一 Native/Workbench 资产管理契约就绪前不得合并入口（ADR 0011）。`,
+        `资源管理统一入口必须声明 ${requiredToken}（Single Entry Point / Resource-centric Design，ADR 0013）。`,
+      );
+    }
+  }
+  for (const bannedToken of [
+    "path: '/sandbox/agents'",
+    "path: '/sandbox/models'",
+    "group: 'Native Agent 管理'",
+  ]) {
+    if (boundaryManifest.includes(bannedToken)) {
+      report(
+        'provider-entry-boundary',
+        adminRouteManifestPath,
+        `禁止在导航清单保留重复入口 ${bannedToken}；同一领域资源仅保留统一管理入口（ADR 0013）。`,
       );
     }
   }
@@ -405,7 +418,7 @@ if (fs.existsSync(settingsPageFile)) {
   }
 }
 for (const rel of [
-  'apps/frontend/src/features/sandbox/models/components/SandboxModelsColumns.tsx',
+  'apps/frontend/src/features/models/components/ModelDetailSheet.tsx',
   'apps/frontend/src/features/sandbox/skills/components/SandboxSkillCard.tsx',
   'apps/frontend/src/features/sandbox/agents/components/AgentCard.tsx',
 ]) {
@@ -415,10 +428,10 @@ for (const rel of [
   }
 }
 
-// 14. 专业工作区统一布局：Studio / 流程测试台 / 执行中心 / Playground 归属 feature 模块并使用 WorkspaceLayout
+// 14. 专业工作区统一布局：Studio / 执行中心 / Playground 归属 feature 模块并使用 WorkspaceLayout
+// 流程测试已内聚至流程设计器（StudioTestConsole），不再保留独立流程测试台模块。
 const workspaceModules = [
   ['apps/frontend/src/pages/StudioPage.tsx', 'apps/frontend/src/features/studio', 'StudioPage'],
-  ['apps/frontend/src/pages/WorkspacePage.tsx', 'apps/frontend/src/features/workspace', 'WorkspacePage'],
   ['apps/frontend/src/pages/ExecutionsPage.tsx', 'apps/frontend/src/features/executions', 'ExecutionsPage'],
   ['apps/frontend/src/pages/LiveExecutionPage.tsx', 'apps/frontend/src/features/executions', 'LiveExecutionPage'],
   ['apps/frontend/src/pages/ReplayPage.tsx', 'apps/frontend/src/features/executions', 'ReplayPage'],
@@ -439,7 +452,6 @@ for (const [legacyRel, featureRel, name] of workspaceModules) {
 }
 for (const featureRel of [
   'apps/frontend/src/features/studio',
-  'apps/frontend/src/features/workspace',
   'apps/frontend/src/features/executions',
   'apps/frontend/src/features/sandbox/playground',
 ]) {

@@ -30,15 +30,15 @@
 |---|---|---|---|
 | 应用壳 / 布局 / 导航 | `AdminApplication`、`AppSidebar`、`Header` | PR 3 | 替换为上游 `AuthenticatedLayout` + `AppSidebar` + `Header` + `Search` |
 | 用户与权限 | `/users`（`features/users`，`admin` 守卫） | PR 4 | 复用上游 `features/users`，保留 `api.ts`/`queries.ts`/`schema.ts` 与 `serverPagination` |
-| 模型管理 | `/models`（`features/models`） | PR 5 | 保留供应商凭证、SSRF/Provider 边界与模型能力配置 |
-| Agent 目录 | `/agents`（`features/agents`） | PR 5 | 保留真实 Agent 资源与独立入口（ADR 0011） |
+| 模型管理 | `/models`（`features/models`） | PR 5 | 统一模型注册表：供应商 Accordion + 配置 Sheet + 模型详情 Sheet + 默认模型 Tab（ADR 0013） |
+| Agent 管理 | `/agents`（`features/agents`） | PR 5 | 统一入口：Native 可编辑区块 + 外部 Provider 只读发现（ADR 0013） |
 | 应用管理 | `/applications`（`features/applications`） | PR 5 | 保留版本、编排绑定与发布生命周期 |
-| Native / Sandbox 资产 | `/sandbox/{agents,models,skills,connectors}` | PR 5 | 保留 `sandboxEnabled` 守卫、独立入口与 `isSystemAsset` 只读保护 |
+| Native / Sandbox 资产 | `/sandbox/{skills,connectors,playground}`；历史 `/sandbox/{agents,models}` 仅重定向 | PR 5 | 保留 `sandboxEnabled` 守卫与 `isSystemAsset` 只读保护 |
 | 流程中心与设计器 | `/workflows`、`/studio/:workflowId` | PR 6 | 保留 Workflow DSL 校验与 React Flow / ELK 画布 |
-| 流程测试台 & Playground | `/workspace`、`/sandbox/playground` | PR 6 | 保留 `WorkspaceLayout` 与 `assistant-ui` Runtime 装配 |
+| 流程测试（内聚设计器）& Playground | `/studio/:workflowId` 内 `StudioTestConsole`、`/sandbox/playground` | PR 6 | 保留 `WorkspaceLayout` 与 `assistant-ui` Runtime 装配；历史 `/workspace` 仅重定向 |
 | 执行中心 / 实时 / 回放 | `/executions`、`/executions/:runId`、`/replay/:runId` | PR 6 | 保留真实 SSE、`seq` 去重、拓扑与历史回放 |
 | 待办中心（HITL） | `/inbox`（`features/human-tasks`） | PR 6 | 保留人审、审批、拒绝与恢复 |
-| 概览仪表盘 | `/`（`features/dashboard`） | PR 7 | 接入真实系统指标，彻底清除上游演示数据 |
+| 概览仪表盘 | `/`（`features/dashboard`） | PR 7 | 完整复用上游 Dashboard 布局与 recharts 图表，接入真实 `/api/dashboard` 聚合指标 |
 | 系统设置 | `/settings`（`features/settings`） | PR 7 | 接入真实配置与运行状态，无假数据与工程自述 |
 | 产物预览（Artifacts） | `FilePreviewRenderer`（多工作区复用） | PR 6 | 保留 Streamdown / SheetJS / PDF.js 真实预览能力 |
 

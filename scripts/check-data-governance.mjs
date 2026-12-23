@@ -89,7 +89,8 @@ requireIncludes(
   'scripts/bootstrap-native-assets.mjs',
   [
     'assets/native',
-    '/api/sandbox/models',
+    '/api/models/providers',
+    '/api/models',
     '/api/sandbox/skills',
     '/api/sandbox/connectors',
     '/api/sandbox/agents',

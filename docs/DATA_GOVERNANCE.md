@@ -24,7 +24,7 @@
    - User Assets 由用户创建，系统安装脚本不得修改；删除系统资产必须被服务端拒绝。
    - Test Fixtures 只能存在于 `tests/`、测试文件或 Storybook stories 中；生产源码不得 import 测试 Fixtures 或演示预设。
 5. **真实工具权限与授权**：Agent 的 `connectorIds` 与 `allowedToolNames` 必须显式声明；运行时通过 MCP toolFilter 与调用前二次 allowlist 校验执行授权，并记录真实工具调用轨迹。
-6. **密钥不落库明文**：模型 API Key 仅通过环境变量引用（如 `DEEPSEEK_API_KEY`），Connector 环境变量支持 `${ENV_VAR}` 引用；数据库只保存引用名或非敏感配置。
+6. **密钥不落库明文**：模型 API Key 由服务端使用加密主密钥（`STUDIO_SECRET_KEY`）以 AES-256-GCM 加密存储于 `model_providers.api_key_encrypted`，仅在服务端解密使用；禁止明文回传前端、写入日志或暴露给 Agent。可选的 `apiKeyEnvRef` 仅保存白名单内的服务端环境变量名（如 `DEEPSEEK_API_KEY`），用于系统资产引导或服务端密钥注入，不作为模型供应商配置来源；模型供应商 Base URL、协议、模型目录均由数据库注册表驱动。Connector 环境变量支持 `${ENV_VAR}` 引用。
 7. **文件与网络安全边界**：Agent 工作区按 run/node 隔离，只允许访问当前工作区；`fetch_url` / `search_web` 执行 SSRF 防护（禁止本机、私网与凭据 URL），重定向逐跳校验；HTTP 请求优先使用系统 `curl` 以适配代理环境，并通过已校验 IP 固定目标。
 8. **真实产物交付**：Workflow 产物必须来自 Agent 工作区真实文件（`NativeArtifactService` 落库 blob），下载接口返回完整原始字节；主 Agent 在工作区 `outputs/` 生成的交付文件由会话服务登记为助手消息附件并支持下载；禁止返回截断预览或占位文本冒充产物。
 9. **生产环境边界**：`NODE_ENV=production` 时禁止 Sandbox 模式、本地开发身份与本地自动清理；测试 Fixture 初始化脚本仅用于隔离测试环境。
@@ -34,7 +34,8 @@
 
 ### System Assets（`assets/native/`）
 
-- **Models（1）**：`model_deepseek_chat`（DeepSeek Chat，`apiKeyEnvRef: DEEPSEEK_API_KEY`）
+- **Models（1）**：`model_deepseek_chat`（DeepSeek Chat，供应商 `prov_deepseek` / protocol `deepseek` / Base URL `https://api.deepseek.com`，`apiKeyEnvRef: DEEPSEEK_API_KEY`；通过统一 `/api/models/providers` + `/api/models` 注册表安装，系统资产只读不可删）
+- 历史 `sandbox_models` 表仅作为前向迁移来源保留，启动时幂等迁移到 `model_providers`/`model_definitions`；业务读写统一走统一模型注册表。
 - **Skills（6）**：`skill_task_coordination`、`skill_excel_data_analysis`、`skill_pdf_document_processing`、`skill_word_report_generation`、`skill_data_visualization`、`skill_web_research`（每个均含真实 `SKILL.md` 操作规范）
 - **MCP Connectors（3，内置注册表真实连接）**：
   - `conn_filesystem`：官方 `@modelcontextprotocol/server-filesystem`（stdio，工作区隔离）

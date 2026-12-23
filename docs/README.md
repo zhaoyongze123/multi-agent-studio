@@ -19,7 +19,7 @@
 | [shadcn-admin 上游治理](upstream/shadcn-admin/SOURCE.md) | 锁定 satnaing/shadcn-admin@de00d9a 基准构建实测与核心上游模块接入边界 | 上游版本或管理端宿主模块变化 |
 | [纯净上游参考基准](upstream/REFERENCES.md) | 锁定 shadcn-admin、assistant-ui default template 与 with-external-store 三大基准与裁剪原则 | 上游基准或双宿主边界变化 |
 
-[ADR](adr/) 是历史决策，不是当前操作指南。按变更主题查阅：0001 技术基线、0002 复用、0003 分层治理、0004 双端、0005 assistant-ui、0006 隔离 Agent SDK、0007 主 Agent、0008 聊天应用模板、[0009 Agent-first 工程知识](adr/0009-agent-first-engineering-knowledge.md)、[0010 管理端应用架构](adr/0010-admin-application-architecture.md)、[0011 Native 资产与 Provider 边界](adr/0011-native-asset-and-provider-boundary.md)、[0012 管理端完整应用基座迁移 (Proposed)](adr/0012-admin-full-app-host-migration.md)。旧 ADR 中的计划/版本为当时记录，当前事实以实现及本目录为准。
+[ADR](adr/) 是历史决策，不是当前操作指南。按变更主题查阅：0001 技术基线、0002 复用、0003 分层治理、0004 双端、0005 assistant-ui、0006 隔离 Agent SDK、0007 主 Agent、0008 聊天应用模板、[0009 Agent-first 工程知识](adr/0009-agent-first-engineering-knowledge.md)、[0010 管理端应用架构](adr/0010-admin-application-architecture.md)、[0011 Native 资产与 Provider 边界](adr/0011-native-asset-and-provider-boundary.md)、[0012 管理端完整应用基座迁移 (Proposed)](adr/0012-admin-full-app-host-migration.md)、[0013 统一资源信息架构与模型注册表](adr/0013-unified-resource-ia-and-model-registry.md)。旧 ADR 中的计划/版本为当时记录，当前事实以实现及本目录为准。
 
 ## 通用模板如何维护
 

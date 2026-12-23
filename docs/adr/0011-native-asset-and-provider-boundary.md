@@ -1,6 +1,6 @@
 # 0011 Native 资产与 Provider 边界
 
-- 状态：已采纳
+- 状态：已采纳（入口拆分决定已由 [ADR 0013](0013-unified-resource-ia-and-model-registry.md) 取代；系统资产只读与系统设置产品化约束继续有效）
 - 日期：2026-12-23
 - 相关：[管理端应用架构](0010-admin-application-architecture.md)、[架构](../ARCHITECTURE.md)、[数据治理](../DATA_GOVERNANCE.md)
 
