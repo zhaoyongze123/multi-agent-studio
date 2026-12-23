@@ -72,6 +72,7 @@ const required = [
   'docs/adr/0009-agent-first-engineering-knowledge.md',
   'docs/adr/0012-admin-full-app-host-migration.md',
   'docs/upstream/shadcn-admin/MIGRATION-READINESS.md',
+  'docs/upstream/shadcn-admin/SOURCE.md',
   'docs/upstream/openai-agents-sdk/SOURCE.md',
   'docs/upstream/openai-agents-sdk/CAPABILITIES.md',
   'docs/upstream/openai-agents-sdk/API-MAPPING.md',

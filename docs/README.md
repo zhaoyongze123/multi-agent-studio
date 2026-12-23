@@ -16,6 +16,7 @@
 | [OpenAI Agents SDK 治理](upstream/openai-agents-sdk/SOURCE.md) | 锁定 SDK 版本、原生能力清单、L1/L2/L3 映射与 PoC 实测证据 | SDK 版本或 Runtime 能力变化 |
 | [assistant-ui 上游治理](upstream/assistant-ui/SOURCE.md) | 锁定 assistant-ui npm / registry 快照、Radix 变体、源码对齐与官方 Thread 扩展插槽基准 | assistant-ui 版本、registry 快照或 Thread 插槽变化 |
 | [shadcn-admin 迁移准备](upstream/shadcn-admin/MIGRATION-READINESS.md) | 锁定 satnaing/shadcn-admin@v2.2.1 基线、依赖兼容性分析、13 个业务域清单与 PR 1–PR 8 路线 | 管理端基座迁移状态或依赖基线变化 |
+| [shadcn-admin 上游治理](upstream/shadcn-admin/SOURCE.md) | 锁定 satnaing/shadcn-admin@de00d9a 基准构建实测与核心上游模块接入边界 | 上游版本或管理端宿主模块变化 |
 
 [ADR](adr/) 是历史决策，不是当前操作指南。按变更主题查阅：0001 技术基线、0002 复用、0003 分层治理、0004 双端、0005 assistant-ui、0006 隔离 Agent SDK、0007 主 Agent、0008 聊天应用模板、[0009 Agent-first 工程知识](adr/0009-agent-first-engineering-knowledge.md)、[0010 管理端应用架构](adr/0010-admin-application-architecture.md)、[0011 Native 资产与 Provider 边界](adr/0011-native-asset-and-provider-boundary.md)、[0012 管理端完整应用基座迁移 (Proposed)](adr/0012-admin-full-app-host-migration.md)。旧 ADR 中的计划/版本为当时记录，当前事实以实现及本目录为准。
 
