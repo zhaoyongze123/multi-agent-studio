@@ -20,6 +20,7 @@ export function createEmptyProviderForm(): ModelProviderFormValues {
     name: '',
     protocol: 'openai-compatible',
     baseUrl: '',
+    logo: '',
     apiKeyEnvRef: '',
     apiKey: '',
   };
@@ -31,6 +32,7 @@ export function toProviderFormValues(provider: ModelProviderDto): ModelProviderF
     name: provider.name,
     protocol: provider.protocol,
     baseUrl: provider.baseUrl,
+    logo: provider.logo ?? '',
     apiKeyEnvRef: provider.apiKeyEnvRef,
     apiKey: '',
   };
@@ -45,6 +47,7 @@ export function toCreateProviderRequest(
     name: values.name.trim(),
     protocol: values.protocol,
     baseUrl: values.baseUrl.trim(),
+    logo: values.logo.trim(),
     apiKeyEnvRef: values.apiKeyEnvRef.trim(),
     assetKind: 'user',
     ...(apiKey ? { apiKey } : {}),
@@ -60,6 +63,7 @@ export function toUpdateProviderRequest(
     name: values.name.trim(),
     protocol: values.protocol,
     baseUrl: values.baseUrl.trim(),
+    logo: values.logo.trim(),
     apiKeyEnvRef: values.apiKeyEnvRef.trim(),
     ...(apiKey ? { apiKey } : {}),
   };

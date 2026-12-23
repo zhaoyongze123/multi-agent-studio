@@ -9,6 +9,16 @@ export const PROVIDER_PROTOCOL_OPTIONS: Array<{ value: ModelProviderProtocol; la
   { value: 'google', label: 'Google Gemini' },
 ];
 
+/** 内置品牌 Logo 预设（静态资源由前端 public 目录提供，避免外链不稳定） */
+export const PROVIDER_LOGO_PRESETS: Array<{ value: string; label: string }> = [
+  { value: '', label: '通用' },
+  { value: '/logos/providers/deepseek.svg', label: 'DeepSeek' },
+  { value: '/logos/providers/openai.svg', label: 'OpenAI' },
+  { value: '/logos/providers/anthropic.svg', label: 'Anthropic' },
+  { value: '/logos/providers/google.svg', label: 'Google' },
+  { value: '/logos/providers/qwen.svg', label: 'Qwen' },
+];
+
 export const MODEL_BRAND_OPTIONS: Array<{ value: ModelBrand; label: string }> = [
   { value: 'deepseek', label: 'DeepSeek' },
   { value: 'openai', label: 'OpenAI' },
@@ -29,6 +39,7 @@ export interface ModelProviderFormValues {
   name: string;
   protocol: ModelProviderProtocol;
   baseUrl: string;
+  logo: string;
   apiKeyEnvRef: string;
   apiKey: string;
 }

@@ -28,6 +28,7 @@ test('Model registry provider accordion, config sheet, connectivity and default 
   const deepseekCard = page.getByTestId('provider-card-prov_deepseek');
   await expect(deepseekCard).toBeVisible();
   await expect(deepseekCard).toContainText('凭证已配置');
+  await expect(deepseekCard.locator('img[src="/logos/providers/deepseek.svg"]')).toBeVisible();
 
   // 展开供应商查看所属模型
   await deepseekCard.locator('button').first().click();
@@ -85,6 +86,7 @@ test('Model registry provider accordion, config sheet, connectivity and default 
   await page.getByTestId('provider-name-input').fill(tempName);
   await page.getByTestId('provider-base-url-input').fill('https://api.deepseek.com');
   await page.getByTestId('provider-api-key-input').fill('sk-e2e-not-real-secret');
+  await page.getByTestId('provider-logo-preset-openai').click();
   const createResponsePromise = page.waitForResponse(
     (res) => res.url().endsWith('/api/models/providers') && res.request().method() === 'POST',
   );
@@ -93,12 +95,16 @@ test('Model registry provider accordion, config sheet, connectivity and default 
   expect(createResponse.ok()).toBeTruthy();
   const createdText = await createResponse.text();
   expect(createdText).not.toContain('sk-e2e-not-real-secret');
-  const created = (JSON.parse(createdText) as { provider: { id: string; hasApiKey: boolean } })
-    .provider;
+  const created = (JSON.parse(createdText) as {
+    provider: { id: string; hasApiKey: boolean; logo: string };
+  }).provider;
   expect(created.hasApiKey).toBe(true);
-  await expect(page.getByTestId(`provider-card-${created.id}`)).toBeVisible();
+  expect(created.logo).toBe('/logos/providers/openai.svg');
+  const createdCard = page.getByTestId(`provider-card-${created.id}`);
+  await expect(createdCard).toBeVisible();
+  await expect(createdCard.locator('img[src="/logos/providers/openai.svg"]')).toBeVisible();
 
-  await page.getByTestId(`provider-card-${created.id}`).getByRole('button', { name: `更多操作：${tempName}` }).click();
+  await createdCard.getByRole('button', { name: `更多操作：${tempName}` }).click();
   await page.getByTestId(`delete-provider-${created.id}`).click();
   const deleteResponsePromise = page.waitForResponse(
     (res) =>

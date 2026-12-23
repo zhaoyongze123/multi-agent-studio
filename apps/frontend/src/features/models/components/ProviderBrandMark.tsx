@@ -1,33 +1,39 @@
-import { BrainCircuit, Cloud, Cpu, Server, Sparkles } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Server } from 'lucide-react';
 import type { ModelProviderProtocol } from '@studio/contracts';
 
-/** 供应商 Logo 轻量标识：按协议映射 Lucide 图标，不引入外部图片资源 */
+/** 供应商 Logo：优先展示配置的品牌图片，加载失败或未配置时回退通用图标 */
 export function ProviderBrandMark({
-  protocol,
   name,
+  logo,
   size = 'md',
 }: {
-  protocol: ModelProviderProtocol;
   name: string;
+  logo?: string | null;
   size?: 'sm' | 'md';
 }) {
-  const Icon =
-    protocol === 'deepseek'
-      ? Sparkles
-      : protocol === 'openai'
-        ? BrainCircuit
-        : protocol === 'anthropic'
-          ? Cloud
-          : protocol === 'google'
-            ? Cloud
-            : Server;
-  const dims = size === 'sm' ? 'h-7 w-7 rounded-lg' : 'h-9 w-9 rounded-xl';
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [logo]);
+
+  const dims = size === 'sm' ? 'size-7 rounded-lg' : 'size-9 rounded-xl';
+  const showImage = Boolean(logo) && !failed;
+
   return (
     <span
       aria-label={`${name} Logo`}
-      className={`flex ${dims} shrink-0 items-center justify-center border border-[var(--border)] bg-[var(--muted)] text-[var(--primary)]`}
+      className={`flex ${dims} shrink-0 items-center justify-center overflow-hidden border border-border bg-muted`}
     >
-      <Icon className={size === 'sm' ? 'h-3.5 w-3.5' : 'h-4 w-4'} aria-hidden="true" />
+      {showImage ? (
+        <img
+          src={logo ?? ''}
+          alt={`${name} Logo`}
+          className="size-full object-contain p-1"
+          loading="lazy"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <Server aria-hidden="true" className={size === 'sm' ? 'size-3.5' : 'size-4'} />
+      )}
     </span>
   );
 }
@@ -39,5 +45,3 @@ export const PROVIDER_PROTOCOL_LABELS: Record<ModelProviderProtocol, string> = {
   anthropic: 'Anthropic',
   google: 'Google Gemini',
 };
-
-export { Cpu };

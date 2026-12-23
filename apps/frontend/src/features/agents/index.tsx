@@ -58,10 +58,10 @@ function ExternalAgentsSection({ mode }: { mode: 'native' | 'workbench' }) {
   }
 
   return (
-    <section aria-label="外部接入 Agent" className="space-y-3 pt-2">
+    <section aria-label="外部接入 Agent" className="flex flex-col gap-3 pt-2">
       <div className="flex flex-wrap items-baseline gap-2">
         <h2 className="text-sm font-semibold">外部接入 Agent</h2>
-        <span className="text-xs text-[var(--muted-foreground)]">
+        <span className="text-xs text-muted-foreground">
           由外部 Provider 托管，可查看详情并参与工作流，编辑权限取决于 Provider 能力
         </span>
       </div>

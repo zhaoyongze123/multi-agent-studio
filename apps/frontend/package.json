@@ -48,7 +48,7 @@
     "react-resizable-panels": "^4.27.4",
     "react-router-dom": "^7.6.0",
     "react-use-measure": "^2.1.7",
-    "recharts": "^3.11.3",
+    "recharts": "^3.8.0",
     "remark-gfm": "^4.0.1",
     "sonner": "^2.0.8",
     "streamdown": "^2.8.3",

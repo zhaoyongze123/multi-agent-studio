@@ -1,24 +1,30 @@
-import {
-  Activity,
-  MoreHorizontal,
-  Plus,
-  RefreshCw,
-  Settings2,
-  Trash2,
-} from 'lucide-react';
+import { Activity, MoreHorizontal, Plus, RefreshCw, Settings2, Trash2 } from 'lucide-react';
 import type { ModelDefinitionDto, ModelProviderDto } from '@studio/contracts';
-import { EmptyState } from '@/components/composite/EmptyState';
 import { StatusBadge } from '@/components/composite/StatusBadge';
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '@/components/ui/accordion';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/components/ui/empty';
 import { Switch } from '@/components/ui/switch';
 import { getAssetKindLabel } from '@/features/sandbox/asset-kind';
 import { ProviderBrandMark, PROVIDER_PROTOCOL_LABELS } from './ProviderBrandMark';
@@ -68,22 +74,27 @@ export function ProviderAccordion({
   onOpenModel,
 }: ProviderAccordionProps) {
   return (
-    <Accordion type="multiple" className="space-y-2">
+    <Accordion type="multiple" className="flex flex-col gap-2">
       {providers.map((provider) => {
         const models = modelsByProvider.get(provider.id) ?? [];
         const systemAsset = provider.assetKind === 'system';
         return (
-          <AccordionItem key={provider.id} value={provider.id} data-testid={`provider-card-${provider.id}`}>
-            <div className="flex items-center gap-2 px-4 py-2.5">
-              <AccordionTrigger className="min-w-0 flex-1 gap-3 py-0 hover:no-underline">
+          <AccordionItem
+            key={provider.id}
+            value={provider.id}
+            data-testid={`provider-card-${provider.id}`}
+            className="rounded-lg border px-4 last:border-b"
+          >
+            <div className="flex items-center gap-2 py-2">
+              <AccordionTrigger className="min-w-0 flex-1 items-center gap-3 py-0 hover:no-underline">
                 <span className="flex min-w-0 flex-1 items-center gap-3">
-                  <ProviderBrandMark protocol={provider.protocol} name={provider.name} />
+                  <ProviderBrandMark name={provider.name} logo={provider.logo} />
                   <span className="min-w-0 flex-1">
                     <span className="flex flex-wrap items-center gap-2">
                       <span className="truncate text-sm font-semibold">{provider.name}</span>
                       {systemAsset && <Badge variant="info">{getAssetKindLabel('system')}</Badge>}
                     </span>
-                    <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--muted-foreground)]">
+                    <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                       <span>{PROVIDER_PROTOCOL_LABELS[provider.protocol]}</span>
                       <span>·</span>
                       <span>{models.length} 个模型</span>
@@ -114,9 +125,8 @@ export function ProviderAccordion({
                   size="sm"
                   data-testid={`provider-config-btn-${provider.id}`}
                   onClick={() => onOpenConfig(provider)}
-                  className="h-7 gap-1 px-2 text-xs"
                 >
-                  <Settings2 className="h-3.5 w-3.5" />
+                  <Settings2 data-icon="inline-start" />
                   <span className="hidden sm:inline">配置</span>
                 </Button>
                 <DropdownMenu modal={false}>
@@ -124,41 +134,44 @@ export function ProviderAccordion({
                     <Button
                       type="button"
                       variant="ghost"
-                      size="icon"
-                      className="h-7 w-7"
+                      size="icon-sm"
                       aria-label={`更多操作：${provider.name}`}
                     >
-                      <MoreHorizontal className="h-4 w-4" />
+                      <MoreHorizontal />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-40">
-                    <DropdownMenuItem
-                      data-testid={`test-provider-${provider.id}`}
-                      disabled={testingProviderId === provider.id}
-                      onClick={() => onTestProvider(provider)}
-                    >
-                      <Activity className="mr-2 h-3.5 w-3.5" />
-                      {testingProviderId === provider.id ? '测试中...' : '测试连接'}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      data-testid={`sync-provider-${provider.id}`}
-                      disabled={syncingProviderId === provider.id}
-                      onClick={() => onSyncProvider(provider)}
-                    >
-                      <RefreshCw className="mr-2 h-3.5 w-3.5" />
-                      {syncingProviderId === provider.id ? '拉取中...' : '拉取模型'}
-                    </DropdownMenuItem>
+                    <DropdownMenuGroup>
+                      <DropdownMenuItem
+                        data-testid={`test-provider-${provider.id}`}
+                        disabled={testingProviderId === provider.id}
+                        onClick={() => onTestProvider(provider)}
+                      >
+                        <Activity />
+                        {testingProviderId === provider.id ? '测试中...' : '测试连接'}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        data-testid={`sync-provider-${provider.id}`}
+                        disabled={syncingProviderId === provider.id}
+                        onClick={() => onSyncProvider(provider)}
+                      >
+                        <RefreshCw />
+                        {syncingProviderId === provider.id ? '拉取中...' : '拉取模型'}
+                      </DropdownMenuItem>
+                    </DropdownMenuGroup>
                     {!systemAsset && (
                       <>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          data-testid={`delete-provider-${provider.id}`}
-                          onClick={() => onDeleteProvider(provider)}
-                          className="text-[var(--destructive)] focus:text-[var(--destructive)]"
-                        >
-                          <Trash2 className="mr-2 h-3.5 w-3.5" />
-                          删除供应商
-                        </DropdownMenuItem>
+                        <DropdownMenuGroup>
+                          <DropdownMenuItem
+                            data-testid={`delete-provider-${provider.id}`}
+                            onClick={() => onDeleteProvider(provider)}
+                            variant="destructive"
+                          >
+                            <Trash2 />
+                            删除供应商
+                          </DropdownMenuItem>
+                        </DropdownMenuGroup>
                       </>
                     )}
                   </DropdownMenuContent>
@@ -166,27 +179,31 @@ export function ProviderAccordion({
               </div>
             </div>
 
-            <AccordionContent className="border-t border-[var(--border)] px-4 pt-3">
+            <AccordionContent className="border-t px-0 pb-3">
               {provider.lastError && (
-                <p className="mb-2 text-xs text-[var(--destructive)]">
-                  最近连接错误：{provider.lastError}
-                </p>
+                <p className="mb-2 text-xs text-destructive">最近连接错误：{provider.lastError}</p>
               )}
               {models.length === 0 ? (
-                <EmptyState
-                  title="该供应商暂无模型"
-                  description="可手动添加模型，或通过「拉取模型」从供应商模型发现接口同步。"
-                  className="border-0 py-6"
-                  action={
+                <Empty className="border-0 p-4">
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <Plus aria-hidden="true" />
+                    </EmptyMedia>
+                    <EmptyTitle>该供应商暂无模型</EmptyTitle>
+                    <EmptyDescription>
+                      可手动添加模型，或通过「拉取模型」从供应商模型发现接口同步。
+                    </EmptyDescription>
+                  </EmptyHeader>
+                  <EmptyContent>
                     <Button size="sm" variant="outline" onClick={() => onAddModel(provider.id)}>
-                      <Plus className="mr-1.5 h-3.5 w-3.5" />
+                      <Plus data-icon="inline-start" />
                       添加模型
                     </Button>
-                  }
-                />
+                  </EmptyContent>
+                </Empty>
               ) : (
-                <div className="space-y-2">
-                  <ul className="divide-y divide-[var(--border)]">
+                <div className="flex flex-col gap-2">
+                  <ul className="divide-y divide-border">
                     {models.map((model) => (
                       <li
                         key={model.id}
@@ -204,7 +221,7 @@ export function ProviderAccordion({
                             {!model.enabled && <Badge variant="warning">已停用</Badge>}
                             {!model.configured && <Badge variant="warning">凭证未配置</Badge>}
                           </div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-[var(--muted-foreground)]">
+                          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                             <span className="font-mono">{model.modelId}</span>
                             <span>·</span>
                             <span>上下文 {model.contextWindow}</span>
@@ -235,7 +252,6 @@ export function ProviderAccordion({
                             size="sm"
                             data-testid={`model-detail-btn-${model.id}`}
                             onClick={() => onOpenModel(model)}
-                            className="h-7 px-2 text-xs"
                           >
                             详情
                           </Button>
@@ -251,7 +267,7 @@ export function ProviderAccordion({
                       data-testid={`add-model-for-provider-${provider.id}`}
                       onClick={() => onAddModel(provider.id)}
                     >
-                      <Plus className="mr-1.5 h-3.5 w-3.5" />
+                      <Plus data-icon="inline-start" />
                       添加模型
                     </Button>
                   </div>

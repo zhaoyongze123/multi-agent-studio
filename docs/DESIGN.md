@@ -27,10 +27,10 @@ Content First / Flat by Default / Progressive Disclosure：普通文本、工具
 1. 资源列表仅承担浏览、搜索、筛选、定位和必要快捷操作，不承担完整详情展示职责。
 2. 完整描述、内部 ID、Prompt、`SKILL.md`、工具 Schema、技术参数、关联资源和版本历史默认进入详情层。
 3. 次要操作统一收纳至 `DropdownMenu`，危险操作使用 `AlertDialog` 确认，禁止无必要常驻多个操作按钮或嵌套资源卡片。
-4. 优先复用 `shadcn-admin` 上游页面模式与 `shadcn` 原生组件（`Sheet` / `Tabs` / `Collapsible` / `Accordion` / `Dialog` / `DropdownMenu` / `AlertDialog` / `Tooltip`），不新增组件库；**减少默认展示的信息，而不是减少产品的能力**。
+4. 优先复用 `shadcn-admin` 上游页面模式与 `shadcn` 原生组件（`Sheet` / `Tabs` / `Collapsible` / `Accordion` / `Dialog` / `DropdownMenu` / `AlertDialog` / `Tooltip`），不新增组件库；**减少默认展示的信息，而不是减少产品的能力**。新增或修改 UI 必须严格遵循官方 shadcn Skill（`.agents/skills/shadcn`）与官方 CLI：先执行 `shadcn info --json` 与 `shadcn docs <component>`，缺失组件通过 `shadcn add` 安装，禁止手写或改写 `components/ui/*`；组合规则强制执行 `FieldGroup` + `Field` 表单、`ToggleGroup` 选项组、`Empty` 空状态、`Chart` 图表、`flex gap-*` 间距、`Button` 图标 `data-icon`、`SelectGroup`/`DropdownMenuGroup` 分组。仅允许在 `index.css` 维护主题 token（如 `--warning`）以及在 `components/composite` 维护业务复合组件（`ErrorState`、`StatusBadge`、`FormDrawer` 等）；官方组件与上游保护文件的例外必须在本文档记录。
 5. **Dashboard 完整应用级复用**：直接复用 `shadcn-admin` 官方 Dashboard 页面布局（Main + Tabs + 4 列 KPI + 7 栏图表/近期记录 + 响应式），仅替换为真实业务指标（总执行次数、成功率、可用 Agent、平均执行耗时、执行趋势、状态/流程分布、最近执行）；禁止按截图重新实现、禁止自研重复图表组件、禁止随机/虚假统计数据；Dashboard 是全局运行概览与待处理事项，执行中心负责详细执行记录与回放，不重复建设。
 6. **In-context Testing（上下文内测试）**：流程测试属于流程构建调试能力，整合在流程设计器工具栏与 `StudioTestConsole`（Sheet/Resizable 侧栏）中完成输入、启动/取消、节点实时状态、协作过程、产物与错误查看；不设独立流程测试台导航或页面。测试必须复用真实 Workflow Engine、Agent Provider、ArtifactStore、Session 与执行事件协议，草稿测试标记 `studio_test`，不污染正式业务统计；测试记录可追溯。
-7. **模型管理产品化**：按模型供应商组织资源，使用轻量 Accordion 列表（Logo、名称、启用开关、配置入口、展开后模型列表），API Key / Base URL / 接口协议收纳至供应商配置 Sheet；模型完整参数通过详情 Sheet 查看；提供「模型列表」「默认模型」两个 Tab；明确区分启用状态、凭证配置状态与连接健康状态，支持真实连接测试与模型发现拉取并保留手动添加。
+7. **模型管理产品化**：按模型供应商组织资源，使用轻量 Accordion 列表（Logo、名称、启用开关、配置入口、展开后模型列表），API Key / Base URL / 接口协议 / 品牌 Logo 收纳至供应商配置 Sheet；Logo 支持内置品牌预设（DeepSeek / OpenAI / Anthropic / Google / Qwen）与公网 HTTPS 图片地址；模型完整参数通过详情 Sheet 查看；提供「模型列表」「默认模型」两个 Tab；明确区分启用状态、凭证配置状态与连接健康状态，支持真实连接测试与模型发现拉取并保留手动添加。
 
 ## 管理端层级导航（Hierarchical Navigation）
 

@@ -70,7 +70,7 @@ export function HumanTaskForm({
         <DynamicSchemaForm
           fields={fields}
           submitLabel="确认处理并恢复流程"
-          submitVariant="success"
+          submitVariant="default"
           submitting={submitting}
           onSubmit={handleSubmit}
           testIdPrefix={testIdPrefix ?? `inbox-input-${task.taskId}`}
