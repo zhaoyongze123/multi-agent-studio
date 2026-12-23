@@ -11,20 +11,37 @@ Content First / Flat by Default / Progressive Disclosure：普通文本、工具
 - 管理列表优先复用 DataTable、RHF/Zod、官方 Dialog/Sheet；DataTable 默认将筛选/排序/分页同步到 URL，服务端分页使用 `serverPagination`，移动端卡片行操作保证键盘可达与触控尺寸；流程按角色/状态操作，删除冲突显示 409 原因并引导归档；用户管理服务端确保最后 active admin 不被禁用。
 - **Capability-driven UI（能力驱动的用户界面）**：Native 是平台内置的正式 Agent 运行能力，Sandbox 是底层隔离执行机制，Workbench 是外部接入 Provider；导航与功能入口依据部署配置和 `/api/system/status` 能力声明动态开放或隔离，保持路由、表名与服务端权限边界不变。
 
+## 管理端信息分层与渐进式披露规范
+
+对管理端所有业务模块统一实施 Progressive Disclosure（渐进式披露）设计模式（**列表负责浏览与定位，详情负责理解与管理，编辑负责修改，调试负责验证**），划分四层信息结构（简单资源可按需裁剪层级）：
+
+- **L1 · 资源列表（List）**：名称、简短描述、关键状态、必要字段，使用 `DataTable` 或轻量资源卡片；名称点击、整行点击、卡片点击均可作为详情入口。
+- **L2 · 资源详情（Detail）**：完整描述、关联资源、版本、配置与生命周期操作，使用 `Sheet`（`FormDrawer`）或独立详情页面。
+- **L3 · 高级配置（Configuration）**：Prompt、`SKILL.md`、工具 Schema、内部 ID、运行参数、技术配置，使用 `Tabs`、`Accordion`、`Collapsible`、`Form` 等原生组件按需展开，不默认全部展开。
+- **L4 · 专业工作区（Workspace）**：Playground、流程设计器、运行监控、历史回放使用独立专业操作界面，不堆叠在资源列表中。
+
+强制规则：
+1. 资源列表仅承担浏览、搜索、筛选、定位和必要快捷操作，不承担完整详情展示职责。
+2. 完整描述、内部 ID、Prompt、`SKILL.md`、工具 Schema、技术参数、关联资源和版本历史默认进入详情层。
+3. 次要操作统一收纳至 `DropdownMenu`，危险操作使用 `AlertDialog` 确认，禁止无必要常驻多个操作按钮或嵌套资源卡片。
+4. 优先复用 `shadcn-admin` 上游页面模式与 `shadcn` 原生组件（`Sheet` / `Tabs` / `Collapsible` / `Accordion` / `Dialog` / `DropdownMenu` / `AlertDialog` / `Tooltip`），不新增组件库；**减少默认展示的信息，而不是减少产品的能力**。
+
 ## 管理端页面设计契约（Page Design Contract）
 
 业务页面进入开发前必须明确 7 项设计决策：**Page Purpose**（核心用户任务）、**Reference**（复用的上游页面或 Block）、**Visible Fields**（默认展示字段）、**Detail Fields**（收入详情/抽屉字段）、**Primary Action**（页面及行主操作）、**States**（Loading/Empty/Error/403 区分）、**Responsive**（窄屏优先保留信息）。
 
-| 页面 | 默认展示字段 | 详情/抽屉字段 | 页面与行主操作 |
+| 页面 | 默认展示字段 | 详情/抽屉字段 | 详情入口与主操作 |
 |---|---|---|---|
-| Users | 姓名、邮箱、角色、状态 | 内部 ID、具体权限 | 新增用户 / `···` 编辑权限 |
-| Executions | 工作流名称、状态、耗时、开始时间 | Run ID、拓扑、日志与事件 | 活跃进实时监控 / 终态进历史回放 |
+| Users | 姓名、邮箱、角色、状态 | 内部 ID、具体权限 | 新增用户 / `···` 编辑权限（Dialog） |
+| Executions | 工作流名称、状态、耗时、开始时间 | Run ID、拓扑、日志与事件 | 活跃进实时监控 / 终态进历史回放（L4） |
 | Settings | 服务名称、业务状态 | 技术诊断详情、环境与引擎参数 | 刷新检测 / 按需展开诊断详情 |
-| Models | 供应商名称、凭证状态、真实连通状态；模型名称、供应商、状态 | Endpoint、协议、环境变量引用、能力参数 | 添加供应商 / 管理 / 连通测试 |
-| Sandbox Models | 配置名称、供应商与模型、凭证状态 | 温度、Token 上限、端点、环境变量引用 | 新建模型配置 / 查看或编辑 |
-| Sandbox Agents | 头像、名称、一行简介、模型、状态 | Prompt、Skills、Tools、版本与生命周期 | 新建 Agent / 点击进详情抽屉 |
-| Workflows | 流程名称、分类、状态 | 描述、版本、节点定义 | 新建流程 / 名称直达设计器 + `···` |
-| Applications | 应用名称、主 Agent、关联流程、发布状态 | 描述、多流程绑定、发布版本 | 新建应用 / 配置 + `···` |
+| Models | 供应商名称、凭证与连通状态；模型名称、供应商、状态 | Endpoint、协议、环境变量引用、能力参数 | 添加供应商 / 管理（Dialog） / 连通测试 |
+| Sandbox Models | 配置名称、供应商与模型、凭证状态 | 温度、Token 上限、端点、环境变量引用 | 新建模型配置 / 查看或编辑（Dialog） |
+| Sandbox Agents | 头像、名称、一行简介、模型、状态 | Prompt、Skills、Tools、版本与生命周期 | 新建 Agent / 点击卡片进详情抽屉（Sheet） |
+| Skills | 名称、一行简介 | `SKILL.md`、版本、内部 ID、资产来源 | 新建 Skill / 点击卡片进详情抽屉（Sheet + Tabs） |
+| Connectors | 名称、一行简介、来源、工具数、连接状态 | 连接配置、内部 ID、工具列表与参数 Schema | 行点击或查看详情进抽屉（Sheet + Tabs） |
+| Workflows | 流程名称、分类、状态 | 描述、版本、节点定义 | 新建流程 / 名称直达设计器（L4） + `···` |
+| Applications | 应用名称、主 Agent、关联流程、发布状态 | 描述、多流程绑定、发布版本 | 新建应用 / 配置（Sheet） + `···` |
 - Dashboard 是待办/发布流程/最近运行入口，不是运维 BI。仅真实快照、统计口径与时间；不伪造 ROI/成功率，发布流程导航填参不直接执行，最近运行按真实版本；超过分页上限的精确统计依赖服务端聚合。
 - Studio 共享 DSL/React Flow/ELK 四模式，节点编辑/变量引用通过领域命令和 schema；回放不可写入、执行状态不可伪造。人审提交一次、待处理/错误/结果清晰；文件按 MIME 预览/下载、权限失败真实展示。
 
