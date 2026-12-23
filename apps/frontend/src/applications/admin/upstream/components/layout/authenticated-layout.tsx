@@ -40,9 +40,8 @@ export function AuthenticatedLayout({ children }: AuthenticatedLayoutProps) {
           <AppSidebar />
           <SidebarInset
             className={cn(
-              '@container/content',
-              'has-data-[layout=fixed]:h-svh',
-              'peer-data-[variant=inset]:has-data-[layout=fixed]:h-[calc(100svh-(var(--spacing)*4))]'
+              '@container/content h-svh overflow-hidden',
+              'peer-data-[variant=inset]:h-[calc(100svh-(var(--spacing)*4))]'
             )}
           >
             <Header data-testid='admin-header' className='h-12 border-b'>
