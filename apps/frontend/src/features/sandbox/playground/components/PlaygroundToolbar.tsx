@@ -8,16 +8,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import type {
-  PlaygroundSessionDto,
-  SandboxAgentConfigDto,
-  SandboxModelConfigViewDto,
-} from '../../api';
+import type { ModelDefinitionDto } from '@studio/contracts';
+import type { PlaygroundSessionDto, SandboxAgentConfigDto } from '../../api';
 
 interface PlaygroundToolbarProps {
   agents: SandboxAgentConfigDto[];
   selectedAgentId: string;
-  selectedModel: SandboxModelConfigViewDto | null;
+  selectedModel: ModelDefinitionDto | null;
   session: PlaygroundSessionDto | null;
   creatingSession: boolean;
   isStreaming: boolean;
@@ -68,7 +65,7 @@ export function PlaygroundToolbar({
         {selectedModel && (
           <Badge variant="primary" className="gap-1 font-mono text-[11px]">
             <Cpu className="h-3 w-3" />
-            {selectedModel.model}
+            {selectedModel.modelId}
           </Badge>
         )}
       </div>

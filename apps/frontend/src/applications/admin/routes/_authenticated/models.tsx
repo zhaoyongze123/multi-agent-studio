@@ -19,7 +19,7 @@ function RouteFallback() {
 export const Route = createFileRoute('/_authenticated/models')({
   validateSearch: (search: Record<string, unknown>) => search,
   component: () => (
-    <AdminRouteGuard access="studio">
+    <AdminRouteGuard access="sandbox">
       <Suspense fallback={<RouteFallback />}>
         <Page />
       </Suspense>

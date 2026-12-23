@@ -1,5 +1,6 @@
 import { History } from 'lucide-react';
 import { Link } from '@tanstack/react-router';
+import { AdminBackButton } from '@/applications/admin/components/AdminBackButton';
 import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Button } from '@/components/ui/button';
 import type { RunUsageSummary } from '@studio/contracts';
@@ -27,6 +28,7 @@ export function LiveExecutionToolbar({
       className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--card)] px-3 py-2 text-xs sm:px-4"
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-4">
+        <AdminBackButton />
         <span className="max-w-[180px] truncate font-mono font-semibold sm:max-w-none">
           {runId}
         </span>

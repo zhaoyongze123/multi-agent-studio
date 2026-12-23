@@ -1,22 +1,6 @@
 import type { ResourceAvatarDto, ResourceLifecycleStatus } from '@studio/contracts';
 import { fetchJson } from '@/lib/api';
 
-export interface SandboxModelConfigViewDto {
-  id: string;
-  name: string;
-  provider: 'deepseek' | 'openai-compatible';
-  baseUrl: string;
-  model: string;
-  apiKeyEnvRef: string;
-  apiKeyConfigured: boolean;
-  temperature: number;
-  maxTokens: number | null;
-  isDefault?: boolean;
-  assetKind?: 'system' | 'user';
-  createdAt: string;
-  updatedAt: string;
-}
-
 export interface SandboxSkillDto {
   id: string;
   name: string;
@@ -140,17 +124,6 @@ export type PlaygroundStreamEvent =
       message: PlaygroundMessageDto;
     };
 
-export interface SaveSandboxModelPayload {
-  id?: string;
-  name: string;
-  provider: 'deepseek' | 'openai-compatible';
-  baseUrl: string;
-  model: string;
-  apiKeyEnvRef: string;
-  temperature: number;
-  maxTokens: number | null;
-}
-
 export interface SaveSandboxSkillPayload {
   id?: string;
   name: string;
@@ -179,29 +152,7 @@ export interface SaveSandboxAgentPayload {
 }
 
 export const sandboxApi = {
-  // Models
-  listModels: () =>
-    fetchJson<{ models: SandboxModelConfigViewDto[]; allowedApiKeyEnvRefs: string[] }>(
-      '/api/sandbox/models',
-    ),
-  createModel: (payload: SaveSandboxModelPayload) =>
-    fetchJson<{ model: SandboxModelConfigViewDto }>('/api/sandbox/models', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
-  updateModel: (id: string, payload: Partial<SaveSandboxModelPayload>) =>
-    fetchJson<{ model: SandboxModelConfigViewDto }>(
-      `/api/sandbox/models/${encodeURIComponent(id)}`,
-      {
-        method: 'PUT',
-        body: JSON.stringify(payload),
-      },
-    ),
-  deleteModel: (id: string) =>
-    fetchJson<{ ok: boolean; deletedId: string }>(
-      `/api/sandbox/models/${encodeURIComponent(id)}`,
-      { method: 'DELETE' },
-    ),
+  // Models 统一归属 /api/models（model_providers + model_definitions），此处不再保留重复接口
 
   // Skills
   listSkills: () => fetchJson<{ skills: SandboxSkillDto[] }>('/api/sandbox/skills'),

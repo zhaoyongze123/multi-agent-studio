@@ -1,6 +1,6 @@
-import { FlaskConical, Play, Redo2, Save, Undo2, UploadCloud } from 'lucide-react';
+import { FlaskConical, Redo2, Save, Undo2, UploadCloud } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Link } from '@tanstack/react-router';
+import { AdminBackButton } from '@/applications/admin/components/AdminBackButton';
 import { StatusBadge } from '../../components/composite/StatusBadge.tsx';
 import { TextMorph } from '@/components/ui/upstream/motion-primitives/text-morph';
 import { Button } from '../../components/ui/button.tsx';
@@ -8,7 +8,6 @@ import { Hint } from '../../components/ui/tooltip.tsx';
 import { MOTION_VARIANTS } from '../../lib/motion.ts';
 
 export interface StudioToolbarProps {
-  workflowId: string;
   workflowName: string;
   valid: boolean;
   issueCount: number;
@@ -30,7 +29,6 @@ export interface StudioToolbarProps {
  * Studio 顶部工具栏：流程名称、校验状态、撤销重做、保存、发布与运行入口。
  */
 export function StudioToolbar({
-  workflowId,
   workflowName,
   valid,
   issueCount,
@@ -50,6 +48,7 @@ export function StudioToolbar({
   return (
     <header className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--card)] px-3 py-1.5 sm:px-4 lg:h-12 lg:flex-nowrap lg:py-0">
       <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+        <AdminBackButton />
         <span className="truncate text-sm font-semibold">{workflowName}</span>
         <StatusBadge
           status={valid ? 'published' : 'waiting_human'}
@@ -134,11 +133,6 @@ export function StudioToolbar({
             )}
           </>
         )}
-        <Button asChild size="sm" variant="outline">
-          <Link to="/workspace" search={{ workflowId }}>
-            <Play className="h-3.5 w-3.5" /> 去运行
-          </Link>
-        </Button>
       </div>
     </header>
   );

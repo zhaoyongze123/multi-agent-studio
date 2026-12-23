@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { createColumnHelper } from '@tanstack/react-table';
-import { Archive, History, MoreHorizontal, Play, RotateCcw, Trash2 } from 'lucide-react';
+import { Archive, History, MoreHorizontal, RotateCcw, Trash2 } from 'lucide-react';
 import { Link } from '@tanstack/react-router';
 import { prefetchAdminRoute } from '@/applications/admin/navigation';
 import { DataTableColumnHeader } from '@/applications/admin/upstream/components/data-table';
@@ -44,6 +44,7 @@ export function useWorkflowsColumns({
             <Link
               to="/studio/$workflowId"
               params={{ workflowId: wf.id }}
+              search={true}
               onMouseEnter={() => prefetchAdminRoute(`/studio/${wf.id}`)}
               className="block truncate font-medium text-[var(--foreground)] hover:underline"
             >
@@ -75,6 +76,7 @@ export function useWorkflowsColumns({
                 <Link
                   to="/studio/$workflowId"
                   params={{ workflowId: wf.id }}
+                  search={true}
                   onMouseEnter={() => prefetchAdminRoute(`/studio/${wf.id}`)}
                 >
                   设计器
@@ -93,14 +95,6 @@ export function useWorkflowsColumns({
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-40">
-                  {wf.publishedVersionId && wf.status !== 'archived' && (
-                    <DropdownMenuItem asChild>
-                      <Link to="/workspace" search={{ workflowId: wf.id }}>
-                        <Play className="mr-2 h-3.5 w-3.5" />
-                        运行
-                      </Link>
-                    </DropdownMenuItem>
-                  )}
                   <DropdownMenuItem onClick={() => onShowVersions(wf)}>
                     <History className="mr-2 h-3.5 w-3.5" />
                     版本

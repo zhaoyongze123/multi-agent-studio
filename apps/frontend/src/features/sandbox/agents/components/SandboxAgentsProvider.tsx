@@ -1,8 +1,8 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import type { ModelDefinitionDto } from '@studio/contracts';
 import type {
   SandboxAgentConfigDto,
   SandboxConnectorDto,
-  SandboxModelConfigViewDto,
   SandboxSkillDto,
   SandboxToolDefinitionDto,
 } from '../../api';
@@ -21,11 +21,11 @@ import { useAgentForm } from './useAgentForm';
 interface SandboxAgentsContextValue {
   agentsQuery: ReturnType<typeof useSandboxAgentsQuery>;
   agents: SandboxAgentConfigDto[];
-  models: SandboxModelConfigViewDto[];
+  models: ModelDefinitionDto[];
   skills: SandboxSkillDto[];
   connectors: SandboxConnectorDto[];
-  modelMap: Map<string, SandboxModelConfigViewDto>;
-  selectedModel: SandboxModelConfigViewDto | undefined;
+  modelMap: Map<string, ModelDefinitionDto>;
+  selectedModel: ModelDefinitionDto | undefined;
   availableToolsForSelectedConnectors: Array<SandboxToolDefinitionDto & { connectorName: string }>;
   keyword: string;
   setKeyword: (keyword: string) => void;

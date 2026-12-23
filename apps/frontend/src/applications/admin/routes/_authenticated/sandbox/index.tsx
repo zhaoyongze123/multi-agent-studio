@@ -2,6 +2,6 @@ import { createFileRoute, redirect } from '@tanstack/react-router';
 
 export const Route = createFileRoute('/_authenticated/sandbox/')({
   beforeLoad: () => {
-    throw redirect({ to: '/sandbox/agents' });
+    throw redirect({ to: '/agents' });
   },
 });

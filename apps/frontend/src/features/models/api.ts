@@ -1,8 +1,7 @@
 import type {
+  CreateModelDefinitionRequest,
   CreateModelProviderRequest,
   ModelDefinitionDto,
-  ModelPlaygroundRequest,
-  ModelPlaygroundResponse,
   ModelProviderDto,
   UpdateModelDefinitionRequest,
   UpdateModelProviderRequest,
@@ -23,9 +22,9 @@ export const modelsApi = {
   deleteProvider: (id: string) => studioApi.deleteModelProvider(id),
   testProvider: (id: string) => studioApi.testModelProvider(id),
   syncProvider: (id: string) => studioApi.syncModelProvider(id),
+  createModel: (payload: CreateModelDefinitionRequest) => studioApi.createModel(payload),
   updateModel: (id: string, payload: UpdateModelDefinitionRequest) =>
     studioApi.updateModel(id, payload),
   deleteModel: (id: string) => studioApi.deleteModel(id),
-  runPlayground: (payload: ModelPlaygroundRequest): Promise<ModelPlaygroundResponse> =>
-    studioApi.runModelPlayground(payload),
+  testModel: (modelId: string) => studioApi.testModel(modelId),
 };

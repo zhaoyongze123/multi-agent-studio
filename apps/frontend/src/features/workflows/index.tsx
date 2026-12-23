@@ -104,7 +104,9 @@ export function WorkflowsPage() {
       <WorkflowCreateDialog
         open={createOpen}
         onOpenChange={setCreateOpen}
-        onCreated={(workflowId) => void navigate({ to: '/studio/$workflowId', params: { workflowId } })}
+        onCreated={(workflowId) =>
+          void navigate({ to: '/studio/$workflowId', params: { workflowId }, search: true })
+        }
       />
 
       <WorkflowVersionsDrawer workflowId={versionsWfId} onClose={() => setVersionsWfId(null)} />

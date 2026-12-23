@@ -1,9 +1,10 @@
+import { studioApi } from '@/lib/api';
 import { sandboxApi } from '../api';
 
-/** Playground 模块接口薄封装：统一复用 features/sandbox/api 的 sandboxApi，不新增请求客户端 */
+/** Playground 模块接口薄封装：统一复用 sandboxApi / studioApi，不新增请求客户端 */
 export const playgroundApi = {
   listAgents: () => sandboxApi.listAgents(),
-  listModels: () => sandboxApi.listModels(),
+  listModels: () => studioApi.listModels(true),
   listSkills: () => sandboxApi.listSkills(),
   createSession: (agentId: string) => sandboxApi.createPlaygroundSession(agentId),
   deleteSession: (sessionId: string) => sandboxApi.deletePlaygroundSession(sessionId),

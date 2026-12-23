@@ -1,28 +1,8 @@
-import { Suspense, lazy } from 'react';
-import { createFileRoute } from '@tanstack/react-router';
-import { AdminRouteGuard } from '../AdminRouteGuard';
-import { Skeleton } from '@/components/ui/skeleton';
+import { createFileRoute, redirect } from '@tanstack/react-router';
 
-const Page = lazy(() =>
-  import('@/features/workspace/index.tsx').then((m) => ({ default: m.WorkspacePage })),
-);
-
-function RouteFallback() {
-  return (
-    <div className="flex flex-1 flex-col gap-4 p-6">
-      <Skeleton className="h-7 w-48" />
-      <Skeleton className="h-64 w-full" />
-    </div>
-  );
-}
-
+/** 流程测试台已内聚到流程设计器（/studio/:workflowId），旧入口重定向至流程中心 */
 export const Route = createFileRoute('/_authenticated/workspace')({
-  validateSearch: (search: Record<string, unknown>) => search,
-  component: () => (
-    <AdminRouteGuard access="studio">
-      <Suspense fallback={<RouteFallback />}>
-        <Page />
-      </Suspense>
-    </AdminRouteGuard>
-  ),
+  beforeLoad: () => {
+    throw redirect({ to: '/workflows' });
+  },
 });

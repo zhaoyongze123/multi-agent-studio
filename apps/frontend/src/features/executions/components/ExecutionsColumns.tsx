@@ -92,11 +92,11 @@ export function useExecutionsColumns(workflowNameMap: Map<string, string> = new 
             <div className="flex items-center justify-end gap-1">
               <Button asChild variant="outline" size="sm" className="h-7 px-2 text-xs">
                 {isActive ? (
-                  <Link to="/executions/$runId" params={{ runId: r.id }}>
+                  <Link to="/executions/$runId" params={{ runId: r.id }} search={true}>
                     实时监控
                   </Link>
                 ) : (
-                  <Link to="/replay/$runId" params={{ runId: r.id }}>
+                  <Link to="/replay/$runId" params={{ runId: r.id }} search={true}>
                     历史回放
                   </Link>
                 )}
@@ -118,6 +118,7 @@ export function useExecutionsColumns(workflowNameMap: Map<string, string> = new 
                     <Link
                       to={isActive ? '/replay/$runId' : '/executions/$runId'}
                       params={{ runId: r.id }}
+                      search={true}
                     >
                       {isActive ? '历史回放' : '执行详情'}
                     </Link>

@@ -44,7 +44,7 @@ export function AgentCard({ agent }: { agent: SandboxAgentConfigDto }) {
               <div className="truncate font-semibold text-[var(--foreground)]">{agent.name}</div>
               <div className="mt-0.5 flex items-center gap-1.5 text-xs font-normal text-[var(--muted-foreground)]">
                 <Cpu className="h-3 w-3 shrink-0" />
-                <span className="truncate">{model ? model.model : agent.modelConfigId}</span>
+                <span className="truncate">{model ? model.modelId : agent.modelConfigId}</span>
               </div>
             </div>
           </div>

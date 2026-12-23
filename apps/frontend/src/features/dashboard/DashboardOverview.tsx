@@ -21,7 +21,7 @@ const knownRunStatuses = new Set([
   'failed',
   'cancelled',
 ]);
-function runLabel(status: string): string | undefined {
+export function runLabel(status: string): string | undefined {
   if (status === 'completed') return '执行完成';
   if (status === 'pending') return '等待执行';
   return knownRunStatuses.has(status) ? undefined : '未知状态';
@@ -86,7 +86,7 @@ export function DashboardPublishedWorkflowsCard({ data }: { data: DashboardSnaps
         <EmptyState
           icon={<Workflow aria-hidden="true" className="h-5 w-5" />}
           title="暂无可发起的业务流程"
-          description="在流程中心创建并发布流程后，即可从这里发起任务。"
+          description="在流程中心创建并发布流程后，即可从这里打开流程或通过应用交付使用。"
           className="border-0 py-8"
           action={
             <Button asChild variant="outline">
@@ -114,11 +114,12 @@ export function DashboardPublishedWorkflowsCard({ data }: { data: DashboardSnaps
                 </div>
                 <Button asChild variant="outline" size="sm">
                   <Link
-                    to="/workspace" search={{ workflowId: wf.workflowId }}
-                    aria-label={`发起任务：${wf.name}`}
+                    to="/studio/$workflowId"
+                    params={{ workflowId: wf.workflowId }}
+                    aria-label={`打开流程：${wf.name}`}
                   >
                     <Play aria-hidden="true" className="h-3.5 w-3.5" />
-                    发起任务
+                    打开流程
                   </Link>
                 </Button>
               </li>
@@ -169,7 +170,8 @@ export function DashboardPendingTasksCard({ data }: { data: DashboardSnapshot })
                 </div>
                 <Button asChild variant="outline" size="sm">
                   <Link
-                    to="/executions/$runId" params={{ runId: task.runId }}
+                    to="/executions/$runId"
+                    params={{ runId: task.runId }}
                     aria-label={`查看执行：${task.nodeLabel || '人工介入'}，${task.workflowName}，${dashboardDate(task.createdAt)}`}
                   >
                     查看执行
@@ -194,12 +196,12 @@ export function DashboardRecentRunsCard({ data }: { data: DashboardSnapshot }) {
       {recentRuns.length === 0 ? (
         <EmptyState
           title="还没有执行记录"
-          description="发起业务任务后，这里会显示执行状态与查看入口。"
+          description="通过 Chat 应用或流程设计器测试发起任务后，这里会显示执行状态与查看入口。"
           className="border-0 py-8"
           action={
             counts.publishedWorkflows > 0 ? (
               <Button asChild variant="outline">
-                <Link to="/workspace">前往协作工作台</Link>
+                <Link to="/workflows">前往流程中心</Link>
               </Button>
             ) : undefined
           }
@@ -221,7 +223,8 @@ export function DashboardRecentRunsCard({ data }: { data: DashboardSnapshot }) {
                 <StatusBadge status={run.status} label={runLabel(run.status)} />
                 <Button asChild variant="ghost" size="sm">
                   <Link
-                    to="/executions/$runId" params={{ runId: run.runId }}
+                    to="/executions/$runId"
+                    params={{ runId: run.runId }}
                     aria-label={`查看执行：${run.workflowName}，${dashboardDate(run.startedAt)}`}
                   >
                     查看详情

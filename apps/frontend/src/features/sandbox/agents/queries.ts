@@ -1,11 +1,13 @@
 import { useCallback } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { studioApi } from '@/lib/api';
 import type { SaveSandboxAgentPayload } from '../api';
 import { sandboxAgentsApi } from './api';
 
 // queryKey 与原实现保持一致，避免影响其他页面依赖的缓存与失效链路
 export const sandboxAgentsQueryKey = ['sandbox', 'agents'] as const;
-export const sandboxModelsQueryKey = ['sandbox', 'models'] as const;
+// 模型配置统一复用统一注册表查询键（与模型管理页共享缓存）
+export const sandboxModelsQueryKey = ['models', 'all'] as const;
 export const sandboxSkillsQueryKey = ['sandbox', 'skills'] as const;
 export const sandboxConnectorsQueryKey = ['sandbox', 'connectors'] as const;
 
@@ -21,7 +23,7 @@ export function useSandboxAgentsQuery() {
 export function useSandboxModelsQuery() {
   return useQuery({
     queryKey: sandboxModelsQueryKey,
-    queryFn: sandboxAgentsApi.listModels,
+    queryFn: () => studioApi.listModels(true),
   });
 }
 

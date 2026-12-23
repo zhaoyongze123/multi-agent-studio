@@ -3,7 +3,6 @@ import { sandboxApi, type SaveSandboxAgentPayload } from '../api';
 /** Sandbox Agent 模块接口薄封装：统一复用 features/sandbox/api 的 sandboxApi，不新增请求客户端 */
 export const sandboxAgentsApi = {
   listAgents: () => sandboxApi.listAgents(),
-  listModels: () => sandboxApi.listModels(),
   listSkills: () => sandboxApi.listSkills(),
   listConnectors: () => sandboxApi.listConnectors(),
   createAgent: (payload: SaveSandboxAgentPayload) => sandboxApi.createAgent(payload),

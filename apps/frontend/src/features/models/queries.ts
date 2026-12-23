@@ -29,5 +29,11 @@ export function useInvalidateModels() {
     invalidateModels: () => queryClient.invalidateQueries({ queryKey: modelsQueryKeys.all }),
     invalidateProviders: () =>
       queryClient.invalidateQueries({ queryKey: modelsQueryKeys.providers }),
+    invalidateAll: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: modelsQueryKeys.all }),
+        queryClient.invalidateQueries({ queryKey: ['system-status'] }),
+      ]);
+    },
   };
 }

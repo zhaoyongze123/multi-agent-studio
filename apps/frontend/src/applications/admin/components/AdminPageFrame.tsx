@@ -23,7 +23,7 @@ export function AdminPageFrame({
   maxWidth,
 }: AdminPageFrameProps) {
   return (
-    <div className="flex-1 overflow-auto pb-safe">
+    <div data-testid="admin-page-scroll" className="flex-1 overflow-auto pb-safe">
       <Main fluid={fluid ?? maxWidth === 'full'} className="flex flex-1 flex-col gap-4 sm:gap-6">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div className="flex items-center gap-2.5">

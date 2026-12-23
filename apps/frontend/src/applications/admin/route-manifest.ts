@@ -8,10 +8,10 @@ import {
   History,
   Inbox,
   LayoutDashboard,
-  MessageSquareCode,
   Play,
   Plug,
   Settings,
+  ShieldCheck,
   Users,
   Workflow as WorkflowIcon,
   type LucideIcon,
@@ -21,7 +21,7 @@ import {
  * 管理端路由访问级别：
  * - studio：登录后可访问 Studio 的账号（应用壳级守卫）
  * - admin：仅系统管理员可访问（如用户与权限）
- * - sandbox：需要后端 `/api/system/status` 声明 sandboxEnabled
+ * - sandbox：需要后端 `/api/system/status` 声明对应 Native 资源管理能力（sandboxEnabled）
  */
 export type AdminRouteAccess = 'studio' | 'admin' | 'sandbox';
 
@@ -42,6 +42,8 @@ export interface AdminRouteEntry {
   loader: () => Promise<unknown>;
   Component: ComponentType;
   access: AdminRouteAccess;
+  /** 详情/子路由的真实上级路由 id：派生面包屑层级与无历史记录时的返回兜底 */
+  parentId?: string;
   /** 仅出现在侧栏导航的路由声明 nav；详情/编辑路由不声明则只参与路由注册与面包屑 */
   nav?: AdminRouteNav;
 }
@@ -56,7 +58,6 @@ function definePage(loader: () => Promise<unknown>, exportName: string) {
 
 const dashboardPage = definePage(() => import('@/features/dashboard/index.tsx'), 'DashboardPage');
 const inboxPage = definePage(() => import('@/features/human-tasks/index.tsx'), 'InboxPage');
-const workspacePage = definePage(() => import('@/features/workspace/index.tsx'), 'WorkspacePage');
 const applicationsPage = definePage(
   () => import('@/features/applications/index.tsx'),
   'ApplicationsPage',
@@ -75,14 +76,13 @@ const liveExecutionPage = definePage(
 );
 const replayPage = definePage(() => import('@/features/executions/index.tsx'), 'ReplayPage');
 const usersPage = definePage(() => import('@/features/users/index.tsx'), 'UsersPage');
-const settingsPage = definePage(() => import('@/features/settings/index.tsx'), 'SettingsPage');
-const sandboxAgentsPage = definePage(
-  () => import('@/features/sandbox/agents/index.tsx'),
-  'SandboxAgentsPage',
+const settingsPage = definePage(
+  () => import('@/features/settings/index.tsx'),
+  'SettingsConnectivitySection',
 );
-const sandboxModelsPage = definePage(
-  () => import('@/features/sandbox/models/index.tsx'),
-  'SandboxModelsPage',
+const settingsRuntimePage = definePage(
+  () => import('@/features/settings/index.tsx'),
+  'SettingsRuntimeSection',
 );
 const sandboxSkillsPage = definePage(
   () => import('@/features/sandbox/skills/index.tsx'),
@@ -99,14 +99,15 @@ const sandboxPlaygroundPage = definePage(
 
 /**
  * 管理端唯一路由清单：路由注册、侧栏菜单、顶栏面包屑、权限守卫与悬停预加载均由此派生。
- * 新增页面只修改本文件，禁止再回到 App.tsx / Header / AppSidebar / route-loaders 多处维护。
+ * 信息架构按业务资源组织（Single Entry Point / Resource-centric Design / Capability-driven UI）：
+ * 同一领域资源仅保留一个管理入口，不再按 Native/External Provider 拆成两套导航。
  */
 export const ADMIN_ROUTES: AdminRouteEntry[] = [
   {
     id: 'dashboard',
     path: '/',
-    label: '概览首页',
-    group: '工作空间',
+    label: 'Dashboard',
+    group: '工作台',
     icon: LayoutDashboard,
     access: 'studio',
     nav: { end: true, testId: 'nav-dashboard' },
@@ -116,21 +117,11 @@ export const ADMIN_ROUTES: AdminRouteEntry[] = [
     id: 'inbox',
     path: '/inbox',
     label: '待办中心',
-    group: '工作空间',
+    group: '工作台',
     icon: Inbox,
     access: 'studio',
     nav: { showPendingBadge: true, testId: 'nav-inbox' },
     ...inboxPage,
-  },
-  {
-    id: 'workspace',
-    path: '/workspace',
-    label: '流程测试台',
-    group: '工作空间',
-    icon: MessageSquareCode,
-    access: 'studio',
-    nav: { testId: 'nav-workspace' },
-    ...workspacePage,
   },
   {
     id: 'applications',
@@ -159,13 +150,14 @@ export const ADMIN_ROUTES: AdminRouteEntry[] = [
     group: '应用与构建',
     icon: WorkflowIcon,
     access: 'studio',
+    parentId: 'workflows',
     ...studioPage,
   },
   {
     id: 'agents',
     path: '/agents',
-    label: 'Agent 目录',
-    group: '应用与构建',
+    label: 'Agent 管理',
+    group: '资源管理',
     icon: Bot,
     access: 'studio',
     nav: { testId: 'nav-agents' },
@@ -175,11 +167,41 @@ export const ADMIN_ROUTES: AdminRouteEntry[] = [
     id: 'models',
     path: '/models',
     label: '模型管理',
-    group: '应用与构建',
+    group: '资源管理',
     icon: Cpu,
-    access: 'studio',
+    access: 'sandbox',
     nav: { testId: 'nav-models' },
     ...modelsPage,
+  },
+  {
+    id: 'sandboxSkills',
+    path: '/sandbox/skills',
+    label: 'Skills',
+    group: '资源管理',
+    icon: BookOpen,
+    access: 'sandbox',
+    nav: { testId: 'nav-sandbox-skills' },
+    ...sandboxSkillsPage,
+  },
+  {
+    id: 'sandboxConnectors',
+    path: '/sandbox/connectors',
+    label: 'Connectors',
+    group: '资源管理',
+    icon: Plug,
+    access: 'sandbox',
+    nav: { testId: 'nav-sandbox-connectors' },
+    ...sandboxConnectorsPage,
+  },
+  {
+    id: 'sandboxPlayground',
+    path: '/sandbox/playground',
+    label: 'Playground',
+    group: '资源管理',
+    icon: Play,
+    access: 'sandbox',
+    nav: { testId: 'nav-sandbox-playground' },
+    ...sandboxPlaygroundPage,
   },
   {
     id: 'executions',
@@ -198,6 +220,7 @@ export const ADMIN_ROUTES: AdminRouteEntry[] = [
     group: '运行与治理',
     icon: Activity,
     access: 'studio',
+    parentId: 'executions',
     ...liveExecutionPage,
   },
   {
@@ -207,6 +230,7 @@ export const ADMIN_ROUTES: AdminRouteEntry[] = [
     group: '运行与治理',
     icon: History,
     access: 'studio',
+    parentId: 'executions',
     ...replayPage,
   },
   {
@@ -222,61 +246,21 @@ export const ADMIN_ROUTES: AdminRouteEntry[] = [
   {
     id: 'settings',
     path: '/settings',
-    label: '系统设置',
-    group: '运行与治理',
+    label: '通用设置',
+    group: '系统设置',
     icon: Settings,
     access: 'studio',
     nav: { testId: 'nav-settings' },
     ...settingsPage,
   },
   {
-    id: 'sandboxAgents',
-    path: '/sandbox/agents',
-    label: 'Agent 配置',
-    group: 'Native Agent 管理',
-    icon: Bot,
-    access: 'sandbox',
-    nav: { testId: 'nav-sandbox-agents' },
-    ...sandboxAgentsPage,
-  },
-  {
-    id: 'sandboxModels',
-    path: '/sandbox/models',
-    label: '模型配置',
-    group: 'Native Agent 管理',
-    icon: Cpu,
-    access: 'sandbox',
-    nav: { testId: 'nav-sandbox-models' },
-    ...sandboxModelsPage,
-  },
-  {
-    id: 'sandboxSkills',
-    path: '/sandbox/skills',
-    label: 'Skills',
-    group: 'Native Agent 管理',
-    icon: BookOpen,
-    access: 'sandbox',
-    nav: { testId: 'nav-sandbox-skills' },
-    ...sandboxSkillsPage,
-  },
-  {
-    id: 'sandboxConnectors',
-    path: '/sandbox/connectors',
-    label: 'Connectors',
-    group: 'Native Agent 管理',
-    icon: Plug,
-    access: 'sandbox',
-    nav: { testId: 'nav-sandbox-connectors' },
-    ...sandboxConnectorsPage,
-  },
-  {
-    id: 'sandboxPlayground',
-    path: '/sandbox/playground',
-    label: 'Playground',
-    group: 'Native Agent 管理',
-    icon: Play,
-    access: 'sandbox',
-    nav: { testId: 'nav-sandbox-playground' },
-    ...sandboxPlaygroundPage,
+    id: 'settingsRuntime',
+    path: '/settings/runtime',
+    label: '平台接入',
+    group: '系统设置',
+    icon: ShieldCheck,
+    access: 'studio',
+    nav: { testId: 'nav-settings-platform' },
+    ...settingsRuntimePage,
   },
 ];

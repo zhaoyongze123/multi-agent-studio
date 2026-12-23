@@ -95,7 +95,7 @@ export function AgentDetailDrawer({ agent, sandboxEnabled, onClose }: AgentDetai
                 </Link>
               </Button>
               <Button asChild size="sm" variant="ghost" className="gap-1.5">
-                <Link to="/sandbox/agents">前往 Sandbox 配置</Link>
+                <Link to="/agents">前往 Agent 管理</Link>
               </Button>
             </div>
           )}

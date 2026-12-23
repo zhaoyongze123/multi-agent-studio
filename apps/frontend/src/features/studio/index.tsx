@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useParams } from '@tanstack/react-router';
 import { toast } from 'sonner';
 import type { WorkflowDSL } from '@studio/workflow-dsl';
+import { AdminBackButton } from '@/applications/admin/components/AdminBackButton';
 import { ConfirmDialog } from '@/components/composite/ConfirmDialog';
 import { ErrorState } from '@/components/composite/ErrorState';
 import { WorkflowCanvas } from '@/components/graph/WorkflowCanvas';
@@ -138,7 +139,10 @@ function StudioPageInner() {
 
   if (wfQuery.isError) {
     return (
-      <div className="p-6">
+      <div className="flex flex-1 flex-col gap-4 p-6">
+        <div className="flex">
+          <AdminBackButton />
+        </div>
         <ErrorState
           title="加载流程失败"
           error={wfQuery.error}
@@ -161,7 +165,6 @@ function StudioPageInner() {
     <WorkspaceLayout
       toolbar={
         <StudioToolbar
-          workflowId={dsl.workflowId}
           workflowName={dsl.meta.name}
           valid={Boolean(validation?.valid)}
           issueCount={validation?.issues.length ?? 0}

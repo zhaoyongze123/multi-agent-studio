@@ -5,18 +5,18 @@ import { StatusBadge } from '@/components/composite/StatusBadge';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
+import type { ModelDefinitionDto } from '@studio/contracts';
 import type {
   PlaygroundMessageDto,
   PlaygroundToolTraceDto,
   SandboxAgentConfigDto,
-  SandboxModelConfigViewDto,
   SandboxSkillDto,
 } from '../../api';
 import { toDiagnosticToolItems } from '../adapters';
 
 interface PlaygroundInspectorProps {
   selectedAgent: SandboxAgentConfigDto | null;
-  selectedModel: SandboxModelConfigViewDto | null;
+  selectedModel: ModelDefinitionDto | null;
   latestAssistantMsg: PlaygroundMessageDto | null;
   skillMap: Map<string, SandboxSkillDto>;
   expandedSkillId: string | null;
@@ -47,17 +47,17 @@ export function PlaygroundInspector({
           <div className="flex items-center justify-between gap-2">
             <span className="text-[var(--muted-foreground)]">当前模型</span>
             <Badge variant="primary" className="font-mono text-[11px]">
-              {latestAssistantMsg?.modelUsed ?? selectedModel?.model ?? '-'}
+              {latestAssistantMsg?.modelUsed ?? selectedModel?.modelId ?? '-'}
             </Badge>
           </div>
           <div className="flex items-center justify-between gap-2">
             <span className="text-[var(--muted-foreground)]">凭证状态</span>
             <StatusBadge
-              status={selectedModel?.apiKeyConfigured ? 'connected' : 'pending'}
+              status={selectedModel?.configured ? 'connected' : 'pending'}
               label={
-                selectedModel?.apiKeyConfigured
-                  ? `${selectedModel.apiKeyEnvRef} 已就绪`
-                  : `${selectedModel?.apiKeyEnvRef ?? 'API_KEY'} 未配置`
+                selectedModel?.configured
+                  ? `${selectedModel.providerName} 凭证已就绪`
+                  : `${selectedModel?.providerName ?? '供应商'} 未配置 API Key`
               }
             />
           </div>

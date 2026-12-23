@@ -1,10 +1,24 @@
-import { Activity, AlertTriangle, Inbox, Play, RefreshCw, Workflow } from 'lucide-react';
+import {
+  Activity,
+  AlertTriangle,
+  Bot,
+  CheckCircle2,
+  Clock,
+  Inbox,
+  RefreshCw,
+  Workflow,
+} from 'lucide-react';
 import { Main } from '@/applications/admin/upstream/components/layout/main';
 import { ErrorState } from '@/components/composite/ErrorState';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Link } from '@tanstack/react-router';
+import {
+  AnalyticsTrendChart,
+  ExecutionTrendChart,
+  SimpleBarList,
+} from './DashboardCharts';
 import {
   DashboardLoading,
   DashboardPendingTasksCard,
@@ -14,9 +28,25 @@ import {
 } from './DashboardOverview';
 import { useDashboardQuery } from './queries';
 
+const STATUS_LABELS: Record<string, string> = {
+  completed: '已完成',
+  failed: '失败',
+  cancelled: '已取消',
+  running: '运行中',
+  pending: '等待执行',
+  waiting_human: '待人工',
+};
+
+function formatDuration(seconds: number | null): string {
+  if (seconds === null) return '—';
+  return `${seconds.toFixed(1)}s`;
+}
+
 /**
- * 概览首页（上游 shadcn-admin Main + 4 列 KPI Card + 7 栏主次布局）：
- * 全部指标与列表来自真实后端 useDashboardQuery()，完整保留待办排序、快捷发起与错误恢复契约。
+ * 管理工作台 Dashboard（复用 shadcn-admin 官方 Dashboard 页面布局）：
+ * Overview 展示 4 项核心指标 + 执行趋势柱状图 + 最近执行；
+ * Analytics 展示趋势面积图、状态/流程分布与实时运行态势。
+ * 所有指标均来自真实 /api/dashboard 聚合接口，禁止随机演示数据。
  */
 export function DashboardPage() {
   const query = useDashboardQuery();
@@ -26,8 +56,11 @@ export function DashboardPage() {
     <div className="flex-1 overflow-auto pb-safe">
       <Main className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-baseline gap-3">
-            <h1 className="text-2xl font-bold tracking-tight">概览首页</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
+            <Badge variant="outline" data-testid="dashboard-range">
+              最近 {data?.metrics.rangeDays ?? 30} 天
+            </Badge>
             <div
               className="flex items-center gap-2 text-xs text-muted-foreground"
               data-testid="dashboard-freshness"
@@ -58,18 +91,6 @@ export function DashboardPage() {
               />
               刷新
             </Button>
-            {data?.counts.publishedWorkflows === 0 ? (
-              <Button asChild size="sm">
-                <Link to="/workflows">前往流程中心</Link>
-              </Button>
-            ) : (
-              <Button asChild size="sm">
-                <Link to="/workspace">
-                  <Play aria-hidden="true" className="h-4 w-4" />
-                  发起任务
-                </Link>
-              </Button>
-            )}
           </div>
         </div>
 
@@ -86,15 +107,116 @@ export function DashboardPage() {
         {!data && query.isPending && <DashboardLoading />}
 
         {data && (
-          <Tabs defaultValue="overview" className="space-y-4">
-            <div className="w-full overflow-x-auto pb-1">
+          <Tabs orientation="vertical" defaultValue="overview" className="space-y-4">
+            <div className="w-full overflow-x-auto pb-2">
               <TabsList>
-                <TabsTrigger value="overview">运行概览</TabsTrigger>
-                <TabsTrigger value="runs">最近执行</TabsTrigger>
+                <TabsTrigger value="overview">Overview</TabsTrigger>
+                <TabsTrigger value="analytics">Analytics</TabsTrigger>
               </TabsList>
             </div>
 
             <TabsContent value="overview" className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <Card>
+                  <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                    <CardTitle className="text-sm font-medium">总执行次数</CardTitle>
+                    <Activity className="h-4 w-4 text-muted-foreground" />
+                  </CardHeader>
+                  <CardContent>
+                    <div
+                      data-testid="dashboard-metric-total"
+                      className="text-2xl font-bold font-mono tabular-nums"
+                    >
+                      {data.metrics.totalExecutions}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      最近 {data.metrics.rangeDays} 天正式业务执行
+                    </p>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                    <CardTitle className="text-sm font-medium">执行成功率</CardTitle>
+                    <CheckCircle2 className="h-4 w-4 text-muted-foreground" />
+                  </CardHeader>
+                  <CardContent>
+                    <div
+                      data-testid="dashboard-metric-success-rate"
+                      className="text-2xl font-bold font-mono tabular-nums"
+                    >
+                      {data.metrics.successRate === null ? '—' : `${data.metrics.successRate}%`}
+                    </div>
+                    <p className="text-xs text-muted-foreground">已完成 / 已终态执行</p>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                    <CardTitle className="text-sm font-medium">可用 Agent</CardTitle>
+                    <Bot className="h-4 w-4 text-muted-foreground" />
+                  </CardHeader>
+                  <CardContent>
+                    <div
+                      data-testid="dashboard-metric-agents"
+                      className="text-2xl font-bold font-mono tabular-nums"
+                    >
+                      {data.metrics.availableAgents}
+                    </div>
+                    <p className="text-xs text-muted-foreground">当前已发布的 Native Agent 资源</p>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                    <CardTitle className="text-sm font-medium">平均执行耗时</CardTitle>
+                    <Clock className="h-4 w-4 text-muted-foreground" />
+                  </CardHeader>
+                  <CardContent>
+                    <div
+                      data-testid="dashboard-metric-avg-duration"
+                      className="text-2xl font-bold font-mono tabular-nums"
+                    >
+                      {formatDuration(data.metrics.avgDurationSeconds)}
+                    </div>
+                    <p className="text-xs text-muted-foreground">已完成执行的平均耗时</p>
+                  </CardContent>
+                </Card>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-7">
+                <Card className="col-span-1 lg:col-span-4">
+                  <CardHeader>
+                    <CardTitle>执行趋势</CardTitle>
+                    <CardDescription>最近 {data.metrics.rangeDays} 天 Agent 与工作流执行次数</CardDescription>
+                  </CardHeader>
+                  <CardContent className="px-2 sm:px-6" data-testid="dashboard-trend-chart">
+                    <ExecutionTrendChart data={data.trend} />
+                  </CardContent>
+                </Card>
+                <div className="col-span-1 lg:col-span-3">
+                  <DashboardRecentRunsCard data={data} />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-7">
+                <div className="col-span-1 lg:col-span-4">
+                  <DashboardPublishedWorkflowsCard data={data} />
+                </div>
+                <div className="col-span-1 lg:col-span-3">
+                  <DashboardPendingTasksCard data={data} />
+                </div>
+              </div>
+            </TabsContent>
+
+            <TabsContent value="analytics" className="space-y-4">
+              <Card>
+                <CardHeader>
+                  <CardTitle>执行与成功趋势</CardTitle>
+                  <CardDescription>最近 {data.metrics.rangeDays} 天执行总数与成功完成对比</CardDescription>
+                </CardHeader>
+                <CardContent className="px-2 sm:px-6">
+                  <AnalyticsTrendChart data={data.trend} />
+                </CardContent>
+              </Card>
+
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <Card>
                   <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -157,24 +279,46 @@ export function DashboardPage() {
                     >
                       {data.counts.publishedWorkflows}
                     </div>
-                    <p className="text-xs text-muted-foreground">可立即发起执行的模板</p>
+                    <p className="text-xs text-muted-foreground">可交付使用的流程模板</p>
                   </CardContent>
                 </Card>
               </div>
 
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-7">
-                <div className="col-span-1 lg:col-span-4">
-                  <DashboardPublishedWorkflowsCard data={data} />
-                </div>
-                <div className="col-span-1 lg:col-span-3">
-                  <DashboardPendingTasksCard data={data} />
-                </div>
+                <Card className="col-span-1 lg:col-span-4">
+                  <CardHeader>
+                    <CardTitle>执行状态分布</CardTitle>
+                    <CardDescription>最近 {data.metrics.rangeDays} 天各终态与进行中状态占比</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <SimpleBarList
+                      items={data.statusBreakdown.map((item) => ({
+                        name: STATUS_LABELS[item.status] ?? item.status,
+                        value: item.count,
+                      }))}
+                      barClass="bg-[var(--primary)]"
+                      valueFormatter={(n) => `${n}`}
+                    />
+                  </CardContent>
+                </Card>
+                <Card className="col-span-1 lg:col-span-3">
+                  <CardHeader>
+                    <CardTitle>热门流程</CardTitle>
+                    <CardDescription>最近 {data.metrics.rangeDays} 天执行次数 Top 5</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <SimpleBarList
+                      items={data.workflowBreakdown.map((item) => ({
+                        name: item.name,
+                        value: item.count,
+                      }))}
+                      barClass="bg-[var(--muted-foreground)]"
+                      valueFormatter={(n) => `${n}`}
+                    />
+                  </CardContent>
+                </Card>
               </div>
 
-              <DashboardRecentRunsCard data={data} />
-            </TabsContent>
-
-            <TabsContent value="runs" className="space-y-4">
               <DashboardRecentRunsCard data={data} />
             </TabsContent>
           </Tabs>

@@ -42,11 +42,51 @@ export function findAdminRoute(pathname: string): AdminRouteEntry | undefined {
   return ADMIN_ROUTES.find((route) => matchRoutePattern(route.path, normalized));
 }
 
-/** 顶栏面包屑：由路由清单派生，避免侧栏与顶栏各自维护导致漏项 */
-export function resolveAdminCrumb(pathname: string): { group: string; label: string } {
+export interface AdminBreadcrumbItem {
+  id: string;
+  label: string;
+  /** 真实可导航的上级路由路径；分组与当前页无 `to`，避免装饰性假链接 */
+  to?: string;
+}
+
+function findAdminRouteById(id: string): AdminRouteEntry | undefined {
+  return ADMIN_ROUTES.find((route) => route.id === id);
+}
+
+/**
+ * 顶栏面包屑：由真实路由匹配 + 清单 parentId 链路派生（分组 → 上级列表 → 当前详情），
+ * 仅真实存在的上级路由生成可点击链接，避免侧栏/顶栏各自硬编码导致漏项或假路径。
+ */
+export function resolveAdminBreadcrumbs(pathname: string): AdminBreadcrumbItem[] {
+  const current = findAdminRoute(pathname);
+  if (!current) return [{ id: 'fallback', label: 'Multi-Agent Studio' }];
+
+  const chain: AdminRouteEntry[] = [];
+  const seen = new Set<string>();
+  let cursor: AdminRouteEntry | undefined = current;
+  while (cursor && !seen.has(cursor.id)) {
+    seen.add(cursor.id);
+    chain.unshift(cursor);
+    cursor = cursor.parentId ? findAdminRouteById(cursor.parentId) : undefined;
+  }
+
+  const root = chain[0]!;
+  const items: AdminBreadcrumbItem[] = [
+    { id: `group:${root.group}`, label: root.group },
+    ...chain.map((route, index) => ({
+      id: route.id,
+      label: route.label,
+      ...(index < chain.length - 1 ? { to: route.path } : {}),
+    })),
+  ];
+  return items;
+}
+
+/** 详情/子路由的真实上级路由：无站内历史时返回导航的兜底目标 */
+export function resolveAdminParent(pathname: string): AdminRouteEntry | undefined {
   const route = findAdminRoute(pathname);
-  if (route) return { group: route.group, label: route.label };
-  return { group: '工作空间', label: 'Multi-Agent Studio' };
+  if (!route?.parentId) return undefined;
+  return findAdminRouteById(route.parentId);
 }
 
 /** 侧栏导航分组：按清单顺序派生，并按账号权限与服务端能力过滤 */

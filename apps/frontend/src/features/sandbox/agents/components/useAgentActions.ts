@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
-import type { SandboxAgentConfigDto, SandboxModelConfigViewDto } from '../../api';
+import type { ModelDefinitionDto } from '@studio/contracts';
+import type { SandboxAgentConfigDto } from '../../api';
 import {
   resolveAgentStatus,
   toCreateAgentPayload,
@@ -20,7 +21,7 @@ import { AGENT_FORM_REQUIRED_MESSAGE, isAgentFormReady } from '../schema';
 import type { AgentFormController } from './useAgentForm';
 
 interface UseAgentActionsParams {
-  models: SandboxModelConfigViewDto[];
+  models: ModelDefinitionDto[];
   editing: SandboxAgentConfigDto | null;
   setEditing: (agent: SandboxAgentConfigDto | null) => void;
   form: AgentFormController;

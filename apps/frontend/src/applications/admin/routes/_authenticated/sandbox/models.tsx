@@ -1,28 +1,8 @@
-import { Suspense, lazy } from 'react';
-import { createFileRoute } from '@tanstack/react-router';
-import { AdminRouteGuard } from '../../AdminRouteGuard';
-import { Skeleton } from '@/components/ui/skeleton';
+import { createFileRoute, redirect } from '@tanstack/react-router';
 
-const Page = lazy(() =>
-  import('@/features/sandbox/models/index.tsx').then((m) => ({ default: m.SandboxModelsPage })),
-);
-
-function RouteFallback() {
-  return (
-    <div className="flex flex-1 flex-col gap-4 p-6">
-      <Skeleton className="h-7 w-48" />
-      <Skeleton className="h-64 w-full" />
-    </div>
-  );
-}
-
+/** 兼容历史深链：模型配置入口已收敛为统一「模型管理」页面 */
 export const Route = createFileRoute('/_authenticated/sandbox/models')({
-  validateSearch: (search: Record<string, unknown>) => search,
-  component: () => (
-    <AdminRouteGuard access="sandbox">
-      <Suspense fallback={<RouteFallback />}>
-        <Page />
-      </Suspense>
-    </AdminRouteGuard>
-  ),
+  beforeLoad: () => {
+    throw redirect({ to: '/models' });
+  },
 });
