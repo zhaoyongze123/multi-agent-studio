@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
+import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 
 const eventPath = process.env.GITHUB_EVENT_PATH;
 if (!eventPath || !fs.existsSync(eventPath)) {
@@ -78,6 +80,72 @@ if (!evidenceRows.length || !evidenceRows.some((line) => {
 const conclusion = exceptions.match(/^\s*[-*]\s*结论\s*[:：]\s*(.+)$/m)?.[1]?.trim();
 if (!conclusion || /^(填写|待填写|TODO|TBD)/.test(conclusion)) {
   errors.push('自研例外 must explicitly state a conclusion, for example "无" or "有，并说明证据".');
+}
+
+// Determine scope from the actual PR commits, not the author's checklist.
+try {
+  const base = event.pull_request.base?.sha;
+  const head = event.pull_request.head?.sha;
+  if (!/^[a-f0-9]{40}$/i.test(base ?? '') || !/^[a-f0-9]{40}$/i.test(head ?? '')) {
+    throw new Error('PR base/head SHA is missing or invalid.');
+  }
+  const git = (...args) => execFileSync('git', args, { maxBuffer: 32 * 1024 * 1024 });
+  const changed = (filter) => git(
+    'diff', '--name-only', '--no-renames', ...(filter ? ['--diff-filter=' + filter] : []),
+    '-z', base + '...' + head, '--',
+  ).toString('utf8').split('\0').filter(Boolean);
+  const all = changed();
+  const frontend = all.filter((file) => file.startsWith('apps/frontend/'));
+  if (frontend.length) {
+    const section = getSection('前端流程证据');
+    const fields = ['Skill 与上下文', '上游检索与选择', 'CLI 安装与差异', '业务接入与淘汰', '浏览器验收'];
+    for (const field of fields) {
+      const line = section.split('\n').find((row) => row.startsWith('- ' + field + '：') || row.startsWith('- ' + field + ':'));
+      const value = line?.slice(field.length + 3).trim();
+      if (!value || /待填写|请填写|TODO|TBD/i.test(value) || /^(?:N\/A|无|不适用|已完成|已检查|通过)[。.!！]?$/i.test(value)) {
+        errors.push('前端流程证据 missing or incomplete: ' + field + ' (N/A requires a reason).');
+      }
+    }
+
+    const productionUi = (file) => /\.(?:tsx|jsx|css)$/.test(file) && !/\.(?:test|spec|stories)\./.test(file);
+    const uiChange = frontend.some((file) => file === 'apps/frontend/components.json' ||
+      (file.startsWith('apps/frontend/src/') && productionUi(file)));
+    const protectedChanges = changed('ACMRT').filter((file) =>
+      file.startsWith('apps/frontend/src/components/ui/') &&
+      /\.(?:ts|tsx|js|jsx)$/.test(file) && !/\.(?:test|spec|stories)\./.test(file));
+    if (uiChange || protectedChanges.length) {
+      const lock = JSON.parse(git('show', head + ':.agents/skills-lock.json').toString('utf8'));
+      const pin = lock.skills.find((skill) => skill.name === 'shadcn')?.compatibleWith?.find((v) => /^shadcn@\d+\.\d+\.\d+$/.test(v));
+      if (!pin) throw new Error('Missing pinned shadcn CLI companion in skills lock.');
+      const cli = 'pnpm dlx ' + pin;
+      if (!section.includes(cli + ' info --json')) {
+        errors.push('UI changes must record the pinned CLI context command: ' + cli + ' info --json');
+      }
+      if (protectedChanges.length) {
+        const registry = JSON.parse(git('show', head + ':docs/design-system/asset-registry.json').toString('utf8'));
+        for (const file of protectedChanges) {
+          const item = registry.protectedUpstreamFiles?.find((entry) => entry.path === file);
+          if (!item || !item.assetId || !item.upstreamUrl || !item.license || !item.sha256) {
+            errors.push('Changed UI source must be registered in protectedUpstreamFiles: ' + file);
+            continue;
+          }
+          const hash = crypto.createHash('sha256').update(git('show', head + ':' + file)).digest('hex');
+          if (hash !== item.sha256) errors.push('Changed UI source hash mismatch: ' + file);
+          if (!file.startsWith('apps/frontend/src/components/ui/upstream/')) {
+            if (!item.registryItem || !item.sourceSnapshot || typeof item.installCommand !== 'string' ||
+                !item.installCommand.startsWith(cli + ' add ')) {
+              errors.push('Base UI source requires registryItem, sourceSnapshot and pinned installCommand: ' + file);
+            } else if (![item.installCommand, item.installCommand + ' --dry-run', item.installCommand + ' --diff',
+              cli + ' search ', cli + ' view ', cli + ' docs '].every((command) => section.includes(command))) {
+              errors.push('前端流程证据 must record discovery, dry-run, diff and the registered installCommand for ' + file);
+            }
+          }
+        }
+      }
+    }
+  }
+} catch (error) {
+  errors.push('Unable to validate actual PR frontend scope: ' + String(error));
 }
 
 if (errors.length) {

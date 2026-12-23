@@ -51,6 +51,7 @@ const required = [
   'docs/PRODUCT.md',
   'docs/ARCHITECTURE.md',
   'docs/DEVELOPMENT.md',
+  'docs/FRONTEND_WORKFLOW.md',
   'docs/DESIGN.md',
   'docs/CONTRACTS.md',
   'docs/QUALITY.md',
@@ -137,7 +138,7 @@ for (const file of checkedFiles) {
 
 const rootRules = read('AGENTS.md');
 for (const ref of ['docs/PRODUCT.md', 'docs/ARCHITECTURE.md', 'docs/DEVELOPMENT.md',
-  'docs/DESIGN.md', 'docs/CONTRACTS.md', 'docs/QUALITY.md', 'docs/DATA_GOVERNANCE.md',
+  'docs/FRONTEND_WORKFLOW.md', 'docs/DESIGN.md', 'docs/CONTRACTS.md', 'docs/QUALITY.md', 'docs/DATA_GOVERNANCE.md',
   'docs/OPERATIONS.md', 'docs/README.md']) {
   if (!rootRules.includes(ref)) errors.push('Root rules must index ' + ref);
 }
@@ -159,6 +160,9 @@ for (const file of docs) {
   if (!file.startsWith('docs/adr/') && !visited.has(file)) errors.push('Unindexed document: ' + file);
 }
 const frontendRules = read('apps/frontend/AGENTS.md');
+if (!frontendRules.includes('docs/FRONTEND_WORKFLOW.md')) {
+  errors.push('Frontend AGENTS.md must route mandatory frontend workflow.');
+}
 for (const term of [
   'TanStack Query', 'Zustand', 'assistant-ui', 'AI Elements',
   'Streamdown', 'React Flow', 'ELK',
@@ -188,7 +192,7 @@ for (const heading of [
 }
 
 const pullRequestTemplate = read('.github/PULL_REQUEST_TEMPLATE.md');
-for (const heading of ['复用审查', '自研例外', '实际验收证据']) {
+for (const heading of ['复用审查', '前端流程证据', '自研例外', '实际验收证据']) {
   if (!pullRequestTemplate.includes(heading)) {
     errors.push('PR template missing mandatory section: ' + heading);
   }

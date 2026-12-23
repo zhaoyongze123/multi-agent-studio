@@ -12,7 +12,7 @@
 | Native 资产与数据真实性 | `pnpm lint:data` → [check-data-governance](../scripts/check-data-governance.mjs)；校验 System/User/Test 资产隔离、真实 MCP Connector 接线、禁止模拟实现与前端演示硬编码；`pnpm verify:native` 做真实模型/工具/输入/产物端到端验收，规则见 [DATA_GOVERNANCE](DATA_GOVERNANCE.md) |
 | 真实 DBOS/PostgreSQL/A2A 集成 | `pnpm test:integration`，隔离数据库，断言真实计算、反馈、并发、恢复、唯一审批；不能只断言 HTTP 200/completed |
 | 浏览器 | `pnpm test:e2e`（服务就绪），[tests/e2e](../tests/e2e)；`pnpm build:storybook`；前端目视验收见 [DESIGN](DESIGN.md) |
-| PR | [ci.yml](../.github/workflows/ci.yml) 运行 [check-pr-governance](../scripts/check-pr-governance.mjs)，复用/自研/实际证据；[CODEOWNERS](../.github/CODEOWNERS) 不自动启用审批或分支保护 |
+| PR | [ci.yml](../.github/workflows/ci.yml) 运行 [check-pr-governance](../scripts/check-pr-governance.mjs)，复用/自研/实际证据及 [前端 SOP](FRONTEND_WORKFLOW.md)（实际 diff 触发，基础 UI 变更需来源登记）；[CODEOWNERS](../.github/CODEOWNERS) 不自动启用审批或分支保护 |
 
 不得删除断言、skip 失败、扩大豁免或削弱检查换取全绿。静态检查验证结构/部分规则，独立审查真实 diff 验证复用、事实来源和实际行为。PR 说明命令、环境、结果、链接、未运行和风险；报告区分真实基础设施、模拟 Agent、真实模型、Workbench 联调和生产，不用历史计数冒充当前结果。单人自检不能作为独立审批。GitHub required checks/review 需另核验实际设置。
 

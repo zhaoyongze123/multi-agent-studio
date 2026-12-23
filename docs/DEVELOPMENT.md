@@ -1,6 +1,6 @@
 # 开发与整体开源复用规范
 
-全仓开发流程的唯一权威，适用于新功能、重构、缺陷修复和 AI 生成代码。[ARCHITECTURE](ARCHITECTURE.md) 记录当前技术基线，[QUALITY](QUALITY.md) 记录实际验收。目标是增加业务能力而非自研通用代码或文档数量。
+全仓通用开发流程的唯一权威，适用于新功能、重构、缺陷修复和 AI 生成代码。[ARCHITECTURE](ARCHITECTURE.md) 记录当前技术基线，[QUALITY](QUALITY.md) 记录实际验收。目标是增加业务能力而非自研通用代码或文档数量。
 
 ## 开发前复用审查
 
@@ -41,6 +41,8 @@
 业务页面只读取真实后端接口与持久化数据，空数据展示规范 Empty State；禁止硬编码示例列表、Mock 回退或默认填充业务内容。Native 资产严格区分 System Assets（`assets/native/`，`assetKind=system`，通过 `pnpm bootstrap:native` 显式幂等安装/发布）、User Assets（管理端/API 创建，`assetKind=user`）与 Test Fixtures（`tests/fixtures/`，仅测试与 Storybook 使用，生产源码不得引用）。生产后端禁止 `builtin-mock` Connector、模拟工具结果、自动种子与演示入口；Connector 必须由真实 MCP Server 提供工具发现与授权执行，Agent 必须显式声明模型、Skills、Connector 与工具权限。主 Agent、工作流节点与 Playground 统一经 `NativeAgentRuntimeService` 加载同一份 Agent 配置并共享执行器，入口只传运行上下文（对话模型优先）；禁止在入口层复制能力装配逻辑。真实端到端验收使用 `pnpm verify:native`（真实模型 + 真实工具 + 真实输入/网页 + 真实产物）。完整分类、清单与门禁见 [DATA_GOVERNANCE](DATA_GOVERNANCE.md)。
 
 ## 标准开发流程与验收标准
+
+前端专项流程必须执行 [FRONTEND_WORKFLOW](FRONTEND_WORKFLOW.md)；后端按 [backend AGENTS](../apps/backend/AGENTS.md)、[CONTRACTS](CONTRACTS.md) 与 [QUALITY](QUALITY.md) 执行。跨端任务先确定共享契约，再分别按对应阶段实施，使用同一 Issue/PR 证据，不新建重复流程。
 
 Issue 定义产品/失败/权限边界 → 复用审查（层级、路径、owner、上游版本、选择）→ 契约/适配/淘汰设计 → 实现 → 测试与真实用户路径 → PR 独立审查。
 - TypeScript strict/noUncheckedIndexedAccess，禁止 any；共享 Schema 与验证器同源；新增数据结构同步 Drizzle migration 和隔离开发 bootstrap。不得机械多层封装。

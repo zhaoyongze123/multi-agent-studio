@@ -7,6 +7,7 @@
 | [PRODUCT](PRODUCT.md) | 产品范围、用户任务、权限、资源生命周期 | 产品/角色/状态流变更 |
 | [ARCHITECTURE](ARCHITECTURE.md) | 目录、技术栈、系统及能力边界、当前实现入口 | 架构/依赖/模块变化 |
 | [DEVELOPMENT](DEVELOPMENT.md) | 全仓整体开源复用、开发与协作方式 | 开发流程、复用策略变化 |
+| [FRONTEND_WORKFLOW](FRONTEND_WORKFLOW.md) | 前端强制实施 SOP：官方 Skill、CLI/Registry、业务组装和交付证据 | 前端工具链或阶段门禁变化 |
 | [DESIGN](DESIGN.md) | 产品交互、视觉、响应式、动效 | UI 契约变化 |
 | [CONTRACTS](CONTRACTS.md) | 领域契约索引；复杂规则按需下钻 | 共享契约或外部平台边界变化 |
 | [QUALITY](QUALITY.md) | 安全、测试、验收及门禁 | 风险、门禁、验收流程变化 |
