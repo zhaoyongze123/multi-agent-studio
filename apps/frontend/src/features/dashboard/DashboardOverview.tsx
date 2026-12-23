@@ -80,6 +80,122 @@ function Section({
 const rowClass = 'flex flex-wrap items-center justify-between gap-3 px-1 py-3';
 const rowListClass = 'divide-y divide-[var(--border)]';
 
+export function DashboardPublishedWorkflowsCard({ data }: { data: DashboardSnapshot }) {
+  return (
+    <Section
+      id="published-workflows-heading"
+      title="已发布流程"
+      link="/workflows"
+      linkLabel="查看全部流程"
+      count={data.counts.publishedWorkflows}
+    >
+      {data.publishedWorkflows.length === 0 ? (
+        <EmptyState
+          title="暂无已发布流程"
+          description="请前往流程中心设计并发布工作流。"
+          className="py-6"
+        />
+      ) : (
+        <ul className={rowListClass}>
+          {data.publishedWorkflows.map((wf) => (
+            <li key={wf.workflowId} className={rowClass}>
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex items-center gap-2 text-xs font-medium">
+                  <Workflow className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                  <span className="truncate">{wf.name}</span>
+                </div>
+                {wf.description && (
+                  <p className="truncate text-[11px] text-muted-foreground">{wf.description}</p>
+                )}
+              </div>
+              <Button asChild variant="outline" size="sm">
+                <Link to={`/workspace?workflowId=${wf.workflowId}`}>
+                  <Play className="h-3.5 w-3.5" />
+                  运行
+                </Link>
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+export function DashboardPendingTasksCard({ data }: { data: DashboardSnapshot }) {
+  return (
+    <Section
+      id="pending-tasks-heading"
+      title="待我处理的人工任务"
+      link="/inbox"
+      linkLabel="进入待办中心"
+      count={data.counts.pendingTasks}
+    >
+      {data.pendingTasks.length === 0 ? (
+        <EmptyState
+          title="暂无待办任务"
+          description="所有人工确认节点均已处理完毕。"
+          className="py-6"
+        />
+      ) : (
+        <ul className={rowListClass}>
+          {data.pendingTasks.map((task) => (
+            <li key={task.taskId} className={rowClass}>
+              <div className="min-w-0 space-y-0.5">
+                <div className="truncate text-xs font-medium">{task.nodeLabel}</div>
+                <div className="text-[11px] text-muted-foreground">
+                  {task.workflowName} · {dashboardDate(task.createdAt)}
+                </div>
+              </div>
+              <Button asChild variant="outline" size="sm">
+                <Link to="/inbox">处理</Link>
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+export function DashboardRecentRunsCard({ data }: { data: DashboardSnapshot }) {
+  return (
+    <Section
+      id="recent-runs-heading"
+      title="最近执行记录"
+      link="/executions"
+      linkLabel="进入执行中心"
+    >
+      {data.recentRuns.length === 0 ? (
+        <EmptyState
+          title="暂无执行记录"
+          description="从已发布流程发起一次运行后即可在此追踪状态。"
+          className="py-6"
+        />
+      ) : (
+        <ul className={rowListClass}>
+          {data.recentRuns.map((run) => (
+            <li key={run.runId} className={rowClass}>
+              <div className="min-w-0 space-y-0.5">
+                <div className="truncate text-xs font-medium">{run.workflowName}</div>
+                <div className="text-[11px] text-muted-foreground">
+                  {run.runId} · {dashboardDate(run.startedAt)}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <StatusBadge status={run.status} label={runLabel(run.status)} />
+                <Button asChild variant="ghost" size="sm">
+                  <Link to={`/executions/${run.runId}`}>详情</Link>
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
 export function DashboardLoading() {
   return (
     <div
