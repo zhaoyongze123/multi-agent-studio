@@ -208,6 +208,8 @@ test('Productization UX (Studio): ELK non-overlap, EdgeInspector, Undo/Redo, Sav
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.getByTestId('user-account-menu-trigger').click();
   await page.getByRole('button', { name: /切换深色模式/ }).click();
+  await expect(page.getByRole('menu')).toBeHidden();
+  await expect(page.locator('html')).toHaveClass(/dark/);
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth + 1,
   );

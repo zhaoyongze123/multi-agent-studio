@@ -3,9 +3,9 @@ import { expect, test } from '@playwright/test';
 test('AgentsPage LLM creation + Studio in-place draft Test Console', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
 
-  // 1. Agent 目录为只读发现视图；动态 LLM Agent 由 Sandbox 管理端创建，E2E 通过 API 注册后验证
+  // 1. 统一 Agent 管理入口：Native 模式展示可编辑区块；动态 LLM Agent 经 API 注册后验证
   await page.goto('/agents');
-  await expect(page.getByRole('heading', { name: 'Agent 目录' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Agent 管理' })).toBeVisible();
   const regRes = await page.request.post('/api/agents/llm', {
     data: {
       agentId: 'e2e-deepseek-agent',

@@ -6,8 +6,8 @@ test('Workflow safe delete lifecycle + Admin /users + end_user 403 boundary', as
   // 1. Admin /users lists seeded users
   await page.goto('/users');
   await expect(page.getByRole('heading', { name: '用户与权限' })).toBeVisible();
-  await expect(page.getByText('local-dev-user')).toBeVisible();
-  await expect(page.getByText('local-end-user')).toBeVisible();
+  await expect(page.getByText('admin@studio.local')).toBeVisible();
+  await expect(page.getByText('user@studio.local')).toBeVisible();
   await page.screenshot({ path: 'tests/e2e/screenshots/admin-users.png' });
 
   // 2. WorkflowsPage: create blank draft workflow then safely delete via ConfirmDialog
@@ -22,7 +22,8 @@ test('Workflow safe delete lifecycle + Admin /users + end_user 403 boundary', as
   await page.goto('/workflows');
   const row = page.locator('tr', { hasText: wfName });
   await expect(row).toBeVisible();
-  await row.locator('[data-testid^="delete-workflow-"]').click();
+  await row.getByRole('button', { name: `更多操作：${wfName}` }).click();
+  await page.getByRole('menuitem', { name: '删除' }).click();
   await page.getByTestId('confirm-delete-workflow').click();
   await expect(row).toBeHidden();
 

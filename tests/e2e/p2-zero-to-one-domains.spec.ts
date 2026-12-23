@@ -35,9 +35,10 @@ interface AgentSpec {
   tools?: string[];
 }
 
-/** 通过 Sandbox 正式配置入口创建并发布 Agent（模型、提示词、Connector 工具授权均经 UI 配置）。 */
+/** 通过统一 Agent 管理入口创建并发布 Native Agent（模型、提示词、Connector 工具授权均经 UI 配置）。 */
 async function createAndPublishAgentViaUi(page: Page, spec: AgentSpec): Promise<void> {
-  await page.goto('/sandbox/agents');
+  await page.goto('/agents');
+  await expect(page.getByRole('heading', { name: 'Agent 管理' })).toBeVisible();
   await page.getByTestId('sandbox-create-agent-btn').click();
   await page.getByTestId('sandbox-agent-name-input').fill(spec.name);
   await page.getByTestId('sandbox-agent-id-input').fill(spec.id);
@@ -63,14 +64,14 @@ async function createAndPublishAgentViaUi(page: Page, spec: AgentSpec): Promise<
   await page.getByTestId('agent-tab-versions').click();
   await page.getByTestId('publish-agent-btn').click();
 
-  // 发布成功后 Sandbox 会同步到 Agent 目录，Studio 与用户端才能发现该 Agent
+  // 发布成功后 Native Agent 会同步到统一 Agent 管理发现列表，Studio 与用户端才能发现该 Agent
   await expect
     .poll(
       async () => {
         const data = await apiGet<{ agents: Array<{ agentId: string }> }>(page.request, '/api/agents');
         return data.agents.some((a) => a.agentId === spec.id);
       },
-      { timeout: 15_000, message: `Agent ${spec.id} 发布后应出现在 Agent 目录` },
+      { timeout: 15_000, message: `Agent ${spec.id} 发布后应出现在统一 Agent 管理发现列表` },
     )
     .toBe(true);
 

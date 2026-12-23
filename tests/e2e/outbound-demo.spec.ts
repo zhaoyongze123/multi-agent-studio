@@ -9,11 +9,11 @@ test.describe('Multi-Agent Studio Productized E2E', () => {
     fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
   });
 
-  test('1. generic product capability: create workflow from scratch -> Studio node/agent/var/publish -> Workspace dynamic run', async ({
+  test('1. generic product capability: create workflow from scratch -> Studio node/agent/var/publish -> in-place draft test', async ({
     page,
   }) => {
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: '概览首页' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '01-dashboard.png') });
 
     const wfName = `通用智能体协作测试流程-${Date.now()}`;
@@ -66,22 +66,29 @@ test.describe('Multi-Agent Studio Productized E2E', () => {
     await expect(page.getByTestId('studio-status-msg')).toContainText('已发布版本', {
       timeout: 15_000,
     });
-    await expect(page.getByRole('link', { name: '去运行' })).toBeVisible({
-      timeout: 15_000,
-    });
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '02-generic-studio.png') });
 
-    // Run newly created workflow from Workspace dynamic form
-    await page.getByTestId('nav-workspace').click();
-    await page.getByTestId('workspace-workflow-select').click();
-    await page.getByRole('option', { name: wfName }).click();
-    await page.getByTestId('workspace-input-task').fill('验证通用流程动态表单与端到端执行');
-    await page.getByTestId('workspace-submit-btn').click();
+    // 流程测试已内聚到流程设计器：在同一画布内通过 StudioTestConsole 启动真实草稿测试
+    await page.getByTestId('studio-test-btn').click();
+    const consoleEl = page.getByTestId('studio-test-console');
+    await expect(consoleEl).toBeVisible();
+    await consoleEl.getByRole('textbox', { name: '业务任务描述' }).fill('验证通用流程端到端草稿测试执行');
+    const testRunResponse = page.waitForResponse(
+      (res) => res.url().includes('/test-runs') && res.request().method() === 'POST',
+    );
+    await consoleEl.getByTestId('studio-run-test-btn').click();
+    const started = await testRunResponse;
+    expect(started.ok(), await started.text()).toBeTruthy();
+    const { runId } = (await started.json()) as { runId: string };
 
-    await expect(page.getByTestId('workspace-run-status')).toHaveText('已完成', {
-      timeout: 20_000,
-    });
-    await page.screenshot({ path: path.join(SCREENSHOT_DIR, '03-generic-workspace.png') });
+    await expect(
+      consoleEl.getByTestId('studio-test-run-status').getByText('已完成', { exact: true }),
+    ).toBeVisible({ timeout: 20_000 });
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, '03-generic-studio-test.png') });
+
+    // 草稿测试记录可追溯：可在实时执行监控中查看（不进入正式统计与全局待办）
+    await page.goto(`/executions/${runId}`);
+    await expect(page.getByTestId('run-status')).toHaveText('已完成', { timeout: 15_000 });
 
     // Clean up temporary E2E workflow
     const wfListRes = await page.request.get('/api/workflows');
@@ -97,27 +104,34 @@ test.describe('Multi-Agent Studio Productized E2E', () => {
     }
   });
 
-  test('2. customer outbound calc & maintenance scenario: Workspace -> Live -> Inspector -> Replay -> Max-loop Inbox', async ({
+  test('2. customer outbound calc & maintenance scenario: in-place draft test -> Live -> Inspector -> Replay -> Settings', async ({
     page,
   }) => {
-    await page.goto('/workspace');
+    await page.goto('/studio/wf_outbound_calc_maintenance');
+    await expect(page.getByTestId('studio-test-btn')).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId('studio-test-btn').click();
 
-    // Select customer preset workflow via generic Workspace
-    await page.getByTestId('workspace-workflow-select').click();
-    await page.getByRole('option', { name: '出库数据计算与维护审批流程' }).click();
+    const consoleEl = page.getByTestId('studio-test-console');
+    await expect(consoleEl).toBeVisible();
+    await consoleEl.getByTestId('studio-test-input-batchId').fill('BATCH-2026-001');
+    await consoleEl.getByTestId('studio-test-input-businessRule').fill('差异率 <= 2% 且无未核销异常行');
+    const runResponse = page.waitForResponse(
+      (res) => res.url().includes('/test-runs') && res.request().method() === 'POST',
+    );
+    await consoleEl.getByTestId('studio-run-test-btn').click();
+    const started = await runResponse;
+    expect(started.ok(), await started.text()).toBeTruthy();
+    const { runId } = (await started.json()) as { runId: string };
 
-    await page.getByTestId('workspace-input-batchId').fill('BATCH-2026-001');
-    await page.getByTestId('workspace-input-businessRule').fill('差异率 <= 2% 且无未核销异常行');
-    await page.getByTestId('workspace-input-applicant').fill('财务核算专员');
-    await page.getByTestId('workspace-submit-btn').click();
-
-    await expect(page.getByTestId('workspace-run-status')).toHaveText('已完成', {
-      timeout: 25_000,
-    });
+    await expect(
+      consoleEl.getByTestId('studio-test-run-status').getByText('已完成', { exact: true }),
+    ).toBeVisible({ timeout: 25_000 });
+    await expect(consoleEl.getByTestId('business-result-card')).toBeVisible();
+    await expect(consoleEl.getByTestId('subagent-trace-toggle')).toBeVisible();
 
     // Open Live Execution page (uses immutable executed version DSL)
-    await page.getByText('打开实时监控详情').click();
-    await expect(page.getByTestId('run-status')).toHaveText('已完成');
+    await page.goto(`/executions/${runId}`);
+    await expect(page.getByTestId('run-status')).toHaveText('已完成', { timeout: 15_000 });
     await expect(page.getByTestId('run-summary-bar')).toContainText('返工次数: 1');
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '04-live-execution.png') });
 
@@ -127,32 +141,27 @@ test.describe('Multi-Agent Studio Productized E2E', () => {
     await expect(page.getByTestId('attempt-card-2')).toContainText('"dataRevision": 2');
 
     // Open Replay page and step via Radix Slider / button
-    await page.getByText('打开历史回放').click();
-    await expect(page.getByTestId('replay-slider')).toBeVisible();
+    await page.goto(`/replay/${runId}`);
+    await expect(page.getByTestId('replay-slider')).toBeVisible({ timeout: 15_000 });
     await page.getByRole('button', { name: '上一步' }).click();
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '05-replay-timeline.png') });
 
-    // Trigger BATCH-MAX-LOOP -> waiting_human -> resolve from Inbox
-    await page.getByTestId('nav-workspace').click();
-    await page.getByTestId('workspace-workflow-select').click();
-    await page.getByRole('option', { name: '出库数据计算与维护审批流程' }).click();
-    await page.getByTestId('workspace-input-batchId').fill('BATCH-MAX-LOOP');
-    await page.getByTestId('workspace-input-businessRule').fill('差异率 <= 2% 且无未核销异常行');
-    await page.getByTestId('workspace-submit-btn').click();
-
-    await expect(page.getByTestId('workspace-run-status')).toHaveText('待人工', {
-      timeout: 25_000,
-    });
-
-    await page.getByTestId('nav-inbox').click();
-    const resolveBtn = page.locator('[data-testid^="inbox-resolve-"]').first();
-    await expect(resolveBtn).toBeVisible();
-    const resolveTestId = await resolveBtn.getAttribute('data-testid');
-    const taskId = resolveTestId!.replace('inbox-resolve-', '');
-    await page.getByTestId(`inbox-input-${taskId}-decision`).fill('人工核对差异后确认放行');
-    await page.screenshot({ path: path.join(SCREENSHOT_DIR, '06-inbox-human-task.png') });
-    await resolveBtn.click();
-    await expect(page.getByTestId(resolveTestId!)).toBeHidden({ timeout: 15_000 });
+    // Draft test hitting human-in-the-loop shows waiting_human in console (studio_test 记录不污染正式待办)
+    await page.goto('/studio/wf_outbound_calc_maintenance');
+    await page.getByTestId('studio-test-btn').click();
+    const console2 = page.getByTestId('studio-test-console');
+    await console2.getByTestId('studio-test-input-batchId').fill('BATCH-MAX-LOOP');
+    await console2.getByTestId('studio-test-input-businessRule').fill('差异率 <= 2% 且无未核销异常行');
+    const waitingResponse = page.waitForResponse(
+      (res) => res.url().includes('/test-runs') && res.request().method() === 'POST',
+    );
+    await console2.getByTestId('studio-run-test-btn').click();
+    const waitingStarted = await waitingResponse;
+    const { runId: waitingRunId } = (await waitingStarted.json()) as { runId: string };
+    await expect(
+      console2.getByTestId('studio-test-run-status').getByText('待人工', { exact: true }),
+    ).toBeVisible({ timeout: 25_000 });
+    await page.request.post(`/api/runs/${waitingRunId}/cancel`);
 
     // Verify Executions semantic <table> and Settings real system status
     await page.getByTestId('nav-executions').click();

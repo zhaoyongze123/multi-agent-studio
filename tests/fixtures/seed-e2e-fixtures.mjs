@@ -57,18 +57,40 @@ function createClient(baseUrl) {
   };
 }
 
+const TEST_PROVIDER_ID = 'prov_test_deepseek';
+
 async function ensureTestModel(api) {
-  const { models = [] } = await api('GET', '/api/sandbox/models');
+  const { models = [] } = await api('GET', '/api/models?includeDisabled=true');
   if (models.some((m) => m.id === TEST_MODEL_ID)) return false;
-  await api('POST', '/api/sandbox/models', {
+  const { providers = [] } = await api('GET', '/api/models/providers');
+  if (!providers.some((p) => p.id === TEST_PROVIDER_ID)) {
+    await api('POST', '/api/models/providers', {
+      id: TEST_PROVIDER_ID,
+      name: 'DeepSeek（Test Fixture）',
+      protocol: 'deepseek',
+      baseUrl: 'https://api.deepseek.com',
+      apiKeyEnvRef: 'DEEPSEEK_API_KEY',
+      enabled: true,
+      assetKind: 'user',
+    });
+  }
+  await api('POST', '/api/models', {
     id: TEST_MODEL_ID,
+    providerId: TEST_PROVIDER_ID,
+    modelId: 'deepseek-chat',
     name: 'DeepSeek Chat（Test Fixture）',
-    provider: 'deepseek',
-    baseUrl: 'https://api.deepseek.com',
-    model: 'deepseek-chat',
-    apiKeyEnvRef: 'DEEPSEEK_API_KEY',
-    temperature: 0.2,
+    brand: 'deepseek',
+    contextWindow: 65536,
+    capabilities: {
+      vision: false,
+      tools: true,
+      reasoning: false,
+      structuredOutput: true,
+    },
+    defaultParams: { temperature: 0.2 },
+    enabled: true,
     isDefault: true,
+    assetKind: 'user',
   });
   return true;
 }
